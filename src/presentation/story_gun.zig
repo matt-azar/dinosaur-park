@@ -19,7 +19,30 @@ fn vector(v: aim.Vec) Vec {
     return .{ @floatCast(v[0]), @floatCast(v[1]), @floatCast(v[2]) };
 }
 
-pub fn world(mesh: *Mesh, s: *const Sim, orbit: Orbit) !void {
+/// A model transform: origin and the model's x, y and z axes in the world.
+fn frame(origin: Vec, x: Vec, y: Vec, z: Vec) [16]f32 {
+    return .{ x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, origin[0], origin[1], origin[2], 1 };
+}
+
+/// The Blender gun (tools/blender/props/shapes_gear.py minigun_*): the mount
+/// turned to the gun's heading, the body along the aim, and the barrel
+/// cluster turned `spin` about the aim. False without the models, and the
+/// caller draws the code gun. `models` is the optional model Library
+/// (anytype, see docs/handoffs/standins-audit.md).
+fn modeled(models: anytype, swivel: Vec, axis: Vec, right: Vec, up: Vec, spin: f32) !bool {
+    const lib = models orelse return false;
+    // Model x is the gun's left, so x, y (up) and z (the aim) turn right-handed.
+    if (!try lib.furnishing("camp/minigun_body", frame(swivel, geo.mul(right, -1), up, axis))) return false;
+    const level = Vec{ axis[0], 0, axis[2] };
+    const heading = if (geo.dot(level, level) > 1e-4) geo.unit(level) else geo.unit(geo.cross(.{ 0, 1, 0 }, right));
+    _ = try lib.furnishing("camp/minigun_mount", frame(swivel, geo.cross(.{ 0, 1, 0 }, heading), .{ 0, 1, 0 }, heading));
+    const turned = geo.add(geo.mul(right, @cos(spin)), geo.mul(up, @sin(spin)));
+    const lifted = geo.sub(geo.mul(up, @cos(spin)), geo.mul(right, @sin(spin)));
+    _ = try lib.furnishing("camp/minigun_barrels", frame(swivel, geo.mul(turned, -1), lifted, axis));
+    return true;
+}
+
+pub fn world(mesh: *Mesh, models: anytype, s: *const Sim, orbit: Orbit) !void {
     const e = gunner.pilot(s) orelse return;
     const g = &s.story.gun;
     const sight = aim.sight(s, e, orbit.distance);
@@ -31,18 +54,21 @@ pub fn world(mesh: *Mesh, s: *const Sim, orbit: Orbit) !void {
     const right = geo.unit(geo.cross(axis, if (@abs(axis[1]) < 0.99) .{ 0, 1, 0 } else .{ 1, 0, 0 }));
     const up = geo.cross(right, axis);
     var tip = geo.add(swivel, geo.mul(axis, 1.1));
+    const spin = if (g.firing) 40 * secs else 0;
     if (orbit.distance > 0) {
-        try mesh.tube(swivel, geo.add(swivel, .{ 0, 0.38, 0 }), 0.09, 0.09, 8, 0x929798);
-        try mesh.tube(geo.sub(swivel, geo.mul(axis, 0.33)), geo.add(swivel, geo.mul(axis, 0.15)), 0.13, 0.12, 8, 0x575e5f);
-        const motor = geo.add(swivel, geo.mul(right, 0.19));
-        try mesh.tube(geo.sub(motor, geo.mul(axis, 0.27)), geo.add(motor, geo.mul(axis, 0.1)), 0.1, 0.09, 6, 0x5f6c52);
-        for (0..6) |i| {
-            const a = pi * @as(f32, @floatFromInt(i)) / 3 + (if (g.firing) 40 * secs else 0);
-            const start = geo.add(swivel, geo.add(geo.mul(right, 0.0675 * @cos(a)), geo.mul(up, 0.0675 * @sin(a))));
-            try mesh.tube(start, geo.add(start, geo.mul(axis, 1.05)), 0.02, 0.02, 5, 0x3c4141);
-        }
-        for ([_]f32{ 0.4, 0.88 }) |at| {
-            try mesh.tube(geo.add(swivel, geo.mul(axis, at)), geo.add(swivel, geo.mul(axis, at + 0.046)), 0.10, 0.10, 8, 0x72797a);
+        if (!try modeled(models, swivel, axis, right, up, spin)) {
+            try mesh.tube(swivel, geo.add(swivel, .{ 0, 0.38, 0 }), 0.09, 0.09, 8, 0x929798);
+            try mesh.tube(geo.sub(swivel, geo.mul(axis, 0.33)), geo.add(swivel, geo.mul(axis, 0.15)), 0.13, 0.12, 8, 0x575e5f);
+            const motor = geo.add(swivel, geo.mul(right, 0.19));
+            try mesh.tube(geo.sub(motor, geo.mul(axis, 0.27)), geo.add(motor, geo.mul(axis, 0.1)), 0.1, 0.09, 6, 0x5f6c52);
+            for (0..6) |i| {
+                const a = pi * @as(f32, @floatFromInt(i)) / 3 + spin;
+                const start = geo.add(swivel, geo.add(geo.mul(right, 0.0675 * @cos(a)), geo.mul(up, 0.0675 * @sin(a))));
+                try mesh.tube(start, geo.add(start, geo.mul(axis, 1.05)), 0.02, 0.02, 5, 0x3c4141);
+            }
+            for ([_]f32{ 0.4, 0.88 }) |at| {
+                try mesh.tube(geo.add(swivel, geo.mul(axis, at)), geo.add(swivel, geo.mul(axis, at + 0.046)), 0.10, 0.10, 8, 0x72797a);
+            }
         }
     } else {
         const camera = orbit.camera(1);

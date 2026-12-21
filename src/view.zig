@@ -1027,7 +1027,7 @@ pub const Scene = struct {
             if (indoors == null and self.world.catalog != null) try @import("presentation/animal.zig").world(&self.mesh, self.models, self.world, camera, self.eggView());
             if (indoors == null and self.world.isReserve() and !played.active(self.world)) try camp_ui.world(&self.mesh, self.models, &self.ui, self.world, self.orbit);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
-            if (self.world.owner.mode == .fly) try @import("presentation/story_gun.zig").world(&self.mesh, self.world, self.orbit);
+            if (self.world.owner.mode == .fly) try @import("presentation/story_gun.zig").world(&self.mesh, self.models, self.world, self.orbit);
         }
         if (info.editing) |sel| {
             const map = &park.world.get().map;

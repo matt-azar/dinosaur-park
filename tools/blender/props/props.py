@@ -24,6 +24,7 @@ import bpy  # noqa: E402
 import glb  # noqa: E402
 import kit  # noqa: E402
 import shapes  # noqa: E402
+import shapes_gear  # noqa: E402,F401
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 

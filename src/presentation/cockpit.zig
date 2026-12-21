@@ -155,7 +155,8 @@ fn needle(lib: anytype, chassis: Mat, face: Vec, fraction: f32) !void {
     _ = try lib.furnishing("camp/gauge_needle", frameAt(chassis, geo.add(face, geo.mul(dial_normal, 0.004)), x, y, dial_normal));
 }
 
-/// The Blender cab (tools/blender/props cab_dash, cab_wheel, gauge_needle)
+/// The Blender cab (tools/blender/props cab_dash, cab_wheel, gauge_needle,
+/// cab_frame_*)
 /// with the wheel and the needle moving on their own. Without the models,
 /// the code cab of `draw`. `lib` is the model Library (anytype keeps it out
 /// of the unit tests, see docs/handoffs/standins-audit.md).
@@ -163,7 +164,8 @@ pub fn drawModeled(mesh: *geo.Mesh, lib: anytype, role: Role, chassis: Mat, stee
     if (role != .old_truck and role != .maintenance) return;
     const w = windows(role);
     const dash = Vec{ 0, w[0], w[3] };
-    if (!try lib.furnishing("camp/cab_dash", frameAt(chassis, dash, .{ 1, 0, 0 }, .{ 0, 1, 0 }, .{ 0, 0, 1 })))
+    const at = frameAt(chassis, dash, .{ 1, 0, 0 }, .{ 0, 1, 0 }, .{ 0, 0, 1 });
+    if (!try lib.furnishing("camp/cab_dash", at))
         return draw(mesh, role, chassis, steering, velocity, cutaway);
     // The wheel's plane leans back toward the driver (wheelPoint); it turns
     // three times the front tires' angle.
@@ -174,7 +176,10 @@ pub fn drawModeled(mesh: *geo.Mesh, lib: anytype, role: Role, chassis: Mat, stee
     const y = geo.sub(geo.mul(lean, @cos(turn)), geo.mul(across, @sin(turn)));
     _ = try lib.furnishing("camp/cab_wheel", frameAt(chassis, geo.add(dash, .{ 0.34, -0.048, -0.34 }), x, y, .{ 0, -0.608, 0.794 }));
     try needle(lib, chassis, geo.add(dash, speedometer_face), speedReading(role, velocity));
-    if (cutaway) {
+    // The pillars and headliner of each truck's window figures
+    // (tools/blender/props/shapes_gear.py cab_frame_*), or the code frame.
+    const shell = if (role == .old_truck) "camp/cab_frame_old_truck" else "camp/cab_frame_maintenance";
+    if (cutaway and !try lib.furnishing(shell, at)) {
         const first = mesh.vertices.items.len;
         try frame(mesh, w, dash, if (role == .old_truck) @as(u32, 0x465849) else 0x435156, 0x27272a);
         place(mesh, first, chassis);

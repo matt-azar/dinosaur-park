@@ -109,8 +109,15 @@ pub fn draw(c: hud.Canvas, s: *Simulation, info: hud.Info, orbit: camera.Orbit) 
 // Keep a physical monitor in diagnostic builds without the room art.
 // The power light and the lower ventilation slots are ordinary scene
 // geometry and remain on the same machine when the player stands up.
-pub fn hardware(mesh: *geo.Mesh, s: *const Simulation, furnished: bool) !void {
+// With the room art they are a model (tools/blender/props/shapes_gear.py
+// monitor_vents) about the screen's center when the pack has it. `models`
+// is the optional model Library (anytype keeps it out of unit tests).
+pub fn hardware(mesh: *geo.Mesh, models: anytype, s: *const Simulation, furnished: bool) !void {
     const face = center(s);
+    if (furnished) if (models) |lib| {
+        const at: [16]f32 = .{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, face[0], face[1], face[2], 1 };
+        if (try lib.furnishing("camp/monitor_vents", at)) return;
+    };
     if (!furnished) {
         try mesh.box(geo.add(face, .{ -0.078, -0.150, 0 }), .{ 0.33, 0.048, 0.36 }, 0, 0xd2c8ac);
         try mesh.box(geo.add(face, .{ -0.117, 0, 0 }), .{ 0.238, 0.272, 0.327 }, 0, 0xd9d0b7);

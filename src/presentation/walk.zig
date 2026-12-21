@@ -219,7 +219,7 @@ pub fn figure(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, at: Vec,
 pub fn interior(mesh: *geo.Mesh, models: ?*Library, w: *Simulation, f: rooms.Frame) !void {
     const origin = point(f.origin);
     const furnished = if (models) |lib| try lib.room(w, f.layout, origin) else false;
-    if (std.mem.eql(u8, f.layout.key, "hq")) try @import("../ui/office/workstation.zig").hardware(mesh, w, furnished);
+    if (std.mem.eql(u8, f.layout.key, "hq")) try @import("../ui/office/workstation.zig").hardware(mesh, models, w, furnished);
     if (furnished) {
         const contents = try @import("room_displays.zig").Contents.read(w, f.layout.key, w.owner.lot);
         try contents.drawWith(mesh, models.?, f.layout.key, origin);
