@@ -1,0 +1,15 @@
+{
+  "title": "Pigs raid nests",
+  "goal": "Wild and played pigs eat eggs, and egg raiding drives no species extinct",
+  "accept": "Paired 40-day reserve runs before and after show no species lost to egg raiding",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/nest-raiding.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-eggs",
+  "paths": [
+    "docs/handoffs/nest-raiding.md"
+  ],
+  "risk": "simulation"
+}
