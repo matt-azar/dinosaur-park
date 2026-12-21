@@ -879,6 +879,7 @@ pub const Scene = struct {
             self.console.event(event);
             if (event.kind == .lightning) self.storm.flash = 1;
             self.audio.event(event, self.world.isReserve());
+            @import("presentation/attack_bar.zig").event(&self.ui.attack, self.world, event, self.ui.story_ui.now_ns);
             camp_ui.notify(&self.ui, self.world, event);
             if (self.ui.encouragement.speaker(self.world, event)) |person| {
                 if (self.audio.reply(self.world, person, event.detail)) |line| {

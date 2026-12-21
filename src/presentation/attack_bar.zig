@@ -15,6 +15,7 @@ const Orbit = @import("rendering/camera.zig").Orbit;
 const played = @import("../game/player/played_animal.zig");
 const control = @import("../game/dinosaurs/animal_control.zig");
 const strike = @import("../game/dinosaurs/strike.zig");
+const Event = @import("../game/simulation/events.zig").Event;
 const an = park.animals;
 const sp = park.spatial;
 const Text = []const u8;
@@ -49,6 +50,8 @@ const Entry = struct {
     // The simulation tick `health` was read at.
     tick: u64 = 0,
     touched: bool = false,
+    /// The owner's shot, thrown spear or blow hit it (`event`).
+    owner: bool = false,
     x: f64 = 0,
     z: f64 = 0,
 
@@ -112,29 +115,56 @@ fn remove(st: *State, i: usize) void {
     st.entries[i] = st.entries[st.len];
 }
 
+/// The entry of the animal at `row`, made if it has none unless `existing`.
+fn entryOf(st: *State, stock: bool, row: usize, r: Reading, now: u64, tick: u64, existing: bool) ?*Entry {
+    const v: Victim = .{ .stock = stock, .row = @intCast(row), .number = r.number };
+    if (find(st, v)) |e| return e;
+    if (existing) return null;
+    if (st.len == st.entries.len) {
+        // Make room by forgetting the longest untouched animal.
+        var oldest: usize = 0;
+        for (st.entries, 0..) |old, i| if (old.contact_ns < st.entries[oldest].contact_ns) {
+            oldest = i;
+        };
+        if (st.entries[oldest].recent(now)) return null;
+        remove(st, oldest);
+    }
+    st.entries[st.len] = .{ .victim = v, .health = r.health, .dead = r.dead, .tick = tick };
+    st.len += 1;
+    return &st.entries[st.len - 1];
+}
+
+/// The owner's rifle, thrown spear, jab or axe hit a dinosaur
+/// (`wild_target.apply` names it in the event): its bar shows at once,
+/// for the same hold as a bite (Matt, 2026-12-21: "Dinosaur health bars
+/// should be shown when you shoot a dinosaur in a mission / survival mode").
+pub fn event(st: *State, s: *const Sim, ev: Event, now: u64) void {
+    if (ev.kind != .survival_action) return;
+    const d = ev.detail;
+    if (!(std.mem.eql(u8, d, "game_hit") or std.mem.eql(u8, d, "game_down") or std.mem.eql(u8, d, "game_head"))) return;
+    const h = ev.subject orelse return;
+    const p = &(s.population orelse return);
+    if (h.kind != .dinosaur or !p.registry.contains(h)) return;
+    const r = read(p.herd.kernel, false, h.index) orelse return;
+    const e = entryOf(st, false, h.index, r, now, s.time.tick, false) orelse return;
+    e.owner = true;
+    e.contact_ns = now;
+    e.hit_ns = now;
+    e.health = r.health;
+    e.dead = r.dead;
+    e.tick = s.time.tick;
+    e.x = r.x;
+    e.z = r.z;
+}
+
 /// A carnivore at `attacker` is after the animal at `row`.
 fn pair(st: *State, b: anytype, attacker: usize, stock: bool, row: usize, now: u64, tick: u64) void {
     const k = b.kernel;
     const d = k.dinoRow(attacker);
     const r = read(k, stock, row) orelse return;
     if (std.math.hypot(r.x - d.x, r.z - d.z) > contact) return;
-    const v: Victim = .{ .stock = stock, .row = @intCast(row), .number = r.number };
-    const e = find(st, v) orelse blk: {
-        // A carcass being eaten is no attack.
-        if (r.dead) return;
-        if (st.len == st.entries.len) {
-            // Make room by forgetting the longest untouched animal.
-            var oldest: usize = 0;
-            for (st.entries, 0..) |old, i| if (old.contact_ns < st.entries[oldest].contact_ns) {
-                oldest = i;
-            };
-            if (st.entries[oldest].recent(now)) return;
-            remove(st, oldest);
-        }
-        st.entries[st.len] = .{ .victim = v, .health = r.health, .dead = r.dead, .tick = tick };
-        st.len += 1;
-        break :blk &st.entries[st.len - 1];
-    };
+    // A carcass being eaten is no attack.
+    const e = entryOf(st, stock, row, r, now, tick, r.dead) orelse return;
     e.touched = true;
     e.contact_ns = now;
     e.attacker = @intCast(attacker);
@@ -241,7 +271,7 @@ pub const Focus = struct {
     }
     fn rank(self: Focus, e: *const Entry) ?u8 {
         const v = e.victim;
-        if (is(self.played_dino, v.stock, v, false) or is(self.played_stock, v.stock, v, true) or
+        if (e.owner or is(self.played_dino, v.stock, v, false) or is(self.played_stock, v.stock, v, true) or
             (self.played_dino != null and self.played_dino.? == e.attacker)) return 0;
         if (self.played_dino != null or self.played_stock != null) return null;
         if (is(self.selected_dino, v.stock, v, false) or is(self.selected_stock, v.stock, v, true)) return 1;
@@ -330,7 +360,7 @@ pub fn draw(c: Canvas, s: *const Sim, orbit: Orbit) !void {
     st.showing = true;
     var buf: [96]u8 = undefined;
     const by = speciesName(s, e.species);
-    const detail = std.fmt.bufPrint(&buf, "{s} by {s}", .{ if (e.dead) "Killed" else "Attacked", by }) catch by;
+    const detail = if (e.owner) (if (e.dead) "Killed" else "Wounded") else std.fmt.bufPrint(&buf, "{s} by {s}", .{ if (e.dead) "Killed" else "Attacked", by }) catch by;
     try story.healthBar(c, .{
         .title = victimName(s, e.victim),
         .fraction = @floatCast(e.health),
@@ -495,4 +525,31 @@ test "attack bar: a played animal's strike pairs only the animal it is aimed at,
     const e = choose(&st, focus, 2 * sec).?;
     try t.expect(!e.victim.stock and e.victim.row == r.index);
     for (st.entries[0..st.len]) |entry| try t.expect(!entry.victim.stock);
+}
+
+test "attack bar: the owner's hit on a dinosaur shows its bar at once and holds three seconds" {
+    const t = std.testing;
+    const life = @import("../game/dinosaurs/life_test.zig");
+    const wild = @import("../game/wildlife/wild_target.zig");
+    var p = try life.Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const h = try p.founder("triceratops", 40, 40, false);
+    try p.census();
+    const b = &s.population.?.herd;
+    var ev = Event{ .kind = .survival_action, .tick = s.time.tick };
+    wild.apply(s, .{ .zone = .chest, .row = h.index, .distance = 2 }, .axe, .{ s.owner.x, s.owner.y, s.owner.z }, &ev);
+    try t.expectEqualStrings("game_hit", ev.detail);
+    try t.expect(b.kernel.dinoRow(h.index).health < 1);
+    const sec = std.time.ns_per_s;
+    var st: State = .{};
+    event(&st, s, ev, sec);
+    // Nothing selected, nothing played: the owner's own hit shows.
+    const focus: Focus = .{};
+    const e = choose(&st, focus, sec).?;
+    try t.expect(e.owner and !e.victim.stock and e.victim.row == h.index);
+    observeHerd(&st, b, null, 2 * sec, ticks(2 * sec));
+    try t.expect(choose(&st, focus, 2 * sec) != null);
+    observeHerd(&st, b, null, 4 * sec + 1, ticks(4 * sec + 1));
+    try t.expect(choose(&st, focus, 4 * sec + 1) == null);
 }
