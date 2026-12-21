@@ -29,7 +29,7 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory ~/.cache/dinopark/godot
 
 ## Measured (2026-12-21)
 
-- Final zip from dev 41b1db95 (stand-ins batch 5 included): 87 files, 347.9 MB extracted, largest `files/models.dp` 190.4 MB (itch cap 200 MB a file, the tightest limit), zip 254 MB. Copy with sha256 in project files `web-build/godot-050-41b1db95/`. Matt (01:38 UTC): no size trimming.
+- Release zip from master 07d39b31 (tag v0.5.0, boot plate "v0.5.0"): 87 files, 347.9 MB extracted, largest `files/models.dp` 190.4 MB (itch cap 200 MB a file, the tightest limit), zip 254 MB. Copy with sha256 in project files `web-build/godot-050-v0.5.0/`. Matt (01:38 UTC): no size trimming.
 - Cloud, headless Chromium with SwiftShader: title and showcase play, `?args=--flow_check` gives FLOW_CHECK PASS with the same digest as desktop (8b6c1b29...). Saves land in IndexedDB `/userfs/godot/app_userdata/Dinosaur Park/profile` and the game lists them after a browser restart and after a same-tab reload (persistent Playwright profile). In a throwaway (non-persistent) Playwright context the list came back empty after a reload although the files were in memory: not seen with a real profile, not explained.
 - dellpc, GTX 1660 Ti, Chromium through ANGLE/OpenGL, 1920x1080, starter park (128 cells), dev dc9f2e3e: vsync on 60 fps on Low, Medium and High. Uncapped: Low 139 fps (1% low 78), Medium 106 (59), High 81 (49), worst High shot 62. Draw CPU 1.6 / 2.4 / 2.9 ms.
 - dellpc: every park open freezes about 55-60 s on its first frames (drawing, not script: shader compiles through ANGLE), also on a second visit with the same browser profile. Title ready about 97 s after the page opens on a local server.
@@ -55,3 +55,5 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory ~/.cache/dinopark/godot
 - Export download and import (picker or drop) are coded but not driven end to end in a browser; check `park verify` on a downloaded file.
 - Hide the voice settings in the browser's Sound tab as 0.3.1 did.
 - itch.io page and a butler push (`butler push site/ <user>/<game>:html5`), only at Matt's word. HTML5 page settings: SharedArrayBuffer off, 1920x1080 viewport, fullscreen button on.
+
+Note for tests: in test modes (`--flow_check` and the like) `host.gd` `_process` returns early, so the one-second IndexedDB sync does not run and saves reach the browser's storage only at quit. In normal play `.profile-sync` and the profile reach IndexedDB within seconds (checked 2026-12-21).
