@@ -5,7 +5,7 @@ in the dark band under the title, where Godot's own logo sat before the
 0.5.0 frontend had a splash of its own (Matt, 2026-12-20).
 
     python3 tools/godot-splash.py            # v0.5.0-dev from build.zig.zon (the committed file)
-    python3 tools/godot-splash.py --commit   # adds +g<commit>, as tools/godot-desktop.sh does for exports
+    python3 tools/godot-splash.py --commit   # adds +g<commit> to a -dev or -beta version, as the export scripts do
     python3 tools/godot-splash.py --check    # exit 1 if godot/boot.png names another version
 
 Needs Pillow (uv run --with pillow python3 tools/godot-splash.py ... where it is missing).
@@ -29,7 +29,8 @@ KEY = "Version"  # PNG text chunk that records what was stamped
 def version_label(with_commit):
     version = package_version((ROOT / "build.zig.zon").read_text())
     text = f"v{version}"
-    if with_commit:
+    # A release (no -dev or -beta suffix) shows only its number (Matt, 2026-12-21).
+    if with_commit and "-" in version:
         commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
                                 capture_output=True, text=True, check=True).stdout.strip()
         text += f"+g{commit[:8]}"

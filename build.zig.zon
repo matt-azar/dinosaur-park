@@ -1,6 +1,6 @@
 .{
     .name = .dinosaur_park,
-    .version = "0.5.0-dev",
+    .version = "0.5.0",
     .fingerprint = 0x245eb456483261b5,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{},

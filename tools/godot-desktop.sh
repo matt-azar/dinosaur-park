@@ -104,7 +104,7 @@ OUT="$(cd "$OUT" && pwd)"
 touch "$ROOT/godot/export/.gdignore"
 
 stage_root="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-godot-desktop.XXXXXX")"
-# The boot plate carries the full version tag (v0.5.0-dev+g<commit>) in an
+# The boot plate carries the full version tag (v0.5.0-dev+g<commit>) in a dev
 # export, the committed one only the version (tools/godot-splash.py).
 cp "$ROOT/godot/boot.png" "$stage_root/boot.committed.png"
 trap 'cp "$stage_root/boot.committed.png" "$ROOT/godot/boot.png"; rm -rf -- "$stage_root"' EXIT
