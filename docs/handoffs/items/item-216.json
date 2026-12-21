@@ -11,5 +11,15 @@
   "paths": [
     "docs/handoffs/stalking-senses.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Matt's verdict on the video and numbers",
+  "checkpoint": {
+    "revision": "471d147cdf40b54ea665aef5f8ed98eab63fb19e",
+    "checks": "zig build test, tests/run_all.sh, 24 paired reserves"
+  },
+  "review": {
+    "by": "independent review subagent",
+    "summary": "Reviewed 51c0c65c, three hunting bugs found and fixed in this commit with tests, two limits recorded under Left",
+    "revision": "471d147cdf40b54ea665aef5f8ed98eab63fb19e"
+  }
 }
