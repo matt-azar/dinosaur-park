@@ -83,28 +83,24 @@ the stack (not changed here: `src/godot.zig` is not in this item).
    coexist, route tool keys, Tab, F1 and N past those windows.
 2. Quick save behind the Esc menu (1 line): 0.3.1 ignored F5 and F9 there. The
    save round trip test presses F5 with the menu open, so change both.
-3. Reserve, camp and missions (181 `known.tsv` lines, 8545b28d). Ranked by
-   how much play they break:
-   1. Pack open swallows keys (40 lines, every mode with a pack): 1-5, Q
-      and B close the pack, and C, Z, V, F1, F3, M and Tab do nothing. In
-      0.3.1 the pack stayed open and the keys still worked. In the summit
-      B also shows the raw error `MissionRestricted`.
-   2. Survival keys missing (38): L never lights the torch (17), T never
-      drinks from the canteen (16), X never eats cooked meat (5).
-   3. The camp fire (5): F beside a lit fire neither adds wood nor cooks.
-   4. Sleep (8): B in the open lies down but there is no rest view and the
-      speed stays 1 (prone: nothing). In the summit B is silent where 0.3.1
-      said "Not tired enough to sleep."
-   5. Missions (10): M does not toggle the minimap, Tab is silent where 0.3.1
-      said "No park view in a mission. Reach the flag."
-   6. The Reserve window (12): tool keys, I and Y close it (item-151, as the
+3. Reserve, camp and missions (181 `known.tsv` lines at 8545b28d, 38 on 2026-12-21). On
+   2026-12-21 ([backlog triage](backlog-triage.md)) the pack, survival-key,
+   camp-fire and mission Tab/B lines were fixed: with the pack open the keys
+   work and the pack stays open, T, L, X and F at a fire say what happened,
+   and Tab and B answer in a mission. Ranked, what remains:
+   1. Sleep (5): B in the open lies down but there is no rest view and the
+      speed stays 1 (prone: nothing).
+   2. Missions (7): M does not toggle the minimap (the mission map ignores
+      the setting).
+   3. The cabin: T and X drink and eat there, 0.3.1 ignored them (2, Ask Matt).
+   4. The Reserve window (12): tool keys, I and Y close it (item-151, as the
       park's windows).
-   7. Desk and deck (5): F1, F3 and V do nothing at the desk. F steps off a
+   5. Desk and deck (5): F1, F3 and V do nothing at the desk. F steps off a
       deck and E there says "Stand beside a vehicle".
-   8. Speed 2 and 3 do nothing inside the camp cabin (2).
-   9. F5 behind the Esc menu (4): quick save in the reserve and camp (as
+   6. Speed 2 and 3 do nothing inside the camp cabin (2).
+   7. F5 behind the Esc menu (4): quick save in the reserve and camp (as
       item 2), "Mission runs restart from the beginning." in missions.
-   10. Ask Matt (57): approved park changes reaching the new modes. Keys
+   8. Ask Matt (57): approved park changes reaching the new modes. Keys
        behind the Esc menu in the reserve, camp and summit (24), hints where
        0.3.1 was silent (F, R, and the animal's F, T and X: 27), Esc closing
        the pack, the Reserve window and the desk first (5), Next animal (Y)

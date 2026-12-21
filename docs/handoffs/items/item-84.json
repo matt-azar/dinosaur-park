@@ -7,5 +7,5 @@
   "handoff": "docs/handoffs/engine-release.md",
   "suits": "Codex",
   "after": "item-97",
-  "next": "Paused for 0.5.0 (Godot exports replace SDL desktop packaging; browser stays on the current Zig build until desktop 0.5.0 ships)."
+  "next": "Triage 2026-12-21: the 0.5.0 desktop downloads shipped from Godot exports. SDL packaging stays paused with item-97."
 }

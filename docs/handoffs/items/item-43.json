@@ -10,5 +10,6 @@
     "gpu",
     "fal"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Triage 2026-12-21: overlaps item-183 (generated trees, awaiting Matt's verdict) and item-207 (layered placement). Start only after Matt's item-183 verdict."
 }

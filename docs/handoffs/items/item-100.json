@@ -7,5 +7,5 @@
   "handoff": "docs/handoffs/geonomos.md",
   "suits": "Codex",
   "risk": "architecture",
-  "next": "Paused per Matt's 2026-12-18 decision: no agent time on Geonomos until Dinosaur Park 0.5.0 ships."
+  "next": "0.5.0 shipped on 2026-12-21, so the pause has ended, but Geonomos time still needs Matt's go (triage 2026-12-21, docs/handoffs/backlog-triage.md)."
 }

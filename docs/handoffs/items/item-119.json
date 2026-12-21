@@ -7,5 +7,5 @@
   "needs": [],
   "handoff": "docs/handoffs/item-119.md",
   "suits": "Codex",
-  "next": "Paused for 0.5.0 (keep the current Zig browser build until desktop 0.5.0 ships)."
+  "next": "Triage 2026-12-21: the 0.5.0 browser build is the Godot web export (item-204), so points 1 and 5 (Zig browser package) are superseded and point 7 is fixed (d2f312eb). Points 2-4 are unchecked in the Godot frontend. Point 6 (the showcase awards achievements) is Matt's call."
 }
