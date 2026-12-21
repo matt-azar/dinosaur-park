@@ -67,9 +67,22 @@ test "played flight: a Quetzalcoatlus takes off, flies, turns, survives a save, 
     try t.expect(std.math.hypot(after.x - before.x, after.z - before.z) > 15);
     // The test island is small for a glider: it is at the east edge by
     // now, so it turns away from it.
-    try fly(s, .{ .side = -1 }, 45);
+    try fly(s, .{ .side = -1 }, 44);
+    const was = played.input(s).yaw;
+    try fly(s, .{ .side = -1 }, 1);
     try t.expect(@abs(park.map.wrapPi(played.input(s).yaw - yaw)) > 0.5);
     try t.expect(@abs(park.map.wrapPi(played.body(s).?.heading - after.heading)) > 0.5);
+    // Matt (2026-12-21): the third-person view panned in steps on turns.
+    // Drawn between ticks, the view eases from the last tick's look to
+    // this one's, as the body does, instead of jumping once a tick.
+    {
+        const now = played.input(s).yaw;
+        const turned = park.map.wrapPi(now - was);
+        try t.expect(@abs(turned) > 0.01);
+        try t.expectApproxEqAbs(0, park.map.wrapPi(now - played.turnAhead(s, 0) - was), 1e-9);
+        try t.expectApproxEqAbs(turned * 0.5, played.turnAhead(s, 0.5), 1e-9);
+        try t.expectEqual(@as(f64, 0), played.turnAhead(s, 1));
+    }
 
     // A save made in the air opens in the air.
     try p.reload();

@@ -209,6 +209,16 @@ pub fn flying(s: *const Simulation) bool {
     const t = target(s) orelse return false;
     return t == .dinosaur and flight.flying(s, t.dinosaur);
 }
+/// A flyer turns the view with it once a tick (`stepAnimal`, the Ridge
+/// Lift mission), so a camera drawn between ticks would turn in steps.
+/// The part of the last tick's turn not yet reached at `alpha`, in
+/// radians, for the view to take off the look while the body eases round.
+pub fn turnAhead(s: *const Simulation, alpha: f64) f64 {
+    if (!flying(s)) return 0;
+    const d = row(s, target(s).?.dinosaur) orelse return 0;
+    const turn = park.map.wrapPi(d.heading - d.pheading);
+    return turn * (1 - std.math.clamp(alpha, 0, 1));
+}
 /// Whether it can take off now (a grown flyer on the ground).
 pub fn canFly(s: *const Simulation) bool {
     const t = target(s) orelse return false;

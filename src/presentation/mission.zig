@@ -117,11 +117,13 @@ pub fn camera(orbit: *Orbit, s: *Simulation) void {
     const look = played.input(s);
     const first = played.first(s);
     const base = geo.between(.{ d.px, d.py, d.pz }, .{ d.x, d.y, d.z }, s.time.alpha());
-    const yaw = as32(look.yaw + pi);
+    // Ease a flyer's turns between ticks, as the drawn body does.
+    const look_yaw = look.yaw - played.turnAhead(s, s.time.alpha());
+    const yaw = as32(look_yaw + pi);
     const pitch = as32(-look.pitch);
     const actor = animal.current(s) orelse return;
     const m = &park.world.get().map;
-    var eye = actor.eye(base, look.yaw, first, s.time.alpha());
+    var eye = actor.eye(base, look_yaw, first, s.time.alpha());
     eye[1] = @max(eye[1], as32(m.water_level) + 0.23);
     orbit.* = .{ .target = eye, .distance = 0, .extent = orbit.extent, .yaw = yaw, .pitch = pitch, .vertical_fov = 70 };
     if (first) return;
