@@ -3,7 +3,7 @@
   "goal": "Remake the props still built from code primitives (fruit, campfire, dropped pack, mission cairn, then the rest of the audit) as textured Blender models",
   "accept": "Each remade prop draws from a GLB in game, close up and far, within the mjapc Low triangle budget; the code shape stays only as the fallback",
   "rank": 40,
-  "state": "open",
+  "state": "claimed",
   "needs": [],
   "handoff": "docs/handoffs/standins-audit.md",
   "risk": "graphics",
@@ -11,5 +11,11 @@
   "checkpoint": {
     "revision": "97b232086bec2d61e5e0008a9d68381963c7a196",
     "checks": "Batch 5 (21 models, bridge placement from terrain, nest normals): tests/run_all.sh -q ENGINE PASS, models.py rebuild --check, zig build godot Debug; Showcase footbridges seen in the Godot frontend on llvmpipe; gull, fish, minigun, monitor, cab frames and highway parts seen only in Blender"
-  }
+  },
+  "mode": "manual",
+  "owner": "Claude@cloud-standins6",
+  "paths": [
+    "tools/blender/props/",
+    "assets/standalone/camp/"
+  ]
 }
