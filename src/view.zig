@@ -851,14 +851,12 @@ pub const Scene = struct {
             info.cash = book.cash;
             if (self.finances) |*panel| {
                 info.finances = panel.report(w.catalog.?.data(), book);
-                return info;
             }
         }
-        if (self.roster) |*panel| {
-            info.roster = panel.report(w);
-            return info;
-        }
-        if (self.inspector) |*panel| {
+        // A tool held beside Finances or Staff still shows its cursor,
+        // flyout and price (item-151).
+        if (self.roster) |*panel| info.roster = panel.report(w);
+        if (info.finances != null or info.roster != null) {} else if (self.inspector) |*panel| {
             info.visitors = panel.report(w);
             if (info.visitors.?.guest) |*guest| {
                 if (guest.phase == .assisted) guest.destination = "MEDIC REQUESTED";
