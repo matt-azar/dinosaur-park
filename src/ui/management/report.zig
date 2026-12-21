@@ -267,11 +267,11 @@ fn tastes(b: *Body, w: *const Simulation) !void {
 fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attendance.Forecast) !void {
     const data = w.catalog.?.data();
     const em15 = Canvas.button_size;
-    var buf: [360]u8 = undefined;
+    var buf: [440]u8 = undefined;
     try gate(b, w, guide);
     try Sales.tickets(b, w);
     if (b.c != null and b.c.?.window == null) {
-        try b.paragraph(0, b.w, try print(&buf, "Guests think about ${d:.0} is fair for an average visit. A higher ticket brings fewer guests. It nicks the rating only when the price is well above what the visit gave them. Guests deciding whether to come count the cheaper tickets, so a discount brings more families and seniors.", .{data.settings.fee_anchor}), em15, 25, 0x554b3f);
+        try b.paragraph(0, b.w, try print(&buf, "Guests think about ${d:.0} is fair for this park today. That rises with your dinosaurs and reviews. A higher ticket brings fewer guests. It nicks the rating only when the price is well above what the visit gave them. Guests deciding whether to come count the cheaper tickets, so a discount brings more families and seniors.", .{forecast.demand.fair_fee}), em15, 25, 0x554b3f);
         b.y += 26;
         try b.label(0, b.y, "Guests and rating, day by day", em15, teal);
         b.y += 26;
@@ -282,7 +282,7 @@ fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attend
         b.y += 26;
         try b.paragraph(0, b.w, "Prices apply to every building of that type, including new ones.", em15, 25, 0x554b3f);
     } else {
-        try b.paragraph(0, b.w, try print(&buf, "Guests think about ${d:.0} is fair for an average visit. A higher ticket brings fewer guests. The rating drops only if the price is well above what a guest got out of the visit. Discounts bring more families and seniors.", .{data.settings.fee_anchor}), 10, 25, dim);
+        try b.paragraph(0, b.w, try print(&buf, "Guests think about ${d:.0} is fair for this park today. That rises with your dinosaurs and reviews. A higher ticket brings fewer guests. The rating drops only if the price is well above what a guest got out of the visit. Discounts bring more families and seniors.", .{forecast.demand.fair_fee}), 10, 25, dim);
         b.y += 26;
         try b.text("Guests and rating, day by day", teal);
         if (b.visible(b.y, 121)) try history(b.c.?, b.x, b.y, b.w, w, 121);

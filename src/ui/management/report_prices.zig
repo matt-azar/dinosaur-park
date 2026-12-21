@@ -123,7 +123,7 @@ fn liveLotRow(b: *Body, w: *const Sim, choice: Choice, title: Text, fair: u32, c
         var tip: [280]u8 = undefined;
         var extra: [100]u8 = undefined;
         const suffix = if (count > 1) try print(&extra, " The price applies to all {d} of your {s} buildings.", .{ count, def.name }) else "";
-        @import("development.zig").hint(c, try print(&tip, "Guests think about ${d} is fair. Tourists and happy guests pay more. Above about 130% of fair most refuse, and that nicks the rating a little.{s}", .{ fair, suffix }));
+        @import("development.zig").hint(c, try print(&tip, "Guests think about ${d} is fair. Above that, every step up turns more of them away. Tourists and happy guests pay more. Far above fair most refuse, and that nicks the rating a little.{s}", .{ fair, suffix }));
     }
 }
 

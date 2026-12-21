@@ -205,6 +205,20 @@ fn preference(rng: *Rng, age: Age, kids: bool, mix: Mix) Taste {
     unreachable;
 }
 
+/// A visit has one budget that includes a ticket at the anchor price. A
+/// dearer ticket leaves less to spend inside, a cheaper one more, so the
+/// gate and the stands compete for the same money (2026-12-21).
+fn afterTicket(data: *const Data, age: Age, cash: u32, ticket: u32) u32 {
+    const s = &data.settings;
+    const share: f64 = switch (age) {
+        .adult => 1,
+        .child => s.child_ticket,
+        .senior => s.senior_ticket,
+    };
+    const planned: u32 = @intFromFloat(@round(s.fee_anchor * share));
+    return (cash + planned) -| ticket;
+}
+
 fn spending(rng: *Rng, age: Age, tourist: bool) u32 {
     if (age == .child) return @intCast(30 + rng.below(91));
     const cash = if (tourist) 500 + rng.below(2301) else 120 + rng.below(381);
@@ -258,7 +272,7 @@ pub fn rollSelected(data: *const Data, prices: *const Prices, sequence: u32, ind
             .male = male,
             .taste = preference(&rng, age, kids, mix),
             .ticket = prices.ticket(age),
-            .cash = spending(&rng, age, party.tourist),
+            .cash = afterTicket(data, age, spending(&rng, age, party.tourist), prices.ticket(age)),
             .hunger = rng.range(0, 0.35),
             .thirst = rng.range(0, 0.3),
             .bladder = rng.range(0, 0.3),
@@ -363,6 +377,7 @@ pub const Demand = struct {
     species: u16 = 0,
     attraction: f64 = 0,
     price_factor: f64 = 1,
+    fair_fee: f64 = 0,
     market_factor: f64 = 1,
     review_factor: f64 = 0.8,
     plain: f64 = 0,
@@ -487,11 +502,33 @@ pub fn countWithDetails(data: *const Data, herd: *const dinos.DinoBatch, cards: 
     }
 }
 
-/// Base draw before marketing and weather. Prices and reviews change the rate only.
+/// Base draw before marketing and weather. Reviews change the rate, prices
+/// the rate and the capacity.
 pub fn demand(data: *const Data, prices: *const Prices, herd: *const dinos.DinoBatch, gates: u8, rating: ?f64) Demand {
     var result: Demand = .{};
     countExhibits(data, herd, null, &result);
     return scale(data, prices, gates, rating, 1, result);
+}
+
+/// The adult ticket guests expect to pay. It starts from the anchor price
+/// and rises with what the park offers (its draw) and its reviews, so the
+/// best price grows as the park does. A new park with a few animals is
+/// worth about $250, a large park with a dozen species about $400.
+pub fn fairFee(data: *const Data, attraction: f64, rating: ?f64) f64 {
+    const offer = 0.85 + 0.25 * std.math.log2(1 + @max(0, attraction) / 40);
+    const reviews = 0.6 + 0.5 * std.math.clamp(rating orelse 0.8, 0, 1);
+    return data.settings.fee_anchor * std.math.clamp(offer * reviews, 0.6, 2);
+}
+
+/// Demand from the mean ticket against the fair one at the default child
+/// and senior shares. At the fair price guests come as usual. Each 10%
+/// above it loses about 12% of them, each 10% below gains as many, up to
+/// 20%. Discounts lower the mean and bring more guests.
+pub fn priceFactor(data: *const Data, prices: *const Prices, fair_fee: f64) f64 {
+    const s = &data.settings;
+    const share = (696 * s.child_ticket + 1500 + 279 * s.senior_ticket) / 2475;
+    const ratio = prices.mean() / @max(1, fair_fee * share);
+    return std.math.clamp(1 + 1.25 * (1 - ratio), 0.1, 1.2);
 }
 
 /// ParkSim.report applies marketing once before the same soft cap for both
@@ -502,12 +539,15 @@ pub fn scale(data: *const Data, prices: *const Prices, gates: u8, rating: ?f64, 
     const eased = if (plain <= rules.ease_from) plain else rules.ease_from + rules.ease_span * @log(1 + (plain - rules.ease_from) / rules.ease_span);
     const entrances: f64 = @floatFromInt(gates);
     const reviews = if (rating) |score| 0.4 + std.math.clamp(score, 0, 1) else 0.8;
-    result.price_factor = std.math.clamp(1.6 - prices.mean() / (data.settings.fee_anchor * 1.3), 0.1, 1.3);
+    result.fair_fee = fairFee(data, result.attraction, rating);
+    result.price_factor = priceFactor(data, prices, result.fair_fee);
     result.plain = plain * entrances;
     result.ease = eased / plain;
     result.market_factor = market;
     result.review_factor = reviews;
-    result.cap = @intFromFloat(eased * entrances);
+    // The ticket turns guests away at a full park too, so a park at its
+    // limit cannot raise the price for free (economy tuning, 2026-12-21).
+    result.cap = @intFromFloat(eased * entrances * result.price_factor);
     result.rate = (rules.base_rate + result.attraction * rules.rate_per_wow) * market * result.ease * entrances * reviews * result.price_factor;
     return result;
 }
@@ -562,7 +602,7 @@ test "party mix matches concessions and queued sizes survive a change of tick" {
                 .adult => if (party.tourist) .{ 500, 2800 } else .{ 120, 500 },
                 .senior => if (party.tourist) .{ 600, 3360 } else .{ 144, 600 },
             };
-            try t.expect(member.cash >= range[0] and member.cash <= range[1]);
+            try t.expect(member.cash >= afterTicket(data, member.age, range[0], member.ticket) and member.cash <= afterTicket(data, member.age, range[1], member.ticket));
             cash += member.cash;
             tickets += member.ticket;
         }
@@ -660,10 +700,13 @@ test "exhibit demand counts visible residents, variety, newborns, prices, review
     try t.expectEqual(0, demand(data, &prices, herd, 0, 1).cap);
     try t.expectEqual(0, demand(data, &prices, herd, 0, 1).rate);
     try t.expectEqual(2 * both.rate, demand(data, &prices, herd, 2, null).rate);
-    try t.expectEqual(both.rate * 0.5, demand(data, &prices, herd, 1, 0).rate);
+    // Poor reviews halve the rate and also lower the fair ticket.
+    const panned = demand(data, &prices, herd, 1, 0);
+    try t.expect(panned.fair_fee < both.fair_fee);
+    try t.expectApproxEqRel(both.rate * 0.5 * panned.price_factor / both.price_factor, panned.rate, 1e-12);
     prices.fee *= 3;
     const expensive = demand(data, &prices, herd, 1, null);
-    try t.expectEqual(both.cap, expensive.cap);
+    try t.expect(expensive.cap < both.cap);
     try t.expect(expensive.rate < both.rate);
     try t.expect(map.setEdge(0, 3 * fixture.side + 6, park.map.FENCE_NONE));
     try t.expectEqual(0, demand(data, &prices, herd, 1, null).displayed);
@@ -698,9 +741,9 @@ test "newborn discount uses release order and the strongest exhibit members coun
     d.dflags = park.animals.DF.DF_SICK;
     const draw = demand(&data, &prices, herd, 1, null);
     try t.expectApproxEqAbs(150 + 135 * 0.5 * 0.7, draw.attraction, 1e-10);
-    const plain = 1.5 + draw.attraction * 1.4;
+    const plain = (rules.base_cap + draw.attraction * rules.cap_per_wow) * draw.price_factor;
     try t.expect(draw.cap > 200 and @as(f64, @floatFromInt(draw.cap)) < @floor(plain));
-    try t.expect(draw.rate < (0.004 + draw.attraction * 0.005) * 0.8 * draw.price_factor);
+    try t.expect(draw.rate < (rules.base_rate + draw.attraction * rules.rate_per_wow) * 0.8 * draw.price_factor);
     d.flags = @floatFromInt(g.int(d.flags) | park.spatial.CARRIED);
     try t.expectEqual(150, demand(&data, &prices, herd, 1, null).attraction);
     d.flags = park.spatial.DEAD;

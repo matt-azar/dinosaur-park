@@ -213,6 +213,16 @@ fn room(s: *Sale, leader: Buyer, count: usize, tourist: bool, price: u32, fair: 
     s.served = mask(count);
 }
 
+/// Above the fair price some guests walk away even when they could pay:
+/// 15% at 10% over, 38% at 25% over. Pricing up trades sales for margin
+/// (economy tuning, 2026-12-21). Free counters never refuse.
+fn dearer(price: u32, fair: u32, seed: u64, kind: u16) bool {
+    if (fair == 0 or price <= fair) return false;
+    const over = dollars(price) / dollars(fair) - 1;
+    var random = rng.at(seed, 0, kind, 0x64656172);
+    return random.float() < @min(1, 1.5 * over);
+}
+
 /// Pure quote at a venue door. The host debits the leader once, then
 /// applies service to the selected members. No pointers escape the call.
 pub fn quote(data: *const Data, prices: *const Prices, kind: u16, service: Service, buyers: []const Buyer, tourist: bool, purse: u32, seed: u64) Sale {
@@ -240,7 +250,7 @@ pub fn quote(data: *const Data, prices: *const Prices, kind: u16, service: Servi
     }
     // The leader decides what the party will pay. Tours and attractions
     // need seats for everyone. Followers still opt in at free counters.
-    if (dollars(price) > leader.limit(fair, service, tourist)) {
+    if (dollars(price) > leader.limit(fair, service, tourist) or dearer(price, fair, seed, kind)) {
         s.reject(0, .too_expensive);
         return s;
     }

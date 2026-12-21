@@ -143,7 +143,7 @@ fn accounts(s: *const Sim, a: *const Analysis, e: *Exchange) void {
         .income => e.add("{s} operating income was ${d}, including ${d} in tickets, ${d} food and drinks, ${d} souvenirs, ${d} tours, ${d} museum, ${d} resort and ${d} rent.", .{ period, totals.income(), totals.get(.tickets), totals.get(.food), totals.get(.souvenirs), totals.get(.tours), totals.get(.museum), totals.get(.resort), totals.get(.staff_rent) }),
         .costs => {
             e.add("{s} operating costs were ${d}. Construction used ${d}, eggs ${d} and research ${d} separately.", .{ period, totals.expenses(), totals.get(.construction), totals.get(.incubation), totals.get(.research) });
-            if (!last) e.add(" Daily payroll is ${d}, upkeep ${d}, transport ${d} and campaigns ${d}.", .{ bill.salaries, bill.upkeep, bill.transport, s.visits.market.cost(s.time.tick) });
+            if (!last) e.add(" Daily payroll is ${d}, upkeep ${d}, transport ${d} and campaigns ${d}.", .{ bill.salaries, bill.upkeep, bill.transport, s.visits.market.cost(s.time.tick, @import("../economy/marketing.zig").reach(s)) });
         },
         .how_money => {
             const d = @import("../visitors/visitor_people.zig").report(s);

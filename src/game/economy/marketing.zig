@@ -28,6 +28,23 @@ comptime {
     }
 }
 
+/// A day of a campaign at a given reach.
+pub fn price(a: AudienceInfo, scale: f64) u32 {
+    return @intFromFloat(@round(@as(f64, @floatFromInt(a.cost)) * @max(1, scale)));
+}
+
+/// Campaigns cost more as the park's audience grows: the listed price up to
+/// $20,000 of ticket sales a day, then in proportion to yesterday's sales.
+/// A campaign adds a share of the crowd, so a large park pays for a larger
+/// one (economy tuning, 2026-12-21).
+pub fn reach(s: *const Simulation) f64 {
+    const e = s.economy orelse return 1;
+    const days = e.history.rows();
+    if (days.len == 0) return 1;
+    const sold: f64 = @floatFromInt(days[days.len - 1].totals.get(.tickets));
+    return @max(1, sold / 20_000);
+}
+
 pub const durations = [_]u8{ 3, 7, 14 };
 pub const launch_cost = 6000;
 pub const launch_lead = 3;
@@ -60,7 +77,9 @@ const Run = struct {
         const days = @as(f64, @floatFromInt(day));
         const elapsed: f64 = @floatFromInt(tick -| run.start);
         const fade: f64 = @floatFromInt(tick -| run.end);
-        return @min(1.0, 2 * elapsed / days) * @max(0.0, 1 - fade / (3 * days));
+        // Paid days carry the effect. It fades within a day of the end
+        // (three days until 2026-12-21, which made short runs free).
+        return @min(1.0, 2 * elapsed / days) * @max(0.0, 1 - fade / days);
     }
 };
 
@@ -184,10 +203,11 @@ pub const State = struct {
         const c = self.campaigns[@backingInt(a)] orelse return 0;
         return c.strength(tick, day);
     }
-    pub fn cost(self: *const State, tick: u64) u32 {
+    /// Today's campaign bill at the park's `reach`.
+    pub fn cost(self: *const State, tick: u64, scale: f64) u32 {
         var total: u32 = 0;
         for (audiences) |a| if (self.running(a.id, tick)) {
-            total += a.cost;
+            total += price(a, scale);
         };
         return total;
     }
@@ -213,7 +233,7 @@ pub const State = struct {
         return switch (l.result) {
             .announced => 1,
             .on => 1.5,
-            .flop => 1.25,
+            .flop => 1,
         };
     }
     pub fn campaignDraw(self: *const State, tick: u64, day: u64) f64 {
@@ -288,7 +308,7 @@ pub fn quote(s: *const Simulation, r: Request) !Quote {
         .campaign => |c| blk: {
             if (m.running(c.audience, now)) return error.CampaignRunning;
             if (!s.buildings.open) return error.ParkClosed;
-            break :blk .{ .cost = audiences[@backingInt(c.audience)].cost, .id = @tagName(c.audience) };
+            break :blk .{ .cost = price(audiences[@backingInt(c.audience)], reach(s)), .id = @tagName(c.audience) };
         },
         .stop => |a| blk: {
             if (!m.running(a, now)) return error.NoCampaign;
@@ -350,6 +370,7 @@ fn morning(s: *Simulation, days: u64, unpaid: *[audiences.len]u32) !void {
     const m = &s.visits.market;
     const now = s.time.tick;
     m.mascot_rep = 0;
+    const scale = reach(s);
     for (&m.campaigns, audiences) |*maybe, a| {
         const c = maybe.* orelse continue;
         if (now >= c.end) {
@@ -357,10 +378,11 @@ fn morning(s: *Simulation, days: u64, unpaid: *[audiences.len]u32) !void {
             continue;
         }
         if (now == c.start) continue;
-        const line = economy.Line{ .category = .marketing, .amount = a.cost };
-        if (s.economy.?.cash < a.cost) {
+        const bill = price(a, scale);
+        const line = economy.Line{ .category = .marketing, .amount = bill };
+        if (s.economy.?.cash < bill) {
             maybe.*.?.end = now;
-            unpaid[@backingInt(a.id)] = a.cost;
+            unpaid[@backingInt(a.id)] = bill;
             continue;
         }
         try s.economy.?.check(line);
@@ -435,16 +457,16 @@ pub fn inspect(s: *const Simulation, d: arrivals.Demand, out: *std.Io.Writer) !v
     const m = &s.visits.market;
     const now = s.time.tick;
     const day = economy.dayTicks(data);
-    try out.print("DEMAND attraction={d:.3} plain={d:.2} ease={d:.4} price={d:.4} reviews={d:.4} marketing={d:.4} weather={d:.4}\n", .{
-        d.attraction, d.plain, d.ease, d.price_factor, d.review_factor, d.market_factor, d.storm_factor,
+    try out.print("DEMAND attraction={d:.3} plain={d:.2} ease={d:.4} price={d:.4} fair={d:.0} reviews={d:.4} marketing={d:.4} weather={d:.4}\n", .{
+        d.attraction, d.plain, d.ease, d.price_factor, d.fair_fee, d.review_factor, d.market_factor, d.storm_factor,
     });
     try out.print("MARKETING reputation={d:.2} target={d:.2} rating={s} daily={d} campaigns={d:.3} billboards={d:.3} launch={d:.3} mascot={s} pull={d:.3}\n", .{
-        m.reputation,                                             m.target,       m.ratingWord(), m.cost(now), m.campaignDraw(now, day), billboardDraw(s.buildings.count(data, .billboard, now)), m.launchFactor(),
+        m.reputation,                                             m.target,       m.ratingWord(), m.cost(now, reach(s)), m.campaignDraw(now, day), billboardDraw(s.buildings.count(data, .billboard, now)), m.launchFactor(),
         if (m.mascot) |index| data.species[index].id else "none", m.mascotPull(),
     });
     for (m.campaigns, audiences) |maybe, a| if (maybe) |c| {
         try out.print("CAMPAIGN audience={s} running={} left={d} strength={d:.4} cost={d} start={d} end={d}\n", .{
-            @tagName(a.id), now < c.end, m.daysLeft(a.id, now, day), c.strength(now, day), a.cost, c.start, c.end,
+            @tagName(a.id), now < c.end, m.daysLeft(a.id, now, day), c.strength(now, day), price(a, reach(s)), c.start, c.end,
         });
     };
     if (m.launch) |l| try out.print("LAUNCH day={d} kind={s} key={s} status={s} ready={}\n", .{

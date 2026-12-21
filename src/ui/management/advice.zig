@@ -528,7 +528,7 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .campaign_ended => if (n > 0)
             try print(buf, "The campaign for {s} stopped. The park could not pay today's ${d} fee.", .{ label, n })
         else
-            try print(buf, "The campaign for {s} ended. Its effect fades over three days.", .{label}),
+            try print(buf, "The campaign for {s} ended. Its effect fades within a day.", .{label}),
         .headline => try print(buf, "{s} Reputation {s}{d}.", .{ headline(raw), if (n > 0) @as(Text, "+") else "", n }),
         .marketing => try print(buf, "Marketing changed. {s}.", .{label}),
         else => "There is a new park report.",

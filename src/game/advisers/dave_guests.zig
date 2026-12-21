@@ -71,14 +71,15 @@ fn marketing(s: *const Sim, a: *const Analysis, e: *Exchange) void {
     for (market.audiences, audiences) |row, aliases| {
         if (!a.any(aliases)) continue;
         const duration = a.firstNumber() orelse 7;
-        if (duration != 3 and duration != 7 and duration != 14) return e.add("Campaigns last 3, 7 or 14 days. {s} costs ${d} a day.", .{ row.name, row.cost });
-        e.add("{s} costs ${d} a day, ${d} over {d} days. We pay at the start and each morning while active. A partial day can add a payment. ", .{ row.name, row.cost, duration * row.cost, duration });
+        if (duration != 3 and duration != 7 and duration != 14) return e.add("Campaigns last 3, 7 or 14 days. {s} costs ${d} a day.", .{ row.name, market.price(row, market.reach(s)) });
+        const daily = market.price(row, market.reach(s));
+        e.add("{s} costs ${d} a day, ${d} over {d} days. We pay at the start and each morning while active. A partial day can add a payment. ", .{ row.name, daily, duration * daily, duration });
         if (m.running(row.id, tick)) e.add("The current run has {d} days left at {d:.0}% strength.", .{ m.daysLeft(row.id, tick, day), 100 * m.strength(row.id, tick, day) }) else if (!s.buildings.open) e.add("Open the park first.", .{}) else e.add("It can bring up to {d:.0}% more visitors after half a day.", .{100 * row.draw});
         if (duration == 7) linkPromotion(s, e, .campaign, row.id);
         return;
     }
-    e.add("We spend ${d} a day on campaigns. Reputation is {d:.0}/100. Marketing multiplies attendance by {d:.2}. ", .{ m.cost(tick), m.reputation, market.drawFactor(s) });
-    if (a.any("campaigns campaign advertising ads advertise")) for (market.audiences) |row| e.add("{s} ${d} per day. ", .{ row.name, row.cost });
+    e.add("We spend ${d} a day on campaigns. Reputation is {d:.0}/100. Marketing multiplies attendance by {d:.2}. ", .{ m.cost(tick, market.reach(s)), m.reputation, market.drawFactor(s) });
+    if (a.any("campaigns campaign advertising ads advertise")) for (market.audiences) |row| e.add("{s} ${d} per day. ", .{ row.name, market.price(row, market.reach(s)) });
     if ((a.firstNumber() orelse 7) == 7) linkPromotion(s, e, .campaign, null);
 }
 

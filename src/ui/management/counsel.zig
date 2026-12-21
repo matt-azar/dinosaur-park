@@ -478,7 +478,7 @@ fn campaigns(b: *Body, s: *const Sim) !void {
         const power = m.strength(a.id, now, day);
         const running = m.running(a.id, now);
         try b.label(0, b.y + 4, a.name, em15, ink);
-        try b.label(114, b.y + 4, try print(&buf, "{s} a day", .{hud.dollars(&money, a.cost)}), em15, ink);
+        try b.label(114, b.y + 4, try print(&buf, "{s} a day", .{hud.dollars(&money, market.price(a, market.reach(s)))}), em15, ink);
         if (narrow) b.y += 27;
         const offset: f32 = if (narrow) 0 else 218;
         if (running) {
@@ -501,7 +501,7 @@ fn campaigns(b: *Body, s: *const Sim) !void {
         }
         b.y += 34;
     }
-    try b.text(try print(&buf, "Running now for {s} a day.", .{hud.dollars(&money, m.cost(now))}), 0x554b3f);
+    try b.text(try print(&buf, "Running now for {s} a day.", .{hud.dollars(&money, m.cost(now, market.reach(s)))}), 0x554b3f);
     const mix = info.mix(s);
     if (mix.visitors > 0) try b.text(try print(&buf, "Among today's guests, {d}% are children, {d}% seniors and {d}% wealthy.", .{ mix.share(mix.kids), mix.share(mix.seniors), mix.share(mix.wealthy) }), 0x554b3f);
 }

@@ -303,11 +303,11 @@ test "open-operate all 18 campaigns charge and quote the first day only when eli
             _ = try market.apply(s, req, 0);
             const ads = &s.visits.market;
             try t.expectEqual(n, ads.daysLeft(ad.id, s.time.tick, days));
-            try t.expectEqual(ad.cost, ads.cost(s.time.tick));
+            try t.expectEqual(ad.cost, ads.cost(s.time.tick, 1));
             try t.expectError(error.CampaignRunning, market.apply(s, req, 0));
             try t.expectEqual(balance - ad.cost, s.economy.?.cash);
             _ = try market.apply(s, .{ .stop = ad.id }, 0);
-            try t.expectEqual(0, ads.cost(s.time.tick));
+            try t.expectEqual(0, ads.cost(s.time.tick, 1));
         }
     }
     try t.expectEqual(initial - 25500, s.economy.?.cash);
@@ -694,7 +694,7 @@ test "open-operate an unready launch disappoints arriving families, a completed 
         s.time.tick = tick;
         try market.advance(s);
         try t.expectEqual(if (ready) market.LaunchResult.on else market.LaunchResult.flop, m.launch.?.result);
-        try t.expectEqual(if (ready) @as(f64, 1.5) else 1.25, m.launchFactor());
+        try t.expectEqual(if (ready) @as(f64, 1.5) else 1, m.launchFactor());
         var headline = false;
         for (m.press) |row| if (row) |news| {
             if (news.event == .launch or news.event == .flop) {
@@ -727,10 +727,10 @@ test "open-operate promotion fades and the last thirty headlines survive a resta
     s.time.tick = stop;
     _ = try market.apply(s, .{ .stop = .seniors }, 0);
     const run = m.campaigns[@backingInt(market.Audience.seniors)].?;
-    try t.expectEqual(0, m.cost(stop));
+    try t.expectEqual(0, m.cost(stop, 1));
     try t.expectEqual(1, run.strength(stop, day));
-    try t.expectApproxEqAbs(2.0 / 3.0, run.strength(stop + day, day), 0.000001);
-    try t.expectEqual(0, run.strength(stop + 3 * day, day));
+    try t.expectApproxEqAbs(0.5, run.strength(stop + day / 2, day), 0.000001);
+    try t.expectEqual(0, run.strength(stop + day, day));
     // Exercise the same serialized state with a campaign that started
     // and stopped this morning, without advancing other park systems.
     s.time.tick = tick;

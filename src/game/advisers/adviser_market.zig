@@ -55,8 +55,9 @@ pub fn mostPopular(s: *const Sim) ?u16 {
 
 const List = @import("advisers.zig").List;
 
-fn campaign(l: *List, audience: market.Audience, priority: u8, comptime reason: Text, args: anytype) void {
+fn campaign(s: *const Sim, l: *List, audience: market.Audience, priority: u8, comptime reason: Text, args: anytype) void {
     const offer = market.audiences[@backingInt(audience)];
+    const daily = market.price(offer, market.reach(s));
     const score: f64 = if (priority == 2) 3 else switch (audience) {
         .families => 0.5,
         .wealthy => 0.45,
@@ -64,7 +65,7 @@ fn campaign(l: *List, audience: market.Audience, priority: u8, comptime reason: 
         .seniors => 0.3,
         else => unreachable,
     };
-    l.scored(.campaign, @backingInt(audience), priority, score, .{}, .{ .campaign = audience }, offer.cost, reason ++ " Run a seven-day {s} campaign at ${d} a day, starting now.", args ++ .{ offer.name, offer.cost });
+    l.scored(.campaign, @backingInt(audience), priority, score, .{}, .{ .campaign = audience }, daily, reason ++ " Run a seven-day {s} campaign at ${d} a day, starting now.", args ++ .{ offer.name, daily });
 }
 
 fn announce(s: *const Sim, l: *List, i: u16) bool {
@@ -96,7 +97,7 @@ pub fn survey(s: *const Sim, l: *List) bool {
     const state = &s.visits.market;
     const now = s.time.tick;
     const guests = mix(s);
-    const quiet = state.cost(now) == 0;
+    const quiet = state.cost(now, 1) == 0;
     const low = state.reputation < 35 and quiet;
     const play = s.buildings.count(data, .play, now) > 0;
     var rooms: u32 = 0;
@@ -131,20 +132,20 @@ pub fn survey(s: *const Sim, l: *List) bool {
         var copy: [196]u8 = undefined;
         const loss = 100 * (1 - state.repFactor());
         if (recent) |news| {
-            campaign(l, fit, 2, "Reputation fell to {d:.0} after “{s}”. That costs us {d:.0}% of our usual visitors.", .{ state.reputation, headline(s, news, &copy) catch "Bad press", loss });
+            campaign(s, l, fit, 2, "Reputation fell to {d:.0} after “{s}”. That costs us {d:.0}% of our usual visitors.", .{ state.reputation, headline(s, news, &copy) catch "Bad press", loss });
         } else {
-            campaign(l, fit, 2, "Reputation is down to {d:.0} and costing us {d:.0}% of our usual visitors. Advertising helps recover it.", .{ state.reputation, loss });
+            campaign(s, l, fit, 2, "Reputation is down to {d:.0} and costing us {d:.0}% of our usual visitors. Advertising helps recover it.", .{ state.reputation, loss });
         }
     }
     if (guests.visitors >= 30) {
         if (play and !state.running(.families, now) and 100 * guests.kids < 22 * guests.visitors)
-            campaign(l, .families, 0, "We have play areas but just {d}% of our {d} day guests are children.", .{ guests.share(guests.kids), guests.visitors });
+            campaign(s, l, .families, 0, "We have play areas but just {d}% of our {d} day guests are children.", .{ guests.share(guests.kids), guests.visitors });
         if (2 * free > rooms and !state.running(.wealthy, now))
-            campaign(l, .wealthy, 0, "We have {d} empty hotel rooms out of {d}. Wealthier tourists are more likely to stay.", .{ free, rooms });
+            campaign(s, l, .wealthy, 0, "We have {d} empty hotel rooms out of {d}. Wealthier tourists are more likely to stay.", .{ free, rooms });
         if (quiet and hunters >= 2)
-            campaign(l, .thrill, 0, "We have {d} carnivore species on show. Thrill-seekers come to see them.", .{hunters});
+            campaign(s, l, .thrill, 0, "We have {d} carnivore species on show. Thrill-seekers come to see them.", .{hunters});
         if (book.prices.senior < 0.75 and !state.running(.seniors, now) and 10 * guests.seniors < guests.visitors)
-            campaign(l, .seniors, 0, "Seniors pay {d:.0}% of the adult ticket but make up only {d}% of day guests.", .{ 100 * book.prices.senior, guests.share(guests.seniors) });
+            campaign(s, l, .seniors, 0, "Seniors pay {d:.0}% of the adult ticket but make up only {d}% of day guests.", .{ 100 * book.prices.senior, guests.share(guests.seniors) });
     }
     if (state.launch == null and book.cash >= market.launch_cost) launch(s, l);
     if (state.mascot == null and book.cash >= 2 * market.mascot_cost and @import("adviser_review.zig").building(s, "souvenir_shop") != null) {
