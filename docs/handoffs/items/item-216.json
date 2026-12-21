@@ -1,0 +1,15 @@
+{
+  "title": "Allosaurus stalking trial on shared senses",
+  "goal": "Prey notice hunters by sight, scent and sound, and Allosaurus stalks through cover and downwind",
+  "accept": "Twelve paired reserves: at least 45% of Allosaurus stalks reach a rush, total kills within 25%, no extra starvation, and a video that shows the stalk",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/stalking-senses.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-senses",
+  "paths": [
+    "docs/handoffs/stalking-senses.md"
+  ],
+  "risk": "simulation"
+}
