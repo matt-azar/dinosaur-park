@@ -1,0 +1,15 @@
+{
+  "title": "Animal calls and roars with real effects",
+  "goal": "F makes the played animal call or roar, and animals that hear it react",
+  "accept": "Herd members answer, rivals leave a carcass or back down, prey flees, hungry hunters come to look, in parks, reserves and animal missions",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/animal-calls.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-calls",
+  "paths": [
+    "docs/handoffs/animal-calls.md"
+  ],
+  "risk": "simulation"
+}
