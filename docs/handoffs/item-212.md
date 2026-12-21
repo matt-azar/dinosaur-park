@@ -1,6 +1,6 @@
 # Model draw slots decided in Zig
 
-Status: open
+Status: done
 
 Claude@cloud-drawslots, December 21, 2026. Item-212, the `_draw_models` part of [optimization sweep](optimization-sweep.md) item 13. Matt said "Do this" to: time the per-model draw loop on Huge, stop if under 1 ms, otherwise move the per-slot decision into Zig with the look unchanged.
 
@@ -23,6 +23,10 @@ Claude@cloud-drawslots, December 21, 2026. Item-212, the `_draw_models` part of 
 The Zig part (`host.model_slots()`, rows built and compared) is 0.08-0.10 ms of the 0.7. The rest is real work: about 33 slots a frame (animals, people, vehicles) send new rows and about 31 move their first row, each a `multimesh_set_buffer` or two `set_shader_parameter` calls. The Huge empty reserve stays cheap because few slots are in view. A built Huge park would cost like the Showcase by slots in view, not by map size. Not measured on `dellpc`, `mjapc` or `omarchy`.
 
 Look: `--shots` of street, overview and first_person (Medium) before and after are pixel-identical (0 changed pixels).
+
+One change on purpose: with models off (`c[58]`) the old loop reset `shown` only for slots with a caster twin, so a slot without one stayed hidden after models came back. Now every slot shows again.
+
+Review: an independent Claude review of `4b3384f` found no bugs (keys, empty parts, materials and `--shots`, released meshes, id reuse, `gpu_cost.gd`, `shader_warm.gd`, the `Draw` cast).
 
 ## Choices made
 

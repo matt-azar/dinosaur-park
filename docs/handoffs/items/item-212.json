@@ -3,20 +3,18 @@
   "goal": "Only changed model draw slots reach GDScript each frame, the look unchanged (optimization sweep item 13)",
   "accept": "Busy Showcase view: _draw_models under 1 ms where it was 2.3-4.3 ms in cloud; shots identical; godot_host gates pass",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-212.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-drawslots",
-  "paths": [
-    "src/godot/model_slots.zig",
-    "godot/scripts/gpu_cost.gd",
-    "build.zig"
-  ],
   "risk": "graphics",
-  "next": "graphics review; timing on Matt's machines",
   "checkpoint": {
-    "revision": "b4eaf78fbb1ac70b1c559152201d92d174928d7c",
-    "checks": "zig build test (park flake passed on rerun); tests/run_all.sh -q ENGINE PASS; godot_host m3/flow PASS lines (ALSA only); shots identical; Showcase _draw_models 2.3-2.5 -> 0.7 ms cloud"
-  }
+    "revision": "4b3384fc2c0a0905e33f5e667e4b31661188348c",
+    "checks": "zig build test; run_all -q ENGINE PASS; godot_host m3/flow PASS (ALSA only); shots identical; 2.3-2.5 -> 0.7 ms cloud"
+  },
+  "review": {
+    "by": "Claude@cloud-drawslots-review",
+    "summary": "No bugs; behavior matches the old loop; models-off reshow is a fix",
+    "revision": "4b3384fc2c0a0905e33f5e667e4b31661188348c"
+  },
+  "completed_by": "Claude@cloud-drawslots"
 }
