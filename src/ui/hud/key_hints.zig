@@ -79,6 +79,7 @@ const lurker_rows = [_]Row{
     one(.sink, "Sink or rise"),
     .{ .keys = &.{.bite}, .text = "Lunge, bite or let go", .click = true },
     one(.eat, "Eat or fish"),
+    one(.use, "Call"),
     one(.inspect, "Inspect"),
     one(.run, "Swim fast or run"),
     one(.sleep, "Sleep"),
