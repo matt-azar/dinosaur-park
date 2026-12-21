@@ -1,0 +1,18 @@
+{
+  "title": "Open 0.3 saves from the Load screen",
+  "goal": "0.3 parks and reserves in the old saves folder can be imported from the Load park window and opened in 0.5.0, with one converter shared by the game and the command line",
+  "accept": "A 0.3 save in the user data saves folder shows in Load park, imports into a slot, loads and advances; the converter lives only in Zig",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/legacy-import.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-legacy",
+  "paths": [
+    "src/import_park.zig",
+    "tools/import_park.py",
+    "docs/import-saves.md",
+    "docs/handoffs/legacy-import.md"
+  ],
+  "risk": "saves"
+}
