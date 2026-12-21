@@ -482,7 +482,9 @@ func step(host_node: Node, covered: bool = false) -> bool:
 		TexLib.warm_up()
 		_spawn_specks(host_node)
 		_states.clear()
-		for other: bool in ([false] if _unshadowed else [true, false]):
+		# The browser compiles every visit (no program cache): only the
+		# park's own shadow mode here, the other one on first use.
+		for other: bool in ([false] if _unshadowed or OS.has_feature("web") else [true, false]):
 			for lit: bool in [true, false]:
 				_states.append({"other": other, "lit": lit})
 		_state = 0

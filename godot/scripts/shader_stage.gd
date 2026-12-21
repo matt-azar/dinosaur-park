@@ -38,6 +38,7 @@ var _shown := 0
 var _batch := 1
 var _last_us := 0
 var _start_us := 0
+var _delay := 6 if OS.has_feature("web") else 0
 var _longest_ms := 0.0
 var _usual_ms := 0.0
 var _longest_at := ""
@@ -70,6 +71,11 @@ func step(host_node: Node, c: PackedFloat32Array) -> bool:
 		if DisplayServer.get_name() == "headless":
 			_done = true
 			return false
+		if _delay > 0:
+			# Browser: draw the title's own first frames (each compiles for
+			# seconds) before the warm-up adds its own compiles.
+			_delay -= 1
+			return true
 		_build(host_node, c)
 		_start_us = now
 		_last_us = now
@@ -186,13 +192,18 @@ func _build(host_node: Node, c: PackedFloat32Array) -> void:
 	# host.shadow_mode); none on Low. Outdoors the fog always has some sun scatter, day and night
 	# (host.SUN_SCATTER_FLOOR); indoors there is no sun and no scatter. Each
 	# with no warm-up light, the point light, the spot light and both.
+	# The browser cannot keep compiled programs between visits, so it compiles
+	# only the outdoor states with no extra light or both lights here; the
+	# rest compile the first time play needs them (a one-off hitch).
+	var browser := OS.has_feature("web")
 	var maps: Array = [-1] if _level <= 0 else ([DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS] if _level >= 3 else [DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS])
 	var skies: Array[Dictionary] = []
 	for m in maps:
 		skies.append({"sun": true, "map": m, "scatter": true})
-	skies.append({"sun": false, "map": -1, "scatter": false})
+	if not browser:
+		skies.append({"sun": false, "map": -1, "scatter": false})
 	for sky in skies:
-		for lights in 4:
+		for lights in ([0, 3] if browser else [0, 1, 2, 3]):
 			var st := sky.duplicate()
 			st.omni = lights & 1 != 0
 			st.spot = lights & 2 != 0
