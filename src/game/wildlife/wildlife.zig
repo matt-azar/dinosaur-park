@@ -627,7 +627,7 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         const d = k.dinoRow(i);
         const w = &b.plans[i].wild;
         const h = p.registry.handle(.dinosaur, i).?;
-        try out.print("dinosaur {d}:{d} {s} #{d:.0} {s} age {d:.2}/{d:.2} health {d:.3} comfort {d:.3} genome {d:.2} parents {d}/{d} band {d} group {d} breeding {s} sterile {} requested {} sick {} escaped {} name {s}\n", .{ i, h.generation, species[w.species].id, d.number, if (d.has(sp.MALE)) @as([]const u8, "male") else "female", d.age, d.life, d.health, w.comfort, w.genome, w.mother, w.sire, w.band, w.group_size, @tagName(w.breeding), w.sterile, w.spay_wanted, @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0, escaped(s, h), w.label() });
+        try out.print("dinosaur {d}:{d} {s} #{d:.0} {s} age {d:.2}/{d:.2} health {d:.3} comfort {d:.3} genome {d:.2} parents {d}/{d} band {d} group {d} state {s} fatigue {d:.3} breeding {s} sterile {} requested {} sick {} escaped {} name {s}\n", .{ i, h.generation, species[w.species].id, d.number, if (d.has(sp.MALE)) @as([]const u8, "male") else "female", d.age, d.life, d.health, w.comfort, w.genome, w.mother, w.sire, w.band, w.group_size, std.enums.tagName(@import("../dinosaurs/behavior.zig").State, @import("../dinosaurs/behavior.zig").state(d)) orelse "other", b.plans[i].fatigue, @tagName(w.breeding), w.sterile, w.spay_wanted, @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0, escaped(s, h), w.label() });
     }
     const side: u32 = @intCast(park.world.get().map.n);
     for (b.ecology.nests.items) |nest| {

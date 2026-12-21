@@ -13,6 +13,7 @@ const data = @import("../../core/assets/model_data.zig");
 const geo = @import("../rendering/mesh.zig");
 const math = @import("dino_math.zig");
 const motion = @import("dino_motion.zig");
+const Lie = @import("dino_rest.zig").Lie;
 const Vec = data.Vec;
 const Joint = math.Joint;
 const Quat = shared.Quat;
@@ -286,6 +287,8 @@ pub const Rig = struct {
     run: *const data.Clip,
     tracks: shared.Rig,
     fallen: @import("dino_fall.zig").Rest,
+    /// Null for the pterosaur, which rests on its folded wings.
+    lie: ?Lie,
     /// A flyer's gliding pose (the GLB's "fly" clip), on the same mesh that
     /// walks (Matt, 2026-12-20: one Quetzalcoatlus model for both).
     glide: ?Glide = null,
@@ -455,6 +458,7 @@ pub const Rig = struct {
         }
         var rig = Rig{
             .fallen = undefined,
+            .lie = if (profile.feet == .rear_toes) null else .init(tracks.bones, tracks.arms, global[0..bones.len], hip, model.vertices),
             .profile = profile,
             .head_height = global[head].position[1],
             .muzzle = bounds.point(bones[head].inverse_bind, nose),
@@ -491,6 +495,38 @@ pub const Rig = struct {
             };
         };
         return rig;
+    }
+
+    /// Slide the feet of a lying animal until its knees and elbows clear
+    /// the ground, along the slope it lies on.
+    fn foldLegs(self: *const Rig, state: *const State, in: Input, joints: []const Joint, goals: *[4]Vec, tuck: f32) void {
+        const size: f32 = @floatCast(in.size);
+        const yaw: f32 = @floatCast(in.heading);
+        const ground = struct {
+            fn at(input: Input, turn: f32, scale: f32, v: Vec) f32 {
+                const p = geo.local(input.position, turn, geo.mul(v, scale));
+                return input.floor(p[0], p[2]) / scale;
+            }
+        }.at;
+        const near: f32 = @floatCast(state.planted);
+        for (self.legs, goals[0..self.legs.len], 0..) |leg, *goal, k| {
+            const from = joints[leg.thigh].position;
+            const lengths = [2]f32{
+                math.length(geo.sub(joints[leg.shin].position, from)),
+                math.length(geo.sub(joints[leg.foot].position, joints[leg.shin].position)),
+            };
+            const way: f32 = if (k >= 2) -1 else 1;
+            const here = ground(in, yaw, size, goal.*);
+            const step = lengths[0];
+            const grade = near * (ground(in, yaw, size, geo.add(goal.*, .{ 0, 0, way * step })) - here) / step;
+            const clear = goal[1] - leg.sole + 0.18 * self.hip32();
+            const shift = way * tuck * Lie.slide(from, goal.*, lengths, way, grade, clear);
+            goal[2] += shift;
+            goal[1] += near * (ground(in, yaw, size, goal.*) - here);
+        }
+    }
+    fn hip32(self: *const Rig) f32 {
+        return @floatCast(self.hip);
     }
 
     /// The gliding pose, blended from the folded rest pose by `open` (0 on
@@ -544,7 +580,10 @@ pub const Rig = struct {
     /// The pterosaur's second tail joint sits among its toes. In the
     /// temporary upload copy, let each hind toe follow its own foot.
     /// Keep all original weights at and above the ankle.
+    /// The other models' thighs also pull on the back and rump, which a
+    /// deep crouch folds in behind the hips.
     pub fn fitSkin(self: *const Rig, upload: std.mem.Allocator, model: *data.Model) !void {
+        if (self.lie != null) return self.freeRump(upload, model);
         if (self.profile.feet != .rear_toes or self.legs.len != 4) return;
         const vertices = try upload.dupe(data.Vertex, model.vertices);
         for (vertices) |*v| {
@@ -564,6 +603,42 @@ pub const Rig = struct {
             }
         }
         model.vertices = vertices;
+    }
+
+    /// Give the body back the skin that lies well away from the thigh.
+    fn freeRump(self: *const Rig, upload: std.mem.Allocator, model: *data.Model) !void {
+        const vertices = try upload.dupe(data.Vertex, model.vertices);
+        for (vertices) |*v| v.* = self.freed(v.*);
+        model.vertices = vertices;
+    }
+    pub fn freed(self: *const Rig, given: data.Vertex) data.Vertex {
+        var v = given;
+        if (self.lie == null) return v;
+        for (self.legs[0..2]) |leg| {
+            const thigh = for (v.joints, v.weights, 0..) |id, w, i| {
+                if (id == leg.thigh and w > 0) break i;
+            } else continue;
+            const body = for (v.joints, v.weights, 0..) |id, w, i| {
+                if (id == 0 or w == 0) break i;
+            } else continue;
+            const top = self.jointAt(leg.thigh);
+            const bone = geo.sub(self.jointAt(leg.shin), top);
+            const from = geo.sub(v.position, top);
+            const along = std.math.clamp(geo.dot(from, bone) / geo.dot(bone, bone), 0, 1);
+            const away = math.length(geo.sub(from, geo.mul(bone, along)));
+            const shift = v.weights[thigh] * @as(f32, @floatCast(smooth(0.24, 0.42, away / self.hip)));
+            v.joints[body] = 0;
+            v.weights[body] += shift;
+            v.weights[thigh] -= shift;
+        }
+        return v;
+    }
+    /// A joint's place at rest, from its rigid inverse bind.
+    fn jointAt(self: *const Rig, bone: usize) Vec {
+        const bind = self.bones[bone].inverse_bind;
+        var at: Vec = undefined;
+        for (&at, 0..) |*x, i| x.* = -geo.dot(bind[i * 4 ..][0..3].*, bind[12..15].*);
+        return at;
     }
 
     pub fn sample(self: *const Rig, state: *State, in: Input, out: []data.Mat4) void {
@@ -590,6 +665,7 @@ pub const Rig = struct {
             state.clock.time = state.rng.float() * 10 - settle;
             state.clock.phase = state.rng.float() * tau;
             state.glance_s = state.rng.float() * 3;
+            if (sleep) state.clock.lie = 1;
             // Only play a fall when we saw the live animal. Decay age
             // slows in a crowded reserve and cannot time the animation.
             if (action == .dead) state.fall = 1;
@@ -671,6 +747,10 @@ pub const Rig = struct {
             .grip = self.profile.grip,
             .neck_w_y = weights[0],
             .neck_w_z = weights[1],
+            .drop = if (self.lie) |lie| lie.drop else 0.45 * self.hip,
+            .lie_pitch = if (self.lie == null) 0.8 * self.profile.graze else 0,
+            // The pterosaur's wrists stay where they are.
+            .kneel = if (self.lie == null) 0 else if (self.legs.len == 2) 0.09 else 0.17,
         });
         var swim: motion.Swim = .{};
         if (action == .swim) {
@@ -698,6 +778,12 @@ pub const Rig = struct {
                 p.head[0] -= amount * 0.065 * @cos(phase * 2);
             }
         }
+        if (self.lie) |lie| if (!carried and p.crouch > 0) {
+            // The tail follows the hips down. The head goes last.
+            const settled = smooth(0.6, 1, state.clock.lie);
+            for ([_]*[3]f64{ &p.neck1, &p.neck2, &p.head }, lie.neck) |bone, pitch| bone[0] += pitch * settled;
+            for (&p.tail, lie.tail) |*bone, pitch| bone[0] += pitch * p.crouch;
+        };
         if (self.profile.feet == .rear_toes and !carried and p.crouch > 0) {
             // The long forward bill needs a counter-rotation as the neck
             // folds. Let the chest settle before bringing the beak down.
@@ -724,6 +810,14 @@ pub const Rig = struct {
                 joints[id].rotation = math.slerp(joints[id].rotation, math.pitch(pitch), swim.weight);
             }
         }
+        if (self.lie) |lie| if (self.legs.len == 2 and p.crouch > 0 and !carried) {
+            // Fold the arms back along the ribs, clear of the ground.
+            for (self.tracks.arms) |arm| {
+                const id: usize = @intFromFloat(arm[0]);
+                const pitch: f64 = lie.arm[if (self.bones[id].parent == 0) 0 else 1];
+                joints[id].rotation = math.slerp(joints[id].rotation, math.pitch(pitch), p.crouch);
+            }
+        };
         if (action == .dead) {
             self.fallen.collapse(self, in, joints, state.fall);
             for (self.legs, 0..) |leg, k| {
@@ -762,6 +856,7 @@ pub const Rig = struct {
             state.slope = @splat(0);
             state.bank = 0;
         }
+        if (tuck > 0 and self.lie != null) self.foldLegs(state, in, joints, &goals, tuck);
         if (reach.ahead != 0 or reach.up != 0) {
             // The striking leg is the one on the target's side, a front
             // leg on four feet.

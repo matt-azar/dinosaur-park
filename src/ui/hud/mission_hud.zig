@@ -153,10 +153,12 @@ fn map(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void 
 }
 
 fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
-    const box = animalPlate(c);
+    const box = animalPlate(c, d);
     try field.plate(c, box.x, box.y, box.w, box.h);
-    var rows: [4]Rect = undefined;
-    clay.column(box.inset(10, 8), 3, &.{ 20, 0, 0, 0 }, &rows);
+    // Only an animal that tires has the fourth meter, the owner's "Rest".
+    const needs: usize = if (d.energy == null) 3 else 4;
+    var rows: [5]Rect = undefined;
+    clay.column(box.inset(10, 8), 3, ([_]f32{ 20, 0, 0, 0, 0 })[0 .. needs + 1], rows[0 .. needs + 1]);
     var header: [2]Rect = undefined;
     clay.row(rows[0], 4, &.{ 116, 0 }, &header);
     var name: [64]u8 = undefined;
@@ -165,11 +167,11 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
         const status = view.status();
         if (status.len > 0) try c.centered(header[1].x, header[1].y + 3, header[1].w, status, 12, if (view.water) 0x8fd1ef else sage);
     }
-    if (played.target(s)) |t| if (t == .egg) return egg(c, s, t.egg, rows[1..]);
-    const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst };
-    const names = [_]Text{ "Health", "Food", "Water" };
-    const colors = [_]u32{ 0xe45644, 0xf09e42, 0x53c7e8 };
-    try field.meters(c, s, rows[1..], &names, &values, &colors);
+    if (played.target(s)) |t| if (t == .egg) return egg(c, s, t.egg, rows[1..4]);
+    const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, d.energy orelse 0 };
+    const names = [_]Text{ "Health", "Food", "Water", "Rest" };
+    const colors = [_]u32{ 0xe45644, 0xf09e42, 0x53c7e8, 0xa885eb };
+    try field.meters(c, s, rows[1 .. needs + 1], names[0..needs], values[0..needs], colors[0..needs]);
     const interactive = @import("../../game/dinosaurs/animal_control.zig").canCatch(s);
     const point = clay.anchor(c.bounds(), 0, 0, .center, .center);
     const cx = point.x;
@@ -200,8 +202,8 @@ fn egg(c: Canvas, s: *const Simulation, nest: u32, rows: []const Rect) !void {
 
 const sense = @import("sense_card.zig").draw;
 
-fn animalPlate(c: Canvas) Rect {
-    return clay.anchor(c.bounds().inset(12, 12), 240, 109, .start, .end);
+fn animalPlate(c: Canvas, d: play.Body) Rect {
+    return clay.anchor(c.bounds().inset(12, 12), 240, if (d.energy == null) 109 else 132, .start, .end);
 }
 
 /// What the inspect key does, over the plate. Returns the room it took.
@@ -216,10 +218,16 @@ fn inspectLine(c: Canvas, s: *const Simulation, box: Rect) !f32 {
 pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
     const d = played.body(s) orelse return;
     try animal(c, s, d);
-    const box = animalPlate(c);
+    const box = animalPlate(c, d);
     // The key that hands the player back shows only on the brief key-hint
     // card (Matt, 2026-12-21: no standing Tab line).
     var row: f32 = 18 + try inspectLine(c, s, box);
+    // Shown only while it is weary, not as a standing line.
+    if (d.energy) |energy| if (d.sleepy and energy <= 0.25 and !played.resting(s) and !played.flying(s)) {
+        var line: [48]u8 = undefined;
+        try c.text(box.x + 2, box.y - row, print(&line, "{s}: sleep", .{c.ui.settings.label(.sleep)}) catch "B: sleep", 12, warm);
+        row += 18;
+    };
     // Above every prompt a flyer on the ground can have.
     try sense(c, s, box, row);
     if (!played.canFly(s) and !played.flying(s)) return;
@@ -269,7 +277,7 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
     if (c.ui.settings.minimap) try map(c, s, d, mark);
     if (s.scenario.playingAnimal()) {
         try animal(c, s, d);
-        const box = animalPlate(c);
+        const box = animalPlate(c, d);
         return sense(c, s, box, try inspectLine(c, s, box));
     }
     const ui = @import("../../presentation/survival.zig");

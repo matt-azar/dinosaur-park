@@ -13,6 +13,7 @@ const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const Handle = @import("../../game/simulation/entities.zig").Handle;
 const wildlife = @import("../../game/wildlife/wildlife.zig");
 const ecology = @import("../../game/dinosaurs/ecology.zig");
+const Plan = @import("../../game/dinosaurs/dinos.zig").Plan;
 const breeding = @import("../../game/dinosaurs/breeding.zig");
 const economy = @import("../../game/economy/economy.zig");
 const ranger = @import("../../game/staff/dispatch_ranger.zig");
@@ -144,7 +145,7 @@ fn activity(buf: []u8, s: *const Sim, h: Handle) !Text {
         .rampage => "Attacking a fence",
         .sleep => try print(buf, "Tranquilized    {d:.0} s", .{p.timer}),
         .to_rest => "Returning to its resting spot",
-        .doze => if (b.kernel.env.dark and !w.kind.profile().night) "Asleep for the night" else "Dozing",
+        .doze => if (@import("../../game/dinosaurs/rest.zig").isWinded(d)) "Sleeping off exhaustion" else if (b.kernel.env.dark and !w.kind.profile().night) "Asleep for the night" else "Dozing",
         .watch => "Keeping watch",
         .follow => "Following",
         .greet => "Exchanging calls",
@@ -326,18 +327,20 @@ const Inspector = struct {
         try self.field(fields[3], if (wild) "KILLS" else "EATS", value, ink, food_tip);
     }
 
-    fn meters(self: *Inspector, d: *const an.Dino, w: *const ecology.Bio) !void {
-        const names = [_]Text{ "Health", "Fed", "Watered", "Comfort" };
-        const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, w.comfort };
-        for (0..2) |i| {
+    fn meters(self: *Inspector, d: *const an.Dino, plan: *const Plan) !void {
+        const names = [_]Text{ "Health", "Comfort", "Fed", "Watered", "Rested" };
+        const values = [_]f64{ d.health, plan.wild.comfort, 1 - d.hunger, 1 - d.thirst, @import("../../game/dinosaurs/rest.zig").energy(plan) };
+        // Two wide bars, then the three needs.
+        for ([_]usize{ 0, 2 }, [_]usize{ 2, 3 }) |at, count| {
             const y = self.sheet.take(29) orelse continue;
-            var bars: [2]Rect = undefined;
-            clay.row(.{ .x = self.x, .y = y, .w = self.sheet.w, .h = 25 }, 4, &.{ 0, 0 }, &bars);
+            var space: [3]Rect = undefined;
+            const bars = space[0..count];
+            clay.row(.{ .x = self.x, .y = y, .w = self.sheet.w, .h = 25 }, 4, ([_]f32{ 0, 0, 0 })[0..count], bars);
             for (bars, 0..) |bar, j| {
-                const v = std.math.clamp(values[i * 2 + j], 0, 1);
+                const v = std.math.clamp(values[at + j], 0, 1);
                 var buf: [20]u8 = undefined;
                 const pct = try print(&buf, "{d:.0}%", .{@round(v * 100)});
-                try inspection.meter(self.c, bar.x, y, bar.w, names[i * 2 + j], pct, v);
+                try inspection.meter(self.c, bar.x, y, bar.w, names[at + j], pct, v);
             }
         }
     }
@@ -556,7 +559,7 @@ const Inspector = struct {
         try self.line(doing, ink, friend);
         if (!s.isReserve() and wildlife.escaped(s, h)) try self.line("LOOSE IN THE PARK", bad, "");
         if (sick(d)) try self.line(if (self.needs_care) "Sick, needs a ranger" else "Sick", if (self.needs_care) warn else dim, "");
-        try self.meters(d, w);
+        try self.meters(d, p);
         try self.comfort(s, h);
         if (s.isReserve()) {
             try self.line(try group(&buf, s, h), dim, "");

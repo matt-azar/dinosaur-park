@@ -100,7 +100,8 @@ pub const Rest = struct {
         var rib: f32 = 0;
         var head: Support = .{ .pivot = pose[@intCast(b[1])].position };
         var end: Support = .{ .pivot = pose[@intCast(b[5])].position };
-        for (vertices) |v| {
+        for (vertices) |vertex| {
+            const v = rig.freed(vertex);
             var at: Vec = @splat(0);
             var major: usize = 0;
             for (v.joints, v.weights, 0..) |id, w, k| {

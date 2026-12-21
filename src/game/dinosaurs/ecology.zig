@@ -163,7 +163,7 @@ pub const StockWeapon = struct {
 };
 
 pub const Manual = struct {
-    action: enum(u8) { none, eat, drink, strike } = .none,
+    action: enum(u8) { none, eat, drink, strike, rest } = .none,
     remaining: f64 = 0,
     dx: f64 = 0,
     dz: f64 = 0,

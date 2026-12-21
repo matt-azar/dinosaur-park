@@ -9,6 +9,7 @@ const park = @import("park");
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 const Handle = @import("../simulation/entities.zig").Handle;
 const Input = @import("owner.zig").Input;
+const tired = @import("../dinosaurs/rest.zig");
 const control = @import("../dinosaurs/animal_control.zig");
 const flight = @import("played_flight.zig");
 const sp = park.spatial;
@@ -61,6 +62,7 @@ pub const Action = union(enum) {
     feed,
     drink,
     mate,
+    rest,
 
     pub fn validate(action: Action) !void {
         switch (action) {
@@ -129,7 +131,10 @@ pub const Body = struct {
     health: f64,
     hunger: f64,
     thirst: f64,
-    energy: f64 = 1,
+    /// Null for livestock, eggs and a mission's animal, which never tire.
+    energy: ?f64 = null,
+    /// Tired enough to lie down and sleep.
+    sleepy: bool = false,
     size: f64 = 1,
     speed: f64,
 };
@@ -145,8 +150,14 @@ pub fn bodyOf(s: *const Simulation, t: Target) ?Body {
         .egg => |n| return egg.body(s, n),
         .dinosaur => |h| {
             const d = row(s, h) orelse return null;
-            const g = s.population.?.herd.plans[h.index].growth;
-            return rowBody(d, g.scale * g.build * (0.4 + 0.6 * d.growth));
+            const plan = &s.population.?.herd.plans[h.index];
+            const g = plan.growth;
+            var out = rowBody(d, g.scale * g.build * (0.4 + 0.6 * d.growth));
+            if (!mission(s)) {
+                out.energy = tired.energy(plan);
+                out.sleepy = plan.fatigue >= control.nap_from;
+            }
+            return out;
         },
     }
 }
@@ -303,7 +314,7 @@ fn mate(s: *Simulation) !void {
     }
 }
 
-pub const Act = enum { view, feed, drink, interact, mate };
+pub const Act = enum { view, feed, drink, interact, mate, rest };
 pub fn act(s: *Simulation, what: Act) !void {
     const t = target(s) orelse return error.PlayableAnimalRequired;
     // In the air its attack is a swoop, or lets go of what it carries.
@@ -323,6 +334,13 @@ pub fn act(s: *Simulation, what: Act) !void {
             if (!ok) return error.NoFoodOrWater;
         },
         .mate => try mate(s),
+        .rest => switch (t) {
+            .dinosaur => |h| {
+                if (mission(s)) return error.MissionRestricted;
+                try control.rest(s, h);
+            },
+            else => return error.NotTired,
+        },
         .interact => {
             const yaw = input(s).yaw;
             const ok = switch (t) {
@@ -335,8 +353,19 @@ pub fn act(s: *Simulation, what: Act) !void {
     }
 }
 
+/// Whether the played animal is lying asleep. Time then runs at 4x, as it
+/// does while the owner sleeps.
+pub fn resting(s: *const Simulation) bool {
+    const t = target(s) orelse return false;
+    if (t != .dinosaur or row(s, t.dinosaur) == null) return false;
+    const b = &s.population.?.herd;
+    return b.plans[t.dinosaur.index].wild.manual.action == .rest and b.kernel.dinoRow(t.dinosaur.index).state == park.animals.DS.DS_DOZE;
+}
+
 /// Decays a held input the way a mission does, one fixed step at a time.
 pub fn hold(s: *Simulation) !void {
+    if (mission(s)) if (target(s)) |t| if (t == .dinosaur) if (row(s, t.dinosaur)) |d|
+        tired.refresh(d, &s.population.?.herd.plans[t.dinosaur.index]);
     const i = inputOf(s);
     if (i.ticks == 0) return;
     i.ticks -= 1;
@@ -390,6 +419,7 @@ pub fn apply(s: *Simulation, action: Action) !void {
         .feed => try act(s, .feed),
         .drink => try act(s, .drink),
         .mate => try act(s, .mate),
+        .rest => try act(s, .rest),
     }
 }
 

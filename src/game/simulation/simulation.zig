@@ -339,7 +339,15 @@ pub const Simulation = struct {
     /// Live controls stay in real seconds at every park speed. Scripted inputs
     /// keep their documented duration in simulation ticks, including replays.
     pub fn playerFrame(self: *Simulation, ns: u64) !void {
-        if (!self.isReserve() or @import("../player/played_animal.zig").active(self)) return self.runFrame(ns, self.time.speed);
+        const played = @import("../player/played_animal.zig");
+        if (played.resting(self)) {
+            // A sleeping animal borrows 4x as the sleeping owner does.
+            const selected = self.time.speed;
+            defer self.time.speed = selected;
+            self.time.speed = 4;
+            return self.runFrame(ns, 4);
+        }
+        if (!self.isReserve() or played.active(self)) return self.runFrame(ns, self.time.speed);
         if (self.scenario.locked()) return;
         const controls = @import("../survival/control_time.zig");
         // Sleep borrows 4x without changing the selected speed saved in

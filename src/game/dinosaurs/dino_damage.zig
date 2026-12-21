@@ -42,6 +42,8 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     if (d.has(sp.DEAD)) return false;
     d.health = @max(0, d.health - damage / health(b, i));
     if (d.health > 0) {
+        // A wound wakes a sleeping played animal.
+        if (damage > 0 and b.plans[i].wild.manual.action == .rest) b.plans[i].wild.manual = .{};
         if (damage > 0 and by != null) @import("animal_tracks.zig").wound(b, i);
         return false;
     }

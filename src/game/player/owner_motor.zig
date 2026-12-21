@@ -292,6 +292,8 @@ pub const Craft = struct {
     yaw: f64,
     bank: f64,
     climb: f64,
+    /// Joules flapped (`Glider`), added up for its energy.
+    work: f64 = 0,
 };
 /// The floor a flyer can come down to here and whether it may land.
 pub fn floorAt(s: *const Sim, x: f64, z: f64) struct { y: f64, landing: bool } {
@@ -359,7 +361,9 @@ fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
     // Flapping, it holds its wings at a high angle. Pushed forward it
     // flattens them only halfway, and not at all near stall, so forward
     // and Climb together still climb.
+    // Tired wings (`flap` below 1) hold it in proportion.
     if (flap > 0) {
+        const level = cl;
         if (pitch <= 0) {
             cl = @max(cl, gl.cl_slow);
         } else {
@@ -367,6 +371,7 @@ fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
             const half = (gl.cl_trim + gl.cl_fast) / 2;
             cl = @max(cl, half + (gl.cl_slow - half) * low);
         }
+        cl = level + (cl - level) * flap;
     }
     // In a bank it pulls up to keep the vertical share of its lift.
     cl /= @max(0.5, @cos(c.bank));
@@ -377,6 +382,7 @@ fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
     const drag = pressure * gl.drag(cl, brake);
     const slow = std.math.clamp(1 - speed / gl.stall(), 0, 1);
     const thrust = flap * @min(gl.thrust, (gl.power + (gl.burst - gl.power) * @max(slow, gl.launch)) / @max(speed, gl.power_floor));
+    c.work += thrust * @max(speed, gl.power_floor) * dt;
     const heave = gl.heave * slow;
     // Lift is square to the airflow, tilted toward the bank. The right
     // hand side turns the heading down, as the helicopter's stick does.

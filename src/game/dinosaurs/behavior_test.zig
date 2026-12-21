@@ -209,7 +209,7 @@ test "a mid-route checkpoint reproduces long autonomous runs including rest, dri
         defer batch.deinit();
         var row = at(15, 5);
         row.hunger = 0.75;
-        const id = try batch.add(row, .{ .fatigue = 0.95 });
+        const id = try batch.add(row, .{ .fatigue = 0.8 });
         _ = try run(&batch, first_ticks);
         const p = &batch.plans[id];
         try expect(p.route.at > 0 and !p.route.empty() and p.feeder >= 0);

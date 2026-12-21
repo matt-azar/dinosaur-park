@@ -2,6 +2,7 @@
 //! preference, never permission to cross a changed fence or ignore hunger.
 const park = @import("park");
 const Routine = @import("behavior.zig").Routine;
+const tired = @import("rest.zig");
 const sp = park.spatial;
 const Cell = park.map.Cell;
 
@@ -32,11 +33,11 @@ pub fn wantsFood(r: *Routine) bool {
 pub fn timeToRest(r: *Routine) bool {
     const b = r.turn.batch;
     const d = r.d;
-    if (r.plan.fatigue > 0.84) return true;
+    if (r.plan.fatigue >= tired.winded) return true;
     if (b.ecology.species.len == 0) return false;
     const nocturnal = b.kernel.env.reserve and r.plan.wild.kind.profile().night;
     if (nightRest(r)) return true;
-    if (r.plan.fatigue <= 0.24) return false;
+    if (r.plan.fatigue <= tired.rested) return false;
     if (b.ecology.storm) return true;
     const t = localTime(r);
     if (nocturnal) return t > 0.30 and t < 0.75;

@@ -10,6 +10,7 @@ const hunting = @import("hunting.zig");
 const flight = @import("../wildlife/wild_flight.zig");
 const water = @import("../wildlife/wild_water.zig");
 const habits = @import("habits.zig");
+const tired = @import("rest.zig");
 const Registry = @import("../simulation/entities.zig").Registry;
 const leisure = @import("leisure.zig");
 const social = @import("herd.zig");
@@ -298,19 +299,14 @@ pub const Routine = struct {
                 p.refuse_s[i] = 0;
             }
         }
-        switch (state(d)) {
-            .sleep, .doze, .bask => p.fatigue = @max(0, p.fatigue - dt / 85),
-            else => {
-                const effort = 1 + d.speed / d.walk;
-                p.fatigue = @min(1, p.fatigue + dt * effort / self.turn.batch.kernel.tune.Game_DAY_LENGTH);
-            },
-        }
+        tired.tire(d, p, dt, self.turn.batch.kernel.tune.Game_DAY_LENGTH);
         p.wild.ease = @max(0, p.wild.ease - dt * 2 / self.turn.batch.kernel.tune.Game_DAY_LENGTH);
         if (state(d) == .sleep) {
             p.timer = tm.sub(p.timer, dt);
-            if (p.timer <= 0) pause(p, d, .idle, 0);
+            if (p.timer <= 0) tired.rise(d, p);
             return;
         }
+        if (tired.collapse(self)) return;
         if (flight.step(self, dt) or try @import("hunting_owner.zig").live(self, dt) or try water.live(self, dt)) return;
         if (state(d) == .rampage and self.turn.batch.ecology.species.len != 0) return;
         if (state(d) != .fight and state(d) != .spar and state(d) != .defend and state(d) != .play and state(d) != .yield and state(d) != .greet and state(d) != .follow and
@@ -331,7 +327,12 @@ pub const Routine = struct {
         }
         @import("signals.zig").dusk(self, thinking);
         if (try social.live(self, dt, thinking) or try leisure.patient(self, thinking)) return;
-        if (thinking) try self.decide();
+        if (thinking) {
+            const lay = tired.lying(d);
+            try self.decide();
+            // It gets to its feet, then decides again where to go.
+            if (lay and !tired.lying(d)) return tired.rise(d, p);
+        }
         if (self.plan.wild.airborne or state(d) == .to_swim or self.plan.wild.food == .fish) return;
         try self.act(dt, thinking);
     }
@@ -357,6 +358,7 @@ pub const Routine = struct {
             },
             else => {},
         }
+        if (try tired.first(self)) return;
         const dry = d.thirst > @as(f64, if (habits.nightRest(self)) 0.8 else 0.55);
         const first = dry and (d.thirst >= d.hunger or d.thirst > 0.8);
         if (first and try self.goDrink(-1)) return;
@@ -510,9 +512,9 @@ pub const Routine = struct {
 
     pub fn rest(self: *Routine) void {
         const night = habits.nightRest(self);
-        const seconds = if (night) self.rng.range(40, 70) else self.rng.range(14, 24);
+        const usual = if (night) self.rng.range(40, 70) else self.rng.range(14, 24);
         const easygoing = self.plan.wild.temperament(self.d.number) == .easygoing;
-        pause(self.plan, self.d, .doze, if (easygoing) seconds * 1.5 else seconds);
+        pause(self.plan, self.d, .doze, @max(tired.nap(self.plan), if (easygoing) usual * 1.5 else usual));
         self.turn.stats.rests += 1;
     }
 
@@ -810,7 +812,7 @@ pub const Routine = struct {
             .watch, .doze, .investigate, .bask, .wallow => {
                 if (action == .bask or action == .wallow) p.wild.ease = @min(1, p.wild.ease + dt / 8);
                 p.timer = tm.sub(p.timer, dt);
-                if (p.timer <= 0) pause(p, d, .idle, 0);
+                if (p.timer <= 0) if (tired.lying(d)) tired.rise(d, p) else pause(p, d, .idle, 0);
             },
             // A fresh decision can involve another animal. Let both actors
             // run the shared handler next turn rather than canceling the
@@ -877,6 +879,7 @@ test {
     _ = @import("life_test.zig");
     _ = social;
     _ = habits;
+    _ = tired;
     _ = @import("hunting.zig");
     _ = @import("strike.zig");
 }

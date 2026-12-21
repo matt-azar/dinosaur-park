@@ -126,6 +126,49 @@ test "played flight: a Quetzalcoatlus takes off, flies, turns, survives a save, 
     try t.expect(plan.impact.fall == .drop);
 }
 
+test "played flight: flapping tires it, a glide costs nothing and the ground restores it quickly" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("quetzalcoatlus", 60, 60, false);
+    try p.census();
+    p.s.progress.mode = .sandbox;
+    wild.prepare(&p.s);
+    var s = &p.s;
+    var plan = &s.population.?.herd.plans[h.index];
+    plan.fatigue = 0;
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+
+    // The climb-out costs about a tenth. Held on, Climb wears it out in
+    // about a minute and a half, and tired wings cannot hold it up.
+    try fly(s, .{ .lift = 1, .side = 0.4 }, 6 * 15);
+    try t.expect(plan.spent > 0.05 and plan.spent < 0.3);
+    var seconds: usize = 6;
+    while (played.body(s).?.energy.? > 0.1 and seconds < 200) : (seconds += 1) try fly(s, .{ .lift = 1, .side = 0.4 }, 15);
+    try t.expect(seconds > 60 and seconds < 120);
+    const top = played.body(s).?.y;
+    try fly(s, .{ .lift = 1, .side = 0.4 }, 40 * 15);
+    try t.expect(played.flying(s) and played.body(s).?.y < top - 5);
+
+    // A glide gives a little back. The save keeps it.
+    var before = plan.spent;
+    try fly(s, .{ .side = 0.4 }, 15);
+    try t.expect(plan.spent < before);
+    before = plan.spent;
+    try p.reload();
+    s = &p.s;
+    plan = &s.population.?.herd.plans[h.index];
+    try t.expectEqual(before, plan.spent);
+
+    // Down, it cannot take off until it has its breath back.
+    for (0..60) |_| if (played.flying(s)) try fly(s, .{ .forward = -1, .lift = -1, .side = 0.7 }, 15);
+    try t.expect(!played.flying(s) and !played.canFly(s));
+    before = plan.spent;
+    try fly(s, .{}, 10 * 15);
+    try t.expect(plan.spent < before - 0.3 and played.canFly(s));
+    try fly(s, .{}, 25 * 15);
+    try t.expectEqual(0, plan.spent);
+}
+
 // Seen in a recording (2026-12-20): held low where it could not land, it
 // lost its airspeed and hung in place. It cannot hover, so it glides on
 // and still turns until it finds ground to land on.
@@ -210,7 +253,8 @@ test "played flight: circling slowly in a midday thermal it climbs without flapp
     d.heading = std.math.pi;
     const start = d.y;
     try t.expect(flight.risingAir(s, h) > 0.5);
-    try fly(s, .{ .side = -0.6, .forward = -0.6 }, 450);
+    // Two and a half turns. Later its fixed bank drifts it out of the lift.
+    try fly(s, .{ .side = -0.6, .forward = -0.6 }, 300);
     try t.expect(played.flying(s));
     try t.expect(played.body(s).?.y > start + 3);
 }

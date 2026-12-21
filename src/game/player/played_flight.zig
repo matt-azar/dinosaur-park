@@ -13,6 +13,7 @@ const Handle = @import("../simulation/entities.zig").Handle;
 const Input = @import("owner.zig").Input;
 const motor = @import("owner_motor.zig");
 const flight = @import("../wildlife/wild_flight.zig");
+const tired = @import("../dinosaurs/rest.zig");
 const swoop = @import("played_swoop.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -42,12 +43,14 @@ fn row(s: *Simulation, h: Handle) *an.Dino {
     return s.population.?.herd.kernel.dinoRow(h.index);
 }
 
-/// Whether the dinosaur's species flies and it is grown enough to.
+/// Whether the dinosaur's species flies, and it is grown enough and not
+/// too tired to take off.
 pub fn canFly(s: *const Simulation, h: Handle) bool {
     const b = &(s.population orelse return false).herd;
     const defs = b.ecology.species;
     const w = &b.plans[h.index].wild;
-    return defs.len != 0 and w.species < defs.len and defs[w.species].flies and b.kernel.dinoRow(h.index).growth >= grown;
+    const d = b.kernel.dinoRow(h.index);
+    return defs.len != 0 and w.species < defs.len and defs[w.species].flies and d.growth >= grown and !tired.isWinded(d);
 }
 pub fn flying(s: *const Simulation, h: Handle) bool {
     const w = &(s.population orelse return false).herd.plans[h.index].wild;
@@ -129,8 +132,10 @@ pub fn stepWith(s: *Simulation, h: Handle, given: Input, flaps: bool) !f64 {
             return motor.floorAt(sim, x, z).landing and map.inBounds(under.x, under.z) and map.isWalkable(under.x, under.z) and !map.isBuilt(under.x, under.z);
         }
     }.at;
-    // Down on water, a roof or ground it cannot stand on, it flaps to stay up.
+    // Flapping weakens as it tires, and then it can only glide.
     var stick = i;
+    stick.lift = @min(i.lift, tired.wingPower(plan(s, h)));
+    // Down on water, a roof or ground it cannot stand on, it flaps to stay up.
     if (flaps and c.y <= motor.floorAt(s, c.x, c.z).y + 0.3 and !settle(s, m, c.x, c.z)) stick.lift = 1;
     // A swoop dives: the stick is the swoop's, and it doesn't flap.
     const swooping = s.owner.grip.phase == .swoop;
@@ -139,6 +144,7 @@ pub fn stepWith(s: *Simulation, h: Handle, given: Input, flaps: bool) !f64 {
     var w = wings;
     w.glider.?.launch = std.math.clamp(1 - (a.elapsed - climb_out[0]) / climb_out[1], 0, 1);
     for (0..motor.substeps) |_| motor.glide(s, &c, stick, w, 0, false);
+    if (!s.scenario.mission()) tired.flapped(plan(s, h), c.work);
     // The swoop bends its dive onto the prey and pulls up after.
     d.x = c.x;
     d.y = c.y;

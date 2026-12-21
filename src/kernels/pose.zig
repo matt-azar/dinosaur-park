@@ -29,7 +29,16 @@ pub const State = extern struct {
     neck_lag_y: f64 = 0,
     tail_lag_x: f64 = 0,
     tail_lag_y: f64 = 0,
+    lie: f64 = 0, // how far through lying down it is, 0 standing
 };
+
+/// Seconds an animal this tall at the hip takes to lie down, or to stand.
+/// One already on the move is hurried to its feet.
+pub fn settle_s(hip_m: f64, down: bool, moving: bool) f64 {
+    const h = @sqrt(@max(hip_m, 0));
+    if (down) return clamp(1.7 * h, 1.1, 2.9);
+    return clamp(h, 0.8, 1.8) * @as(f64, if (moving) 0.4 else 1);
+}
 
 pub const Input = extern struct {
     dt: f64,
@@ -62,6 +71,9 @@ pub const Input = extern struct {
     grip: f64,
     neck_w_y: f64,
     neck_w_z: f64,
+    drop: f64, // how far the body sinks to lie down, as `hip`
+    lie_pitch: f64, // the sleeping head's pitch
+    kneel: f64, // how far the chest dips on the way down and up, radians
 };
 
 pub const Pose = struct {
@@ -170,8 +182,11 @@ fn aimHead(s: *State, i: Input, attention: Attention, body_pitch: f64, roll: f64
     if (hunting) {
         want = hunter(i, stage, want.yaw);
     } else if (i.sleeping != 0) {
-        want.pitch = i.graze_pitch * 0.8;
-        want.yaw = 0;
+        // Keep the head up until the body is down, then lower it. It
+        // shifts a little from side to side as it sleeps.
+        const down = smoothstep(0.7, 1, s.lie);
+        want.pitch = lerp(-0.1, i.lie_pitch, down);
+        want.yaw = 0.2 * @sin(s.time * 0.09) * down;
     } else if (attention == .investigate) {
         want.pitch = i.graze_pitch * (0.7 + 0.14 * @sin(s.time * 2));
         want.yaw = 0.45 * @sin(s.time * 1.6);
@@ -218,7 +233,7 @@ fn aimHead(s: *State, i: Input, attention: Attention, body_pitch: f64, roll: f64
     want.pitch = lerp(want.pitch, -0.45, roaring) - 0.5 * jolt;
     want.jaw = lerp(want.jaw + 0.4 * jolt, 0.62 + @sin(s.time * 30) * 0.03, roaring);
     want.yaw = want.yaw * (1 - roaring) + @sin(s.time * 7) * 0.06 * roaring;
-    const pitch_rate: f64 = if (hunting) 14 else 3;
+    const pitch_rate: f64 = if (hunting) 14 else if (i.sleeping != 0) 1.6 else 3;
     const jaw_rate: f64 = if (hunting) 24 else 10;
     const yaw_rate: f64 = if (hunting) 14 else 4;
     s.curl = lerp(s.curl, want.curl, @min(1, i.dt * 12));
@@ -245,7 +260,13 @@ pub fn animate(s: *State, i: Input) Pose {
         const stride = if (i.floor_valid != 0) i.gait_x else 1;
         s.phase += tau * dt * i.walk_cadence * i.speed_factor / (stride * lerp(1, 2.4, run));
     }
-    s.crouch = lerp(s.crouch, i.sleeping, @min(1, dt * 2));
+    // Lie down and stand up over a time that grows with the animal. Four
+    // legs kneel in front first and rise from behind first, as cattle do.
+    // Two legs lean ahead over the feet while the hips travel.
+    const settle = dt / settle_s(i.hip * i.size, i.sleeping != 0, moving);
+    s.lie = clamp(if (i.sleeping != 0) s.lie + settle else s.lie - settle, 0, 1);
+    s.crouch = smoothstep(if (biped) 0 else 0.12, 1, s.lie);
+    const kneel = smoothstep(0, 0.42, s.lie) * (1 - smoothstep(0.42, 1, s.lie));
     const awake = 1 - s.crouch;
     const lean: f64 = if (biped) 0.07 else 0.03;
     // Settle onto the haunches and carry more weight over the supporting
@@ -253,6 +274,7 @@ pub fn animate(s: *State, i: Input) Pose {
     s.backing = lerp(s.backing, if (moving and i.speed_factor < 0) 1 else 0, @min(1, dt * 5));
     s.lean = lerp(s.lean, clamp(i.speed_factor - 1, 0, 1) * lean - 0.035 * s.backing, @min(1, dt * 3));
     var pitch = s.lean + @cos(s.phase * 2) * 0.012 * sf;
+    pitch += kneel * i.kneel;
     var jolt: f64 = 0;
     if (s.flinch > 0) {
         s.flinch = @max(0, s.flinch - dt * 2);
@@ -273,8 +295,9 @@ pub fn animate(s: *State, i: Input) Pose {
     const idle = (1 - clamp(speed * 3, 0, 1)) * awake;
     const shift = @sin(s.time * 0.37) * 0.6 + @sin(s.time * 0.23 + 1) * 0.4;
     const sway = swing * i.gait_z * i.hip * (pace + 0.35 * s.backing) + shift * 0.025 * idle * (i.hip / 2.6);
-    const breath = @sin(s.time * lerp(1.5, 0.9, s.crouch) * @sqrt(2.6 / @max(i.hip, 1.5)));
+    const breath = @sin(s.time * lerp(1.5, 0.8, s.crouch) * @sqrt(2.6 / @max(i.hip, 1.5)));
     var roll = swing * 0.04 * pace + shift * 0.015 * idle;
+    roll += 0.035 * @sin(tau * s.lie) * kneel;
     roll += 0.09 * hitch - 0.14 * jolt * i.flinch_side;
     s.bank = lerp(s.bank, clamp(-i.turn_rate * 0.1 * bob_speed, -0.16, 0.16), @min(1, dt * 4));
     roll += s.bank;
@@ -304,7 +327,9 @@ pub fn animate(s: *State, i: Input) Pose {
     const y3 = s.head_yaw - s.neck_yaw * 0.75 - s.neck_lag_y;
 
     // A wave from hips to tip, countering the sway and lifting with speed.
-    const wag = (0.07 + 0.06 * bob_speed) * awake;
+    // Asleep, the tail stirs now and then.
+    const stir = s.crouch * smoothstep(0.8, 1, @sin(s.time * 0.19));
+    const wag = (0.07 + 0.06 * bob_speed) * awake + 0.05 * stir;
     const tail_turn: f64 = if (biped) 0.05 else 0.035;
     var tail_at = hips_yaw;
     var tail: [4][3]f64 = undefined;
@@ -314,7 +339,7 @@ pub fn animate(s: *State, i: Input) Pose {
         var yaw = @sin(s.time * 1.3 - delay) * wag * (0.6 + 0.25 * k) * (1 - 0.6 * clamp(speed, 0, 1));
         yaw += -@cos(s.phase - delay * 0.6) * tail_turn * pace * (0.7 + 0.3 * k);
         const lift: f64 = if (index == 0) 0.6 else 0.15;
-        var bend = 0.09 * s.crouch - 0.05 * roaring - s.lean * lift;
+        var bend = -0.05 * roaring - s.lean * lift;
         bend += @sin(s.phase * 2 - delay) * 0.015 * sf + breath * 0.006 * idle;
         yaw += s.tail_lag_y * 0.65;
         bend += s.tail_lag_x * 0.4;
@@ -329,9 +354,9 @@ pub fn animate(s: *State, i: Input) Pose {
         .crouch = s.crouch,
         .body_pitch = pitch,
         .time = s.time,
-        .breathe = 1 + breath * lerp(0.009, 0.014, s.crouch),
+        .breathe = 1 + breath * lerp(0.009, 0.018, s.crouch),
         .sway = sway,
-        .body_y = -i.hip * 0.45 * s.crouch + bob + breath * 0.01,
+        .body_y = -i.drop * s.crouch + bob + breath * 0.01,
         .jaw_open = s.jaw_open,
         .neck_at = hips_yaw + y1 + y2 * i.neck_w_y + y3 * i.neck_w_z,
         .tail_at = tail_at,

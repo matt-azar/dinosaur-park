@@ -201,7 +201,7 @@ fn inReach(d: *const an.Dino, p: *const Plan, t: *const Traveler) bool {
 fn interested(d: *const an.Dino, p: *const Plan, t: *const Traveler, dark: bool) bool {
     if (!t.active or !d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne or
         d.growth < 0.4 or d.hunt_rest > 0 or ai.state(d) == .sleep or d.thirst >= 0.85 or
-        @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) return false;
+        @as(u32, @intFromFloat(d.dflags)) & (an.DF.DF_CONTROLLED | an.DF.DF_WINDED) != 0) return false;
     if (t.swimming and p.wild.water.rest > 0) return false;
     const pack = dark and p.wild.kind == .deinonychus;
     if (t.fire != null and d.hunger < 0.9 and !pack) return false;

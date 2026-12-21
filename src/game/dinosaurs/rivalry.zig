@@ -44,7 +44,7 @@ fn fit(b: *const Batch, i: usize) bool {
     const p = &b.plans[i];
     if (!d.has(sp.MALE) or !d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne or
         d.growth < 1 or d.beaten > 0 or d.fight_cool > 0 or d.health <= 0.6 or d.hunger >= 0.8 or
-        @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) return false;
+        @as(u32, @intFromFloat(d.dflags)) & (an.DF.DF_CONTROLLED | an.DF.DF_WINDED) != 0) return false;
     return switch (ai.state(d)) {
         .idle, .wander, .patrol, .watch, .investigate, .follow, .greet, .to_rest, .doze => true,
         else => false,

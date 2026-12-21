@@ -18,6 +18,9 @@ pub const View = struct {
     head: f64 = 0,
     bite_s: f64,
     water: bool = false,
+    weary: bool = false,
+    asleep: bool = false,
+    aloft: bool = false,
     roots: bool = false,
     fruit: bool = false,
     scavenging: bool = false,
@@ -34,7 +37,8 @@ pub const View = struct {
             },
             .drink => "Drinking",
             .eat => if (v.roots) "Rooting" else if (v.fruit) "Picking fruit" else if (v.scavenging) "Scavenging" else "Eating",
-            .none => if (v.water) "Swimming" else "",
+            .rest => if (v.asleep) "Asleep" else "Getting up",
+            .none => if (v.water) "Swimming" else if (v.weary) (if (v.aloft) "Tiring, glide or land" else "Weary") else "",
         };
     }
 
@@ -54,6 +58,10 @@ pub const View = struct {
                 const period = if (v.input.action == .eat) controls.mouthful else controls.drink_time;
                 const t = std.math.clamp(v.input.remaining / period, 0, 1);
                 height -= v.height * 0.22 * @sin(std.math.pi * t);
+            },
+            .rest => {
+                const t = smooth(0, 1, 1 - (v.input.remaining - alpha * clock.TICK) / controls.rise_s);
+                height *= if (v.asleep) 1 - 0.6 * t else 0.4 + 0.6 * t;
             },
             .none => {},
         };
@@ -102,5 +110,8 @@ pub fn current(s: *const Sim) ?View {
         .length = (p.growth.body[3] + p.growth.body[5]) * size,
         .move = strike.weapon(b, h.index),
         .bite_s = strike.period(b, h.index),
+        .asleep = d.state == @import("park").animals.DS.DS_DOZE,
+        .aloft = p.wild.airborne,
+        .weary = @import("../game/dinosaurs/rest.zig").isWinded(d),
     };
 }

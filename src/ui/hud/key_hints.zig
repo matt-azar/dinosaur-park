@@ -11,7 +11,7 @@ const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const played = @import("../../game/player/played_animal.zig");
 const Text = []const u8;
 
-pub const Role = enum { none, animal, egg, walk, reserve, drive, fly };
+pub const Role = enum { none, animal, livestock, egg, walk, reserve, drive, fly };
 
 /// How long a card stays, and how long it takes to slide in and out.
 pub const shown: f32 = 8;
@@ -39,7 +39,11 @@ pub const State = struct {
 };
 
 pub fn role(w: *const Simulation) Role {
-    if (played.target(w)) |t| return if (t == .egg) .egg else .animal;
+    if (played.target(w)) |t| return switch (t) {
+        .egg => .egg,
+        .dinosaur => .animal,
+        .stock => .livestock,
+    };
     if (w.scenario.mission()) return .none;
     return switch (w.owner.mode) {
         .foot => if (w.isReserve()) .reserve else .walk,
@@ -56,7 +60,7 @@ fn one(comptime id: bindings.Id, comptime text: Text) Row {
 }
 pub const move: []const bindings.Id = &.{ .forward, .left, .back, .right };
 
-const animal_rows = [_]Row{
+const stock_rows = [_]Row{
     // Matt (2026-12-20): left click is the attack, the key the second way.
     .{ .keys = &.{.bite}, .text = "Attack", .click = true },
     one(.inspect, "Inspect"),
@@ -66,6 +70,8 @@ const animal_rows = [_]Row{
     one(.view, "Change view"),
     one(.walk_mode, "Return to overview"),
 };
+// Livestock does not tire, and a mission leaves no time to sleep.
+const dinosaur_rows = stock_rows[0..4].* ++ [_]Row{one(.sleep, "Sleep")} ++ stock_rows[4..].*;
 // A click rocks the egg too.
 const egg_rows = [_]Row{
     .{ .keys = move, .text = "Rock or hatch" },
@@ -110,7 +116,7 @@ const fly_rows = [_]Row{
 pub fn rows(r: Role, mission: bool) []const Row {
     return switch (r) {
         .none => &.{},
-        .animal => if (mission) animal_rows[0 .. animal_rows.len - 1] else &animal_rows,
+        .animal, .livestock => if (mission) stock_rows[0 .. stock_rows.len - 1] else if (r == .animal) &dinosaur_rows else &stock_rows,
         .egg => &egg_rows,
         .walk => &walk_rows,
         .reserve => &reserve_rows,

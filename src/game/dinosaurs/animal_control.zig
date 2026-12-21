@@ -13,6 +13,7 @@ const orient = behavior.orient;
 const hunting = @import("hunting.zig");
 const damage = @import("dino_damage.zig");
 const herd = @import("herd.zig");
+const tired = @import("rest.zig");
 const plants = @import("../wildlife/wild_plants.zig");
 const forage = @import("../wildlife/forage.zig");
 const stock_food = @import("../wildlife/stock_routine.zig");
@@ -25,6 +26,9 @@ const controlled = an.DF.DF_CONTROLLED;
 const drinking: f64 = @backingInt(behavior.State.drink);
 pub const drink_time: f64 = 1.2;
 pub const mouthful: f64 = 2.0;
+/// How tired it must be to lie down when told to.
+pub const nap_from = 0.25;
+pub const rise_s = tired.rise_s;
 pub const impact = strike_move.impact;
 const strike_move = @import("strike.zig");
 
@@ -191,6 +195,18 @@ pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, run: bool) !void {
     const b = try take(s, h);
     const p = &b.plans[h.index];
     const a = &p.wild.manual;
+    // Moving wakes it, but not while it is too tired to get up.
+    if (a.action == .rest) {
+        const d = b.kernel.dinoRow(h.index);
+        if (dx == 0 and dz == 0 and d.state == DS.DS_DOZE or tired.dropped(d, p)) return;
+        // Hold the heading until it is on its feet.
+        var next: Manual = .{};
+        direction(&next, dx, dz, run);
+        a.dx = next.dx;
+        a.dz = next.dz;
+        a.run = run;
+        return getUp(d, a);
+    }
     direction(a, dx, dz, run);
     if (a.action == .none) {
         hunting.forget(b.kernel.dinoRow(h.index));
@@ -281,6 +297,7 @@ pub fn drink(s: *Sim, h: Handle) !bool {
     const b = try take(s, h);
     const d = b.kernel.dinoRow(h.index);
     const wild = &b.plans[h.index].wild;
+    if (wild.manual.action == .rest) return false;
     if (!beginDrink(&wild.manual, d.x, d.z)) return false;
     hunting.forget(d);
     wild.food = .none;
@@ -307,7 +324,7 @@ pub fn feed(s: *Sim, h: Handle) !bool {
     const d = k.dinoRow(h.index);
     const p = &b.plans[h.index];
     const w = &p.wild;
-    if (w.manual.action == .strike or w.manual.action == .eat or w.manual.dx != 0 or w.manual.dz != 0 or d.hunger < 0.001) return false;
+    if (w.manual.action == .strike or w.manual.action == .rest or w.manual.action == .eat or w.manual.dx != 0 or w.manual.dz != 0 or d.hunger < 0.001) return false;
     const g = an.Ground.now();
     const r = g.regionOf(d.x, d.z);
     if (r < 0) return false;
@@ -379,6 +396,7 @@ pub fn strike(s: *Sim, h: Handle, dx: f64, dz: f64) !bool {
     const b = try take(s, h);
     const d = b.kernel.dinoRow(h.index);
     const p = &b.plans[h.index];
+    if (p.wild.manual.action == .rest) return false;
     if (!strike_move.start(&p.wild.manual, dx, dz, d.heading, strike_move.period(b, h.index))) return false;
     p.route.clear();
     hunting.forget(d);
@@ -397,6 +415,37 @@ pub fn strikeStock(s: *Sim, n: u32, dx: f64, dz: f64) !bool {
     a.put(SF.SF_HEAD_DOWN, false);
     a.state = ST.ST_DEFEND;
     return true;
+}
+
+/// B lies down to sleep as it does for the owner, or gets up again. The
+/// owner's rules hold: tired enough, on dry ground, and standing still.
+pub fn rest(s: *Sim, h: Handle) !void {
+    const b = try take(s, h);
+    const d = b.kernel.dinoRow(h.index);
+    const p = &b.plans[h.index];
+    const a = &p.wild.manual;
+    if (a.action == .rest) {
+        if (tired.dropped(d, p)) return error.TooTiredToWake;
+        return getUp(d, a);
+    }
+    if (!tired.canLie(d, p)) return error.FindDryGround;
+    if (a.action != .none) return error.AnimalBusy;
+    if (p.fatigue < nap_from) return error.NotTired;
+    lieDown(d, p);
+}
+/// It takes a moment to stand before it walks (`tired.rise_s`).
+fn getUp(d: *an.Dino, a: *Manual) void {
+    if (d.state != DS.DS_DOZE) return;
+    d.state = DS.DS_IDLE;
+    a.remaining = tired.rise_s;
+}
+fn lieDown(d: *an.Dino, p: *@import("dinos.zig").Plan) void {
+    hunting.forget(d);
+    p.route.clear();
+    p.wild.food = .none;
+    p.wild.food_cell = -1;
+    p.wild.manual = .{ .action = .rest, .remaining = tired.rise_s };
+    d.state = DS.DS_DOZE;
 }
 
 fn inReach(g: an.Ground, x: f64, z: f64, reach: f64, dx: f64, dz: f64, target_x: f64, target_z: f64) bool {
@@ -456,7 +505,7 @@ fn actionHeading(b: *Batch, i: usize, action: @FieldType(Manual, "action")) ?f64
             const meal = hunting.current(b, d, an.Ground.now().regionOf(d.x, d.z)) orelse return null;
             return if (meal.distance(d) > 0.1) std.math.atan2(meal.x - d.x, meal.z - d.z) else null;
         },
-        .none, .strike => return null,
+        .none, .strike, .rest => return null,
     }
 }
 
@@ -484,12 +533,14 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     // A dart puts a played animal to sleep. Leave it asleep until the
     // player is handed back on the next step.
     if (d.state == DS.DS_SLEEP) return;
+    tired.tire(d, p, dt, b.kernel.tune.Game_DAY_LENGTH);
     // The player flies it (`player/played_flight.zig`). A dart or a
     // wound brings it down through the flight's own fall.
     if (p.wild.airborne) {
         d.lease = 0;
         return;
     }
+    if (p.fatigue >= 1 and a.action == .none and tired.canLie(d, p)) lieDown(d, p);
     const near = approach(b, i, a.action, dt);
     if (a.action == .drink or a.action == .eat) {
         d.state = if (near == .wait) DS.DS_IDLE else if (a.action == .drink) drinking else DS.DS_EAT;
@@ -502,6 +553,14 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     const before = a.remaining;
     a.remaining = tm.down(before, dt);
     switch (a.action) {
+        // Like the owner it sleeps until rested, and on until morning.
+        .rest => {
+            const env = b.kernel.env;
+            const night = env.reserve and env.dark and !p.wild.kind.profile().night;
+            if (d.state == DS.DS_DOZE) {
+                if (p.fatigue == 0 and !night) getUp(d, a);
+            } else if (a.remaining <= 1e-8) a.* = .{ .dx = a.dx, .dz = a.dz, .run = a.run };
+        },
         .none => try walk(d, p, a, if (i < b.kernel.dino_wet.len) b.kernel.dino_wet.items[i] else .{}),
         .drink => if (a.remaining <= 1e-8 and fresh(d.x, d.z)) {
             d.thirst = 0;
@@ -528,7 +587,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
             if (strike_move.atImpact(before, a.remaining, strike_move.period(b, i))) try contact(b, i, false, a.*, d.x, d.z, d.heading);
         },
     }
-    if (a.action != .none and a.remaining <= 1e-8) {
+    if (a.action != .none and a.action != .rest and a.remaining <= 1e-8) {
         a.* = .{};
         p.wild.food = .none;
         p.wild.food_cell = -1;
@@ -576,10 +635,12 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
         .drink => 0.88 + 0.05 * @sin(manual.remaining * 14),
         .eat => 0.82 + 0.13 * @sin(manual.remaining * 11),
         .strike => if (a.kind == sp.PIG) @max(0, goreHead(manual.remaining)) else 0,
+        .rest => unreachable, // dinosaurs only
     };
     a.head += std.math.clamp(head - a.head, -3 * dt, 3 * dt);
     switch (manual.action) {
         .none => {},
+        .rest => unreachable,
         .drink => if (manual.remaining <= 1e-8 and fresh(a.x, a.z)) {
             a.thirst = 0;
         },

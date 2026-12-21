@@ -13,7 +13,7 @@ const hz = @import("../../integration/clock.zig").HZ;
 
 fn available(p: *const Plan, d: *const an.Dino) bool {
     if (p.wild.airborne or p.routine.errand == .ranger or p.ranger_tick == park.world.get().tick or
-        d.has(sp.DEAD | sp.CARRIED | sp.GONE) or @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) return false;
+        d.has(sp.DEAD | sp.CARRIED | sp.GONE) or @as(u32, @intFromFloat(d.dflags)) & (an.DF.DF_CONTROLLED | an.DF.DF_WINDED) != 0) return false;
     return switch (ai.state(d)) {
         .idle, .wander, .patrol, .watch, .investigate, .to_food, .eat, .to_water, .drink, .to_rest, .doze => true,
         else => false,

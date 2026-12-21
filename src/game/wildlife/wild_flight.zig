@@ -13,6 +13,7 @@ const hunting = @import("../dinosaurs/hunting.zig");
 const fish = @import("fishery.zig");
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Target = hunting.Target;
+const tired = @import("../dinosaurs/rest.zig");
 const Stray = @import("../dinosaurs/ecology.zig").Stray;
 
 fn flies(self: *Routine) bool {
@@ -88,12 +89,13 @@ fn begin(self: *Routine, goal: i32, why: Stray) void {
     d.heading = std.math.atan2(to.x - d.x, to.z - d.z);
     d.lease = 0;
     d.speed = 0;
+    tired.launch(p);
     p.route.clear();
     self.turn.batch.kernel.footwork.items[self.id] = .{};
 }
 
 pub fn route(self: *Routine, goal: i32) void {
-    if (!flies(self) or self.plan.wild.foray >= 0 or self.plan.wild.airborne) return;
+    if (!flies(self) or tired.isWinded(self.d) or self.plan.wild.foray >= 0 or self.plan.wild.airborne) return;
     switch (state(self.d)) {
         .hunt, .flee, .fight, .defend => return,
         else => {},
@@ -332,7 +334,7 @@ fn quarry(self: *Routine, outbound: bool) ?Target {
 }
 
 pub fn venture(self: *Routine) bool {
-    if (!flies(self) or !canLeave(self)) return false;
+    if (!flies(self) or tired.isWinded(self.d) or !canLeave(self)) return false;
     const w = &self.plan.wild;
     const m = self.g.m;
     const here = m.cellOf(self.d.x, self.d.z);

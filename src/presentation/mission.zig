@@ -41,12 +41,25 @@ pub const Controls = struct {
                 .mate => .mate,
                 .none => return,
             },
+            sdl.SDLK_B => .rest,
             else => return,
         };
         var name: [96]u8 = undefined;
         const mate = if (action == .mate) played.partnerName(s, played.partner(s) orelse return, &name) else "";
         var said: [128]u8 = undefined;
+        const slept = played.resting(s);
         submit(s, action) catch |err| switch (err) {
+            error.NotTired, error.FindDryGround, error.TooTiredToWake => {
+                if (action == .rest and (s.scenario.mission() or played.target(s).? != .dinosaur)) return;
+                ui.message(switch (err) {
+                    error.NotTired => "Not tired enough to sleep",
+                    error.FindDryGround => "Find dry ground to sleep",
+                    else => "Too tired to get up",
+                });
+                ui.remaining = 1.6;
+                return;
+            },
+            error.MissionRestricted => return,
             error.AnimalBusy, error.AnimalUnavailable, error.PlayableAnimalRequired, error.NoMate, error.NotReadyToMate => return,
             error.TooHighToSwoop, error.NothingToSwoopOn => {
                 ui.message(if (err == error.TooHighToSwoop) "Fly lower to swoop" else "Nothing to grab ahead");
@@ -62,6 +75,10 @@ pub const Controls = struct {
             else => return err,
         };
         self.retry_at = 0;
+        if (action == .rest) {
+            ui.message(if (slept) "You get up." else "You lie down to sleep.");
+            ui.remaining = 2.5;
+        }
         if (action == .mate) {
             ui.message(std.fmt.bufPrint(&said, "Mated with {s}.", .{mate}) catch "Mated.");
             ui.remaining = 2.5;
@@ -105,6 +122,7 @@ pub fn submit(s: *Simulation, action: played.Act) !void {
         .drink => .drink,
         .interact => .interact,
         .mate => return error.NoMate,
+        .rest => return error.MissionRestricted,
     } });
     return s.submit(.{ .animal = switch (action) {
         .view => .view,
@@ -112,6 +130,7 @@ pub fn submit(s: *Simulation, action: played.Act) !void {
         .drink => .drink,
         .interact => .interact,
         .mate => .mate,
+        .rest => .rest,
     } });
 }
 pub fn steer(s: *Simulation, i: owner.Input) !void {

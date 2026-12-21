@@ -350,6 +350,8 @@ pub const Watch = struct {
 pub const DF = struct {
     pub const DF_SICK = 1;
     pub const DF_CONTROLLED = 2;
+    /// Too tired to run (`game/dinosaurs/rest.zig`).
+    pub const DF_WINDED = 4;
 };
 /// How it walks its way (`go`).
 /// How much faster a played dinosaur's run is than its own (Matt, 2026-12-20:
@@ -2645,7 +2647,7 @@ pub const Animals = struct {
                 // A dinosaur the player runs is a little faster than its
                 // own top speed (Matt, 2026-12-20).
                 const top = if (bits(d.dflags) & DF.DF_CONTROLLED != 0) d.run * PLAYED_RUN else d.run;
-                want = if (run) top else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
+                want = if (run and bits(d.dflags) & DF.DF_WINDED == 0) top else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
                 want *= lerp(0.6, 1.0, d.growth) * (if (bits(d.dflags) & DF.DF_SICK != 0) @as(f64, 0.6) else 1.0) * self.vigorOf(d);
                 if (d.stagger > 0.0) want *= 1.0 - t.Dinosaur_STAGGER_SLOW * clamp(d.stagger / 0.4, 0.0, 1.0);
                 // Steers round animals in its way instead of walking through

@@ -699,7 +699,13 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
             try foldedWings(&rig, &model, palette);
             try soles(&rig, &model, palette);
         } else {
-            try t.expect(model.vertices.ptr == source.ptr);
+            // Only thigh weights away from the leg move, to the body.
+            for (model.vertices, source) |v, original| {
+                try t.expectEqual(original.position, v.position);
+                var total: f32 = 0;
+                for (v.weights) |w| total += w;
+                try t.expectApproxEqAbs(@as(f32, 1), total, 0.001);
+            }
             if (rig.profile.feet == .broad or std.mem.eql(u8, sp.model, "sauropod") or
                 std.mem.eql(u8, sp.model, "ceratopsian") or std.mem.eql(u8, sp.model, "tyrannosaur"))
                 try soles(&rig, &model, palette);

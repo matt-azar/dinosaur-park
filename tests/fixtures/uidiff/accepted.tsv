@@ -85,6 +85,10 @@ title.load	text:"Backups"	extra	engine-changes.md item-103 save backups browser
 inspect.dinosaur	button:animal_action#2	extra	engine-changes.md item-165 play as any animal
 inspect.dinosaur	text:"Play"	extra	engine-changes.md item-165 play as any animal
 inspect.dinosaur	box#16	extra	engine-changes.md item-165 play as any animal
+inspect.dinosaur	text:"Rested"	extra	engine-changes.md item-215 dinosaurs need rest
+inspect.dinosaur	text:"#%"#5	extra	engine-changes.md item-215 dinosaurs need rest
+inspect.dinosaur	box#17	extra	engine-changes.md item-215 dinosaurs need rest
+inspect.dinosaur	box#18	extra	engine-changes.md item-215 dinosaurs need rest
 inspect.stock	box:Button#3	rect	engine-changes.md item-165 play as any animal
 inspect.stock	button:"Follow"	rect	engine-changes.md item-165 play as any animal
 inspect.stock	button:livestock	extra	engine-changes.md item-165 play as any animal
