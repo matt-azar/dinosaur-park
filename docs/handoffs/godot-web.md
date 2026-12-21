@@ -27,10 +27,12 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory ~/.cache/dinopark/godot
 
 `tools/godot-web.sh` writes `site/` and `DinosaurPark-web.zip` with its `.sha256` under `~/.cache/dinopark/godot-web` (or `--out DIR`) and fails if the site breaks itch's limits (1,000 files, 500 MB extracted, 200 MB a file, 240-character paths). The template comes from the tool cache (`/mnt/project-files/tool-cache/web_dlink_nothreads_release.zip` in cloud threads). Cloud gotcha: `downloads.xiph.org` and GitHub release downloads are blocked here.
 
-## Measured (2026-12-21, cloud container)
+## Measured (2026-12-21)
 
-- Site: 87 files, 340.7 MB extracted, largest `files/models.dp` 186.3 MB, zip 247 MB. Engine `index.side.wasm` 44 MB, game library 50.7 MB, sounds 23 MB, environment textures 19 MB.
-- Headless Chromium with SwiftShader (software WebGL): all files load, the engine starts, the game library loads, the title screen draws (picture: project files `agent-shots/2026-12-21-godot-web/title-in-chromium.png`). The first frames take seconds each in software rendering: no frame rate figure yet.
+- Final zip from dev 4cebe26e (stand-ins batch 5 included): 87 files, 347.9 MB extracted, largest `files/models.dp` 190.4 MB (itch cap 200 MB a file, the tightest limit), zip 254 MB. Copy with sha256 in project files `web-build/godot-050-4cebe26e/`. Matt (01:38 UTC): no size trimming.
+- Cloud, headless Chromium with SwiftShader: title and showcase play, `?args=--flow_check` gives FLOW_CHECK PASS with the same digest as desktop (8b6c1b29...). Saves land in IndexedDB `/userfs/godot/app_userdata/Dinosaur Park/profile` and the game lists them after a browser restart and after a same-tab reload (persistent Playwright profile). In a throwaway (non-persistent) Playwright context the list came back empty after a reload although the files were in memory: not seen with a real profile, not explained.
+- dellpc, GTX 1660 Ti, Chromium through ANGLE/OpenGL, 1920x1080, starter park (128 cells), dev dc9f2e3e: vsync on 60 fps on Low, Medium and High. Uncapped: Low 139 fps (1% low 78), Medium 106 (59), High 81 (49), worst High shot 62. Draw CPU 1.6 / 2.4 / 2.9 ms.
+- dellpc: every park open freezes about 55-60 s on its first frames (drawing, not script: shader compiles through ANGLE), also on a second visit with the same browser profile. Title ready about 97 s after the page opens on a local server.
 
 ## Choices made
 
@@ -44,7 +46,9 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory ~/.cache/dinopark/godot
 
 ## Left
 
-- Play the showcase, a new Medium park and a mission in the browser; quick save, reload, Continue; export to desktop and import from desktop.
-- Frame rate on a real GPU (Matt's laptops, Chrome and Firefox), and the download size versus 0.3.1's 143 MB zip. Ideas if it is too big: trim `models.dp`, shrink the library's 43 MB of built-in data.
+- The ~60 s freeze at each park open (shader compiles). Measure on Windows Chrome (D3D11) and Firefox first, then warm shaders during loading or cut shader variants.
+- First person throws "WrongDocumentError ... pointer lock" every frame when the page never got a click (seen in unattended runs). AudioWorkletNode error at quit.
+- `tools/godot.sh --headless --rendercount` exits with LoadingTipTooLong (opening the title) after writing the trial files; harmless for packaging, but it is a real tip wrap failure at small window sizes.
+- Export download and import (picker or drop) are coded but not driven end to end in a browser; check `park verify` on a downloaded file.
 - Hide the voice settings in the browser's Sound tab as 0.3.1 did.
-- itch.io page and a butler push (`butler push site/ <user>/<game>:html5`), only at Matt's word.
+- itch.io page and a butler push (`butler push site/ <user>/<game>:html5`), only at Matt's word. HTML5 page settings: SharedArrayBuffer off, 1920x1080 viewport, fullscreen button on.
