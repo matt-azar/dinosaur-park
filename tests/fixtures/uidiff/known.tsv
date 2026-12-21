@@ -2230,7 +2230,6 @@ title.credits	text:"PARK"	font	ref=-400 zig=SourceSans3-500
 title.credits	box:OptionButton	missing	ref=120.0,87.0 518.0x30.0 zig=-
 title.credits	button:"Dinosaur Park"	missing	ref=120.0,87.0 518.0x30.0 zig=-
 title.credits	text:"Licenses"	pos	ref=18.0,110.0 zig=18.0,140.0
-title.credits	text:"Dinosaur Park"	pos	ref=129.0,107.0 zig=129.0,136.8
 title.credits	box#3	extra	ref=- zig=120.0,117.0 398.0x30.0
 title.credits	button:menu_action	extra	ref=- zig=120.0,117.0 398.0x30.0
 title.credits	box#4	extra	ref=- zig=526.0,117.0 112.0x30.0

@@ -138,6 +138,7 @@ common = [
     "showcase.save",
     "starter.save",
     "LICENSES.txt",
+    "credits.txt",
     "BUILD.txt",
     "assets/environment/forest_views.png",
     "assets/environment/forest_normals.jpg",

@@ -232,7 +232,7 @@ pub fn enter(scene: *Scene, name: Text) !bool {
         if (comptime @hasDecl(@TypeOf(scene.lobby), "drawOverlay")) {
             ui.at_title = true;
             scene.lobby.showcase = "showcase.save";
-            scene.lobby.notices_path = "assets/licenses/credits.txt";
+            scene.lobby.notices_path = "assets/licenses/credits-page.txt";
             if (eq(u8, name, "title")) return true;
             var tparts = std.mem.splitScalar(u8, name, '.');
             _ = tparts.next();
@@ -610,7 +610,7 @@ test "title menu tab switching clears sibling title modals" {
         defer temp_profile.detach(&scene);
         scene.ui.at_title = true;
         scene.lobby.showcase = "showcase.save";
-        scene.lobby.notices_path = "assets/licenses/credits.txt";
+        scene.lobby.notices_path = "assets/licenses/credits-page.txt";
 
         _ = try scene.activate(.{ .file = .open });
         try t.expectEqual(.open, scene.ui.browser.mode);

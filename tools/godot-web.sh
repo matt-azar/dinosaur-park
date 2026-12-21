@@ -157,8 +157,8 @@ python3 "$ROOT/tools/sound/prepare.py" "$ROOT/assets" "$files/assets" --without-
 	printf '\n## Godot Engine third-party notices\n\n'
 	cat "$ROOT/assets/licenses/godot/COPYRIGHT.txt"
 } > "$site/LICENSES.txt"
-# The title's Credits page reads the same notices from the game's files.
-cp "$site/LICENSES.txt" "$files/LICENSES.txt"
+# The title's Credits page. The full notices stay in LICENSES.txt.
+cp "$ROOT/assets/licenses/credits-page.txt" "$files/credits.txt"
 
 python3 - "$site" <<'PY'
 import json, os, sys

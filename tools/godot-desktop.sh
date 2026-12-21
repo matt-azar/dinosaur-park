@@ -153,6 +153,8 @@ cp "$ROOT"/assets/environment/ground/*.png "$shared/assets/environment/ground/"
 if [ -f "$ROOT/assets/licenses/credits.txt" ]; then
 	cp "$ROOT/assets/licenses/credits.txt" "$shared/LICENSES.txt"
 fi
+# The title's Credits page. The full notices stay in LICENSES.txt.
+cp "$ROOT/assets/licenses/credits-page.txt" "$shared/credits.txt"
 # Godot's MIT license must ship with every export. COPYRIGHT.txt adds the
 # notices of the third-party code built into the engine (FreeType, ENet...).
 printf '\n## Godot Engine 4.7\n\n' >> "$shared/LICENSES.txt"
