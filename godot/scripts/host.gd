@@ -207,7 +207,7 @@ var take_terrain_us := 0
 ## Godot's own in user:// stores the whole profile in the browser's
 ## database, so one is written every WEB_SYNC_S seconds.
 const WEB_ROOT := "/dinopark"
-const WEB_SYNC_S := 3.0
+const WEB_SYNC_S := 1.0
 var web_sync_left := WEB_SYNC_S
 
 
