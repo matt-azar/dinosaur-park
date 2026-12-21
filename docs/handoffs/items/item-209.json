@@ -3,18 +3,18 @@
   "goal": "Rangers and other staff vehicles find long off-road detours to far gates on Large and Huge islands instead of giving up after 4,096 expansions and walking (Matt, 2026-12-21: 'Fix long routes in huge')",
   "accept": "A detour of about 1,400 cells on a 768 map is found; routes the old search found are unchanged; vehicle tests and the quick tier pass; independent simulation review",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/vehicle-long-detours.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-p0912t",
-  "paths": [
-    "docs/handoffs/vehicle-long-detours.md"
-  ],
   "risk": "simulation",
   "review": {
     "by": "Claude subagent (independent read-only review)",
-    "summary": "ok with notes; first-pass zone-skip determinism bug and missing budget ceiling fixed in 5e87526",
-    "revision": "5e87526e4fa0f1a6c39b2d6ea208118755c961c1"
-  }
+    "summary": "code reviewed at 5e87526: ok with notes, first-pass zone-skip determinism bug and missing budget ceiling fixed; b408795 adds only the handoff",
+    "revision": "b4087954c33d86fe1049833244106f008b97f5d0"
+  },
+  "checkpoint": {
+    "revision": "b4087954c33d86fe1049833244106f008b97f5d0",
+    "checks": "tests/run_all.sh -q ENGINE PASS at 5e87526; vehicle tests 113/113 via filtered step; b408795 is docs only"
+  },
+  "completed_by": "Claude@cloud-p0912t"
 }
