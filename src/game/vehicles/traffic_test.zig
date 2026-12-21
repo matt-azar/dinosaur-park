@@ -71,10 +71,22 @@ const travel = @import("vehicle_travel.zig");
 const car = @import("vehicle_motion.zig");
 const g = park.guests;
 
+fn causeway(m: *park.map.Map, deck: f32) void {
+    for (87..114) |x| for (55..76) |z| {
+        const id: i32 = @intCast(z * 128 + x);
+        if ((z == 65 and x >= 89 and x <= 111) or (x == 93 and z >= 60 and z < 65)) {
+            _ = m.setCell(id, park.map.ROAD | park.map.WATER, park.map.BRIDGE_ROAD, 0, deck, false);
+        } else _ = m.setCell(id, park.map.WATER, 0, 0, 0, false);
+    };
+}
+
 // Pin only the approaches, so the two assigned mechanics meet on the
 // same path. Keep the regular drivers, route fallback, guests and events.
-const Lane = enum { crowd, pinch, severed };
+const Lane = enum { crowd, pinch, severed, standoff };
 fn encounter(lane: Lane) !void {
+    // The reloaded park reads its map from the saved bytes.
+    var saved: []u8 = &.{};
+    defer t.allocator.free(saved);
     var f = try fixture.Park.init();
     defer f.deinit();
     const s = &f.s;
@@ -95,9 +107,9 @@ fn encounter(lane: Lane) !void {
     const first = try ops.request(s, .{ .task = .repair, .lot = 6 });
     const second = try ops.request(s, .{ .task = .repair, .lot = 12 });
     while (s.time.tick < 1800 and (s.ops.request(first).?.worker == null or s.ops.request(second).?.worker == null)) try s.step();
-    const a = s.ops.find(s.ops.request(first).?.worker orelse return error.MissingFirst).?;
-    const b = s.ops.find(s.ops.request(second).?.worker orelse return error.MissingSecond).?;
-    const drivers = [_]*actor{ a, b };
+    var a = s.ops.find(s.ops.request(first).?.worker orelse return error.MissingFirst).?;
+    var b = s.ops.find(s.ops.request(second).?.worker orelse return error.MissingSecond).?;
+    var drivers = [_]*actor{ a, b };
     _ = try fixture.firstCouple(s);
     const line = 65 * 128;
     const lateral = 131;
@@ -118,13 +130,18 @@ fn encounter(lane: Lane) !void {
         driver.duty.phase = .outbound;
         driver.duty.motor = .{};
     }
-    const east = reg.get(a.duty.person).?;
-    const west = reg.get(b.duty.person).?;
+    var east = reg.get(a.duty.person).?;
+    var west = reg.get(b.duty.person).?;
     if (lane == .pinch) {
         for (97..104) |x| {
             const middle: i32 = @intCast(line + x);
             for ([_]i32{ -128, 128 }) |off| _ = m.setCell(middle + off, park.map.WATER, 0, 0, 0, false);
         }
+    }
+    if (lane == .standoff) {
+        // A one-lane causeway with a dead-end spur three cells from the
+        // east-bound truck's start. No other way round exists.
+        causeway(m, @floatCast(east.y));
     }
     if (lane == .severed) {
         for (0..128) |z| _ = m.setCell(@intCast(z * 128 + 100), park.map.BUILT, 0, 0, 0, false);
@@ -161,7 +178,10 @@ fn encounter(lane: Lane) !void {
     const fail = s.ops.stats.blocked;
     const start = s.time.tick;
     errdefer std.debug.print("{s} in {d} ticks trucks ({d:.2},{d:.2}) and ({d:.2},{d:.2}), reroutes {d}, blocked {d}, alerts {d}, guest sidesteps {any}\n", .{ @tagName(lane), s.time.tick - start, east.x, east.z, west.x, west.z, s.ops.stats.reroutes - reroutes, s.ops.stats.blocked - fail, alerts, peak });
-    for (0..510) |_| {
+    var farthest = east.x;
+    var backed = false;
+    var reloaded = false;
+    for (0..@as(usize, if (lane == .standoff) 1200 else 510)) |_| {
         _ = try s.time.step();
         for (drivers, 0..) |driver, i| {
             if (done[i]) continue;
@@ -178,10 +198,44 @@ fn encounter(lane: Lane) !void {
         try s.population.?.traffic(people);
         people.step(@import("../../integration/clock.zig").TICK);
         try s.population.?.sync(people);
+        if (lane == .standoff and !reloaded and a.yield.stage == .backing and a.yield.at > 0) {
+            // Save and reload halfway back. The reverse leg carries on.
+            reloaded = true;
+            const before = a.yield;
+            try ops.validate(s);
+            saved = try s.checkpoint(t.allocator);
+            const keys = [_]@TypeOf(a.duty.person){ a.duty.person, b.duty.person };
+            try fixture.resumePark(s, saved);
+            a = s.ops.find(keys[0]).?;
+            b = s.ops.find(keys[1]).?;
+            drivers = .{ a, b };
+            east = s.population.?.registry.get(keys[0]).?;
+            west = s.population.?.registry.get(keys[1]).?;
+            // Cells set directly on the map are not part of the capture.
+            causeway(m, @floatCast(west.y));
+            try t.expectEqualDeep(before, a.yield);
+            try ops.validate(s);
+        }
         if (lane == .crowd) for (queue, &peak) |id, *side| {
             side.* = @max(side.*, @abs(k.getF(id, g.SZ) - lateral));
         };
-        if (lane != .severed and @abs(east.x - west.x) < car.bodyLength(.maintenance)) {
+        farthest = @max(farthest, east.x);
+        if (farthest - east.x > 4) backed = true;
+        if (lane == .standoff) {
+            // The spur turns one body crosswise. Compare boxes round each
+            // body at its own heading.
+            var reach: [2][2]f64 = undefined;
+            for (drivers, &reach) |driver, *r| {
+                const yaw = driver.duty.motor.yaw;
+                const long = car.bodyLength(.maintenance) * 0.5;
+                const wide = car.halfWidth(.maintenance);
+                r.* = .{ @abs(@sin(yaw)) * long + @abs(@cos(yaw)) * wide, @abs(@cos(yaw)) * long + @abs(@sin(yaw)) * wide };
+            }
+            if (@abs(east.x - west.x) < reach[0][0] + reach[1][0]) {
+                crossed = true;
+                try t.expect(@abs(east.z - west.z) >= reach[0][1] + reach[1][1]);
+            }
+        } else if (lane != .severed and @abs(east.x - west.x) < car.bodyLength(.maintenance)) {
             crossed = true;
             try t.expect(@abs(east.z - west.z) >= 1.9);
         }
@@ -195,6 +249,14 @@ fn encounter(lane: Lane) !void {
     try t.expectEqual(0, alerts);
     if (lane == .crowd) for (peak) |shift| try t.expect(shift > 1);
     if (lane == .pinch) try t.expect(s.ops.stats.reroutes > reroutes);
+    if (lane == .standoff) {
+        // The east-bound truck had three cells back to the spur. The other
+        // had the whole causeway behind it.
+        try t.expect(backed);
+        try t.expectEqual(.none, a.yield.stage);
+        try t.expectEqual(.none, b.yield.stage);
+        try t.expect(reloaded);
+    }
 }
 
 test "drive parity opposing maintenance calls clear a crowd" {
@@ -205,4 +267,7 @@ test "drive parity opposing maintenance calls detour around the pinch" {
 }
 test "drive parity opposing maintenance calls report a severed route" {
     try encounter(.severed);
+}
+test "drive parity opposing maintenance calls meet head on and one backs up" {
+    try encounter(.standoff);
 }

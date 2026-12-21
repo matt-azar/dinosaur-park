@@ -188,6 +188,11 @@ fn edge(m: *const Map, a: Cell, b: Cell, kind: Role) bool {
     return true;
 }
 
+/// One cell step a vehicle of this kind may take, as the driver checks it.
+pub fn canStep(m: *const Map, a: Cell, b: Cell, kind: Role) bool {
+    return edge(m, a, b, kind);
+}
+
 const Vec = struct {
     x: f64,
     z: f64,

@@ -12,6 +12,7 @@ const manual = @import("vehicle_manual.zig");
 const Simulation = sim.Simulation;
 const Actor = records.Actor;
 const passenger = @import("vehicle_passenger.zig");
+const yield = @import("vehicle_yield.zig");
 
 /// Keep the lane visible to pedestrians while a crew brakes to a stop.
 /// The driver supplies the travel direction even when reversing out of a bay.
@@ -37,6 +38,7 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
         walk.halt(e);
         return .waiting;
     }
+    if (a.yield.stage != .none) return yield.step(s, a);
     const status = d.motor.advancePath(&park.world.get().map, reg, d.person, a.path.cells.items, d.post.role, @import("../staff/staff_effort.zig").tick(s, d.person), d.phase == .returning);
     if (status == .moving or status == .waiting) {
         const heading = d.motor.travelHeading(&park.world.get().map, e, a.path.cells.items);
@@ -68,6 +70,16 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
         }
     }
     if (d.blocked_since == 0) d.blocked_since = s.time.tick;
+    if (status != .blocked) {
+        // Nose to nose on a one-lane way: one of the pair backs up.
+        const held = s.time.tick - d.blocked_since;
+        if (yield.awaited(s, d.person)) {
+            d.blocked_since = s.time.tick;
+        } else if (held >= 2 * clock.HZ and held < 12 * clock.HZ and held % clock.HZ == 0 and yield.resolve(s, a)) {
+            if (a.yield.stage != .none) return yield.step(s, a);
+            d.blocked_since = s.time.tick;
+        }
+    }
     if (status != .blocked and s.time.tick - d.blocked_since == (3 + d.person.index % 2) * clock.HZ and
         @import("vehicle_route.zig").detour(s, a)) return .waiting;
     if (status == .blocked or s.time.tick - d.blocked_since >= 12 * clock.HZ) {

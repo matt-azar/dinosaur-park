@@ -181,6 +181,7 @@ pub fn validate(s: *Simulation) !void {
         if (!a.crew.valid(s, a)) return error.InvalidStaffPath;
         if (!a.flight.valid(s, d)) return error.InvalidFlight;
         if (!a.garage.valid(a, reg.get(d.person).?)) return error.InvalidGarageTrip;
+        if (!a.yield.valid(s, a)) return error.InvalidStaffYield;
         if (!a.outing.valid(s, a)) return error.InvalidCommute;
         if (d.change) |c| {
             if (reg.get(c.person).?.vehicle) |h| {
