@@ -232,9 +232,23 @@ pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, level: 
     for (0..w) |z| {
         for (0..w) |x| field[z * w + x] = @floatCast(level + island.elevation(@floatFromInt(x), @floatFromInt(z)));
     }
+    // The island as it stands without beaches. Its waterline is the one kept.
+    const plain = try allocator.alloc(f32, corners.len);
+    defer allocator.free(plain);
     const top = summit(field, level);
-    try erode(allocator, seed, n, level, field, corners);
-    try beaches(allocator, island, level, field);
+    try erode(allocator, seed, n, level, field, plain);
+    const sandy = try allocator.dupe(f32, field);
+    defer allocator.free(sandy);
+    try beaches(allocator, island, level, sandy);
+    finish(island, layout, level, top, field, plain);
+    finish(island, layout, level, top, sandy, corners);
+    keepWaterline(n, level, plain, corners);
+}
+
+/// The steps after the rain and the sand, from `field` into `corners`.
+fn finish(island: Island, layout: Layout, level: f64, top: f64, field: []f32, corners: []f32) void {
+    const n: usize = @intFromFloat(island.size);
+    const w = n + 1;
     if (layout.levels()) {
         for (0..w) |z| {
             for (0..w) |x| {
@@ -281,6 +295,32 @@ pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, level: 
     }
 }
 
+/// Give way wherever sand drained or flooded a cell, so the coast, the
+/// lakes and the narrow necks between them stay exactly where they were.
+fn keepWaterline(n: usize, level: f64, plain: []const f32, corners: []f32) void {
+    const w = n + 1;
+    var pass: usize = 0;
+    var moved = true;
+    while (moved) : (pass += 1) {
+        moved = false;
+        for (0..n) |z| {
+            for (0..n) |x| {
+                const i = z * w + x;
+                if (cellWet(plain, i, w, level) == cellWet(corners, i, w, level)) continue;
+                moved = true;
+                for ([_]usize{ i, i + 1, i + w, i + w + 1 }) |at| {
+                    corners[at] = if (pass < 6) (plain[at] + corners[at]) * 0.5 else plain[at];
+                }
+            }
+        }
+    }
+}
+
+/// The park's own water test (`Grid.height`) for the cell with first corner `i`.
+fn cellWet(hs: []const f32, i: usize, w: usize, level: f64) bool {
+    return (@as(f64, hs[i]) + hs[i + 1] + hs[i + w] + hs[i + w + 1]) * 0.25 < level;
+}
+
 /// The highest corner, in meters above the sea.
 fn summit(heights: []const f32, level: f64) f64 {
     var top: f64 = level;
@@ -325,8 +365,7 @@ const beach_top = 0.78;
 /// Lay broad, gentle beaches along parts of the coast, with shallows in
 /// front and a rise behind (Matt, 2026-12-21: "I want the beaches to look
 /// more like beaches"). The coast between them keeps the banks and cliffs
-/// it had. Dry corners stay dry and wet ones wet, so the coastline, lakes
-/// and landing are where they were.
+/// it had. `keepWaterline` then settles the cells at the water's edge.
 fn beaches(allocator: std.mem.Allocator, island: Island, level: f64, field: []f32) !void {
     const n: usize = @intFromFloat(island.size);
     const w = n + 1;
@@ -380,6 +419,37 @@ test "terrain rejects invalid dimensions and water levels before writing" {
         try testing.expectError(error.InvalidWaterLevel, generate(testing.allocator, 0, 64, level, &field));
     try testing.expectError(error.OutOfMemory, generate(std.testing.failing_allocator, 0, 64, 0, &field));
     try testing.expect(std.mem.allEqual(f32, &field, 1));
+}
+
+test "beaches move no waterline" {
+    // Seeds 14 and 130 at 192 once opened lakes into the sea.
+    for ([_][2]usize{ .{ 14, 192 }, .{ 130, 192 }, .{ 25, 64 }, .{ 7, 256 } }) |case| {
+        const n = case[1];
+        const w = n + 1;
+        const plain = try testing.allocator.alloc(f32, w * w);
+        defer testing.allocator.free(plain);
+        const scratch = try testing.allocator.alloc(f32, w * w);
+        defer testing.allocator.free(scratch);
+        const sandy = try testing.allocator.alloc(f32, w * w);
+        defer testing.allocator.free(sandy);
+        const island = Island.init(case[0], n, .generated);
+        for (0..w) |z| {
+            for (0..w) |x| scratch[z * w + x] = @floatCast(island.elevation(@floatFromInt(x), @floatFromInt(z)));
+        }
+        const top = summit(scratch, 0);
+        try erode(testing.allocator, case[0], n, 0, scratch, plain);
+        finish(island, .generated, 0, top, scratch, plain);
+        try generate(testing.allocator, case[0], n, 0, sandy);
+        var sand: usize = 0;
+        for (0..n) |z| {
+            for (0..n) |x| {
+                const i = z * w + x;
+                try testing.expectEqual(cellWet(plain, i, w, 0), cellWet(sandy, i, w, 0));
+                sand += @intFromBool(sandy[i] > 0 and sandy[i] < 0.75 and plain[i] >= 0.75);
+            }
+        }
+        try testing.expect(sand > n / 2);
+    }
 }
 
 test "terrain uses all seed bits and repeats independently of previous output" {

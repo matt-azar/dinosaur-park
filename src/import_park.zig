@@ -897,6 +897,8 @@ fn build(gpa: std.mem.Allocator, a: std.mem.Allocator, in: Input) !Built {
         var s = try Simulation.init(try Capture.parse(land.bytes), a);
         defer s.deinit();
         try terrain(&s, in);
+        // The climate belongs to the generated ground this just replaced.
+        s.input.climate = "";
         try progress(&s, in);
         try populate(&s, in);
         break :blk try s.checkpoint(gpa);

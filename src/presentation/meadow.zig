@@ -280,7 +280,6 @@ fn patch(mesh: *geo.Mesh, m: *const cells.Map, seed: u64, budget: usize, bx: usi
         if (shore < -0.12 or shore > 35) continue;
         const reed = shore < 0.40;
         const climate = mesh.climate;
-        const here = if (climate.known()) soil.at(m, climate, middle(x), middle(z)) else soil.Soil{ .parched = 0, .shaded = 0 };
         const slope = m.cellSlope(@intCast(x), @intCast(z)) / cell;
         if (slope > 0.97) continue;
         // A beach is open sand, with a rare tuft.
@@ -294,6 +293,7 @@ fn patch(mesh: *geo.Mesh, m: *const cells.Map, seed: u64, budget: usize, bx: usi
             continue;
         }
         if (steep or (rng.float() > density and !reed)) continue;
+        const here = if (climate.known()) soil.at(m, climate, middle(x), middle(z)) else soil.Soil{ .parched = 0, .shaded = 0 };
         var parched = std.math.clamp((shore - 4.0) * 0.049, 0.05, 0.8);
         if (climate.known()) parched = std.math.lerp(parched * (1 - 0.85 * here.shaded), 0.96, here.parched);
         const dry = rng.float() < parched;
