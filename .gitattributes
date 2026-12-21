@@ -1,0 +1,4 @@
+# Third-party code copied in unchanged. Not ours: GitHub's language stats
+# skip it. See src/trace/README.md and src/ui/clay/.
+src/trace/tracy/** linguist-vendored
+src/ui/clay/clay.h linguist-vendored

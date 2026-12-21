@@ -1,0 +1,4 @@
+# Third-party code that searches (rg, ag, fd) and agents skip. It stays in the
+# repo so builds and profiling work offline. Search it with `rg -uu` if needed.
+src/trace/tracy/
+src/ui/clay/clay.h
