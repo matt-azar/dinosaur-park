@@ -3,17 +3,12 @@
   "goal": "Measure engine performance changes against a fixed game state instead of a moving target",
   "accept": "One command builds two commits and runs both on the same frozen Small, Medium and Huge parks with a fixed camera route and time step, printing a side-by-side table",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-213.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-bench",
-  "paths": [
-    "tools/bench/",
-    "tests/bench/",
-    "godot/scripts/benchmark.gd",
-    "docs/profiling.md",
-    "tests/engine.sh",
-    ".claude/skills/park-benchmark/SKILL.md"
-  ]
+  "checkpoint": {
+    "revision": "1cca2123fbe9310e6f435453eb21a669d41a59a3",
+    "checks": "tests/run_all.sh -q ENGINE PASS; cloud compare.sh HEAD vs 20 ms slower copy on small/medium/huge: same frames and end state, +20 ms Zig draw seen, spread 0.7-4.9%"
+  },
+  "completed_by": "Claude@cloud-bench"
 }
