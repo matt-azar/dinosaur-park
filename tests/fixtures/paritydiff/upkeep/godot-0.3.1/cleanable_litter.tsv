@@ -1,0 +1,5 @@
+seed	kind	name	stat	value	fields
+101	sample	litter.remaining	final	1.28	
+101	sample	litter.remaining	p50	2.18	
+101	sample	litter.swept	final	1.72	
+101	sample	litter.swept	p50	0.82	

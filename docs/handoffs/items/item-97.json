@@ -1,0 +1,13 @@
+{
+  "title": "engine: performance qualification",
+  "goal": "Qualify the packaged game at 4× speed with 1,000 guests in a park and 1,500 animals in a reserve.",
+  "accept": "Compare first person and overview at High and Ultra on dellpc and authorized Low on mjapc. Record memory, loading, slow frames and matched images.",
+  "rank": 60,
+  "state": "waiting",
+  "handoff": "docs/handoffs/engine-performance.md",
+  "needs": [
+    "gpu"
+  ],
+  "after": "item-77",
+  "next": "Paused for 0.5.0 (Godot frontend M4 replaces SDL performance qualification until standalone Zig renderer work resumes)."
+}

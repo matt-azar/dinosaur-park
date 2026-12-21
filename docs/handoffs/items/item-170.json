@@ -1,0 +1,20 @@
+{
+  "title": "Fly as a played Quetzalcoatlus",
+  "goal": "Matt 2026-12-20: a played Quetzalcoatlus flies with the helicopter's controls, reusing the helicopter flight model and the AI flight",
+  "accept": "Climb takes off and climbs, Descend comes down, W/S/A/D fly as the helicopter; lands on open ground; release mid-air glides down; saves and replays stay valid",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/played-flight.md",
+  "risk": "simulation",
+  "checkpoint": {
+    "revision": "30b66a32c25f2f43a3d34eb99477a1a22816a304",
+    "checks": "played tests 48/48 incl. flight; zig build test 1268/1268; run_all.sh -q passes except ui_diff finances entries fixed by others' work"
+  },
+  "review": {
+    "by": "Claude subagent (independent review)",
+    "summary": "Reviewed 5c9abd11; fixes in 7c74ba15 (test collected, walkable landing, wingbeat wrap). No later code changes.",
+    "revision": "30b66a32c25f2f43a3d34eb99477a1a22816a304"
+  },
+  "completed_by": "Claude@cloud-qflight"
+}

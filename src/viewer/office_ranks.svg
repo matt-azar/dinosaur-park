@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="64" viewBox="0 0 1024 64"
+     stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="6"
+     fill="none">
+  <!-- Condensed card indices in rank order. Print both corners from
+       the same masks, with the second impression turned half a turn. -->
+  <path d="M15 56 31 8H33L49 56M21 40H43M11 56H21M43 56H53"/>
+  <path transform="translate(64)" d="M18 21C18 12 24 8 32 8S46 13 46 21C46 30 40 35 33 40S20 50 18 56H46V51"/>
+  <path transform="translate(128)" d="M18 18Q19 8 32 8Q45 8 45 19C45 26 39 31 30 31C42 31 47 36 47 44C47 51 41 56 32 56Q18 56 17 44"/>
+  <path transform="translate(192)" d="M39 56V8H37L14 41H50M32 56H46"/>
+  <path transform="translate(256)" d="M45 9H21L19 31Q24 25 32 25C42 25 47 32 47 40C47 50 41 56 32 56Q20 56 17 46"/>
+  <path transform="translate(320)" d="M45 16Q42 8 34 8C21 8 17 21 17 36C17 49 23 56 32 56S47 51 47 41C47 32 42 26 33 26Q22 26 17 36"/>
+  <path transform="translate(384)" d="M17 15V9H48L34 33Q27 46 27 56"/>
+  <g transform="translate(448)">
+    <ellipse cx="32" cy="19.5" rx="13" ry="11.5"/>
+    <ellipse cx="32" cy="43.5" rx="15" ry="12.5"/>
+  </g>
+  <path transform="translate(512)" d="M19 48Q23 56 31 56C43 56 47 43 47 28C47 15 41 8 32 8S17 14 17 23C17 32 22 38 31 38Q42 38 47 28"/>
+  <g transform="translate(576)" stroke-width="5.5">
+    <path d="M7 15 16 8V56M8 56H23"/>
+    <rect x="30" y="8" width="25" height="48" rx="12.5"/>
+  </g>
+  <path transform="translate(640)" d="M28 9H52M41 9V42Q41 56 28 56C20 56 15 51 15 43"/>
+  <g transform="translate(704)">
+    <ellipse cx="32" cy="31" rx="17" ry="23"/>
+    <path d="M30 43Q38 43 41 52T53 58"/>
+  </g>
+  <path transform="translate(768)" d="M11 9H26M18 9V55M10 55H26M42 9H53M49 9 19 36M29 26 49 55M41 55H54"/>
+</svg>

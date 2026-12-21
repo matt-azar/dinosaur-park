@@ -1,0 +1,15 @@
+{
+  "title": "Performance audit and preset frame rate",
+  "goal": "Audit performance across simulation, presentation and both renderers, and flatten the Low to Medium frame rate cliff",
+  "accept": "docs/performance-audit.md ranks findings with evidence. Look-neutral renderer savings land with image and count checks. Preset changes that alter the look are listed for Matt",
+  "rank": 40,
+  "state": "waiting",
+  "needs": [],
+  "handoff": "docs/handoffs/item-163.md",
+  "risk": "graphics",
+  "next": "Time the Medium options and the host change on mjapc and dellpc; Matt to say if 320 m is too short at Medium",
+  "checkpoint": {
+    "revision": "29e89bd355ea0c233d64aef867735a2b595e58ca",
+    "checks": "zig build test 1284 pass, run_all -q ENGINE PASS, Medium primitives -15 to -21% on llvmpipe, High unchanged"
+  }
+}

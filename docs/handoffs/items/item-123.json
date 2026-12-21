@@ -1,0 +1,20 @@
+{
+  "title": "Recover Dinosaur Park workflows in three paired batches",
+  "goal": "Run paired player-facing checks through all 12 recovery routes, address regressions and preserve evidence on fixes and outstanding differences.",
+  "accept": "Probe both engines, implement and test confirmed fixes across the three batches, compare builds, review the integrated changes and record limits per workflow.",
+  "rank": 10,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/paired-recovery.md",
+  "risk": "simulation",
+  "checkpoint": {
+    "revision": "ef196e7fd6624ffb02e88391184c89fd059cc76e",
+    "checks": "Three batches recorded with 115 reference runs and 12 partial journeys. 609 tests in Debug and ReleaseSafe, headless suite, season, 54 focused conversation checks, two launchers in ReleaseFast, source digests, Linux and web packages, linked shaders, 44 angles both ways, walk, vehicle fixtures and eight live GPU runs passed. See the handoff for tradeoffs, capture variance and routes still open."
+  },
+  "review": {
+    "by": "Codex@dellpc-parity-review",
+    "summary": "Independent integrated review passed. 103 earlier and 54 conversation checks, worker-count restarts with matching ordered events and saves, timing, binding and launcher checks, source filters, Vulkan and GLSL ES validation, matching coverage analysis. No blocking findings. Earlier play samples carry over. Review did not reproduce GPU timings or verify all paired journeys.",
+    "revision": "ef196e7fd6624ffb02e88391184c89fd059cc76e"
+  },
+  "completed_by": "Codex@dellpc-parity"
+}

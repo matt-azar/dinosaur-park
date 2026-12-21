@@ -1,0 +1,157 @@
+; Godot draws the Zig game (0.5.0 trial). See docs/handoffs/godot-trial.md.
+config_version=5
+
+[application]
+
+config/name="Dinosaur Park"
+run/main_scene="res://host.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.035, 0.05, 0.045, 1)
+boot_splash/show_image=true
+boot_splash/image="res://boot.png"
+boot_splash/stretch_mode=1
+boot_splash/use_filter=true
+
+[debug]
+
+gdscript/warnings/integer_division=0
+gdscript/warnings/narrowing_conversion=0
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/vsync/vsync_mode=1
+
+[physics]
+
+2d/physics_engine="Dummy"
+3d/physics_engine="Dummy"
+
+[rendering]
+
+environment/defaults/default_clear_color=Color(0.035, 0.05, 0.045, 1)
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
+textures/vram_compression/import_etc2_astc=true
+
+[shader_globals]
+
+sun_mode={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_light={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0.5)
+}
+sun_toward={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+sun_tone={
+"type": "vec4",
+"value": Vector4(1, 1, 0, 0)
+}
+sun_fog={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_fog2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_shadow_m0={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+sun_shadow_m1={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+sun_shadow_m2={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+sun_shadow_m3={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+sun_shadow_split={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_shadow_nbias={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_shadow_info={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
+sun_shadow_t0={
+"type": "sampler2D",
+"value": ""
+}
+sun_shadow_t1={
+"type": "sampler2D",
+"value": ""
+}
+sun_shadow_t2={
+"type": "sampler2D",
+"value": ""
+}
+sun_shadow_t3={
+"type": "sampler2D",
+"value": ""
+}
+wind_strength={
+"type": "float",
+"value": 1.0
+}
+cloud_shadow={
+"type": "float",
+"value": 0.0
+}
+cloud_offset={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+amb_sky={
+"type": "vec3",
+"value": Vector3(0.2, 0.25, 0.35)
+}
+amb_ground={
+"type": "vec3",
+"value": Vector3(0.12, 0.11, 0.08)
+}
+surface_detail={
+"type": "float",
+"value": 1.0
+}
+model_seconds={
+"type": "float",
+"value": 0.0
+}
+dry_season={
+"type": "float",
+"value": 0.0
+}
+rain_amount={
+"type": "float",
+"value": 0.0
+}
+graze_world={
+"type": "float",
+"value": 0.0
+}
+graze_tex={
+"type": "sampler2D",
+"value": ""
+}
+fill_dir={
+"type": "vec3",
+"value": Vector3(0, 0, 1)
+}

@@ -1,0 +1,860 @@
+//! The park's common land routines from Dinosaur._live and DinoRoutine.
+//! Replay supplies recorded commands separately. Here each animal chooses
+//! its own way through the shared map and remembers it across ticks.
+const std = @import("std");
+const rules = @import("content").rules;
+const park = @import("park");
+const tm = park.timers;
+const dinos = @import("dinos.zig");
+const hunting = @import("hunting.zig");
+const flight = @import("../wildlife/wild_flight.zig");
+const water = @import("../wildlife/wild_water.zig");
+const habits = @import("habits.zig");
+const Registry = @import("../simulation/entities.zig").Registry;
+const leisure = @import("leisure.zig");
+const social = @import("herd.zig");
+const plants = @import("../wildlife/wild_plants.zig");
+const animal = park.animals;
+const Animals = animal.Animals;
+const Ground = animal.Ground;
+const sp = park.spatial;
+const DS = animal.DS;
+const DE = animal.DE;
+const Shape = park.map.Shape;
+
+// Dinosaur.State numbers, including the states only the script uses.
+pub const State = enum(u8) {
+    idle = DS.DS_IDLE,
+    wander = 1,
+    to_food = 2,
+    eat = DS.DS_EAT,
+    to_water = 4,
+    drink = 5,
+    hunt = DS.DS_HUNT,
+    flee = DS.DS_FLEE,
+    rampage = DS.DS_RAMPAGE,
+    follow = 14,
+    greet = DS.DS_GREET,
+    fight = DS.DS_FIGHT,
+    defend = DS.DS_DEFEND,
+    spar = 27,
+    play = DS.DS_PLAY,
+    sleep = DS.DS_SLEEP,
+    to_rest = 11,
+    doze = DS.DS_DOZE,
+    watch = DS.DS_WATCH,
+    patrol = 16,
+    investigate = 17,
+    to_swim = 18,
+    swim = DS.DS_SWIM,
+    fish = 20,
+    wade = 22,
+    ambush = DS.DS_AMBUSH,
+    return_bank = DS.DS_RETURN_BANK,
+    yield = 26,
+    wallow = 29,
+    bask = DS.DS_BASK,
+    _,
+};
+
+/// Counts for this run only. A meal or drink counts at the first bite or sip.
+pub const Stats = struct {
+    decisions: u64 = 0,
+    routes: u64 = 0,
+    meals: u64 = 0,
+    meat_meals: u64 = 0,
+    hunts: u64 = 0,
+    kills: u64 = 0,
+    releases: u64 = 0,
+    drinks: u64 = 0,
+    blocked: u64 = 0,
+    rests: u64 = 0,
+    deaths: u64 = 0,
+    /// The row of the last dinosaur that died, plus one (0 = none). The
+    /// death notice points at it so the player can go to the body.
+    last_dead: u64 = 0,
+
+    pub fn add(self: *Stats, tick: Stats) void {
+        inline for (comptime std.meta.fieldNames(Stats)) |field| {
+            if (comptime std.mem.eql(u8, field, "last_dead")) {
+                if (tick.last_dead != 0) self.last_dead = tick.last_dead;
+            } else @field(self, field) += @field(tick, field);
+        }
+    }
+};
+
+pub const Turn = struct {
+    batch: *dinos.DinoBatch,
+    guests: ?*const Registry = null,
+    stats: Stats = .{},
+    // Spread a simultaneous release over several ticks. The animals whose
+    // searches wait keep walking and look again on their next decision.
+    searches: usize = dinos.route_budget,
+};
+
+/// Needs, decisions, then movement for the entire herd, as in Dinosaur.Herd.
+pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
+    return stepWithGuests(batch, tick, dt, null);
+}
+
+pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*const Registry) !Stats {
+    var turn: Turn = .{ .batch = batch, .guests = guests };
+    const kernel = batch.kernel;
+    turn.stats.releases = try hunting.supply(batch, tick, dt);
+    try @import("animal_control.zig").needs(batch, dt);
+    batch.begin(tick, dt);
+    if (batch.ecology.species.len != 0) @import("hunting_select.zig").count(batch);
+    const needs = kernel.d_events.slice();
+    var i: usize = 0;
+    while (i < needs.len) : (i += 2) {
+        if (needs[i + 1] != DE.DE_END) continue;
+        const id: usize = @intCast(needs[i]);
+        @import("../survival/reserve_records.zig").natural(batch, kernel.dinoRow(id));
+        hunting.fallen(kernel.dinoRow(id), &batch.plans[id]);
+        turn.stats.deaths += 1;
+        turn.stats.last_dead = id + 1;
+    }
+    if (batch.ecology.lightning) {
+        batch.ecology.lightning = false;
+        try @import("signals.zig").thunder(&turn, tick);
+    }
+    const due = kernel.d_due.slice();
+    const start = dinos.firstDue(tick, due.len / 2) * 2;
+    for (0..due.len / 2) |index| {
+        i = start + 2 * index;
+        if (i >= due.len) i -= due.len;
+        const id: usize = @intFromFloat(due[i]);
+        const d = kernel.dinoRow(id);
+        if (batch.plans[id].impact.fall != .none) {
+            d.lease = 0;
+            continue;
+        }
+        if (d.has(sp.DEAD)) {
+            @import("animal_carrion.zig").dinosaur(batch, id, due[i + 1]);
+            d.lease = 0;
+            continue;
+        }
+        if (d.has(sp.CARRIED)) {
+            d.lease = 0;
+            continue;
+        }
+        if (@as(u32, @intFromFloat(d.dflags)) & animal.DF.DF_CONTROLLED != 0) {
+            try @import("animal_control.zig").dinoTick(batch, id, dt);
+            continue;
+        }
+        // A defending or bitten animal lands its blow beside its routine.
+        if (batch.plans[id].wild.manual.action == .strike) try @import("strike.zig").dinoTick(&turn, id, due[i + 1]);
+        var routine = Routine.init(&turn, id, kernel.dino_region.items[id], tick);
+        try routine.live(due[i + 1]);
+        if (routine.plan.wild.airborne or water.moving(d) or flight.afloat(&routine)) {
+            d.lease = 0;
+            continue;
+        }
+        const go: u32 = switch (state(d)) {
+            .hunt => if (d.has(sp.STALKING)) animal.GO.GO_STALK else animal.GO.GO_RUN,
+            .flee, .defend, .fight, .play => animal.GO.GO_RUN,
+            else => 0,
+        };
+        batch.go(id, go);
+    }
+    _ = try batch.finishMove(dt);
+    const events = kernel.d_events.slice();
+    i = 0;
+    while (i < events.len) : (i += 2) {
+        if (events[i + 1] & DE.DE_BLOCKED == 0) continue;
+        const id: usize = @intCast(events[i]);
+        const p = &batch.plans[id];
+        turn.stats.blocked += 1;
+        const d = kernel.dinoRow(id);
+        refuse(p, d);
+        pause(p, d, .idle, 0);
+    }
+    const conditions = kernel.env;
+    defer kernel.env = conditions;
+    const owner = &batch.ecology.traveler;
+    kernel.env.player_on = owner.active and owner.stock == null;
+    kernel.env.player_x = owner.x;
+    kernel.env.player_z = owner.z;
+    @import("../wildlife/stock_traffic.zig").snapshot(kernel, guests);
+    try hunting.move(batch, tick, dt);
+    turn.stats.kills += batch.ecology.kills;
+    turn.stats.deaths += batch.ecology.deaths;
+    if (batch.ecology.last_dead != 0) turn.stats.last_dead = batch.ecology.last_dead;
+    batch.ecology.kills = 0;
+    batch.ecology.deaths = 0;
+    batch.ecology.last_dead = 0;
+    return turn.stats;
+}
+
+pub fn state(d: *const animal.Dino) State {
+    return @fromBackingInt(@intFromFloat(d.state));
+}
+
+/// Both AI and player turns respect the animal's head and tail near a fence.
+pub fn orient(g: Ground, d: *animal.Dino, heading: f64) void {
+    var shapes: [3]Shape = undefined;
+    const body = Animals.bodyOf(d, &shapes);
+    var fences: park.map.Fences = .{};
+    Animals.fencesNear(g, d, body, 0, &fences);
+    _ = Animals.bodyTo(g, d, body, &fences, d.x, d.z, heading);
+}
+
+pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
+    hunting.forget(d);
+    // A challenge or defense can interrupt a neighbor after it already
+    // handed this tick's route to the walker. Retire that lease together
+    // with its waypoints so movement cannot pop a now-empty list.
+    d.lease = 0;
+    p.reply_at = 0;
+    p.routine.errand = .none;
+    p.routine.focus = -1;
+    p.routine.lead = false;
+    p.wild.edge = -1;
+    p.wild.water.bank = -1;
+    p.wild.water.target = -1;
+    p.wild.food = .none;
+    p.wild.food_cell = -1;
+    d.state = @floatFromInt(@backingInt(next));
+    p.route.clear();
+    p.timer = seconds;
+    p.feeder = -1;
+    p.goal = -1;
+}
+
+// A failed approach is bad from here. Other sides of the same feeder or
+// pond remain available. Retry after one minute, or once 10 m away.
+fn refuse(p: *dinos.Plan, d: *const animal.Dino) void {
+    if (p.goal < 0) return;
+    var slot: usize = 0;
+    for (p.refuse_s, 0..) |left, i| {
+        if (left < p.refuse_s[slot]) slot = i;
+    }
+    p.refused[slot] = p.goal;
+    p.refuse_s[slot] = 60;
+    p.refuse_x[slot] = @floatCast(d.x);
+    p.refuse_z[slot] = @floatCast(d.z);
+}
+
+pub fn straightBody(d: *const animal.Dino, shapes: *[3]Shape) []const Shape {
+    const body = Animals.bodyOf(d, shapes);
+    for (body) |*shape| shape.angle = 0;
+    return body;
+}
+
+pub const Routine = struct {
+    turn: *Turn,
+    id: usize,
+    d: *animal.Dino,
+    plan: *dinos.Plan,
+    region: i32,
+    rng: park.rng.Rng,
+    g: Ground,
+
+    pub fn init(turn: *Turn, id: usize, region: i32, tick: u64) Routine {
+        const d = turn.batch.kernel.dinoRow(id);
+        return .{
+            .turn = turn,
+            .id = id,
+            .d = d,
+            .plan = &turn.batch.plans[id],
+            .region = region,
+            .g = Ground.now(),
+            .rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), tick, 0x64696e6f),
+        };
+    }
+
+    fn live(self: *Routine, dt: f64) !void {
+        const d = self.d;
+        const p = self.plan;
+        @import("brood.zig").shareMeal(self);
+        if (state(d) != .greet) p.reply_at = 0;
+        for (&p.refused, 0..) |*goal, i| {
+            if (goal.* < 0) continue;
+            p.refuse_s[i] = tm.down(p.refuse_s[i], dt);
+            if (p.refuse_s[i] == 0 or animal.hyp(d.x - p.refuse_x[i], d.z - p.refuse_z[i]) > 10) {
+                goal.* = -1;
+                p.refuse_s[i] = 0;
+            }
+        }
+        switch (state(d)) {
+            .sleep, .doze, .bask => p.fatigue = @max(0, p.fatigue - dt / 85),
+            else => {
+                const effort = 1 + d.speed / d.walk;
+                p.fatigue = @min(1, p.fatigue + dt * effort / self.turn.batch.kernel.tune.Game_DAY_LENGTH);
+            },
+        }
+        p.wild.ease = @max(0, p.wild.ease - dt * 2 / self.turn.batch.kernel.tune.Game_DAY_LENGTH);
+        if (state(d) == .sleep) {
+            p.timer = tm.sub(p.timer, dt);
+            if (p.timer <= 0) pause(p, d, .idle, 0);
+            return;
+        }
+        if (flight.step(self, dt) or try @import("hunting_owner.zig").live(self, dt) or try water.live(self, dt)) return;
+        if (state(d) == .rampage and self.turn.batch.ecology.species.len != 0) return;
+        if (state(d) != .fight and state(d) != .spar and state(d) != .defend and state(d) != .play and state(d) != .yield and state(d) != .greet and state(d) != .follow and
+            (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);
+        if (self.region < 0 or self.stranded()) {
+            try self.returnToBank(dt);
+            return;
+        }
+        p.think = tm.sub(p.think, dt);
+        const thinking = p.think <= 0;
+        if (thinking) {
+            p.think = self.rng.range(0.5, 0.9);
+            self.turn.stats.decisions += 1;
+        }
+        if (p.wild.foray >= 0 and try flight.outside(self)) {
+            if (!p.wild.airborne) try self.act(dt, thinking);
+            return;
+        }
+        @import("signals.zig").dusk(self, thinking);
+        if (try social.live(self, dt, thinking) or try leisure.patient(self, thinking)) return;
+        if (thinking) try self.decide();
+        if (self.plan.wild.airborne or state(d) == .to_swim or self.plan.wild.food == .fish) return;
+        try self.act(dt, thinking);
+    }
+
+    fn decide(self: *Routine) !void {
+        const d = self.d;
+        if (self.turn.searches == 0) return;
+        if (self.plan.wild.pursuit >= 0 and self.plan.wild.loose and d.has(sp.CARNIVORE) and d.hunt_rest <= 0 and d.thirst < 0.85) {
+            if (state(d) == .hunt and self.plan.goal == self.plan.wild.pursuit and !self.plan.route.empty()) return;
+            if (try self.routeTo(self.plan.wild.pursuit, .hunt)) {
+                hunting.forget(d);
+                self.turn.stats.hunts += 1;
+                return;
+            }
+        }
+        switch (state(d)) {
+            .eat, .drink, .to_water => return,
+            .to_food, .hunt => {
+                // Godot 0.3.1 breaks a food trip or chase only when thirst
+                // is both above 0.85 and above hunger.
+                if (d.thirst > 0.85 and d.thirst > d.hunger) _ = try self.goDrink(-1);
+                return;
+            },
+            else => {},
+        }
+        const dry = d.thirst > @as(f64, if (habits.nightRest(self)) 0.8 else 0.55);
+        const first = dry and (d.thirst >= d.hunger or d.thirst > 0.8);
+        if (first and try self.goDrink(-1)) return;
+        const hungry = habits.wantsFood(self);
+        if (hungry) {
+            if (d.has(sp.CARNIVORE)) {
+                if (try water.meal(self) or try self.goHunt() or flight.venture(self) or try social.raid(self)) return;
+            } else if (try self.goPlants()) return;
+        }
+        if (dry and !first and try self.goDrink(-1)) return;
+        if (try @import("../wildlife/wild_fence.zig").testFence(self)) return;
+        const territory = @import("territory.zig");
+        const desperate = hungry and social.critical(self.turn.batch, d);
+        if (state(d) != .idle and !desperate) return;
+        if (hungry and d.has(sp.CARNIVORE) and try @import("hunting_select.zig").prowl(self)) return;
+        if (desperate and try territory.rangeFar(self)) return;
+        if (state(d) != .idle) return;
+        if (habits.timeToRest(self)) return habits.seekBed(self);
+        if (try water.idle(self) or try social.leisure(self) or try leisure.choose(self)) return;
+        const trait = self.plan.wild.temperament(d.number);
+        const curious = trait == .curious;
+        const lookout: f64 = if (trait == .watchful) 0.52 else 0.2;
+        if (self.rng.float() < lookout) return pause(self.plan, d, .watch, self.rng.range(4, 9));
+
+        const reserve = self.turn.batch.kernel.env.reserve;
+        if (!reserve and d.has(sp.CARNIVORE) and try habits.returnToPost(self)) return;
+        const here = self.g.m.cellOf(d.x, d.z);
+        const range: territory.Range = if (reserve) territory.around(self) else .{
+            .x = here.x,
+            .z = here.z,
+            .reach = if (curious or d.has(sp.CARNIVORE)) 12 else 7,
+        };
+        const reach = range.reach;
+        const side: u64 = @intCast(2 * reach + 1);
+        var candidate: ?i32 = null;
+        const action: State = if ((!reserve and curious) or d.has(sp.CARNIVORE)) .patrol else .wander;
+        for (0..10) |_| {
+            const cx = range.x + @as(i32, @intCast(self.rng.below(side))) - reach;
+            const cz = range.z + @as(i32, @intCast(self.rng.below(side))) - reach;
+            if ((cx == here.x and cz == here.z) or self.g.m.regionOf(cx, cz) != self.region) continue;
+            const goal: i32 = @intCast(self.g.m.index(cx, cz));
+            if (self.refuses(goal)) continue;
+            switch (self.stance(goal)) {
+                .none => continue,
+                .sideways => {
+                    if (candidate == null) candidate = goal;
+                    continue;
+                },
+                .forward => {
+                    candidate = goal;
+                    break;
+                },
+            }
+        }
+        if (candidate) |goal| if (try self.routeTo(goal, action)) {
+            if (!reserve and d.has(sp.CARNIVORE) and self.plan.patrol_post < 0) self.plan.patrol_post = goal;
+            return;
+        };
+        pause(self.plan, d, .watch, 4);
+    }
+
+    // A point on dry ground is a poor invitation to a corner when
+    // neither end of the animal will fit. For a casual walk, prefer a
+    // place it can approach facing forward, without folding either end.
+    // A sideways stance is still useful in a narrow pen or beside water.
+    pub fn stance(self: *Routine, goal: i32) enum { forward, sideways, none } {
+        const d = self.d;
+        const dest = self.center(goal);
+        var shapes: [3]Shape = undefined;
+        const body = straightBody(d, &shapes);
+        if (body.len == 0) return .forward;
+        var reach: f64 = 0;
+        for (body) |part| reach = @max(reach, part.reach());
+        const m = self.g.m;
+        var fences: park.map.Fences = .{};
+        m.gatherFences(dest.x, dest.z, dest.x, dest.z, reach, park.map.BODY_ALL, &fences);
+        if (fences.full) return .none;
+        if (fences.n == 0) return .forward;
+        const heading = std.math.atan2(dest.x - d.x, dest.z - d.z);
+        if (m.depthAmong(&fences, dest.x, dest.z, @sin(heading), @cos(heading), body) <= 0) return .forward;
+        for (0..8) |i| {
+            const angle = @as(f64, @floatFromInt(i)) * (std.math.pi / 4.0);
+            if (m.fitAmong(&fences, dest.x, dest.z, angle, body, null)) return .sideways;
+        }
+        return .none;
+    }
+
+    pub fn routeTo(self: *Routine, goal: i32, next: State) !bool {
+        const p = self.plan;
+        if (self.refuses(goal)) return false;
+        // Map edits clear both the route and the planned turn. Until then
+        // a fresh request for the same errand must not interrupt a retreat.
+        if (p.goal == goal and state(self.d) == next and !p.route.empty() and
+            self.turn.batch.kernel.footwork.items[self.id].active()) return true;
+        if (self.turn.searches == 0) return false;
+        const g = self.g;
+        const here = g.m.cellOf(self.d.x, self.d.z);
+        const from: i64 = @intCast(g.m.index(here.x, here.z));
+        self.turn.searches -= 1;
+        const path = try self.turn.batch.search.findWet(g.m, .dinosaur, from, goal, 1, self.crossing());
+        if (path.len == 0) return false;
+        const way = path[@intFromBool(path.len > 1)..];
+        p.route.pts.reserve(way.len);
+        if (p.route.pts.items.len < way.len) return error.OutOfMemory;
+        p.route.clear();
+        // One offset for the whole way, so that animals on the same route
+        // walk apart, but no zigzag from cell to cell for it to sway along
+        // (Matt, 2026-12-19).
+        const jitter = @min(0.4, 0.2 * g.cell());
+        const off_x = self.rng.range(-jitter, jitter);
+        const off_z = self.rng.range(-jitter, jitter);
+        for (way) |cell| {
+            const point = self.center(cell);
+            const shift: f64 = if (cell == goal) 0 else 1;
+            p.route.pts.push(.{
+                .x = @floatCast(point.x + off_x * shift),
+                .z = @floatCast(point.z + off_z * shift),
+            });
+        }
+        p.goal = goal;
+        p.routine.errand = .none;
+        p.routine.focus = -1;
+        p.wild.food = .none;
+        p.wild.food_cell = -1;
+        p.feeder = -1;
+        p.timer = 0;
+        if (next != .hunt) hunting.forget(self.d);
+        self.d.state = @floatFromInt(@backingInt(next));
+        self.turn.stats.routes += 1;
+        flight.route(self, goal);
+        return true;
+    }
+
+    /// The water its routes may cross (`water.crossing`), over dry ground of
+    /// its own region only. Out of every region (swimming home) none.
+    pub fn crossing(self: *const Routine) park.map.Wet {
+        const k = self.turn.batch.kernel;
+        if (self.region < 0 or self.id >= k.dino_wet.len) return .{};
+        var wet = k.dino_wet.items[self.id];
+        wet.region = self.region;
+        return wet;
+    }
+
+    pub fn refuses(self: *Routine, goal: i32) bool {
+        return std.mem.findScalar(i32, &self.plan.refused, goal) != null;
+    }
+
+    pub fn center(self: *Routine, cell: i32) park.map.Point {
+        return self.g.m.cellCenter(@rem(cell, self.g.n()), @divTrunc(cell, self.g.n()));
+    }
+
+    pub fn rest(self: *Routine) void {
+        const night = habits.nightRest(self);
+        const seconds = if (night) self.rng.range(40, 70) else self.rng.range(14, 24);
+        const easygoing = self.plan.wild.temperament(self.d.number) == .easygoing;
+        pause(self.plan, self.d, .doze, if (easygoing) seconds * 1.5 else seconds);
+        self.turn.stats.rests += 1;
+    }
+
+    pub fn goDrink(self: *Routine, companion: i32) !bool {
+        const kernel = self.turn.batch.kernel;
+        const d = self.d;
+        // Account for nearby drinkers without a scan over the entire herd
+        // per decision. Occupancy influences preference, never access.
+        var busy: [32]i64 = undefined;
+        var count: usize = 0;
+        var near = kernel.index.near(d.x, d.z, 30);
+        while (near.next()) |entry| {
+            if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
+            const other = kernel.dinoRow(entry.row());
+            if (other == d or (state(other) != .to_water and state(other) != .drink)) continue;
+            busy[count] = self.turn.batch.plans[entry.row()].goal;
+            count += 1;
+            if (count == busy.len) break;
+        }
+        var shapes: [3]Shape = undefined;
+        var refused: [8]i64 = undefined;
+        for (&refused, self.plan.refused) |*to, from| to.* = from;
+        const bank = kernel.bank(.{
+            .x = d.x,
+            .z = d.z,
+            .region = self.region,
+            .body = straightBody(d, &shapes),
+            .refused = &refused,
+            .busy = busy[0..count],
+            .near = companion,
+        });
+        return bank >= 0 and try self.routeTo(@intCast(bank), .to_water);
+    }
+
+    fn open(self: *Routine, feeder: dinos.Feeder) bool {
+        const n = self.g.n();
+        const x = @rem(feeder.access, n);
+        const z = @divTrunc(feeder.access, n);
+        const ix = @rem(feeder.inside, n);
+        const iz = @divTrunc(feeder.inside, n);
+        return self.g.regionAt(x, z) == self.region and self.g.m.isBuilt(ix, iz) and
+            self.g.m.fenceBetween(x, z, ix, iz) == park.map.FENCE_NONE;
+    }
+
+    fn goTree(self: *Routine) !bool {
+        const candidate = plants.browse(self.turn.batch, self.d, self.plan, self.region, 24) orelse return false;
+        if (!try self.routeTo(candidate.goal, .to_food)) return false;
+        self.plan.wild.food = .tree;
+        self.plan.wild.food_cell = candidate.plant;
+        return true;
+    }
+
+    fn goPlants(self: *Routine) !bool {
+        const b = self.turn.batch;
+        if (b.ecology.species.len == 0) return self.goFeeder();
+        const d = self.d;
+        const p = self.plan;
+        const coverage = p.wild.feeder_coverage;
+        const share = p.wild.kind.profile().browse;
+        if (coverage > 0 and self.rng.float() < 0.85 * coverage and try self.goFeeder()) return true;
+        const prefer = share > 0 and self.rng.float() < share;
+        if (prefer and try self.goTree()) return true;
+        if (share >= 1 and d.hunger < 0.85) return self.goFeeder();
+        if (plants.pasture(b, d, p, self.region, &self.rng)) |goal| {
+            const here = self.g.m.cellOf(d.x, d.z);
+            if (goal == self.g.m.index(here.x, here.z)) {
+                pause(p, d, .eat, 8);
+                p.goal = goal;
+                p.wild.food = .grass;
+                p.wild.food_cell = goal;
+                return true;
+            }
+            if (try self.routeTo(goal, .to_food)) {
+                p.wild.food = .grass;
+                p.wild.food_cell = goal;
+                return true;
+            }
+        }
+        if (!prefer and share > 0 and try self.goTree()) return true;
+        return self.goFeeder();
+    }
+
+    fn goFeeder(self: *Routine) !bool {
+        const d = self.d;
+        var best: ?usize = null;
+        var best_dist = std.math.inf(f64);
+        var shapes: [3]Shape = undefined;
+        const body = straightBody(d, &shapes);
+        const feeders = self.turn.batch.feeders;
+        for (feeders, 0..) |feeder, i| {
+            if (!self.open(feeder) or self.refuses(feeder.access)) continue;
+            const at = self.center(feeder.access);
+            const dist = (at.x - d.x) * (at.x - d.x) + (at.y - d.y) * (at.y - d.y) + (at.z - d.z) * (at.z - d.z);
+            if (dist >= best_dist) continue;
+            for (0..8) |heading| {
+                const angle = @as(f64, @floatFromInt(heading)) * (std.math.pi / 4.0);
+                if (!self.g.m.bodyFits(at.x, at.z, angle, body, park.map.BODY_ALL)) continue;
+                best = i;
+                best_dist = dist;
+                break;
+            }
+        }
+        const i = best orelse return false;
+        if (!try self.routeTo(feeders[i].access, .to_food)) return false;
+        self.plan.feeder = @intCast(i);
+        return true;
+    }
+
+    fn face(self: *Routine, cell: i32) void {
+        const at = self.center(cell);
+        self.facePoint(at.x, at.z);
+    }
+
+    pub fn facePoint(self: *Routine, x: f64, z: f64) void {
+        const d = self.d;
+        orient(self.g, d, std.math.atan2(x - d.x, z - d.z));
+    }
+
+    pub fn drinkingEdge(self: *Routine) i64 {
+        const d = self.d;
+        var shapes: [3]Shape = undefined;
+        return self.g.drinkEdge(self.g.cellOf(d.x), self.g.cellOf(d.z), self.turn.batch.kernel.env.reserve, straightBody(d, &shapes));
+    }
+
+    fn goHunt(self: *Routine) !bool {
+        const choice = hunting.nearest(self.turn.batch, self.d, self.plan, self.region);
+        if (choice == null or choice.?.living()) {
+            if (try @import("brood.zig").tend(self)) return true;
+            if (try water.lurk(self)) |started| return started;
+        }
+        const prey = choice orelse return false;
+        // A peckish raptor follows a distant Thescelosaurus before it
+        // settles for livestock. A carcass or a local dinosaur still wins.
+        if (prey.kind == .alive and self.d.hunger <= 0.5 and try @import("hunting_select.zig").prowl(self)) return true;
+        if (!try self.routeTo(prey.cell, if (prey.living()) .hunt else .to_food)) return false;
+        prey.choose(self.d, self.plan);
+        if (prey.living()) {
+            prey.rally(self.turn.batch, self.d);
+            self.turn.stats.hunts += 1;
+        }
+        return true;
+    }
+
+    fn hunt(self: *Routine, dt: f64, thinking: bool) !void {
+        const d = self.d;
+        const p = self.plan;
+        const batch = self.turn.batch;
+        const prey = hunting.current(batch, d, self.region) orelse return pause(p, d, .idle, 0);
+        if (state(d) == .hunt and !prey.living()) {
+            // A packmate caught it. End the rush and its alarm even if
+            // the walker's current route still leads to the right cell.
+            prey.choose(d, p);
+            d.state = @backingInt(State.to_food);
+            p.timer = 0;
+        }
+        if (prey.living()) {
+            if (state(d) != .hunt or p.attack <= 0) return pause(p, d, .idle, 0);
+            prey.pursue(batch, d, p, dt);
+            if (prey.canTouch(d, p)) {
+                p.timer = 0;
+                p.route.clear();
+                self.facePoint(prey.x, prey.z);
+                const killed = if (prey.kind == .quarry) @import("dino_damage.zig").bite(batch, self.id, prey.row, dt) else prey.bite(batch, d, p, dt);
+                if (killed) {
+                    if (prey.kind != .quarry) {
+                        self.turn.stats.kills += 1;
+                        p.wild.kills +|= 1;
+                    }
+                    d.state = @backingInt(State.to_food);
+                    p.timer = 0;
+                }
+                return;
+            }
+            // Keep the standalone park's recovery interval after a
+            // spent rush, even if the chase spans several new routes.
+            if (!d.has(sp.STALKING) and p.timer > rules.chase) {
+                d.hunt_rest = rules.hunt_rest;
+                return pause(p, d, .idle, 0);
+            }
+        } else if (prey.canTouch(d, p)) {
+            if (prey.kind == .livestock and p.wild.foray >= 0) return flight.retrieve(self, prey);
+            p.route.clear();
+            if (state(d) != .eat) {
+                prey.choose(d, p);
+                self.facePoint(prey.x, prey.z);
+                d.state = DS.DS_EAT;
+                p.timer = hunting.meal_time;
+                return;
+            }
+            if (p.timer == hunting.meal_time) {
+                self.turn.stats.meals += 1;
+                self.turn.stats.meat_meals += 1;
+            }
+            p.timer = tm.sub(p.timer, dt);
+            if (prey.eat(batch, d, p, dt) or p.timer <= 0) pause(p, d, .idle, 0);
+            return;
+        }
+
+        // Follow a moving target at the normal decision rate. When a
+        // packmate gets there first, follow the carcass to its final cell.
+        if (self.turn.searches == 0 or (!p.route.empty() and (!thinking or p.goal == prey.cell))) return;
+        const elapsed = p.timer;
+        if (!try self.routeTo(prey.cell, if (prey.living()) .hunt else .to_food))
+            return pause(p, d, .idle, 0);
+        if (prey.living()) p.timer = elapsed else prey.choose(d, p);
+    }
+
+    fn act(self: *Routine, dt: f64, thinking: bool) !void {
+        const p = self.plan;
+        const d = self.d;
+        const action = state(d);
+        if (action == .rampage) return;
+        if (action == .hunt and d.skip < 0 and d.target < 0 and p.wild.pursuit >= 0) return;
+        if (p.wild.food == .eggs and (action == .to_food or action == .eat)) return social.eatEgg(self, dt);
+        if (d.has(sp.CARNIVORE) and (action == .hunt or action == .to_food or action == .eat))
+            return self.hunt(dt, thinking);
+        if ((action == .eat or action == .to_food) and (p.wild.food == .grass or p.wild.food == .tree)) {
+            if (!p.route.empty()) {
+                p.timer = if (d.speed > 0.05) 0 else p.timer + dt;
+                if (p.timer > 8) {
+                    refuse(p, d);
+                    pause(p, d, .idle, 0);
+                }
+                return;
+            }
+            if (action == .to_food) {
+                if (p.wild.food == .tree) self.face(p.wild.food_cell);
+                d.state = DS.DS_EAT;
+                p.timer = 8;
+            }
+            if (p.timer == 8) self.turn.stats.meals += 1;
+            p.timer = tm.sub(p.timer, dt);
+            if (!try plants.eat(self.turn.batch, d, p, dt) or p.timer <= 0) pause(p, d, .idle, 0);
+            return;
+        }
+        // One side can close without changing the feeder's region. Check
+        // even while eating, including a meal already underway at capture.
+        if (action == .to_food or action == .eat) {
+            if (p.feeder < 0) return pause(p, d, .idle, 0);
+            const feeder = self.turn.batch.feeders[@intCast(p.feeder)];
+            if (p.goal != feeder.access or !self.open(feeder)) return pause(p, d, .idle, 0);
+        }
+        if ((action == .to_rest or action == .patrol) and !habits.reachable(self, p.goal)) return pause(p, d, .idle, 0);
+        if (action == .to_food or action == .to_water or action == .patrol or action == .to_rest) {
+            p.timer = if (d.speed >= 0.05) 0 else p.timer + dt;
+            if (p.timer > 8) {
+                refuse(p, d);
+                return pause(p, d, .idle, 0);
+            }
+        }
+        switch (action) {
+            .to_food, .eat => {
+                if (!p.route.empty()) return;
+                const at = self.center(p.goal);
+                if (animal.hyp(d.x - at.x, d.z - at.z) > d.head_front + 2 or !self.g.clear(d.x, d.z, at.x, at.z)) {
+                    refuse(p, d);
+                    return pause(p, d, .idle, 0);
+                }
+                if (action == .to_food) {
+                    self.face(self.turn.batch.feeders[@intCast(p.feeder)].inside);
+                    d.state = DS.DS_EAT;
+                    p.timer = 8;
+                    return;
+                }
+                if (p.timer == 8) self.turn.stats.meals += 1;
+                p.timer = tm.sub(p.timer, dt);
+                d.hunger = @max(0, d.hunger - dt / 6 * 1.5);
+                if (d.hunger <= 0.02 or p.timer <= 0) pause(p, d, .idle, 0);
+            },
+            .to_water, .drink => {
+                if (!p.route.empty()) return;
+                const edge = self.drinkingEdge();
+                if (edge < 0) {
+                    refuse(p, d);
+                    return pause(p, d, .idle, 0);
+                }
+                if (action == .to_water) {
+                    self.face(@intCast(edge));
+                    d.state = @backingInt(State.drink);
+                    p.timer = 6;
+                    return;
+                }
+                if (p.timer == 6) self.turn.stats.drinks += 1;
+                p.timer = tm.sub(p.timer, dt);
+                d.thirst = @max(0, d.thirst - dt / 4);
+                if (d.thirst <= 0.02 or p.timer <= 0) pause(p, d, .idle, 0);
+            },
+            .wander, .patrol => if (p.route.empty()) {
+                if (leisure.arrive(self)) return;
+                if (d.has(sp.CARNIVORE) or p.wild.temperament(d.number) == .curious) {
+                    pause(p, d, .investigate, self.rng.range(3, 7));
+                } else pause(p, d, .watch, self.rng.range(2, 5));
+            },
+            .to_rest => if (p.route.empty()) self.rest(),
+            .watch, .doze, .investigate, .bask, .wallow => {
+                if (action == .bask or action == .wallow) p.wild.ease = @min(1, p.wild.ease + dt / 8);
+                p.timer = tm.sub(p.timer, dt);
+                if (p.timer <= 0) pause(p, d, .idle, 0);
+            },
+            // A fresh decision can involve another animal. Let both actors
+            // run the shared handler next turn rather than canceling the
+            // initiator as soon as the partner has accepted.
+            .idle, .play, .follow, .greet, .fight, .spar, .defend, .flee => {},
+            else => pause(p, d, .idle, 0),
+        }
+    }
+
+    /// In the water with no route on (a crossing cut short, a blocked
+    /// stride): it heads for the bank before anything else.
+    fn stranded(self: *const Routine) bool {
+        if (!self.plan.route.empty() or water.moving(self.d) or state(self.d) == .to_swim) return false;
+        const m = self.g.m;
+        const here = m.cellOf(self.d.x, self.d.z);
+        return m.isWater(here.x, here.z) and !m.isBridge(here.x, here.z);
+    }
+
+    // A capture can start mid-swim. Head back to an open bank of the
+    // animal's own exhibit. Each short step stays in open water until the
+    // landing and sweeps the body through the turn as well as the stride.
+    fn returnToBank(self: *Routine, dt: f64) !void {
+        const d = self.d;
+        const p = self.plan;
+        const g = self.g;
+        const m = g.m;
+        const here = m.cellOf(d.x, d.z);
+        d.speed = 0;
+        if (state(d) != .return_bank) pause(p, d, .return_bank, 0);
+        if (!m.isWater(here.x, here.z) or p.home < 0) return;
+        const home = g.regionAt(@rem(p.home, g.n()), @divTrunc(p.home, g.n()));
+        if (home < 0) return;
+        if (p.route.empty()) {
+            p.timer = tm.down(p.timer, dt);
+            if (p.timer > 0 or self.turn.searches == 0) return;
+            self.turn.searches -= 1;
+            if (!try water.findExit(self, home)) {
+                p.timer = 2;
+                return;
+            }
+        }
+        const to = p.route.get(0);
+        switch (water.stride(self, to.x, to.z, d.walk, dt)) {
+            .arrived => p.route.pop(1),
+            .progress => {},
+            .blocked => {
+                refuse(p, d);
+                p.route.clear();
+                p.goal = -1;
+            },
+        }
+        if (g.regionOf(d.x, d.z) == home) {
+            // The water stride has already used this tick. Do not coast
+            // a second time when the land walker takes over.
+            d.speed = 0;
+            pause(p, d, .idle, 0);
+        }
+    }
+};
+
+test {
+    _ = @import("behavior_test.zig");
+    _ = @import("routine_test.zig");
+    _ = @import("life_test.zig");
+    _ = social;
+    _ = habits;
+    _ = @import("hunting.zig");
+    _ = @import("strike.zig");
+}

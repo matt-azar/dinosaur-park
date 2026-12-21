@@ -1,6 +1,5 @@
 """Draws a park's plan north-up from a --dumpmap file (2026-12-13).
 
-    godot --headless --path . --fixed-fps 60 -- --makeshowcase --nodraw --survey=/tmp/s.png --dumpmap=/tmp/map.json
     uv run --with matplotlib --with numpy python -I tools/showcase/plan.py /tmp/map.json /tmp/plan.png [x0,x1,z0,z1] [scale]
 
 Cells: x grows west, so the picture's x axis runs right to left and north is

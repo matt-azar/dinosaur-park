@@ -1,0 +1,20 @@
+{
+  "title": "Compile every shader on the title screen after a build",
+  "goal": "The first park load after a build compiles no shaders: every variant the game can draw for the current preset is compiled behind the title screen, a few per frame",
+  "accept": "Cold-cache cloud run: title warm then park load shows no shader compiles in park frames (MESA_SHADER_DUMP_PATH); warm-cache title warm costs little; check against runtime variant switches",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/title-shader-warm.md",
+  "risk": "graphics",
+  "review": {
+    "by": "Claude subagent (independent code read)",
+    "summary": "No crash or parse issue. Found: test night run ran at day and other presets fell back to Medium; stage kept states across stops; 3D scale cap 1.0 vs park 1.25; stage ran while a park loaded; filter not restored; title_warm_quit without stage. All fixed in 45eba277.",
+    "revision": "45eba277eb45ba18a7e9ada85eb121a71b82e5e8"
+  },
+  "checkpoint": {
+    "revision": "45eba277eb45ba18a7e9ada85eb121a71b82e5e8",
+    "checks": "tests/godot_shader_warm.sh --skip-build (Medium) PASS: after title warm-up day/walk/night/indoors compile nothing; tests/run_all.sh -q ENGINE PASS; cloud only, no real GPU"
+  },
+  "completed_by": "Claude@cloud-fps"
+}

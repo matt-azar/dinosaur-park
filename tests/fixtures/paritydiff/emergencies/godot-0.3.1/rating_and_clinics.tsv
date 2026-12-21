@@ -1,0 +1,11 @@
+seed	kind	name	stat	value	fields
+101	case	emergencies.clinics	exact	1	
+101	case	rating.museum_exc	exact	0.660000	species=1
+101	case	rating.score	exact	0.337500	case=baseline
+101	case	rating.score	exact	0.366667	case=no_help
+101	case	rating.score	exact	0.426667	case=hungry_thirsty
+101	case	rating.score	exact	0.466667	case=dirty_crowd
+101	case	rating.score	exact	0.586667	case=storm_soaked
+101	case	rating.score	exact	0.604167	case=overpriced
+101	case	rating.score	exact	0.626667	case=saw_dead
+101	case	rating.score	exact	1.000000	case=happy_dinos

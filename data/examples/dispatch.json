@@ -1,0 +1,7 @@
+[
+  {"tick":1120,"action":{"dispatch":{"task":"repair","lot":6}}},
+  {"tick":1300,"action":{"dispatch":{"task":"inspect","lot":26}}},
+  {"tick":1520,"action":{"dispatch":{"task":"care","subject":{"kind":"dinosaur","index":0,"generation":1}}}},
+  {"tick":2060,"action":{"dispatch":{"task":"medical","subject":{"kind":"guest","index":0,"generation":1}}}},
+  {"tick":2500,"action":{"dispatch":{"task":"security","lot":12}}}
+]

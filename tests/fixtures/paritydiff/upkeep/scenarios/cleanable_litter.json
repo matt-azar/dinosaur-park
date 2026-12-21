@@ -1,0 +1,21 @@
+{
+  "id": "cleanable_litter",
+  "mechanics": [
+    "upkeep.litter"
+  ],
+  "park": "showcase",
+  "restart_transients": true,
+  "ops": [
+    { "op": "open", "at": 0, "value": false },
+    { "op": "place_litter", "at": 240, "amount": 3.0 }
+  ],
+  "warmup": 240,
+  "seconds": 3,
+  "every": 1,
+  "seeds": [101],
+  "metrics": [
+    "litter.remaining",
+    "litter.swept"
+  ],
+  "stats": ["p50", "final"]
+}

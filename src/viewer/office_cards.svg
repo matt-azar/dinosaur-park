@@ -1,0 +1,282 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="128" viewBox="0 0 1024 128"
+     stroke-linecap="round" stroke-linejoin="round">
+  <!-- Park Office playing cards. Four pips, a card back, and three court prints.
+       Each court figure is drawn from one end, then turned about the middle. -->
+  <defs>
+    <pattern id="weave" patternUnits="userSpaceOnUse" width="12" height="12" x="4" y="4">
+      <rect width="12" height="12" fill="#174096"/>
+      <path d="M0 6 6 0 12 6 6 12Z" fill="#215bb1" stroke="#73aeda" stroke-width=".95"/>
+      <path d="M6 2 7 5 10 6 7 7 6 10 5 7 2 6 5 5Z" fill="#9bd1e5"/>
+      <circle r="1.6" fill="#103475"/>
+      <circle cx="12" cy="12" r="1.6" fill="#103475"/>
+    </pattern>
+    <path id="lozenge" d="M0-4 3 0 0 4-3 0Z"/>
+    <g id="leafSprig" stroke="#fff3cf" fill="none" stroke-width="1.4">
+      <path d="M0 0Q-10-9-3-21M-6-11Q-3-16 2-16Q2-11-6-11ZM-6-10Q-11-15-13-13Q-12-8-6-7ZM-5-6Q-1-10 2-8Q1-4-3-4ZM-3-19Q-4-24 0-26Q2-20-3-19Z"/>
+    </g>
+    <g id="shell" stroke="#153b8b" stroke-width="1.4">
+      <path d="M14 11C5 20-9 17-14 8C-22-6-10-18 2-17C16-16 22-2 13 8L19 13 11 17Z" fill="#fff3cf"/>
+      <path d="M14 11C20 0 13-13 2-13C-8-14-16-5-11 5C-8 13 5 14 9 6C12-2 6-9-1-7C-8-5-7 4-2 5C3 6 6 1 2-2L0-1" fill="none" stroke-width="2.3"/>
+      <path d="M13 10 18 13M13 7 17 6M15 3 18 3M14-1 17-3M13-5 15-8M10-9 11-12M7-11 7-15M2-13 2-16M-2-12-4-16M-6-11-9-14M-10-7-13-10M-12-3-15-5M-12 1-16 1M-10 5-14 7M-7 9-10 12M-3 11-5 15M1 12V16M5 10 7 15M8 8 11 13" fill="none"/>
+    </g>
+    <g id="backEnd">
+      <path d="M28 28 47 10H81L100 28 95 56 64 65 33 56Z" fill="#123985" stroke="#a7dae5" stroke-width="1.4"/>
+      <path d="M34 35 64 10 94 35 64 63Z" fill="url(#weave)" stroke="#fff2cd" stroke-width="1.5"/>
+      <use xlink:href="#leafSprig" transform="translate(43 57) rotate(-10)"/>
+      <use xlink:href="#leafSprig" transform="translate(85 57) scale(-1 1) rotate(-10)"/>
+      <circle cx="64" cy="36" r="21.5" fill="#174694" stroke="#fff2cd" stroke-width="1.8"/>
+      <circle cx="64" cy="36" r="19" stroke="#77bce3" stroke-width="1.2" fill="none"/>
+      <use xlink:href="#shell" transform="translate(64 36) rotate(-12) scale(.94)"/>
+      <path d="M29 14 36 14 29 21ZM99 14H92L99 21Z" fill="#fff3cf"/>
+      <path d="M34 29 32 19 43 19M94 29 96 19 85 19" fill="none" stroke="#b5ddeb" stroke-width="1.5"/>
+      <use xlink:href="#lozenge" x="40" y="20" fill="#fff2cd"/>
+      <use xlink:href="#lozenge" x="88" y="20" fill="#fff2cd"/>
+      <path d="M26 60 42 60 48 55 55 61 64 59 73 61 80 55 86 60 102 60" fill="none" stroke="#fff2cd" stroke-width="1.5"/>
+    </g>
+    <!-- Court blocks use a common 152 × 236 line grid. Ink is cut at the
+         waist, so the braided ribbons on the two impressions join exactly. -->
+    <clipPath id="halfPrint">
+      <rect width="152" height="118"/>
+    </clipPath>
+    <rect id="keyline" x="26.46" y="5.46" width="75.08" height="117.08"
+          fill="none" stroke="#4d5a95" stroke-width=".92" stroke-linejoin="miter"/>
+    <pattern id="ermine" width="20" height="18" patternUnits="userSpaceOnUse">
+      <rect width="20" height="18" fill="#fffef9"/>
+      <path d="M5 1 9 7 5 6 1 7ZM15 10 19 16 15 15 11 16Z" fill="#172051"/>
+      <circle cx="15" cy="4" r="1.5" fill="#172051"/>
+      <circle cx="5" cy="13" r="1.5" fill="#172051"/>
+    </pattern>
+    <pattern id="handCut" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#ffda64"/>
+      <path d="M-2 6 6-2M2 10 10 2" fill="none" stroke="#784346" stroke-width="1.2"/>
+    </pattern>
+    <pattern id="brocade" width="20" height="20" patternUnits="userSpaceOnUse">
+      <rect width="20" height="20" fill="#e21730"/>
+      <path d="M0 10 10 0 20 10 10 20Z" stroke="#fff0aa" fill="none" stroke-width="1.5"/>
+      <path d="M10 3 12 8 17 10 12 12 10 17 8 12 3 10 8 8Z" fill="#ffce4b"/>
+    </pattern>
+    <pattern id="chequer" width="14" height="14" patternUnits="userSpaceOnUse">
+      <rect width="14" height="14" fill="#fff9dc"/>
+      <path d="M0 0H7V7H0ZM7 7H14V14H7Z" fill="#17399c"/>
+    </pattern>
+    <g id="engravedEye" stroke="#28346a" stroke-width="1.6" fill="none">
+      <path d="M-9-5Q-1-10 8-5Q2-6-2-5Z" fill="#293777"/>
+      <path d="M-8 0Q-1-6 7 0Q1 4-8 0ZM-9-2Q-2-8 7-2" stroke-width="1.1"/>
+      <circle cx="2" cy="-.8" r="2.7" stroke="none" fill="#202a5e"/>
+      <path d="M-5 4Q0 6 5 3" stroke-width=".85"/>
+    </g>
+    <g id="garnet" stroke="#24316d" stroke-width="1.6" fill="#ffcc43">
+      <path d="M0-11 5-6 11 0 5 6 0 11-5 6-11 0-5-6Z"/>
+      <path d="M0-6 5 0 0 6-5 0Z" fill="#de112d"/>
+    </g>
+    <g id="goldStud" stroke="#283776" stroke-width="1.2">
+      <circle r="6.5" fill="#fff4c7"/>
+      <circle r="4.5" fill="#ffc641"/>
+      <circle r="2" stroke="none" fill="#202e77"/>
+    </g>
+    <g id="grasp" stroke="#2a366e" stroke-width="1.7" fill="#fffdf6">
+      <path d="M0 0-6-3Q-15-3-20-11L-21 0Q-17 7-8 11Q-2 13 1 7L5 4 10 2Q16-2 13-6L7-10Q3-12 0-9L-7-11Q-10-9-8-5L-4-2Z"/>
+      <path d="M-8-5-1-2 6-7M-1 3 9-3M3 6 11 1M-3-8-4-5" fill="none" stroke-width="1.4"/>
+    </g>
+    <g id="jackHalf" clip-path="url(#halfPrint)" fill="none" stroke="#273978" stroke-width="1.65">
+      <!-- Jack in profile, turned brim, short bob and ceremonial baton. -->
+      <path d="M0 0H152V118H0Z" fill="#fffefa" stroke="none"/>
+      <path d="M45 12 48 30Q38 44 40 61L50 67 87 67 85 15Z" fill="#ffcf58"/>
+      <path d="M82 9 99 11 103 24 110 32Q112 35 103 35L105 40 102 43 103 48Q103 51 92 51L89 59 68 54 66 19Z" fill="#fffefa"/>
+      <use xlink:href="#engravedEye" transform="translate(94 25)"/>
+      <path d="M103 39 96 39 102 42 105 40Z" fill="#da193a" stroke-width="1.1"/>
+      <path d="M98 33 100 35H104M85 33 91 30M87 35 93 32M89 37 95 34M99 45H102M90 50Q84 49 81 45M83 27 80 28" stroke-width="1.2"/>
+      <path d="M51 14 88 13 81 18Q73 25 80 32Q85 37 78 43Q76 50 82 53L67 59 51 57 43 53Q41 45 50 36Q55 32 50 26Z" fill="#fed46a"/>
+      <path d="M53 17Q49 20 52 31M49 42Q43 49 45 54M79 19Q74 24 80 31M80 40Q74 50 78 52M57 15Q51 22 56 31Q59 36 52 41Q46 46 49 53M62 15Q56 22 62 29Q68 35 57 43Q52 48 56 55M67 15Q60 21 67 28Q72 33 64 43Q58 49 62 53M72 16Q66 23 72 29Q77 35 69 44Q64 51 70 54M77 15Q72 22 77 30M74 43Q70 48 75 52" stroke-width="1.4"/>
+      <path d="M30-3 121-2 103 12 100 17 49 17Z" fill="#da1130"/>
+      <path d="M36 3H108M42 7H102" stroke="#f9a035" stroke-width="1.6"/>
+      <path d="M41 11H109L101 18H50Z" fill="#173db1"/>
+      <path d="M55 14.5H100" stroke="#fff9d5" stroke-width="2" stroke-dasharray="1 5"/>
+      <!-- A red and blue doublet, square-cut collar and braided livery. -->
+      <path d="M-5 120V66L53 53 92 53 118 59 158 75V120Z" fill="#dc112b"/>
+      <path d="M34 58H103V72H34Z" fill="#fffefb"/>
+      <path d="M39 62H101M44 68H106" stroke-width="1.1"/>
+      <path d="M41 65H101" stroke-width="3.4" stroke-dasharray=".5 7"/>
+      <path d="M35 75H111V83H35Z" fill="#183494"/>
+      <path d="M28 87H120V103H28Z" fill="url(#chequer)"/>
+      <path d="M22 113H117V123H22Z" fill="#ffce43"/>
+      <path d="M28 117H112" stroke-width="2.2" stroke-dasharray="3 6"/>
+      <path d="M-2 63 34 54Q30 100 66 117L64 124H-2Z" fill="#1e45ab"/>
+      <path d="M1 64 14 61Q10 97 47 120H14L-2 101Z" fill="url(#brocade)"/>
+      <path d="M20 60Q17 105 61 122M23 58Q20 97 62 117" stroke="#fff7cf" stroke-width="2.8"/>
+      <path d="M34 57 41 55Q40 88 60 104L58 112Q31 91 34 57Z" fill="#ffcf54"/>
+      <path d="M2 68Q-1 95 29 117M6 67Q3 93 35 117" stroke="#fff8e6" stroke-width="1.4"/>
+      <!-- The baton and glove at the right shoulder. -->
+      <path d="M129 8H141V76H129Z" fill="#ffcc43"/>
+      <path d="M129 14H141V25H129ZM129 36H141V47H129Z" fill="#d9152b"/>
+      <path d="M133 8V63M129 30H141M129 53H141" stroke="#fff7bf" stroke-width="2"/>
+      <use xlink:href="#goldStud" transform="translate(135 8) scale(.93)"/>
+      <path d="M156 123H95L113 75 140 68 156 82Z" fill="url(#handCut)"/>
+      <path d="M144 69 155 74V109L117 84 119 74Z" fill="url(#ermine)"/>
+      <use xlink:href="#grasp" transform="translate(134 65) rotate(190) scale(.85)"/>
+      <path d="M120 69 153 90V117L101 85Z" fill="#ffcf4a"/>
+      <path d="M115 75 157 102M112 80 154 106" stroke="#243981" stroke-width="2"/>
+      <!-- Gold band crosses continuously to the opposing sleeve. -->
+      <path d="M98 52 137 74 97 119H55Z" fill="#ffe29a"/>
+      <path d="M102 57 128 72 89 120H62Z" fill="#203c99"/>
+      <path d="M102 61 122 73 85 120H66Z" fill="#ffe4a2"/>
+      <path d="M108 73 75 118" stroke="#da1332" stroke-width="3"/>
+      <use xlink:href="#goldStud" x="109" y="72"/>
+      <use xlink:href="#goldStud" x="99" y="86"/>
+      <use xlink:href="#goldStud" x="89" y="100"/>
+      <use xlink:href="#goldStud" x="79" y="114"/>
+    </g>
+    <g id="queenHalf" clip-path="url(#halfPrint)" fill="none" stroke="#273978" stroke-width="1.65">
+      <!-- Queen with a lappet headdress, pearl droplet and Tudor rose. -->
+      <path d="M0 0H152V118H0Z" fill="#fffefa" stroke="none"/>
+      <path d="M45-2H102L132 68 89 83 7 63 38 49Z" fill="#ffcf52"/>
+      <path d="M49-3H95L129 65 99 77 14 62 41 49Z" fill="#d81131"/>
+      <path d="M53-4H88L117 70 85 73 21 61 45 49Z" fill="#18255c"/>
+      <path d="M70 0 87 3 111 69H21L53 44Z" fill="url(#handCut)"/>
+      <path d="M82 6Q103 25 108 71L89 68 80 41Z" fill="#ffcc51"/>
+      <path d="M84 16Q98 35 104 64M84 24Q96 39 99 66M85 35Q94 49 95 63" stroke-width="1.3"/>
+      <path d="M52 8 77 5 91 15 90 36 82 43V59H54L56 46Q42 44 44 31L42 27 47 18Z" fill="#fffcf7"/>
+      <path d="M48 13 52 2 85-7 88 19 78 14 71 7Q61 13 48 13Z" fill="#e6b54e"/>
+      <path d="M52 10 67 5M75 4 84 12M79 2 86 8" stroke-width="1.2"/>
+      <use xlink:href="#engravedEye" transform="translate(51 22) scale(-.8 .83)"/>
+      <use xlink:href="#engravedEye" transform="translate(70 22) scale(-1 .9)"/>
+      <path d="M70 30 77 27M70 33 78 30M73 35 78 33M58 22 54 30 60 31M54 41 60 42M56 46Q63 49 74 42M86 24Q95 19 90 31L84 34" stroke-width="1.35"/>
+      <path d="M51 35 57 34 64 36 58 39 53 38Z" fill="#df1733" stroke-width=".9"/>
+      <path d="M57-2 86-2 103 40 91 19Z" fill="#fff0b9"/>
+      <path d="M86 5 101 38" stroke="#de1734" stroke-width="3.5" stroke-dasharray=".7 6"/>
+      <path d="M90 34 95 41 89 47 85 42Z" fill="#fffdf7"/>
+      <path d="M55 46 76 50 83 44" stroke="#26346c" stroke-width="3.5" stroke-dasharray="1 5"/>
+      <!-- Fan-pleated collar, gilt borders and blue velvet. -->
+      <path d="M-3 120V76L24 55 45 49 76 55 102 46 112 53 158 82V120Z" fill="#d90828"/>
+      <path d="M24 55 42 49Q73 62 102 43L112 53 111 66Q82 80 25 67Z" fill="#fffefa"/>
+      <path d="M30 58Q77 80 107 50" stroke-width="15" stroke-dasharray="1.6 4" stroke-linecap="butt"/>
+      <path d="M26 61Q70 83 111 59L114 65Q65 89 22 66Z" fill="#163895"/>
+      <path d="M69 77V126H39L9 89 17 67 32 65 46 71Z" fill="url(#brocade)"/>
+      <path d="M63 77 68 120H82L84 74Z" fill="#1e45a7"/>
+      <path d="M69 78 72 120M79 78 77 121" stroke="#fff3be" stroke-width="2.3"/>
+      <path d="M-3 76 27 54 37 63 23 77 43 94 27 120H-3Z" fill="#1a46ae"/>
+      <path d="M-6 96 33 65 45 79 0 116Z" fill="url(#handCut)"/>
+      <path d="M5 90 38 66M4 115 43 84" stroke="#fff6dd" stroke-width="2.1"/>
+      <path d="M43 63Q63 82 61 121H37Q48 89 30 75Z" fill="#ffd063"/>
+      <path d="M40 69Q56 90 50 119" stroke-width="12" stroke="#fffaf2"/>
+      <path d="M40 69Q56 90 50 119" stroke-width="5" stroke="#20306f" stroke-dasharray=".4 9"/>
+      <path d="M112 48 127 64 101 118H88Z" fill="#ffce4e"/>
+      <path d="M107 55 115 66 96 118H83Z" fill="#163aa4"/>
+      <path d="M103 62 110 65 92 119H87Z" fill="url(#handCut)"/>
+      <!-- Raised forearm and rose, engraved on a light field. -->
+      <path d="M134 39 133 81" stroke-width="3"/>
+      <path d="M133 58Q119 53 119 45Q131 45 133 58ZM134 66Q135 52 148 52Q145 64 134 66Z" fill="#f8d358"/>
+      <path d="M134 20C139 14 148 20 144 26C154 30 150 39 143 38C141 47 131 44 131 40C124 46 117 38 122 32C112 27 120 18 126 23C125 15 133 14 134 20Z" fill="#df1333"/>
+      <circle cx="133" cy="30" r="8" fill="#fff9db"/>
+      <circle cx="133" cy="30" r="4" fill="#ffd044"/>
+      <path d="M133 20V24M126 24 130 27M143 26 139 28M142 37 138 34M131 40 132 36M122 32 126 31" stroke-width="1.3"/>
+      <path d="M110 86 128 68 153 88V123H100Z" fill="url(#ermine)"/>
+      <use xlink:href="#grasp" transform="translate(132 77) rotate(180) scale(.94)"/>
+      <path d="M155 83 144 78 110 118H155Z" fill="#1a43a7"/>
+      <path d="M152 88 125 118H153Z" fill="url(#handCut)"/>
+      <path d="M153 99 136 119" stroke="#e02039" stroke-width="4"/>
+      <use xlink:href="#garnet" transform="translate(75 101) scale(.84)"/>
+      <!-- A scalloped girdle unites both sets of sleeves. -->
+      <path d="M-1 106 12 112 23 106 34 112 45 106 56 112 67 106 76 112 85 106 96 112 107 106 118 112 129 106 140 112 153 106V122H-1Z" fill="#ffce48"/>
+      <path d="M-1 112 12 118H140L153 112V122H-1Z" fill="#dc162f"/>
+      <path d="M23 111 16 119H30ZM45 111 38 119H52ZM67 111 60 119H74ZM85 111 78 119H92ZM107 111 100 119H114ZM129 111 122 119H136Z" fill="#fffef7"/>
+      <path d="M23 115 20 119H26ZM45 115 42 119H48ZM67 115 64 119H70ZM85 115 82 119H88ZM107 115 104 119H110ZM129 115 126 119H132Z" stroke="none" fill="#1a3088"/>
+    </g>
+    <g id="kingHalf" clip-path="url(#halfPrint)" fill="none" stroke="#273978" stroke-width="1.65">
+      <!-- King, bejewelled crown, forked beard and upright sword. -->
+      <path d="M0 0H152V118H0Z" fill="#fffefa" stroke="none"/>
+      <path d="M-3 122V74L35 60 68 54 112 65 155 81V122Z" fill="#da112c"/>
+      <path d="M-4 77 41 57Q55 78 62 122H29L-2 114Z" fill="url(#brocade)"/>
+      <path d="M112 61 155 77V119H106L88 114Z" fill="#1948ae"/>
+      <path d="M24 66C34 59 44 59 54 59L68 120H28Q45 94 24 66Z" fill="#fec734"/>
+      <path d="M31 63 43 59Q64 81 57 121H37Q47 94 31 63Z" fill="url(#ermine)"/>
+      <path d="M47 60Q61 80 60 119L69 120 55 59Z" fill="#172759"/>
+      <path d="M92 58 118 62 108 120H81Z" fill="#ffd756"/>
+      <path d="M95 62 109 65 101 120H86Z" fill="url(#ermine)"/>
+      <path d="M93 61 86 119H79L87 57Z" fill="#182355"/>
+      <path d="M-3 89Q10 72 30 88L36 109 29 121H-2Z" fill="#1940a4"/>
+      <path d="M-6 83Q13 72 26 86Q40 101 25 122H16Q27 102 17 94Q9 87-4 99Z" fill="#ffcc4f"/>
+      <path d="M-5 88Q8 78 22 89Q36 100 21 120" stroke="#15245b" stroke-width="3" stroke-dasharray="1 6"/>
+      <path d="M0 100Q13 94 18 105L21 119H0Z" fill="url(#brocade)"/>
+      <path d="M63 68H90L88 83H64Z" fill="url(#handCut)"/>
+      <path d="M67 88H84V120H67Z" fill="#d90c29"/>
+      <path d="M67 96H84M67 101H84" stroke="#ffce50" stroke-width="2"/>
+      <!-- Hair, ermine shoulders and face. -->
+      <path d="M46 14H101Q111 25 107 38Q114 46 109 53Q118 62 112 68Q95 78 79 64L59 65 42 68 33 61Q42 52 40 46Q36 41 42 30Z" fill="#ffdc7b"/>
+      <path d="M45 22Q38 35 46 44Q48 52 40 61M49 28Q44 36 51 44Q55 52 46 63M51 37Q60 50 52 63M100 25Q108 31 101 42Q108 48 105 55Q109 59 108 66M98 34Q99 45 95 48Q103 55 99 65M96 50Q100 59 94 65" stroke-width="1.4"/>
+      <path d="M53 16 94 19 100 28 98 42 94 53 85 61 66 62 54 51 48 34Z" fill="#fffefa"/>
+      <use xlink:href="#engravedEye" transform="translate(65 34)"/>
+      <use xlink:href="#engravedEye" transform="translate(88 34) scale(.85 1)"/>
+      <path d="M59 41 63 39M61 42 66 40M64 43 69 41M88 40 92 42M85 40 90 43M52 28Q58 21 70 25M82 25Q92 22 97 28M77 31 82 43H74M71 46 79 48 85 46" stroke-width="1.4"/>
+      <path d="M50 34Q56 47 68 45L86 47Q93 44 98 36L101 50Q101 69 80 80L75 75 69 79Q44 68 48 47Z" fill="#fffdf3"/>
+      <path d="M54 55Q53 63 60 67M74 58 76 71M94 50Q95 55 92 58M51 49Q50 62 64 73M55 52Q55 61 67 73M60 55Q61 66 70 73M65 56Q67 65 72 74M70 58 74 72M79 59 78 74M84 57 81 74M89 55Q89 65 84 72M94 55Q91 66 86 70M97 49Q97 60 92 63" stroke-width="1.55"/>
+      <path d="M71 54 84 54 79 58 74 58Z" fill="#de152d" stroke-width="1.2"/>
+      <path d="M76 46Q68 43 58 51Q55 53 53 49Q54 60 76 52Q94 61 97 48Q93 53 90 50Q82 43 76 46Z" fill="#fdd364"/>
+      <path d="M59 54 70 49M84 49 93 54" stroke-width="1.2"/>
+      <path d="M35-3H116L103 20H45Z" fill="#ffce48"/>
+      <path d="M39 1 56 10 64-1 75 10 86-1 95 10 111 1" fill="#d71735"/>
+      <path d="M43 13H105L101 22 46 21Z" fill="#dc112f"/>
+      <path d="M48 17H102" stroke="#fff4b7" stroke-width="3.6" stroke-dasharray="1 8"/>
+      <use xlink:href="#garnet" transform="translate(75 12) scale(.75)"/>
+      <!-- Sword, fluted blade and hand guard. -->
+      <path d="M136 12 144 29V87H128V29Z" fill="#fffefa"/>
+      <path d="M136 15 140 31V87H136Z" fill="#a9c5fa" stroke-width="1.3"/>
+      <path d="M132 32V81" stroke-width="1"/>
+      <path d="M132 88H140V120H132Z" fill="#d81234"/>
+      <path d="M118 83H152L148 92 119 93Z" fill="#ffce5a"/>
+      <use xlink:href="#goldStud" transform="translate(136 88) scale(.85)"/>
+      <use xlink:href="#grasp" transform="translate(136 105) rotate(180) scale(.9)"/>
+      <path d="M150 105 157 102V122H136Z" fill="#d81632"/>
+      <!-- A gold belt borders the second impression. -->
+      <path d="M60 111H92V120H60Z" fill="url(#handCut)"/>
+      <path d="M62 119 76 106 90 119" fill="#ffdc61"/>
+      <path d="M68 119 76 112 84 119" fill="#1a3da2" stroke-width="1.4"/>
+    </g>
+  </defs>
+  <!-- Classic corner and center pips -->
+  <g id="spade" fill="#0c0e14">
+    <path d="M64 7C49 28 7 46 7 74C7 99 39 110 60 86C59 100 54 112 41 121H87C74 112 69 100 68 86C89 110 121 99 121 74C121 46 79 28 64 7Z"/>
+  </g>
+  <g id="heart" fill="#e41020" transform="translate(128 0)">
+    <path d="M64 121C54 100 7 79 7 42C7 2 50-6 64 31C78-6 121 2 121 42C121 79 74 100 64 121Z"/>
+  </g>
+  <g id="club" fill="#0c0e14" transform="translate(256 0)">
+    <circle cx="64" cy="34" r="27"/>
+    <circle cx="34" cy="75" r="27"/>
+    <circle cx="94" cy="75" r="27"/>
+    <path d="M50 50H78L76 86 68 84Q69 108 87 121H41Q59 108 60 84L52 86Z"/>
+  </g>
+  <g id="diamond" fill="#e41020" transform="translate(384 0)">
+    <path d="M64 7 121 64 64 121 7 64Z"/>
+  </g>
+
+  <g id="cardBack" transform="translate(512 0)">
+    <rect x="19" y="3" width="90" height="122" rx="6" fill="#fff6dd"/>
+    <rect x="20" y="4" width="88" height="120" rx="5" stroke="#b9a681" stroke-width="1.2" fill="none"/>
+    <rect x="23" y="7" width="82" height="114" rx="3" stroke="#143575" stroke-width="1.7" fill="url(#weave)"/>
+    <use xlink:href="#backEnd"/>
+    <use xlink:href="#backEnd" transform="rotate(180 64 64)"/>
+    <path d="M34 64 43 61H53L64 56 75 61H85L94 64 85 67H75L64 72 53 67H43Z" fill="#103474" stroke="#fff2cd" stroke-width="1.5"/>
+    <use xlink:href="#lozenge" transform="translate(64 64) scale(1.9 1.4)" fill="#fff3cf"/>
+    <rect x="25.5" y="9.5" width="77" height="109" rx="1" stroke="#fff2cd" stroke-width="1.25" fill="none"/>
+  </g>
+
+  <g id="jack" transform="translate(640 0)">
+    <use xlink:href="#jackHalf" transform="translate(26 5) scale(.5)"/>
+    <use xlink:href="#jackHalf" transform="translate(102 123) scale(-.5)"/>
+    <use xlink:href="#keyline"/>
+  </g>
+
+  <g id="queen" transform="translate(768 0)">
+    <use xlink:href="#queenHalf" transform="translate(26 5) scale(.5)"/>
+    <use xlink:href="#queenHalf" transform="translate(102 123) scale(-.5)"/>
+    <use xlink:href="#keyline"/>
+  </g>
+
+  <g id="king" transform="translate(896 0)">
+    <use xlink:href="#kingHalf" transform="translate(26 5) scale(.5)"/>
+    <use xlink:href="#kingHalf" transform="translate(102 123) scale(-.5)"/>
+    <use xlink:href="#keyline"/>
+  </g>
+</svg>

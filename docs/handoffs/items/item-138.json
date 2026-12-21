@@ -1,0 +1,20 @@
+{
+  "title": "Select airborne helicopters and take control",
+  "goal": "Pick a helicopter in flight from park view, fly it manually and keep rescues intact",
+  "accept": "Verify picking above terrain, passenger and job continuity, restart and handback",
+  "rank": 10,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/item-138.md",
+  "risk": "simulation",
+  "checkpoint": {
+    "revision": "56b56eb9aae55dd9b3248d014e9a3b26393756c9",
+    "checks": "All 725 main tests passed and all nine build steps succeeded. 44 focused checks, web type check, native build and byte-identical one/eight thread flight replay passed."
+  },
+  "review": {
+    "by": "Codex@cloud-42dc-flight-reviewer",
+    "summary": "Confirmed selection, live duty, cargo, manual save validity and pilot handback, controls guide and deterministic flight replay. No blocking findings.",
+    "revision": "56b56eb9aae55dd9b3248d014e9a3b26393756c9"
+  },
+  "completed_by": "Codex@cloud-42dc"
+}

@@ -1,0 +1,20 @@
+{
+  "title": "Map edits touch only what changed in the simulation",
+  "goal": "A tree, fence or sculpt edit updates the native map, its regions and the saved map section only where it changed, identical to a full rebuild",
+  "accept": "Huge tree and fence edits well under 55 ms with a verify mode that matches a full rebuild after every edit; checksums and replays unchanged",
+  "rank": 30,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/map-edits-local.md",
+  "risk": "simulation",
+  "checkpoint": {
+    "revision": "c07ede91248d90675087c590488ba3a5eb1272c9",
+    "checks": "Zig tests with patched-vs-rebuilt verify on every edit pass (fence, tree, build, terrain, save, edit filters; full suite 1300/1301, ui_diff_test pre-existing); engine scenarios PASS"
+  },
+  "review": {
+    "by": "independent subagent reviewer",
+    "summary": "Reviewed dad9f65b: compared patch with world.read layer by layer and every ownership path; no divergence or memory bug. Three low findings fixed in c07ede91.",
+    "revision": "c07ede91248d90675087c590488ba3a5eb1272c9"
+  },
+  "completed_by": "Claude@cloud-mapedit"
+}

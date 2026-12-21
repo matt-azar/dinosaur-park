@@ -2,9 +2,78 @@
 
 Newest entry first. Each entry is also posted on itch.io with its build.
 
+## Devlog 4: Play as any animal, a Huge island and a new engine
+
+*21 December 2026* · **0.5.0**
+
+This entry covers the work of 14 to 21 December, from 0.3.0 to 0.5.0.
+
+![Playing as a Tyrannosaurus in its exhibit](docs/devlog/050-played-rex.jpg)
+
+### Play as any animal
+
+You can now take control of any dinosaur, goat or pig in a park or a nature reserve at any time.
+
+- Select an animal and press Play on its card, or press Tab. Tab hands it back.
+- A played animal gets hungry and thirsty. It eats, drinks, attacks, wades and swims.
+- A grown male can mate with a ready female of his species.
+- You can play as an egg in a nest and carry on as the hatchling.
+- A played Quetzalcoatlus flies. Flying low, it can grab a goat, a pig or a guest and drop it.
+
+![A played Quetzalcoatlus over the park](docs/devlog/050-quetzalcoatlus-flight.jpg)
+
+![The interface while playing an Allosaurus](docs/devlog/050-playing-interface.jpg)
+
+### Animals
+
+- Every animal has an attack. An animal that is struck flees or fights back, and its health bar shows at the top of the screen.
+- Large herbivores charge small carnivores, and parents defend their nests.
+- Every dinosaur is now as large as the biggest published estimates for its species.
+- Animals live twice as long and breed half as often.
+- Dinosaurs turn smoothly, plant their feet on slopes and have new hunting animations.
+
+### Guests, staff and vehicles
+
+- Guests near the owner hold short spoken conversations.
+- Vehicles keep to their lane, stop for people and park by the road. Roads are four cells wide.
+- Guests shelter inside the Storm Shelter during storms.
+- Next to any vehicle, F talks to the crew and E takes the wheel. You can take over a helicopter in flight.
+
+### Islands and missions
+
+- The new Huge island is 768 cells (about 1.5 km) across, twice the width of the largest island before.
+- Rain erosion carves valleys over the whole of a new island.
+- Terrain tools work while people and animals stand on the ground.
+- There are three new missions: Last Patrol, The Tables Turn and A Day in the Reeds.
+
+![A new Huge island](docs/devlog/050-huge-island.jpg)
+
+### Graphics and interface
+
+- The game has a painted look with one color palette, a lower sun and haze in the distance.
+- There are seven new kinds of tree, and most buildings were repainted.
+- The camera can zoom out much further.
+- The interface takes less room, and F1 hides it.
+
+![The showcase park](docs/devlog/050-park-wide.jpg)
+
+### Removed
+
+- The Exercises mode is gone. Missions remain.
+
+### Technical addendum: the new engine
+
+- Almost all of the game is now written in Zig. This covers the simulation, the terrain and its tools, saves, the interface, key bindings, animation, procedural meshes, sound mixing and asset loading. It is about 196,000 lines.
+- The simulation steps on one fixed clock at 15 ticks a second. A park plays the same at any frame rate, and the same seed gives the same result.
+- Godot 4.7 is the front end. It draws the game with its Compatibility (OpenGL) renderer through a small native extension, using the shaders, sky, fog, lighting and graphics presets from 0.3.1.
+- Version 0.4.0, a test build, drew the game with its own renderer on SDL3. It was slower on integrated graphics and lost 0.3.1's lighting, so 0.5.0 went back to Godot for drawing and kept the Zig game.
+- On a laptop with Intel UHD integrated graphics, the Low preset stays above 30 fps on every shot of the built-in benchmark and averages 41 fps.
+
 ## Devlog 3: Survival, missions, breeding and a faster game
 
-*13 December 2026*
+*13 December 2026* · Godot **0.3.0** on `master`
+
+The later shipping snapshot is [Godot 0.3.1](docs/versions.md).
 
 This entry covers the work of 11 to 13 December.
 

@@ -1,0 +1,9 @@
+{
+  "title": "Check long routes on the Huge island for hitches",
+  "goal": "After the 768-cell Huge island (item-179) and the Tracy profiler (item-181) land, profile long dinosaur and vehicle routes on Huge; if they hitch, do the A* follow-ups in docs/perf/route-keys/pell-lab (JPS-style pruning of open ground, per-cell move masks, faster heap select). Matt, 2026-12-20",
+  "accept": "Tracy capture of a long cross-island route on a 768-cell park, with the route's frame cost; either no visible hitch (note it and close) or the follow-ups landed with routes unchanged (same paths, route tests pass)",
+  "rank": 40,
+  "state": "open",
+  "needs": [],
+  "handoff": "docs/handoffs/item-184.md"
+}

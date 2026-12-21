@@ -1,0 +1,14 @@
+{
+  "title": "No stall before the autosave",
+  "goal": "The frame a few game seconds before each day's autosave no longer freezes",
+  "accept": "A run through dusk on the Showcase has no slow frame; quick suite passes",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/dusk-stall.md",
+  "checkpoint": {
+    "revision": "ad892398f3a2a57000f29fa87d2e430a9a59db7a",
+    "checks": "Showcase through dusk at 1x and 4x under xvfb: dusk frame 7.4-9.8 s before, none over 500 ms after; tests/run_all.sh -q ENGINE PASS"
+  },
+  "completed_by": "Claude@cloud-autosave"
+}

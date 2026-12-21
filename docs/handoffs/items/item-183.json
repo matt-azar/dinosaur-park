@@ -1,0 +1,40 @@
+{
+  "title": "Generated 3D trees",
+  "goal": "Replace the ordinary trees' flat layered crowns with generated 3D trees (branches plus painted leaf-cluster cards) that look good on foot and from the strategy camera, with detail levels and far impostors, within the frame targets",
+  "accept": "In-game before/after shots on foot and overhead approved by Matt; triangles and frame time measured on High and Low; no gray crowns overhead",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [
+    "fal"
+  ],
+  "handoff": "docs/handoffs/generated-trees.md",
+  "suits": "Claude",
+  "mode": "manual",
+  "owner": "Claude@cloud-trees",
+  "paths": [
+    "tools/trees/",
+    "docs/handoffs/generated-trees.md",
+    "godot/shaders/tree_crown.gdshaderinc",
+    "godot/shaders/zig_tree_impostor.gdshader",
+    "tools/landscape/forest.py",
+    "assets/environment/forest_views.png",
+    "assets/environment/forest_normals.jpg",
+    "src/godot/policy.zig",
+    "assets/standalone/environment/conifer_a.glb",
+    "assets/standalone/environment/conifer_a.png",
+    "assets/standalone/environment/conifer_a_mid.glb",
+    "assets/standalone/environment/conifer_b.glb",
+    "assets/standalone/environment/conifer_b.png",
+    "assets/standalone/environment/conifer_b_mid.glb",
+    "assets/standalone/environment/broadleaf_a.glb",
+    "assets/standalone/environment/broadleaf_a.png",
+    "assets/standalone/environment/broadleaf_a_mid.glb",
+    "godot/shaders/zig_tree_far.gdshader"
+  ],
+  "risk": "graphics",
+  "next": "Matt's verdict on the pictures; dellpc/mjapc benchmark; graphics review",
+  "checkpoint": {
+    "revision": "9248a7ef150fa5408f7d2f446844f87a4c7f876d",
+    "checks": "zig build test exit 0; tests/run_all.sh -q ENGINE PASS; godot_host --m3-only checks pass (gate FAIL only on container ALSA); shots in project files agent-shots/2026-12-20-generated-trees"
+  }
+}

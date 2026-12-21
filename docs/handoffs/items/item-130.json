@@ -1,0 +1,20 @@
+{
+  "title": "Compile five shared lookups and map layers, then audit the engine",
+  "goal": "Precompute visitor tickets, input candidates and animal calls. Share MAP1 layer definitions and check the achievement catalog. Audit the rest of the engine for comptime opportunities.",
+  "accept": "Verify unchanged inputs, calls, arrivals, awards and map bytes. Compare seeded runs and restarts, run integrated checks and record a prioritized engine audit.",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/item-130.md",
+  "risk": "saves",
+  "checkpoint": {
+    "revision": "ea5d4e1ac06d04029a088dd8164dd29c51bd5106",
+    "checks": "707 tests passed in both Debug and ReleaseSafe, tests/run_all.sh passed, validated full game WebAssembly and 15360 browser-target dispatches. Matched all 11 MAP1 maps, 7168 sizes, 1608 mutated or truncated inputs and all three saves. Audited 434 Zig files with 33 candidates and 6 experiments."
+  },
+  "review": {
+    "by": "Codex@dellpc-comptime/slot_review",
+    "summary": "Approved the five changes and audit. Reproduced MAP1 fixture and offset, checked replay equivalence, corruption checks, visitor draws, controls, calls and awards. Confirmed all 90 links, benchmark evidence and WebAssembly validation.",
+    "revision": "ea5d4e1ac06d04029a088dd8164dd29c51bd5106"
+  },
+  "completed_by": "Codex@dellpc-comptime"
+}

@@ -1,0 +1,208 @@
+//! Roadside, shared-lane and garage movements using the same actors
+//! and simulation as regular dispatch.
+const std = @import("std");
+const t = std.testing;
+const park = @import("park");
+const fixture = @import("../staff/operation_test.zig");
+const ops = @import("../staff/operations.zig");
+const motor = @import("../player/owner_motor.zig");
+const close = @import("../player/drive_test.zig").close;
+
+test "drive parity two roadless garages reverse and dock in their own bays at every rotation" {
+    const garage = @import("../vehicles/vehicle_garage.zig");
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .grant = 100000 });
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .level, .x = 89, .z = 55, .width = 21, .depth = 21, .amount = 2 },
+        .{ .tool = .clear, .x = 89, .z = 55, .width = 21, .depth = 21 },
+    } });
+    const initial = try s.checkpoint(t.allocator);
+    defer t.allocator.free(initial);
+    const m = &park.world.get().map;
+    for ([_]u32{ 29, 30 }) |lot| {
+        for (0..4) |r| {
+            try fixture.resumePark(s, initial);
+            errdefer std.debug.print("Garage {d} rotation {d}\n", .{ lot, r });
+            try s.submit(.{ .relocate = .{ .id = lot, .x = 97, .z = 63, .rotation = @intCast(r) } });
+            for (0..2) |slot| {
+                const d = &s.ops.at(lot, @intCast(slot)).?.duty;
+                const bay = garage.forPost(s, d.post) orelse return error.MissingBay;
+                const e = s.population.?.registry.get(d.person).?;
+                errdefer std.debug.print("slot {d} {s} at {d:.2},{d:.2}, bay {d:.2},{d:.2}\n", .{ slot, @tagName(d.phase), e.x, e.z, bay.spot.x, bay.spot.z });
+                const cell = m.cellOf(bay.line.x, bay.line.z);
+                try t.expect(!m.isRoad(cell.x, cell.z));
+                try t.expect(bay.parked(e));
+                try s.submit(.{ .owner = .{ .take = d.person } });
+                const back = std.math.hypot(bay.spot.x - bay.line.x, bay.spot.z - bay.line.z);
+                for (0..240) |_| {
+                    const out = std.math.hypot(e.x - bay.spot.x, e.z - bay.spot.z);
+                    if (out >= back - 0.8) break;
+                    motor.drive(s, e, .{ .forward = -1, .side = if (out < 4) 1 else 0 });
+                    try close(0, park.map.wrapPi(s.owner.driver_yaw - bay.heading));
+                }
+                try t.expect(std.math.hypot(e.x - bay.line.x, e.z - bay.line.z) <= 0.81);
+                for (0..90) |_| {
+                    motor.drive(s, e, .{ .forward = if (s.owner.velocity < -0.20) 1 else 0 });
+                    if (s.owner.velocity == 0) break;
+                }
+                try t.expectEqual(0, s.owner.velocity);
+                try s.submit(.{ .owner = .map });
+                const end = s.time.tick + 450;
+                while (s.time.tick < end and !bay.parked(e)) {
+                    const x = e.x;
+                    const z = e.z;
+                    try s.step();
+                    try t.expect(std.math.hypot(e.x - x, e.z - z) < 0.75);
+                }
+                try t.expect(bay.parked(e));
+                while (s.time.tick < end and d.phase != .idle) try s.step();
+                try t.expectEqual(.idle, d.phase);
+                try ops.validate(s);
+            }
+        }
+    }
+}
+
+const walk = @import("../staff/staff_walk.zig");
+const actor = @import("../staff/operation_records.zig").Actor;
+const travel = @import("vehicle_travel.zig");
+const car = @import("vehicle_motion.zig");
+const g = park.guests;
+
+// Pin only the approaches, so the two assigned mechanics meet on the
+// same path. Keep the regular drivers, route fallback, guests and events.
+const Lane = enum { crowd, pinch, severed };
+fn encounter(lane: Lane) !void {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const m = &park.world.get().map;
+    const reg = &s.population.?.registry;
+    try s.submit(.{ .grant = 100000 });
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .level, .x = 87, .z = 55, .width = 27, .depth = 21, .amount = 2 },
+        .{ .tool = .clear, .x = 87, .z = 55, .width = 27, .depth = 21 },
+    } });
+    if (lane == .crowd) {
+        // Crews may cross a five-tile path but cannot follow its long axis.
+        try s.submit(.{ .edit = &.{
+            .{ .tool = .path, .x = 91, .z = 62, .width = 5, .depth = 7 },
+            .{ .tool = .path, .x = 105, .z = 62, .width = 5, .depth = 7 },
+        } });
+    } else try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 88, .z = 65, .width = 25 }} });
+    const first = try ops.request(s, .{ .task = .repair, .lot = 6 });
+    const second = try ops.request(s, .{ .task = .repair, .lot = 12 });
+    while (s.time.tick < 1800 and (s.ops.request(first).?.worker == null or s.ops.request(second).?.worker == null)) try s.step();
+    const a = s.ops.find(s.ops.request(first).?.worker orelse return error.MissingFirst).?;
+    const b = s.ops.find(s.ops.request(second).?.worker orelse return error.MissingSecond).?;
+    const drivers = [_]*actor{ a, b };
+    _ = try fixture.firstCouple(s);
+    const line = 65 * 128;
+    const lateral = 131;
+    for (drivers, 0..) |driver, i| {
+        try t.expectEqual(.maintenance, driver.duty.post.role);
+        driver.stop();
+        driver.crew = .{};
+        var tiles: [20]i32 = undefined;
+        for (&tiles, 0..) |*cell, j| {
+            const step: i32 = @intCast(j + 1);
+            cell.* = line + if (i == 0) 90 + step else 110 - step;
+        }
+        const body = reg.get(driver.duty.person).?;
+        walk.place(body, walk.center(m, if (i == 0) line + 90 else line + 110));
+        body.visible = true;
+        try driver.path.set(s.allocator, &tiles);
+        driver.duty.job.cell = tiles[tiles.len - 1];
+        driver.duty.phase = .outbound;
+        driver.duty.motor = .{};
+    }
+    const east = reg.get(a.duty.person).?;
+    const west = reg.get(b.duty.person).?;
+    if (lane == .pinch) {
+        for (97..104) |x| {
+            const middle: i32 = @intCast(line + x);
+            for ([_]i32{ -128, 128 }) |off| _ = m.setCell(middle + off, park.map.WATER, 0, 0, 0, false);
+        }
+    }
+    if (lane == .severed) {
+        for (0..128) |z| _ = m.setCell(@intCast(z * 128 + 100), park.map.BUILT, 0, 0, 0, false);
+        west.visible = false;
+    }
+    const people = &s.visitors;
+    const k = &people.kernel;
+    const positions = [_]f32{ 185, 188, 191, 211, 214, 217 };
+    var queue: [positions.len]u32 = undefined;
+    if (lane == .crowd) {
+        s.visits.forecast.?.cap = 40;
+        s.visits.forecast.?.tick = s.time.tick;
+        s.visits.stats.credit = 40;
+        try @import("../visitors/visitor_people.zig").arrivals(s);
+        try t.expect(s.visits.parties.items.len >= queue.len);
+        for (&queue, positions, s.visits.parties.items[0..queue.len]) |*entry, x, party| {
+            const id = party.leader().index;
+            entry.* = id;
+            k.place(id, &.{ .x = x, .y = 2, .z = lateral });
+            k.setF(id, g.STATE, g.S_QUEUE);
+            k.setF(id, g.WAIT, 60);
+            k.setF(id, g.FLAGS, g.USED | g.IN_PARK | g.FIRM);
+            try t.expect(m.isVisitorCell(@intFromFloat(x / 2), 65));
+        }
+        try s.population.?.sync(people);
+    }
+    s.events.clear();
+    var peak: [positions.len]f64 = @splat(0);
+    var done = [_]bool{ false, lane == .severed };
+    var crossed = false;
+    var alerts: usize = 0;
+    var blocked = false;
+    const reroutes = s.ops.stats.reroutes;
+    const fail = s.ops.stats.blocked;
+    const start = s.time.tick;
+    errdefer std.debug.print("{s} in {d} ticks trucks ({d:.2},{d:.2}) and ({d:.2},{d:.2}), reroutes {d}, blocked {d}, alerts {d}, guest sidesteps {any}\n", .{ @tagName(lane), s.time.tick - start, east.x, east.z, west.x, west.z, s.ops.stats.reroutes - reroutes, s.ops.stats.blocked - fail, alerts, peak });
+    for (0..510) |_| {
+        _ = try s.time.step();
+        for (drivers, 0..) |driver, i| {
+            if (done[i]) continue;
+            switch (travel.drive(s, driver)) {
+                .blocked => blocked = true,
+                .arrived => done[i] = true,
+                else => {},
+            }
+        }
+        while (s.events.pop()) |ev| {
+            if (ev.kind == .trip_blocked and !ev.history_only) alerts += 1;
+        }
+        if (blocked or (done[0] and done[1])) break;
+        try s.population.?.traffic(people);
+        people.step(@import("../../integration/clock.zig").TICK);
+        try s.population.?.sync(people);
+        if (lane == .crowd) for (queue, &peak) |id, *side| {
+            side.* = @max(side.*, @abs(k.getF(id, g.SZ) - lateral));
+        };
+        if (lane != .severed and @abs(east.x - west.x) < car.bodyLength(.maintenance)) {
+            crossed = true;
+            try t.expect(@abs(east.z - west.z) >= 1.9);
+        }
+    }
+    if (lane == .severed) {
+        try t.expect(blocked and alerts == 1);
+        return;
+    }
+    try t.expect(done[0] and done[1] and crossed);
+    try t.expectEqual(fail, s.ops.stats.blocked);
+    try t.expectEqual(0, alerts);
+    if (lane == .crowd) for (peak) |shift| try t.expect(shift > 1);
+    if (lane == .pinch) try t.expect(s.ops.stats.reroutes > reroutes);
+}
+
+test "drive parity opposing maintenance calls clear a crowd" {
+    try encounter(.crowd);
+}
+test "drive parity opposing maintenance calls detour around the pinch" {
+    try encounter(.pinch);
+}
+test "drive parity opposing maintenance calls report a severed route" {
+    try encounter(.severed);
+}

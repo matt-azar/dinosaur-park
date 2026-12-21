@@ -1,0 +1,34 @@
+{
+  "id": "showcase_trace",
+  "mechanics": [
+    "guests.arrival-rate",
+    "guests.happiness-sum",
+    "economy.categories",
+    "upkeep.litter"
+  ],
+  "park": "showcase",
+  "restart_transients": true,
+  "ops": [],
+  "warmup": 580,
+  "seconds": 470,
+  "every": 47,
+  "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
+  "metrics": [
+    "park.cash",
+    "park.guests",
+    "park.visitors_total",
+    "park.dinosaurs",
+    "park.livestock",
+    "park.rating",
+    "park.fin_tickets",
+    "park.fin_food",
+    "park.fin_hotel",
+    "park.fin_souvenirs",
+    "park.fin_rides",
+    "park.fin_upkeep",
+    "park.fin_profit",
+    "park.litter_tiles",
+    "park.litter_total"
+  ],
+  "stats": ["mean", "p50", "final"]
+}

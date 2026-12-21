@@ -1,0 +1,14 @@
+{
+  "title": "more variety in the ordinary trees",
+  "goal": "Add ordinary tree species and vary crown, height, lean and seasonal color with terrain, elevation and climate. Match existing giants, cypress and willow. Check the art budget before purchases.",
+  "accept": "Inspect generation, brush, close and distant trees, browsing, overgrazing and felling. Compare matched views and live High and Ultra routes plus Low quality. Record spend.",
+  "rank": 80,
+  "state": "open",
+  "handoff": "docs/handoffs/tree-variety.md",
+  "suits": "Codex",
+  "needs": [
+    "gpu",
+    "fal"
+  ],
+  "risk": "graphics"
+}

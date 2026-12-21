@@ -1,6 +1,4 @@
-"""Text handling shared by the Dave tools. `scripts/dave_brain.gd` does the
-same in GDScript: change both together (build.py writes test vectors that
-`--asktest` checks in the game)."""
+"""Keep tokenization in sync with src/game/advisers/questions.zig."""
 import re
 
 _SPLIT = re.compile(r"[^a-z0-9]+")

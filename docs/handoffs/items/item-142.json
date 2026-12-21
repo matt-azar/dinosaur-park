@@ -1,0 +1,38 @@
+{
+  "title": "Exercise 647 comparisons and restore behavior across all twelve journeys",
+  "goal": "Use the shipping game as a playable baseline, start with 71 discrepancies, fix reproducible losses and track concrete results by case.",
+  "accept": "Account for every case and variation with source, repeatable play evidence, disposition and verification limits. Keep unsupported results open. No case passes on implementation presence.",
+  "rank": 10,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/comparison-pass.md",
+  "risk": "graphics",
+  "next": "Keep reserve-ecology open until Zig censuses approach Godot. Continue unseen construct viewer cases, remaining paleoart views and clock-blend. Skip dellpc, mjapc and GPU captures.",
+  "checkpoint": {
+    "revision": "f8515b4ec2f44f6987a832bfdfb818e36a1aba9c",
+    "checks": "601/647 observed, 416 resolved, 180 partial, 1 regressed, 4 blocked. Added 32 headless living-paleoart pairs, all partial. tests/run_all.sh -q ENGINE PASS."
+  },
+  "mode": "manual",
+  "owner": "Grok Build@cloud-e0b7",
+  "paths": [
+    "tests/fixtures/comparison/",
+    "tools/comparison/",
+    "docs/handoffs/comparison/",
+    "docs/handoffs/comparison-pass.md",
+    "docs/engine-changes.md",
+    "src/world/",
+    "src/game/",
+    "src/presentation/",
+    "src/ui/",
+    "src/saves/",
+    "src/tests/",
+    "src/kernels/",
+    "src/view.zig",
+    "src/web/",
+    "src/web.zig",
+    "data/rooms.zig",
+    "tools/view.sh",
+    "docs/testing-flags.md",
+    "docs/zig-engine.md"
+  ]
+}

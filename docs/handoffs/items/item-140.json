@@ -1,0 +1,20 @@
+{
+  "title": "Use consistent font sizes for matching controls and labels",
+  "goal": "Keep peer UI text at the same size when label lengths and available widths differ.",
+  "accept": "Check matching buttons, headings, tables and HUD text, including small windows, long labels and the office.",
+  "rank": 10,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/item-140.md",
+  "risk": "graphics",
+  "checkpoint": {
+    "revision": "41cafd759350bb4640157f247ece735fcfeda90f",
+    "checks": "733 tests passed before the final guest width fix. Reran 142 focused tests, wasm32-wasi compile, headless park, closed-park hover and office fixtures, Zig fmt and diff checks. No live SDL3 viewer."
+  },
+  "review": {
+    "by": "Codex@cloud-42dc-ui-reviewer",
+    "summary": "Reviewed menu, HUD and office sizing, headings, tables, text entry and headless samples. Verified the five-digit guest count and forecast hover fix. No remaining findings.",
+    "revision": "41cafd759350bb4640157f247ece735fcfeda90f"
+  },
+  "completed_by": "Codex@cloud-42dc"
+}

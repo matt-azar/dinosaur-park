@@ -1,0 +1,14 @@
+{
+  "title": "refresh current game documentation and hardware guidance",
+  "goal": "Refresh the game guides, rulebook and hardware guidance.",
+  "accept": "Review runnable examples, links and agent procedures.",
+  "rank": 20,
+  "state": "done",
+  "handoff": "docs/handoffs/documentation.md",
+  "suits": "Codex",
+  "completed_by": "Codex@dellpc-2",
+  "checkpoint": {
+    "revision": "cc6870a1d02cd00aff4e3f0a844b6d68f2e4e383",
+    "checks": "Links, claims, headless benchmarks, conversion and coordination checks passed."
+  }
+}

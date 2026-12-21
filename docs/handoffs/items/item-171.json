@@ -1,0 +1,14 @@
+{
+  "title": "Brief key hints across the game",
+  "goal": "Show the keys for the current role briefly and fade them out when the player takes over an animal, and in other modes that lack hints. One shared mechanic, keys from the bindings.",
+  "accept": "Taking over an animal shows its keys for a few seconds, then they fade. Other roles get the same hints. Tests pass.",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/key-hints.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-kh7q",
+  "paths": [
+    "docs/handoffs/key-hints.md"
+  ]
+}

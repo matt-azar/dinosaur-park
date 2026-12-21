@@ -2,7 +2,7 @@
 
 Shapes are written in game coordinates (x: right, y: up, z: forward, meters,
 feet at y = 0) and converted to Blender's (x, -z, y) here, so the exported
-glTF faces +Z in Godot.
+glTF faces +Z in the park.
 
 A model is built in groups of closed shapes:
   * fused groups ("body", "jaw"): every shape in the group is voxel-remeshed

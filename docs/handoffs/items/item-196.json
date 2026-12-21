@@ -1,0 +1,22 @@
+{
+  "title": "Frame rate after loading a park on mjapc",
+  "goal": "Find what the GPU spends its time on in Matt's park on mjapc (Medium 17-18 fps, High 9 fps in the map view) and cut it so Low holds 30 and Medium gets closer",
+  "accept": "--gpucost figures from mjapc before and after; tests/run_all.sh -q passes",
+  "rank": 100,
+  "state": "done",
+  "needs": [
+    "mjapc"
+  ],
+  "handoff": "docs/handoffs/item-196.md",
+  "risk": "graphics",
+  "review": {
+    "by": "Claude subagent (independent read)",
+    "summary": "Review of 098a4691 found jumping gradients and correlated picks; fixed in 7f77c6a4 and 7af1cf64 (handoff in 7ff534be)",
+    "revision": "7ff534be61dd44af6dee49cf9fd2fcc633d88f1b"
+  },
+  "checkpoint": {
+    "revision": "7ff534be61dd44af6dee49cf9fd2fcc633d88f1b",
+    "checks": "mjapc --gpucost Low 36.7->30.5 ms GPU, Medium 51.5->42.3; godot_host --m3-only M3_CHECK PASS (container ALSA only); Medium shots within 2/255"
+  },
+  "completed_by": "Claude@cloud-fps"
+}

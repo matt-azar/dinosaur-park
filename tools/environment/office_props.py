@@ -4,8 +4,6 @@ player an office in the headquarters", "make sure the office looks nice. Use fal
     python tools/environment/generate.py STAGE ref NAME...    (FURNITURE wording)
     python tools/environment/generate.py STAGE mesh NAME...
     MESHOPT_LIBRARY=... python tools/environment/office_props.py STAGE NAME...
-    godot --headless --import
-    godot --headless --script tools/environment/pack.gd -- STAGE/NAME.json...
 
 Each piece goes through rebake.py to a small mesh with a picture of its own and is
 drawn with the usual environment shader (ParkArt.mesh). It stands on its base at
@@ -51,6 +49,9 @@ SIZE = {
     "camp_spear": ("x", 2.0, 500, 256, 0),
     "camp_snare": ("y", 1.0, 900, 256, 0),
     "supply_crate": ("x", 1.0, 1500, 512, 0),
+    # Dinosaur nest and egg (2026-12-20): unit sizes, the game scales them to the species.
+    "dino_nest": ("x", 1.0, 1800, 512, 0),
+    "dino_egg": ("y", 1.0, 500, 256, 0),
     # Sliding fence gate leaves (Gates, 2026-12-13): fitted by width, the game sets the height.
     "gate_slide": ("x", 1.9, 1200, 512, 0),
     "gate_slide_high": ("x", 1.9, 1600, 512, 0),
@@ -66,8 +67,13 @@ def load(stage, name, budget, pixels):
     image = Image.open(io.BytesIO(images[doc["textures"][texture]["source"]])).convert("RGB")
     pos, norm, uv, tri, image = rebake(pos, norm, uv, indices, image, budget, pixels)
     groups = cKDTree(pos).query_ball_point(pos, 1e-5)
-    norm = np.array([norm[g].sum(0) for g in groups])
-    norm /= np.maximum(np.linalg.norm(norm, axis=1, keepdims=True), 1e-9)
+    merged = np.array([norm[g].sum(0) for g in groups])
+    length = np.linalg.norm(merged, axis=1, keepdims=True)
+    # Opposite faces sharing a point (a twig, a thin shell) cancel: keep the
+    # vertex's own normal there, as the game refuses a model with a zero one.
+    own = norm / np.maximum(np.linalg.norm(norm, axis=1, keepdims=True), 1e-9)
+    own[np.linalg.norm(own, axis=1) < 0.5] = (0, 1, 0)
+    norm = np.where(length > 1e-4, merged / np.maximum(length, 1e-9), own)
     return pos, norm, uv, tri, image
 
 
@@ -87,6 +93,7 @@ def build(stage, name):
         "indices": tri.reshape(-1, 3)[:, ::-1].ravel().tolist(),
         "texture": name,
         "tree": False,
+        "budget": {"near": budget, "pixels": pixels},
     }
     (stage / (name + ".json")).write_text(json.dumps(out, separators=(",", ":")))
     ext = np.ptp(pos, 0)

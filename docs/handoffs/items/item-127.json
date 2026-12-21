@@ -1,0 +1,20 @@
+{
+  "title": "Use comptime for map circles, checkpoint sections, enum tags, WebGL layouts and indexed tables",
+  "goal": "Precompute map geometry and make the four data contracts explicit without changing save bytes or visuals. Coordinate overlay_shapes.zig with item-126 and claim it separately when released.",
+  "accept": "Compare overlay vertices and checkpoint bytes, reject bad enum tags, WebGL layouts and table positions at compile time, and check native tests and the browser build.",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/item-127.md",
+  "risk": "saves",
+  "checkpoint": {
+    "revision": "30135f170bce120d4a442dea18a8270bf787d6ec",
+    "checks": "All 666 tests passed. Matched 16,384 checkpoint encodings, six invalid inputs, restart bytes, 1,473,630 vertices and six desktop captures. Nine deliberate errors rejected. WASM validated, Chromium WebGL attributes matched and independent review passed."
+  },
+  "review": {
+    "by": "Codex@dellpc-comptime/slot_review",
+    "summary": "No actionable findings. Reproduced the original checksum, verified the encoder comparison and three replay hashes, and inspected the nine negative cases, geometry and WebGL evidence. Followed up with a nonempty HUD upload in Chromium.",
+    "revision": "30135f170bce120d4a442dea18a8270bf787d6ec"
+  },
+  "completed_by": "Codex@dellpc-comptime"
+}

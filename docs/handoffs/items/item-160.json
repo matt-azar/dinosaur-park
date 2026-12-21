@@ -1,0 +1,20 @@
+{
+  "title": "Dinosaur distance meshes and zoomed-out triangles in 0.5.0",
+  "goal": "Dinosaurs shed triangles with distance as in 0.3.1, and the zoomed-out park sheds rather than adds triangles",
+  "accept": "Showcase overview and 260 m views on Medium and High measured by kind before and after; dinosaurs well under 0.3.1's 0.07M at the overview; matching pictures; quick tier and host checks pass",
+  "rank": 20,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/distance-meshes.md",
+  "risk": "graphics",
+  "checkpoint": {
+    "revision": "a7512baac6ab51641fa6931d82518f722ee9d6db",
+    "checks": "zig build test; tests/run_all.sh -q; scenery_lods.py --check; policy tests; godot host zoom series and vehicle close-ups"
+  },
+  "review": {
+    "by": "independent-subagent",
+    "summary": "Review of f0e22471/e3553d32: range eye, vehicle levels, doors/rotor/glass/recess correct; far-zoom overview on Low kept strict by choice (recorded in engine-changes), tire culling fixed",
+    "revision": "a7512baac6ab51641fa6931d82518f722ee9d6db"
+  },
+  "completed_by": "Claude@cloud-ivb8"
+}

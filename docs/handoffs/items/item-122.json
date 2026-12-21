@@ -1,0 +1,22 @@
+{
+  "title": "Restore the sound, vehicles, landscape, water and HUD after the engine change",
+  "goal": "Fix the reported issues and related regressions against Godot 0.3.1. Check all vehicle views and controls, audio, terrain, water, trees and HUD.",
+  "accept": "Measure audio and driving, verify vehicle views, compare matched landscape views on High and Ultra, and run integration tests.",
+  "rank": 10,
+  "state": "done",
+  "needs": [
+    "gpu"
+  ],
+  "handoff": "docs/handoffs/park-restoration.md",
+  "risk": "graphics",
+  "checkpoint": {
+    "revision": "c7887e141162b4a4bdcd1405496c9f23285d0945",
+    "checks": "ENGINE PASS. 568 Zig tests in the rebuilt step, 34 SDL harness entries, six shipping reference checks, seven matched views, 20 driver and passenger angles, Linux title, play and challenge tests, Chromium save, reload and backup. High and Ultra measured on GTX 1660 Ti, reserve overview below 60."
+  },
+  "review": {
+    "by": "Codex@dellpc-parity-review",
+    "summary": "park_review rechecked the actual diff and evidence. Fixed fence grazing, chase aim, camera clearance, moving engine sound, truck retreat, opposing shooter elevation and the transition to sights. No remaining blocker. Reserve overview below target. Native Windows, macOS, Low hardware and the full paired route set are still unverified.",
+    "revision": "c7887e141162b4a4bdcd1405496c9f23285d0945"
+  },
+  "completed_by": "Codex@dellpc-parity"
+}

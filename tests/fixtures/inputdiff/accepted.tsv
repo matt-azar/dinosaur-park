@@ -1,0 +1,108 @@
+# Differences from Godot 0.3.1 that Matt approved. Columns: state, key, reason.
+# A state or key ending in * matches by prefix. Each reason names its entry in
+# docs/engine-changes.md. See tools/inputdiff/README.md.
+*	F4	item-109 Controls (engine-changes 2026-12-17): Dinosaurs window shortcut, new in the engine
+*	F6	item-109 Controls (engine-changes 2026-12-17): Finances window shortcut, new in the engine
+*	F7	item-109 Controls (engine-changes 2026-12-17): Staff window shortcut, new in the engine
+*	F8	item-109 Controls (engine-changes 2026-12-17): Guests window shortcut, new in the engine
+overview*	Y	item-109 Controls (engine-changes 2026-12-17): Next animal, new in the engine
+overview*	Enter	item-109 Controls (engine-changes 2026-12-17): Apply tool, new in the engine
+overview*	Backspace	item-109 Controls (engine-changes 2026-12-17): Previous selection, new in the engine
+drive.maintenance	E	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+drive.medic	E	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+drive.ranger	E	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+fly.air	E	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+fly.air	F	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+fly.air	H	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+fly.ground	E	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+fly.ground	H	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+overview.dinosaurs	Escape	item-150 (engine-changes 2026-12-18, Matt approved): Esc closes the open window first
+overview.finances	Escape	item-150 (engine-changes 2026-12-18, Matt approved): Esc closes the open window first
+overview.manager	Escape	item-150 (engine-changes 2026-12-18, Matt approved): Esc closes the open window first
+overview.menu	B	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	Delete	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	F	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	G	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	H	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	J	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	K	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	L	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	O	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	P	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	R	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	T	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	U	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.menu	X	item-150 (engine-changes 2026-12-18, Matt approved): keys do nothing behind the Esc menu
+overview.paleontology	Escape	item-150 (engine-changes 2026-12-18, Matt approved): Esc closes the open window first
+overview.staff	Escape	item-150 (engine-changes 2026-12-18, Matt approved): Esc closes the open window first
+overview.staff	Minus	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+room	E	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+room	F	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+swim	E	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+swim	F	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+walk.crouch	E	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+walk.crouch	F	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+walk.first	F	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+drive.moving	E	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+drive.moving	F	item-150 (engine-changes 2026-12-18, Matt approved): a hint when nothing happened
+desk	Escape	engine-changes 2026-12-20 item-150 (all modes): Esc at the desk closes the desk. 0.3.1 opened the Esc menu. Like the approved "Esc closes the open window first" (engine-changes 2026-12-18), which does not name the desk.
+mission.rex.first	F	engine-changes 2026-12-20 item-150 (all modes): F as the animal says "Move closer to fresh water". 0.3.1 was silent.
+mission.rex.first	T	engine-changes 2026-12-20 item-150 (all modes): T as the animal says "Move closer to fresh water". 0.3.1 was silent.
+mission.rex.first	X	engine-changes 2026-12-20 item-150 (all modes): X as the animal says "Move closer to a carcass". 0.3.1 was silent.
+mission.rex.third	F	engine-changes 2026-12-20 item-150 (all modes): F as the animal says "Move closer to fresh water". 0.3.1 was silent.
+mission.rex.third	T	engine-changes 2026-12-20 item-150 (all modes): T as the animal says "Move closer to fresh water". 0.3.1 was silent.
+mission.rex.third	X	engine-changes 2026-12-20 item-150 (all modes): X as the animal says "Move closer to a carcass". 0.3.1 was silent.
+mission.summit.menu	B	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+mission.summit.menu	C	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+mission.summit.menu	H	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+mission.summit.menu	L	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+mission.summit.menu	T	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+mission.summit.menu	X	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+mission.summit.menu	Z	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+mission.summit.pack	Escape	engine-changes 2026-12-20 item-150 (all modes): Esc closes the pack first, as approved for the park windows (engine-changes 2026-12-18). 0.3.1 opened the Esc menu with the pack open.
+mission.summit.pack	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
+mission.summit.walk.crouch	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+mission.summit.walk.crouch	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
+mission.summit.walk.first	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+mission.summit.walk.first	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
+mission.summit.walk.prone	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+mission.summit.walk.prone	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
+mission.summit.walk.third	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+mission.summit.walk.third	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
+reserve.overview	Y	engine-changes 2026-12-20 item-150 (all modes): Next animal (item-109, approved for the park view as overview*) also answers in the reserve view, with a hint when nothing is visible.
+reserve.overview.menu	B	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+reserve.overview.menu	Delete	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+reserve.overview.menu	G	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+reserve.overview.menu	J	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+reserve.overview.menu	L	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+reserve.overview.menu	O	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+reserve.overview.menu	T	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+reserve.overview.menu	U	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+reserve.overview.menu	X	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+reserve.overview.window	Escape	engine-changes 2026-12-20 item-150 (all modes): Esc closes the Reserve window first, as approved for the park windows (engine-changes 2026-12-18). 0.3.1 opened the Esc menu.
+reserve.pack	Escape	engine-changes 2026-12-20 item-150 (all modes): Esc closes the pack first, as approved for the park windows (engine-changes 2026-12-18). 0.3.1 opened the Esc menu with the pack open.
+reserve.pack	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
+reserve.swim	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+reserve.swim	R	engine-changes 2026-12-20 item-150 (all modes): R while swimming says "Come ashore first." 0.3.1 was silent.
+reserve.walk.crouch	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+reserve.walk.crouch	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
+reserve.walk.first	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+reserve.walk.first	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
+reserve.walk.prone	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+reserve.walk.prone	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
+reserve.walk.third	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+reserve.walk.third	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
+survival.menu	B	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+survival.menu	C	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+survival.menu	F	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+survival.menu	H	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+survival.menu	L	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+survival.menu	T	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+survival.menu	X	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+survival.menu	Z	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
+survival.pack	Escape	engine-changes 2026-12-20 item-150 (all modes): Esc closes the pack first, as approved for the park windows (engine-changes 2026-12-18). 0.3.1 opened the Esc menu with the pack open.
+survival.room	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.
+reserve.walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.
+survival.walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.
+mission.summit.walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.

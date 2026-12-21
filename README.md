@@ -1,108 +1,57 @@
 # Dinosaur Park
 
-An original dinosaur park management game in full 3D, made with Godot 4 and GDScript. Shape an island, send dig teams for fossils, hatch the animals in your own hatchery, fence them in, and run the park the guests walk through: paths, roads and buses, shops, exhibits, staff and the ticket price.
+Build a park, manage staff and visitors, research dinosaurs and explore on foot. **Dinosaur Park 0.5.0-dev** is the main game on `dev`. One Zig simulation runs it everywhere. Godot 4.7 draws it in the 0.3.1 look as the primary desktop frontend. The standalone Zig SDL3 viewer, the Zig browser build and the command-line tools share the same simulation.
 
-![A park with its exhibits, guests on the path and the management windows](docs/park.jpg)
+The [version guide](docs/versions.md) distinguishes Godot 0.3.0 (Devlog 3), the frozen Godot 0.3.1 GDScript reference, the tagged 0.4.0-beta.1 standalone Zig snapshot and the planned 0.5.0 release.
 
-![Eight of the species, from Edmontosaurus to Tyrannosaurus](docs/species.jpg)
+## Play on Linux
 
-Everything in it is our own: the species write-ups, dig sites, buildings, sounds and voices. It is built for a mid-range PC, and its Low preset keeps it playable on a laptop with integrated graphics.
-
-## Running
-
-Use Godot 4.7. The game needs its native library (Zig, in `native/`): on a new machine run `tools/setup.sh` once, which installs Godot, the pinned Zig and the library and imports the project. Then the quickest way is the launcher in the project directory, which rebuilds the library and imports new or changed assets when needed and then starts the game:
+From the repository root, with Bash, Python 3 and Git, run
 
 ```sh
-./play
+tools/setup.sh
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
-To have it on your PATH as `dinopark`:
+`tools/setup.sh` installs Zig 0.17.1. It does not install Godot.
+
+### Godot frontend (0.5.0)
+
+Put Godot 4.7 on PATH as `godot`, then run
 
 ```sh
-ln -s "$PWD/play" ~/.local/bin/dinopark
+./play                      # title screen (dinopark on PATH, same as tools/godot.sh)
+./play --showcase           # straight into the Showcase park
+./play --help               # presets, light, saves, benchmark and checks
 ```
 
-Without the launcher, build the library (`native/build.sh`) and import the assets on a fresh checkout or after pulling, then start the game:
+The script builds the GDExtension into `godot/bin/` with `zig build godot`, prepares the simulator, the Showcase save, the model pack and Godot's import cache under `~/.cache/dinopark/trial` (`DINOPARK_TRIAL_DIR`), then opens `godot/` with the GL Compatibility renderer. The first run builds everything and can take a while. [Desktop packaging](docs/standalone-desktop.md#godot-desktop-packages) covers the Linux, Windows and macOS exports.
+
+### Standalone SDL3 viewer
 
 ```sh
-godot --headless --path . --import && godot --path .
+./view                      # dinopark-view on PATH
 ```
 
-Game flags go after the launcher's name (`./play --demo`, `./play --load=slot2`) or after `--` with Godot (`godot --path . -- --demo`). `--demo` starts in a ready-built showcase park. `CLAUDE.md` and `docs/testing-flags.md` list the rest, including the tests.
+This needs a Vulkan-capable desktop. The first launch prepares the viewer SDK, compiles the game and builds the local art pack and two starter parks. See the [play guide](docs/game-guide.md#start-at-the-title) for controls, graphics, saving and missions.
 
-## Starting a park
+Parks saved by 0.3 are offered under **Load park** on the title screen (see [importing 0.3 saves](docs/import-saves.md)).
 
-The game opens on the main menu: Continue, New park, Load park, Exercises, Missions, Settings and Quit. New park offers a park or a nature reserve, four island sizes from 128 to 384 cells a side, and a choice of island seeds.
-
-A new park is a bare island and is not open yet. Dave, the park manager, and Paula, the head paleontologist, are with you from the first day and give one step at a time:
-
-1. Place the Park Headquarters. The investors have paid for it, so it is free.
-2. Fence the first enclosure.
-3. Build a Hatchery and hatch the first dinosaur. Paula offers the first egg.
-4. Release the animal into its enclosure.
-5. Place the entrance, a Welcome Center. The first one is free too, and it can only be placed once a living dinosaur is in an exhibit.
-
-After that, lay a path from the gate and the guests start to arrive.
-
-## Running the park
-
-- **Building.** The bar along the bottom has the build categories: Terrain (with trees and rocks), Paths, Roads (with the bus buildings), Amenities (with the shops), Attractions, Operations and Staff.
-- **Food and lodging.** Choose Juniper Grill, Tidewater Café or Orchard Kitchen when placing a food stand or restaurant. In walk mode, F orders at a stand and E steps inside. The resort’s Terrace Room serves day guests and overnight guests. You can see the guests who are eating, visiting an exhibit or using a room. [See the buildings and interiors in-game](docs/park-venues.jpg).
-- **Dinosaurs.** Twelve species, from Edmontosaurus and Thescelosaurus to Spinosaurus and Tyrannosaurus, with Deinosuchus in the water and Quetzalcoatlus in the air. Dig teams bring fossils from the dig sites, Fossil Labs decode them, and Paula's studies open new sites and new species. The top predators need high-security fence. This is the long climb of the game.
-- **Guests.** They come in parties of families, couples and friends, each with needs, money and opinions. They walk only so far in a day, so keep food, drink, restrooms and benches close, and give a big park a bus network. The Feedback window says what they think and what to do about it.
-- **Staff.** Rangers, mechanics, cleaners, landscapers, security guards, paramedics and guest services. The Staff window sets how many of each you employ, and an Employee Lodge houses them.
-- **Advice.** Dave reviews the whole park and Paula the research. Their advice comes with a one-click button and a "Show me". You can also type a question to Dave in the Manager window ("Ask Dave"), and he answers from the park's own figures.
-- **Park development.** The Engineering window unlocks new buildings and tools, one project at a time, or two with an R&D Workshop.
-- **Attractions.** Viewing buildings, a Viewing Dome, safari tours on a tour track and a Balloon Ride.
-- **Trouble.** Storms, illness, breakouts and guest emergencies. A First Aid Clinic sends a paramedic, and a Helipad's helicopter reaches anywhere, darts loose dinosaurs and carries them home.
-- **Exercises.** Six short scenarios with a goal and a deadline: Red Ink, Fence Down, The Long Walk, Storm Season, Critics' Week and Apex Exhibit. They start from the main menu.
-- **Missions.** Played on foot in first person, with a clock and a best time: Summit Run and Bring Home the Stray. They start from the main menu.
-- **Nature reserve.** An island left to the animals: no guests and no money. You shape the land and release dinosaurs, and the herds graze, hunt and breed on their own. On foot you carry a rifle and an axe, and you need food, water and sleep to last.
-
-A game day lasts eight minutes at normal speed. Esc opens the menu: Game (saving and loading), Graphics, Interface, Sound, Controls, Sandbox and Achievements.
-
-## Controls
-
-These are the default keys. Every key can be changed in the Controls tab of the menu.
-
-Left-click inspects a dinosaur, guest, vehicle, building or fence, with any tool. Double-click follows it. Right-click uses the current build tool; hold or drag for paths, roads, fences and terrain.
-
-Left-drag, or WASD and the arrow keys, pans the view. The mouse wheel, or + and -, zooms. Ctrl and left-drag, or a middle-drag, turns and tilts the camera. Q and E turn it, Z and C tilt it. V looks straight down, Home resets the view.
-
-With a build tool the wheel sets its size instead, and Ctrl with the wheel still zooms: the brush for terrain, trees and the bulldozer, the width of a path (one to four cells) and the size of a rock. While you are placing a building, R rotates it, and with the rock tool it changes the rock's shape; otherwise R picks the Road tool.
-
-Space pauses. 1, 2 and 3 set the game speed. F5 and F9 quick-save and quick-load. M toggles the minimap, N the park manager's advice, F3 the frame-rate figures. Esc returns to inspecting, then closes the inspector, then opens the menu.
-
-Build tools: I inspect, P path, R road, F fence, H high-security fence, K tour track, T trees, G rocks, U raise ground, J lower ground, L level ground, O dig pond, X or Delete bulldoze, B measure. Paths, roads and tour track dragged straight across water build their own bridge, and a path dragged across a road builds a footbridge over it.
-
-### Walking the park
-
-Tab walks the park, and Tab again goes back to the park view. V switches between third and first person, and the game remembers which you used last. While walking, WASD moves, the mouse looks, you run unless Ctrl or Caps Lock switches to walking, Space jumps, Shift held or C crouches, Z lies down, F talks to someone or uses what is in front of you, E takes the wheel of a vehicle you stand by (and in it does its job: dart, treat, mend), and the wheel sets the camera distance.
-
-Guests, staff and the advisers speak a short line aloud. Talking to a guest cheers their party up, and talking to staff makes them work faster for a while. The Sound tab of the menu has a volume for the voices and switches for the advisers' spoken advice and for guests' remarks as you walk past.
-
-### Flying the helicopter
-
-Press F beside a helicopter standing on its Helipad, or choose "Fly it yourself" in its inspector. W and S fly forward and back, A and D turn, Space climbs, and C or Ctrl descends. G arms its gun (the left mouse button fires), and E darts a loose dinosaur. F gets out once it has landed on open dry ground. Emergencies come first: if a call comes in, the pilot flies the job with you aboard and then hands back.
-
-## Watching the dinosaurs
-
-Click an animal to see its temperament, current activity, and the companion it recognizes. Double-click to follow it through the day. Early and late in the day, Edmontosaurus browse the trees. Around midday, tired animals return to familiar resting spots. Watchful individuals can alert a feeding or dozing herd, and juveniles try to stay close to adults.
-
-## For developers
-
-`scenes/main.tscn` is a bare node, and `scripts/main.gd` builds the whole world in code. `CLAUDE.md` describes the rules, the layout and the main commands, and indexes the notes in `docs/` on each part of the game, the tools that make the models, sounds and voices, and every test flag.
-
-After changing scripts, catch parse errors with an import, then run a headless simulation:
+## Run a park without a window
 
 ```sh
-godot --headless --path . --import
-godot --headless --path . --fixed-fps 60 -- --demo --speed=4 --simtest=20000
+out=$(mktemp -d)
+tools/run.sh new 12345 128 --mode sandbox --save "$out/island.save"
+tools/run.sh run "$out/island.save" 900 --save "$out/later.save"
+tools/run.sh inspect "$out/later.save"
 ```
 
-## Credits
+## Development
 
-- **Dinosaur models.** Rigged and animated adaptations of generated meshes, most of them guided by Creative Commons artwork from Wikimedia Commons. The artists and licenses are in `assets/models/CREDITS.md`.
-- **Voices.** Generated with Kokoro-82M (Apache 2.0), whose training data includes Koniwa (CC BY 3.0) and SIWIS (CC BY 4.0). The clips are made once by `tools/speech/` and shipped as sound files; the game does not generate speech while it runs. See `tools/speech/README.md`.
-- **Dave's question model.** A small classifier trained by `tools/dave/`, with word vectors distilled from mxbai-embed-large-v1 (Apache 2.0). No language model runs in the game. See `assets/dave/CREDITS.md`.
-- **Sounds.** Synthesized by `tools/sound/`; nothing is recorded or downloaded.
+Run `zig build` from the repository root for the simulator at `zig-out/bin/park`. Run `zig build test` for Zig checks, `tests/run_all.sh -q` for headless regression scenarios and `tests/godot_host.sh` for the Godot frontend's gates. The [package layout](docs/zig-engine.md#repository-layout) maps source, data, assets, tools and tests.
+
+- [Agent rules](AGENTS.md) · [Assignment commands](docs/handoffs/assignments.md) · [Code map and documentation index](docs/orientation.md) · [Simulation kernels](docs/kernels.md) · [Tests](docs/testing-flags.md) · [Graphics and performance](docs/perf/standalone.md)
+- [Clean builds](docs/standalone-build.md) · [Desktop](docs/standalone-desktop.md) · [Browser](docs/standalone-web.md) · [0.5.0 roadmap](docs/standalone-roadmap.md)
+- [Versions and shipping reference](docs/versions.md) · [Game design](docs/principles.md) · [Art direction](docs/art-direction.md) · [Development log](DEVLOG.md) · [Earlier docs](docs/history.md)
+
+Use `tools/standalone.sh version` to name a build. The [Godot 0.3.1 reference](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) is preserved separately. All sources for the current game, including the local kernels, are here on `dev`.

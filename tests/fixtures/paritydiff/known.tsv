@@ -1,0 +1,16 @@
+scenario	metric	stat	class	effect_pct	note
+static/constants	static.value[item=sound.db.engine_jeep,mech=sound.engine-levels]	exact	question	-80.0	0.3.1 -5.0 dB vs Zig -9.0 dB (-4 dB) in src/presentation/audio/sound.zig
+static/constants	static.value[item=sound.db.engine_truck,mech=sound.engine-levels]	exact	question	-80.0	0.3.1 -5.0 dB vs Zig -9.0 dB (-4 dB) in src/presentation/audio/sound.zig
+static/constants	static.value[item=sound.db.rotor,mech=sound.engine-levels]	exact	question	-300.0	0.3.1 -2.0 dB vs Zig -8.0 dB (-6 dB) in src/presentation/audio/sound.zig
+static/constants	static.value[item=sound.db.amb_crowd,mech=sound.amb-levels]	exact	question	-800.0	0.3.1 -1.0 dB vs Zig -9.0 dB (-8 dB) in src/presentation/audio/sound.zig
+static/constants	static.value[item=sound.db.amb_fountain,mech=sound.amb-levels]	exact	question	-100.0	0.3.1 0.0 dB vs Zig -3.0 dB (-3 dB) in src/presentation/audio/sound.zig
+emergencies/rating_and_clinics	rating.museum_exc[species=1]	exact	improvement	30.3	Bug #9 fix: 0.3.1 visitor.gd:1355 clamps post-museum excitement (0.85) back down to 0.660000; Zig visitor_mood.zig:172-174 and visitor_viewing.zig:285 keep it (0.860000 after +0.01 watch)
+guests/showcase_trace	park.cash	final	regression	-8.9	0.3.1 median 1.231M [1.166M..1.257M] vs Zig 1.122M: all of it revenue (upkeep and salaries match to the dollar, paritydiff-g6.md 1b)
+guests/showcase_trace	park.cash	mean	regression	-7.3	follows the food, hotel and guest gaps below
+guests/showcase_trace	park.cash	p50	regression	-6.8	follows the food, hotel and guest gaps below
+guests/showcase_trace	park.fin_food	final	regression	-26.1	0.3.1 median 51,894 [43,020..54,720] vs Zig 38,370: fewer guests in the park (overnight hotel guests stay in 0.3.1)
+guests/showcase_trace	park.fin_food	mean	regression	-21.8	see park.fin_food final
+guests/showcase_trace	park.fin_food	p50	regression	-21.3	see park.fin_food final
+guests/showcase_trace	park.fin_hotel	p50	regression	-83.0	0.3.1 visitor.gd:1456 tries the resort once for every adult at 70% of the stay; Zig books only when room wins the destination score (visitor_decisions.zig:181-186), paritydiff-g6.md 1b. mean and final also -83% but inside 0.3.1's wide seed range
+guests/showcase_trace	park.guests	mean	regression	-18.5	0.3.1 median 384.5 [344..402] vs Zig 313: overnight resort guests stay in Game.visitors in 0.3.1, paritydiff-g6.md 1b
+guests/showcase_trace	park.guests	p50	regression	-19.0	see park.guests mean

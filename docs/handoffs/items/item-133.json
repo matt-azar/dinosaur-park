@@ -1,0 +1,20 @@
+{
+  "title": "Reduce distant building and fence cost on Low and Medium",
+  "goal": "Cut model geometry in the live park after the Intel UHD Low map report",
+  "accept": "Measure matched showcase cameras and check near detail and first person, with hardware qualification left to the laptop",
+  "rank": 15,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/item-133.md",
+  "risk": "graphics",
+  "checkpoint": {
+    "revision": "1f8f2468dabcbf7a683c511c21bf3e2800d63b11",
+    "checks": "ReleaseFast at 1710 × 1030 matched all 16 views and saved 42.5% Low and 38.2% Medium visible model triangles over seven cameras each. High and Ultra overview PNGs matched. Zig tests passed, clean source export built, WebAssembly compiled, WebGL and SPIR-V checks passed. Intel FPS unverified."
+  },
+  "review": {
+    "by": "Codex@cloud-scenery-review",
+    "summary": "No blocking findings. Verified mesh ranges, unchanged skinned draw path and High and Ultra overviews, plus close and walk views. Noted slight vertex color interpolation on distant faces and extra calls in mixed views. Intel delivery remains unverified.",
+    "revision": "1f8f2468dabcbf7a683c511c21bf3e2800d63b11"
+  },
+  "completed_by": "Codex@cloud-b024"
+}

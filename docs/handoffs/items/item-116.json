@@ -1,0 +1,23 @@
+{
+  "title": "Living Paleoart graphics pass after the engine switch",
+  "goal": "Compare Living Paleoart against Godot 0.3.1. Improve terrain, water, lighting, shadows, foliage, models and animation.",
+  "accept": "Review matched player and strategy views. Measure High and Ultra on dellpc and check lower presets.",
+  "rank": 30,
+  "state": "done",
+  "handoff": "docs/handoffs/graphics-pass.md",
+  "suits": "Codex",
+  "needs": [
+    "gpu"
+  ],
+  "risk": "graphics",
+  "checkpoint": {
+    "revision": "29deff62a5bbddee84353e6a44322d3ae3879ed5",
+    "checks": "512 Zig tests and full ENGINE PASS. All 12 rigs, 38 chains, live collapse and settled camera return checked. Linux and browser playthroughs passed. All 17 pairs and 22 stride frames verified. No dropped ticks or frames over 33 ms across 12 routes. The 4x reserve overview measured 59.4 fps on High and 42.3 on Ultra at 932x1005."
+  },
+  "review": {
+    "by": "Codex@dellpc-final-review",
+    "summary": "Reviewed the integrated artwork, motion and Godot reference. The risk of replaying a death after camera reentry and the change in livestock bank tilt are both fixed at 29deff62. No blocking regression found. The largest live foot gap on a steep bank was 23.69 cm.",
+    "revision": "29deff62a5bbddee84353e6a44322d3ae3879ed5"
+  },
+  "completed_by": "Codex@dellpc"
+}

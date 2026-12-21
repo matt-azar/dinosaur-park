@@ -1,7 +1,7 @@
 """Distills the word vectors Dave understands questions with.
 
-Each of the commonest English words (and every word in the game's names and
-in tools/dave/questions.py) is passed alone through a sentence-embedding
+Each of the commonest English words (and every word in the game's names,
+training and development questions) is passed alone through a sentence-embedding
 model; the vectors are reduced with PCA and stored as signed bytes. In the
 game a question's vector is the average of its words' vectors: a table lookup,
 no neural network at run time (the "static embeddings" of Model2Vec).
@@ -18,8 +18,9 @@ assets/dave/words.bin:
     the words in rank order joined by "\n" (uint32 byte length first),
     count * dim int8 (vector = byte * scale).
 """
+import json
 import os
-import re
+from pathlib import Path
 import struct
 import sys
 
@@ -34,17 +35,27 @@ from text import words as split_words  # noqa: E402
 def game_words() -> list[str]:
     """Every word in a quoted name or description in the game's data."""
     out: list[str] = []
-    src = open(os.path.join(ROOT, "scripts", "game.gd"), encoding="utf-8").read()
-    src += open(os.path.join(ROOT, "scripts", "staff.gd"), encoding="utf-8").read()
-    for s in re.findall(r'"((?:[^"\\]|\\.)*)"', src):
-        out += split_words(s)
+    def collect(value):
+        if isinstance(value, str):
+            out.extend(split_words(value))
+        elif isinstance(value, list):
+            for item in value:
+                collect(item)
+        elif isinstance(value, dict):
+            for item in value.values():
+                collect(item)
+
+    root = Path(ROOT)
+    for path in [root / "data/game.json", *sorted((root / "assets/staff").glob("*.json"))]:
+        collect(json.loads(path.read_text(encoding="utf-8")))
     return out
 
 
 def question_words() -> list[str]:
     import questions
     out: list[str] = []
-    for q, _ in questions.training() + questions.TESTS + questions.FRESH:
+    # Keep both independent sets out of vocabulary selection.
+    for q, _ in questions.training() + questions.TESTS + questions.NEW_TESTS:
         out += split_words(q)
     for kind in questions.ALIASES:
         for form in questions.forms(kind):

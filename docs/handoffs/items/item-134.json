@@ -1,0 +1,14 @@
+{
+  "title": "Retract Dave's contractor quotes when maintenance covers the job",
+  "goal": "Keep paid repair recommendations off Dave’s cards, answers and manager lists whenever park maintenance handles the repair.",
+  "accept": "Test a live offer through dispatch and completion, stale click, staffed workshop, bulk and uncovered requests.",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/repair-advice.md",
+  "checkpoint": {
+    "revision": "920b4f4f3d2fd1de66bcc445852e0b5f13f0c7a3",
+    "checks": "710 application tests and 52 Linux viewer steps passed. Verified a queued shop and the assigned hotel with live questions, stale click and bulk cases, no paid offers in two covered parks, identical restarted save."
+  },
+  "completed_by": "Codex@dellpc-parity"
+}

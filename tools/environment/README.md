@@ -1,118 +1,56 @@
-# Park environment models
+# Environment art for Dinosaur Park
 
-The fleet, landmarks, feeders, furniture, fence kit and six trees use individual Nano Banana 2.1 references. Hunyuan 3D 3.1 Pro generated the meshes for 33 assets. The high-containment post uses a measured radial profile, steel braces and the generated reference as its texture. Godot loads the finished meshes and textures in `assets/environment`. A fresh checkout needs the usual `godot --headless --import`.
+The [editable model guide](../../assets/standalone/README.md) lists the GLBs, textures, axes, model IDs and manifests used by the game. Follow [Living Paleoart](../../docs/art-direction.md) and preserve the scale, origin and moving parts of existing models. The main model pack and embedded art are built from reviewed sources.
 
-The original coordinate system is converted to +Z forward. Dimensions in `prepare.py` are in meters. Modular pieces use a unit bounding box so the caller can fit them to a building or a sloping fence edge. The mesh reducer includes UV coordinates in its error metric to preserve texture seams. Furniture and fence pieces share one texture atlas.
+## Prepare a candidate
 
-The vehicle cabins and observation decks combine trimmed exteriors with shared runtime geometry in `RideModels`. The fitting step clips both mesh resolutions at the same sills and rooflines. The dome has a separate transparent glazing surface. The balloon envelope is aligned to the burner collar. Run `godot --headless tools/environment/check_interiors.tscn` after importing to check the actual sightlines and the moving passenger camera.
-
-Trees use intersecting cutout layers sampled from the original textured mesh. Each layer bends to the sampled depth to preserve trunks and branch forks up close. Curved strips textured from the reference restore the fine cycad fronds. The park batches the two silhouettes for each tree kind by chunk. At a distance, each textured layer reduces to a coarser grid before the park switches to a single camera-facing quad per distant tree. All eight installed tree meshes (the six trees and, since 2026-12-10, the two giant trees) supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
-
-To rebuild, use Python with NumPy, SciPy, Pillow and the meshoptimizer shared library (tested at commit `a225a57`), then run Godot from the project root. Set `MESHOPT_LIBRARY` to the shared library path if it is outside the system search path. The original environment source archive contains the dense GLBs with 1K source maps, plus the 34 original reference images in `models/refs`. A standalone post mesh is included in `derived/high_post.glb`. The rebuild uses its reference photograph.
-
-```sh
-src=/absolute/path/to/source/models
-for ref in "$src"/refs/*.jpg; do
-    name=$(basename "$ref" .jpg)
-    python tools/environment/prepare.py "$src" "$name" || exit 1
-done
-python tools/environment/prepare.py "$src" --atlas
-godot --headless --import
-godot --headless --script tools/environment/pack.gd -- "$src"/*.json
-```
-
-## Entrance buildings, resort and landscape
-
-The buildings and landscape source archive contains seven building GLBs and their reference images under `models/`. The game generates grass tufts, wildflowers and stones in `Tex.foliage()` and `Clutter`.
-
-Run the following from the project root after extracting the buildings and landscape sources. The tree bake reads the eight tree assets already in the repository (`tools/landscape/export_trees.gd`).
-
-```sh
-src=/absolute/path/to/source/models
-set --
-for name in hatchery fossil_lab ranger_station restroom shelter resort park_hq; do
-    python tools/environment/prepare.py "$src" "$name" || exit 1
-    set -- "$@" "$src/$name.json"
-done
-godot --headless --import
-godot --headless --script tools/environment/pack.gd -- "$@"
-stage=$(mktemp -d)
-godot --headless --script tools/landscape/export_trees.gd -- "$stage"
-python tools/landscape/forest.py "$stage"
-godot --headless --import
-```
-
-## One command (2026-12-12)
-
-`tools/environment/model.py` runs the whole route below for one or more names: the reference, the mesh, the fitter for the model's kind (`prepare.py` for buildings, decorations and giant trees, `livestock.py`, `vulture.py`, `rifle.py`, `camp_props.py`, `office_props.py`, `tools/rigging/fit.py` for dinosaurs), `clean.py` for buildings that should have it, the import, `pack.gd`, the distant tree atlas for giant trees, and the sources copied to the project files (`art-sources/`, `art-refs/`, office furniture under `office/`; an existing different file is kept unless `--replace`). The kind comes from `generate.py`'s sets. Each step is skipped when its output is there, so running the same command again carries on; by default it stops after the reference so it can be looked at before the mesh is paid for (`--yes` goes straight through). Before the first run, put the subject in `prompts.json` and the size in the fitter's table (`SPECS` in `prepare.py`); it says what is missing. `--only`, `--redo`, `--turns`, `--flip`, `--no-clean`, `--dry-run`: see its header. It needs `tools/setup.sh --meshopt` once. The stage is `/mnt/project-files/fal-stage/` in a cloud thread. People and the dinosaurs' rigging have more steps; it stops after the fit and prints them.
-
-Fence gate leaves (2026-12-13, `gate_slide` and `gate_slide_high`, `GATES` in `generate.py`, which asks for the leaf alone, front on, with no posts, fence or rail): they go through `office_props.py` like furniture (1.9 m wide, about 1,200 and 1,500 triangles) and `Gates` stretches each to a fence section's width and the fence's height. The high one needs the 9:16 reference to come out tall. Sources under `office/` in the project files.
+The [model driver](model.py) supports `ref`, `mesh`, `fit`, `clean` and `save`. Reference and mesh generation can incur charges. Use the [spending rules](../../docs/handoffs/assignments.md#rules-for-every-task) and inspect the reference before ordering a mesh. `--dry-run` prints the plan offline. With an archived source at `$stage/security_cart.glb`, run
 
 ```sh
 tools/setup.sh --meshopt
-python3 tools/environment/model.py kiosk            # the reference: look at it
-python3 tools/environment/model.py kiosk            # mesh, fit, clean, import, pack, save
+python3 tools/environment/model.py --stage "$stage" --dry-run security_cart
+python3 tools/environment/model.py --stage "$stage" --only fit security_cart
 ```
 
-## Art direction and the 2026-12-08 buildings
+Keep the source GLB, reference and job receipts until the replacement is approved. The fitter produces intermediates. Inspect and export the selected mesh with its textures to the appropriate GLB source directory. Check the model ID and material order in the manifests. `save` archives the sources. It does not install a runtime mesh.
 
-Every building and vehicle belongs to an expedition outpost of the 1990s on a tropical island, well kept and in daily use (Matt, 2026-12-09: not dilapidated or grown over): cream plaster on pale limestone footings, dark stained timber posts and beams, sage-green corrugated metal roofs in good condition, small brass and dark green enamel details, chunky shapes, hand-painted textures. Park vehicles are cream and sage green. The wording is `STYLE` in `generate.py`; a new model must be generated with it so that it sits with the rest. The first seventeen were generated with "weathered", "faded" and "rust streaks" in the wording and came out derelict; `STYLE` now asks for the opposite, and `clean.py` took the rust, growth, soot and blotches out of every building's color texture (the pictures only: a torn roof or a vine that is part of a mesh, as on the Cleaning Hut, needs the model made again). Run a new building through `clean.py NAME` once after `prepare.py`, before importing. No signposts or floating lettering in front of buildings: what a building is must read from its own model.
+The original coordinate system is converted to +Z forward. Dimensions in `prepare.py` are in meters. Modular pieces use a unit bounding box so the caller can fit them to a building or a sloping fence edge. The mesh reducer includes UV coordinates in its error metric to preserve texture seams. Furniture and fence pieces share one texture atlas.
 
-`generate.py` makes a reference picture and then a mesh with fal (subjects in `prompts.json`). Seventeen models were made this way: the paramedics' buggy, the Welcome Center, First Aid Clinic, Fossil Museum, the Tidewater and Orchard restaurants and food stands, R&D Workshop, Cleaning Hut, Bus Depot, Bus Stop, Maintenance Workshop (`maintenance_shop`: `maintenance` is the truck), Landscaping Shed, Guest Services Office, Dome Entrance and the balloon ticket kiosk. Their references are in the project files under `art-refs/` and the dense GLBs under `art-sources/`. The Security Post (`security_post`, 2026-12-10) was made the same way and is there too. So was the Employee Lodge (`staff_lodge`, 2026-12-10), which goes through `rebake.py` (it is in `prepare.py`'s `DETAIL`: the usual route smeared its plain back wall). The security cart (`security_cart`, 2026-12-10) was made the same way and is fitted like the paramedics' buggy.
+## Integrate and verify
 
-In `prepare.py` these have height 0 in `SPECS`: the source keeps its proportions (at most 15% stretch toward the footprint; fitting all three sizes warped the first museum), the bake is deepened (it comes out pale), and the mesh is marked `batch` so `pack.gd` keeps its distant indices. All seventeen came out facing +Z; `--turns=N` turns one that does not. `cutaways.py` opens the Tidewater stand's serving hatch. The workshop and Ranger Station garages (`maintenance_garage`, `ranger_garage`, 2026-12-13) came out with their front at -Z and are turned in `TURNS`; they are stretched upward in `TALLER` (1.32, 1.4) so the trucks and jeeps clear the doors, and `cutaways.py` cuts their door openings (`DOORS`: boxes in the fitted model's space, every triangle clipped against them) since fal drew the doors on a closed box. The room behind is code-built (`Building._garage_inside`).
-
-The Resort Hotel was made again on 2026-12-09 at the most detail (Matt): a 4K reference (`DETAIL` in `generate.py`, $0.16) and the default mesh. Asking fal for 1,500,000 faces (+$0.15) made it worse: the picture came back as thousands of scraps and without the pool's water. `prepare.py` gives the models in its own `DETAIL` (close-up triangles, picture size: the resort has 30,000 and 2048 px; the distant index buffer still meets the budget in `SPECS`) to `rebake.py`: it welds the source, simplifies its shape alone, lays the result out again in flat charts and paints a new picture from the dense source, because simplifying with the source's own scrappy layout smears the walls. No library is needed. It prints how full the picture is (the resort: faces 24%, about 27 texels a meter). The pool on the hotel's terrace is added in `Building._resort_pool`; do not run `clean.py` on the resort (it would take the plants for growth).
+A small prop fitted by `office_props.py` becomes an embedded GLB with `python3 tools/environment/to_glb.py STAGE NAME` (into `assets/standalone/camp/`, `--into` for another collection, `--double` for open shapes). List it in `assets/standalone/embedded.json`. For embedded art run `python3 data/models.py rebuild`. For a fresh main pack choose a new destination and launch with that pack explicitly to avoid an old cached model.
 
 ```sh
-stage=/absolute/path/to/stage
-python tools/environment/generate.py "$stage" ref NAME
-python tools/environment/generate.py "$stage" mesh NAME
-python tools/environment/prepare.py "$stage" NAME
-godot --headless --import
-godot --headless --script tools/environment/pack.gd -- "$stage/NAME.json"
+out=$(mktemp -d)
+tools/models.sh "$out/review.dp"
+tools/godot.sh --models "$out/review.dp"
+PARK_MODELS="$out/review.dp" ./view
 ```
 
-## Livestock
+The first command opens the Godot frontend and the second the standalone SDL3 viewer.
 
-The goat and the pig (Matt, 2026-12-09) are generated like the buildings but with their own wording (`ANIMAL` in `generate.py`: one animal standing square, legs straight and apart, no ground) and fitted by `livestock.py`, not `prepare.py`: 700 triangles, a new 512 px picture (`rebake.py`, then one smooth normal per place), and UV2 weights for `shaders/livestock.gdshader` (how far down a leg, which diagonal pair, how much head and neck). `SPECS` there holds each animal's length, belly line, shoulder and where the neck starts; `pack.gd` writes the UV2 and the pivots into the mesh. Both came out facing +Z. The pig was made again on 2026-12-10 as a feral island pig (Matt: "more like wild pigs you might find on a tropical island": dark bristly coat, crest, long snout, small tusks, longer legs); that source faces +X, so it is fitted with one quarter turn (`livestock.py STAGE pig 1`), and its dark hide is lifted a little (`GAMMA`). References and dense GLBs are in the project files (`art-refs/`, `art-sources/`; the first, farm pig is kept there as `pig_farm`). Check with `--demo --goats=poses --speed=0`. The vulture (Matt, 2026-12-09) has its own wording too (`BIRD`: gliding, wings out flat) and is fitted by `vulture.py STAGE` (add `flip` if it comes out tail first), then imported and packed the same way; check with `--demo --goats=vultures --speed=0`.
+Check a normal approach, a close view on foot and a far view. Review interactions and collision when props have moving pieces. Run `tools/models.sh --check` for the model checks.
 
-```sh
-python tools/environment/generate.py "$stage" ref goat pig
-python tools/environment/generate.py "$stage" mesh goat pig
-python tools/environment/livestock.py "$stage" goat
-python tools/environment/livestock.py "$stage" pig 1
-godot --headless --import
-godot --headless --script tools/environment/pack.gd -- "$stage/goat.json" "$stage/pig.json"
-```
+## Recovering from failed generation
 
-## Giant trees and decorations (2026-12-10)
+Codex, 2026-12-15. `generate.py` finishes the batch, reports every failed name
+on stderr and exits 1 if any failed. Retry only those names. Successful
+siblings stay in the stage. `model.py` stops at the failed command, including
+a failed `--redo mesh` over an existing GLB.
 
-Two giant trees (`giant_a`, an araucaria, `giant_b`, a redwood) have their own wording in `generate.py` (`TREE`: seen from the side, the whole height, a 9:16 picture). `prepare.py` sends any name ending `_a` or `_b` to `foliage.py`, which gives a tree over 12 m a 320 px tile a layer and trunk normals that face sideways (an upward normal lit the bare trunk sky blue). After packing, bake the distant atlas again: it now holds eight trees (`tools/landscape/forest.py` `KEYS`, `shaders/tree.gdshader`).
+Downloads are checked for JPEG markers or GLB version and length before
+replacement. Keep `refs/NAME.jpg` and `refs/NAME.url` together. Use one writer
+per name and a stage that supports hard links. If interrupted during the two
+renames, restore a missing URL and its matching image together or explicitly
+order another reference with `--only ref --redo ref`. Inspect it before
+ordering a mesh. An older mesh still requires an explicit `--redo mesh`.
+For offline fitting of archived sources without URLs, use `--only fit`.
 
-Seven decorations (`garden`, `flower_garden`, `topiary`, `statue`, `gazebo`, `fossil_display`, `egg_sculpture`) use the buildings' `STYLE`. They are in `prepare.py`'s `DETAIL`, so `rebake.py` lays them out again: petals, leaves and twigs are thousands of small parts and the usual route left the statue at 31,000 triangles. Do not run `clean.py` on them (it takes plants for growth). The first topiary came with two roofed wall pieces the style wording invited, and its subject now says "only plants, mulch and the stone curb, no walls, no roofs".
+Run `uv run --offline python tools/environment/test_generate.py` from the
+project root to check failures and byte preservation without contacting fal.
 
-The play areas (`dig_pit`, `playground`, 2026-12-10) were made the same way with the buildings' `STYLE` and are in `DETAIL` too. Both came out facing +Z.
+## Provenance
 
-The Fountain Garden (`garden`) was made again on 2026-12-10 (Matt): the first had an L-shaped roofed pergola along two sides that the style wording invited, and its subject now ends like the topiary's ("no walls, no roofs, no pergola"). The first is kept in the project files as `garden_roofed`. `Effects.FOUNTAIN` is the top of its bowl: measure it again if the model changes.
+The fleet, landmarks, feeders, furniture and fence kit use individual Nano Banana 2.1 references. Hunyuan 3D 3.1 Pro generated the meshes for 33 assets. The high-containment post uses a measured radial profile, steel braces and the generated reference as its texture.
 
-The Helipad and the Picnic Area (`helipad`, `picnic_area`, Matt, 2026-12-10) were the last code-built open-air buildings and were made the same way, in `DETAIL` too. Both came out facing +Z. The helipad's painted ring and H did not survive either route to game size (a flat top's picture is cut into scraps), so `Building._m_helipad` lays a concrete surface with the markings over the model's own top.
-
-The Grand Garden's parts are `grand_fountain` and `garden_bed` (twelve beds in one building, so the bed is kept to 900 triangles and a 512 px picture). The giants' leaves are lightened when baked (`foliage.py` `LEAF_LIFT`), so bake the distant atlas again after changing it.
-
-```sh
-python tools/environment/generate.py "$stage" ref giant_a giant_b
-python tools/environment/generate.py "$stage" mesh giant_a giant_b
-python tools/environment/prepare.py "$stage" giant_a && python tools/environment/prepare.py "$stage" giant_b
-godot --headless --import
-godot --headless --script tools/environment/pack.gd -- "$stage/giant_a.json" "$stage/giant_b.json"
-godot --headless --script tools/landscape/export_trees.gd -- "$treestage"
-python tools/landscape/forest.py "$treestage"
-godot --headless --import
-```
-
-## The rifle (2026-12-11)
-
-The nature reserve's rifle is a prop: `generate.py` has a `PROP` style (a side view, muzzle to the right, 16:9) and `PROPS`. `python tools/environment/rifle.py SOURCE.glb` reduces it through `rebake.py` to about 1,200 triangles on a 512 px picture, lays the barrel along +Z with the butt at the origin on the bore line and writes `assets/environment/rifle.jpg`; `pack.gd` makes `rifle.res`. Sources are in the project files (`art-sources/rifle.glb`, `art-refs/rifle.jpg`).
-
-The billboard (`billboard`, 2026-12-11, about $0.46) uses the buildings' `STYLE` with a painted lagoon scene on its board. It did not go through `clean.py`, which would take the painting for stains.
+The [original production notes](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5/tools/environment/README.md) document earlier reserve, building, tree, livestock and prop work. Those bake commands belong to that revision.

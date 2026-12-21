@@ -1,7 +1,7 @@
 """Transfer source color to a new atlas and bind a crowd LOD to the shared gait.
 
 Run simplify.py with Blender first, then this script with Python, numpy, scipy
-and Pillow. The last stage (pack.gd) writes Godot's native ArrayMesh resources.
+and Pillow. This writes intermediate data for review.
 """
 import argparse
 import json
@@ -71,7 +71,7 @@ def pack(source, dest, slot):
     data = np.load(source)
     albedo = bake_albedo(data, np.array(Image.open(source.with_suffix('.image')).convert('RGB')))
     Image.fromarray(albedo).save(dest / (source.stem+'.jpg'), quality=91)
-    # Split only UV seams. Godot expects clockwise front faces.
+    # Split only UV seams. Use clockwise front faces.
     corners = np.column_stack((data['idx'].ravel(), data['atlas'].reshape(-1,2).round(6)))
     corners, idx = np.unique(corners, axis=0, return_inverse=True)
     v = corners[:,0].astype(int)

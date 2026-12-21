@@ -1,0 +1,22 @@
+{
+  "title": "Profile Showcase frame pacing, queues, uploads and bandwidth on Intel UHD",
+  "goal": "Use the desktop benchmark to measure late frames, presentation, queue depth, sync and transfers, shared-memory sensitivity, and a reversible 30 FPS pacing experiment. Keep out of the parity agent files.",
+  "accept": "Provide reproducible timing evidence and a recommendation with real presentation and slow-frame measurements where available.",
+  "rank": 20,
+  "state": "done",
+  "needs": [
+    "mjapc"
+  ],
+  "handoff": "docs/handoffs/item-144.md",
+  "risk": "graphics",
+  "checkpoint": {
+    "revision": "21aed1bd9137a92c205e623e68a3113bda5c4c8f",
+    "checks": "Dinosaur Park v0.4.0-beta.1 on mjapc, 24 traced Low processes and two controls, no dropped ticks or missing feedback. Python join tests passed. Clean and instrumented route digests matched at 91,678. All report links verified. No changes to runtime or the parity work."
+  },
+  "review": {
+    "by": "Codex@mjapc-pacing-review",
+    "summary": "No blockers. Independently recomputed 23,282 intervals, 23,201 presentations and 81 discards. Queue, pacing, pressure, 4x, walk, larger output and controls reproduced. Verified maintenance route evidence, four matching digests, separate duration groups and the limits of latency, controls and shipping comparisons.",
+    "revision": "21aed1bd9137a92c205e623e68a3113bda5c4c8f"
+  },
+  "completed_by": "Codex@mjapc"
+}

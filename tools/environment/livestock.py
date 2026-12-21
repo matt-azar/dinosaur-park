@@ -3,8 +3,6 @@ picture, and the weights `shaders/livestock.gdshader` swings its legs and
 lowers its head by.
 
     python tools/environment/livestock.py STAGE NAME [TURNS]   (STAGE/NAME.glb from generate.py; TURNS quarter turns if it does not face +Z)
-    godot --headless --import
-    godot --headless --script tools/environment/pack.gd -- STAGE/NAME.json
 
 The source stands square, facing +Z. UV2.x is how far down a leg a vertex is
 (0 at the belly line, 1 at the foot), negative for the front-left and

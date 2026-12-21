@@ -1,19 +1,137 @@
-# Dinosaur models
+# Dinosaur models and rigging
 
-Part of the project notes: `CLAUDE.md` is the core and its index says which file covers what. Moved here from CLAUDE.md's "Dinosaur models" section on 2026-12-12, unchanged.
+Use the [editable art guide](../assets/standalone/README.md) for GLB sources, maps and the model pack. Check [model credits](../assets/models/CREDITS.md) before replacing any mesh. For people and wildlife see [character assets](../tools/people/README.md) and [environment art](../tools/environment/README.md). The [earlier rigging notes](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/models.md) include the original pose sheets, livestock work and texture recipes.
 
-- Deinosuchus and Ankylosaurus were generated with fal (`tools/environment/generate.py`, the `DINO` wording and `DINOS`: standing square, tail straight out, asked for with `enable_pbr` so the mesh brings normal and roughness pictures, about $0.46 each plus $0.08 for the reference). `tools/rigging/fit.py STAGE SOURCE_DIR` reduces each to 40,000 triangles on its own UV layout (meshoptimizer), scales it to its length and prints the feet for `rig.FEET`. Then `rig.py` as for the rest, with landmarks read off the silhouette. References and dense GLBs are in the project files (`art-refs/`, `art-sources/`).
-- Use the approved textured source GLBs for the first eight species. Run `python tools/rigging/rig.py SOURCE_DIR assets/models` with NumPy, SciPy and Pillow to bind them, bake the walk and run clips and generate the texture maps. Source filenames and species-specific joint landmarks are in the rig builder. Attribution and adaptation licenses are in `assets/models/CREDITS.md` and in the GLBs.
-- The source meshes are not in the repository. `rig.py --rerig assets/models [names...]` binds the models already there again (same mesh and textures; new skeleton, weights and clips): `uv run --with numpy --with scipy --with pillow python tools/rigging/rig.py --rerig assets/models`, a few seconds, then import. A second run changes nothing but float noise.
-- The meshes stand mid-stride, each leg posed differently, and their vertex density is uneven. So: trunk joints sit halfway across the back (`spine()`; a median of vertices put the Tyrannosaurus's body bone in one hip), hips and shoulders are the same distance either side of it, and the clips do not swing legs about the rest pose: `stride()` gives both legs of a pair one path for the ankle (planted: back along the ground at walking speed, allowing for `DinoModel`'s body bob, `BOB`; lifted: forward with the knee bent) and turns, bends and stretches each leg to it from wherever it was modeled. The stretch is a position track on the shin and foot bones (`DinoModel._leg_slides`). `DinoModel` follows the clips exactly while moving (`_stride` eases to and from the modeled stance) and takes the body's pitch back out of the thighs.
-- `godot --headless --path . tools/rigging/check.tscn` must print `RIGTEST PASS`: per species, gait and pair of legs it prints a `GAIT` line comparing the left ankle, hip and sole with the right ones half a cycle later (limit 1.5% of hip height), each foot's reach and lowest point, and how far the body bone is off the line between the hips. Run it after any change to the rig or to `DinoModel.animate`.
-- `rig.HIDE` lists hides to calm (the generated Tyrannosaurus was flaky: scabs in the mesh, hard-edged pale and gray patches with dark borders in the color, sharp normal-map strokes, a wet shine). `calm_hide` smooths the mesh (Taubin), spreads the color over the surface across UV seams and puts back a little of the texture's own light and dark, weakens the normal map, raises roughness and refills unused texels from the nearest used one; heads, hands and feet (`KEEP`) are untouched. It runs once per model: the GLB's `asset.extras.hide` records it.
-- The meshes face +Z with their feet at ground level. Asset names match the existing species model keys so saved parks load the same species. The raptor is authored at the game's base size and scaled on spawn.
-- `DinoModel` samples the imported walk and run limb tracks (rotations, and the legs' stretch as positions) on the simulation clock and layers body, neck, jaw and tail motion for feeding, looking, calling, sleep and death. Leg tags distinguish bipedal and quadrupedal gaits. The creature shader uses albedo, tangent-space normals and packed occlusion/roughness/metallic maps.
-- `--models[=idle|walk|run|graze|roar|sleep]` lines the species up on open ground, 11 m apart, and prints `MODELS at cell (x, z)` to aim `--cam` at (`--only=SPECIES[,SPECIES]` for some, `--turn=RADIANS` to face them another way; `--turn=1.1` with a camera yaw of 0 gives a three-quarter side view); `--cam=x,z,yaw,pitch,dist[,height]` aims above the ground.
+## Fit and bind one dinosaur
 
-## People (crowd meshes)
+Codex, 2026-12-15. The wrapper matches the source stem in `fit.SPECS` to
+one runtime key in `rig.FILES` before starting work. Keep both tables as
+literal dictionaries so the wrapper can read them without NumPy installed.
 
-- Saved type IDs select 12 guest meshes and five staff uniforms (the guards' is the ranger's mesh with another picture, a `"tex"` entry in `Person.TYPES`). Each type shares one textured crowd mesh and one draw call. The budget is 1,600 triangles and 1,100 vertices per type. Run `--peopletest` to check the roster and the seated mesh path.
-- The rigs and albedo atlases live in `assets/people`. `person.gdshader` reads joint influences from each mesh and gait phase and saved look from the MultiMesh instance. The shader blends hips, knees, shoulders, elbows and neck, while the texture supplies faces and clothing details. Leave instance colors enabled and white.
-- `Person.bake` poses these meshes for vehicle occupants and building guests, using the same albedo, skin mask and palette. The crowd renderer and the player use full textures.
+| Generation and fit name | Fitted file under `STAGE/rig-sources/` | Bind and rerig key |
+|---|---|---|
+| deinosuchus | Deinosuchus.glb | crocodilian |
+| ankylosaurus | Ankylosaurus.glb | ankylosaur |
+| thescelosaurus | Thescelosaurus.glb | thescelosaur |
+| quetzalcoatlus | Quetzalcoatlus.glb | pterosaur |
+
+From the project root with meshoptimizer configured and a dense
+`ankylosaurus.glb` in the stage, run the first command. Check the landmarks
+against the silhouette before running the printed bind command. The second
+command below writes only the selected model and its three maps.
+
+```sh
+uv run python tools/environment/model.py --stage "$stage" --only fit ankylosaurus
+uv run --with numpy --with scipy --with pillow python tools/rigging/rig.py "$stage/rig-sources" assets/models ankylosaur
+tools/models.sh --check
+```
+
+Omitting the keys binds all twelve. A bad name anywhere in the list stops
+the fitter or binder before any writes. Run the offline regression with
+`uv run --offline --with numpy --with scipy --with pillow python tools/rigging/test_selection.py`.
+It binds a single fitted fixture and rerigs copies of the installed
+Ankylosaurus and Thescelosaurus. The comparison covers every walk and run
+keyframe and every vertex weight by joint. See the review for
+[Ankylosaurus tolerances](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/tooling-review.md#2-make-a-single-dinosaur-fit-lead-to-a-single-usable-rig)
+and the [biped comparison](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/tooling-review.md#3-show-what-moves-on-the-skin-during-a-pose).
+
+## Reviewing the rest binding
+
+Codex, 2026-12-15. The fitter prints one row per foot in binder order.
+R and L refer to the animal. A quadruped has hind then front pairs.
+Each vertex in the bottom 4% of the height goes to the nearest authored
+`FEET` point in normalized X,Z. This also works when both feet lie on
+one side of the bounding box. The median and sample count describe
+the low mesh, including toes. A raised foot may have no samples, which
+prints a warning and leaves the fitted GLB usable. Treat the estimates
+as a guide for checking the silhouette. The grouping depends on the
+landmarks and cannot independently establish their correctness.
+
+Run the inspector on a fitted or installed GLB. Use the runtime key
+and a new PNG path for each picture. To check a single bone, add
+`--joint` with a name from the legend.
+
+```sh
+out=$(mktemp -d) || exit 1
+for key in thescelosaur ankylosaur; do
+    uv run --offline --with numpy --with scipy --with pillow python tools/rigging/inspect_bind.py "$key" "assets/models/$key.glb" "$out/$key.png"
+done
+uv run --offline --with numpy --with scipy --with pillow python tools/rigging/inspect_bind.py thescelosaur assets/models/thescelosaur.glb "$out/foot.png" --joint foot_R
+```
+
+The picture shows a fresh bind of the supplied rest mesh. For Tyrannosaurus
+use the installed mesh after hide smoothing. The inspector draws every
+segment through the skin, even on the far side. Gold dots show low sample
+medians projected onto the ground. Each vertex blends four bone colors
+by weight. A single joint uses a blue to gold scale from zero to one.
+Triangles show the mean of their three vertex colors and are sorted by
+average depth, so small details can overlap. Each view fits independently.
+Use a populated save for animation and foot contact.
+
+## In-game checks
+
+Build a fresh pack and use the current [showcase](../data/examples/showcase/README.md). Start with the [isolated profile](testing-flags.md). The footing report samples animated models against the terrain.
+
+```bash
+work=$(mktemp -d)
+tools/run.sh showcase --save "$work/showcase.save"
+tools/models.sh "$work/models.dp"
+PARK_MODELS="$work/models.dp" tools/models.sh --footing "$work/showcase.save" > "$work/feet.csv"
+timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" tools/godot.sh --save "$work/showcase.save" --models "$work/models.dp" --quality high
+```
+
+`tools/godot.sh` opens the Godot 0.5.0 frontend, the game players see. Use `./view` with the same save, `--models` and `--quality` flags to check the standalone SDL viewer as well.
+
+Inspect walk, run, turning, idle and grazing poses. Watch near feet on a slope, crease lines at knees, skin movement at UV seams and silhouettes at the detail transition. Compare [fixed views](perf/standalone-visual.md) before and after. Follow the [animation review](handoffs/animation-overhaul.md) for open checks.
+
+## Painted hides
+
+Codex@dellpc, 2026-12-15, item-16. Edmontosaurus has an ochre and cream
+band over the hip, Allosaurus has swept bars with russet centers, and
+Brachiosaurus has staggered umber patches that narrow up the neck.
+These are color changes only. The creature shader, rig, mesh, normal
+and ORM maps and hit shapes stay the same.
+
+Rebuild from the unpainted installed textures and their matching meshes
+at the item-16 claim commit. Start from those sources each time so the pigment
+never accumulates. From the repository root in Bash, run
+
+```bash
+work=$(mktemp -d) || exit 1
+git archive 96e0d7a assets/models/{hadrosaur,theropod,sauropod,raptor,thescelosaur,spinosaur,tyrannosaur}{.glb,_albedo.png} | tar -x -C "$work"
+uv run --with numpy --with scipy --with pillow python tools/rigging/hides.py "$work/assets/models" "$work/result"
+for file in "$work"/result/*.png; do cmp "$file" "assets/models/${file##*/}" || exit 1; done
+```
+
+The Quetzalcoatlus (`pterosaur`) left this bake on 2026-12-20. Its one
+walking and flying model carries the madder crest in its own fal texture
+(see [one-pterosaur](handoffs/one-pterosaur.md)).
+
+For a new design, copy the changed result PNGs into `assets/models/` in
+place of the comparison and rebuild the pack. The bake uses `rig.raster` to find
+each texel's position on the rest mesh. The patterns use Z toward the
+nose and Y above the ground in meters, so the same stroke continues on
+both sides of a UV cut. Check the landmarks again if the mesh changes.
+
+## Dinosaur detail levels
+
+Codex@cloud-36a3, December 18, 2026. The [index bake](../tools/standalone/art/scenery_lods.py) adds two lists per dinosaur to the existing scenery pack. Rebuild after a rig, mesh, material or texture reference change. Use the [pinned meshoptimizer setup](perf/standalone.md), NumPy and Zig 0.17.1.
+
+```sh
+python3 -B tools/standalone/art/scenery_lods.py
+python3 -B tools/standalone/art/scenery_lods.py --check
+```
+
+The intermediate target is 8,000 triangles. Distant targets range from 3,600 to 6,500 based on animated outline checks. The simplifier compares influence per bone, UVs and normals and limits absolute error to 0.13% and 0.25% of the longest rest dimension. Both lists reuse the full vertex stream, hide materials, pose palette and skinned shader. The model pack must match both SHA-256 digests. A changed or missing pair uses the existing runtime clustering path, including packs built with a different source triangle order.
+
+In the SDL viewer and the browser build, [projected diameter](../src/presentation/rendering/bounds.zig) selects intermediate detail below 18% of screen height (16% on Ultra), with 8% relative hysteresis on approach. The existing distant threshold still follows quality and herd size. A close animal keeps the original surface. Each shadow uses the same level as its color pass. Keep the distant skin on the normal material pipeline even on Low.
+
+Two distance levels follow (item-160, Claude, 2026-12-19): `far2/` at a third and `far3/` at an eighth of the distant target (1,200 to 2,166 and 450 to 812 triangles). Their targets bind before the 5% budget, so each records twice the error the simplifier reached, the same margin the near and far budgets keep. Only the Godot host loads and picks them: `policy.levelByError` takes the coarsest level whose projected error stays under the preset's `lod_pixels`, as 0.3.1's imported mesh levels did. The SDL viewer and the browser keep three levels. Measurements in [distance meshes](handoffs/distance-meshes.md).
+
+**Measured (item-145, December 18, 2026).** Over the 12 rigs at eight stride phases plus eating, drinking, sleeping and death, from six directions (864 outline comparisons against full geometry), the mean outline error fell from 1.830% with the old runtime coarse list to 1.261% for the distant level and 0.628% for the intermediate one. Distant p95 fell from 2.865% to 1.775%. The pterosaur, ceratopsian, raptor and stegosaur keep extra triangles after those checks. In a headless camera replay of the 150 m overview, mean dinosaur triangles fell from 1,049,606 to 270,552 on the park at High and from 5,175,250 to 2,263,308 on the reserve at High (Ultra: 1,651,108 → 339,718 and 6,179,220 → 2,693,489). The SDL viewer on software Vulkan drew 5,678,289 → 2,798,544 model triangles in the reserve overview on High with the same 2,262 visible instances and two more draws. The pack grew from 929,395 to 1,534,123 bytes. Hardware frame rates were not measured.
+
+Check all forms in motion, especially thin wings, plates, legs, ground contact and transitions. Compare near and far framing, the High and Ultra reserve overview and Low shadows before retuning a budget.
+
+## Adult sizes
+
+An adult's size is the installed GLB's bounds in meters times the species `scale` in `data/source.json` times its own `build` (0.92 to 1.08, `hatch.zig`). A hatchling is 40% of that and grows to it. On 2026-12-20 Matt had every species set to the top of its published weight range, never smaller than before. The figures and the outliers left out are in [engine changes](engine-changes.md) under `dinosaur-sizes`. Change a size through `scale`, not the GLB, and keep `mass` in step with it.

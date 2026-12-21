@@ -1,0 +1,20 @@
+{
+  "title": "Check dinosaur body layout and save headers and precompute HUD icon rectangles",
+  "goal": "Use Zig comptime for the three approved changes without altering save bytes, simulation or artwork. Coordinate the affected source paths with item-124 before claiming each.",
+  "accept": "Verify body offsets and field types, both slot versions and all atlas icons. Check the integrated result against the active Showcase changes.",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/item-125.md",
+  "risk": "saves",
+  "checkpoint": {
+    "revision": "d635a751f3441484a0bb937df0ed9b60bf98cc7c",
+    "checks": "All 655 Zig checks passed, plus 61 focused checks with the later shoreline update. Matched all 101 icons, 24 headers and the 900-tick replay. Inspected Linux High and Ultra. Validated WASM and Chromium IndexedDB overwrite and backup across versions."
+  },
+  "review": {
+    "by": "Codex@dellpc-comptime/slot_review",
+    "summary": "Independent read-only review reproduced both header checksums and found no issues in the codec comparison, corruption handling, atomic publication, backup and overwrite safeguards, nine body dimensions or 101 icons.",
+    "revision": "d635a751f3441484a0bb937df0ed9b60bf98cc7c"
+  },
+  "completed_by": "Codex@dellpc-comptime"
+}

@@ -1,0 +1,20 @@
+{
+  "title": "Sim timers count whole ticks",
+  "goal": "Countdowns, cooldowns and ages step in exact fixed-point time, and per-tick ease factors are compile-time constants",
+  "accept": "zig build test passes, identical seeded runs match, tests/run_all.sh -q passes, handoff records what shifted",
+  "rank": 40,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/sim-timers.md",
+  "risk": "simulation",
+  "review": {
+    "by": "independent-reviewer (fresh Claude subagent)",
+    "summary": "Reviewed code commit 712ebc3c (HEAD adds only the handoff). No correctness bugs; noted the stock interval and water-clock tick shifts.",
+    "revision": "6d412e1b19955766db398618d759d09e33508b0e"
+  },
+  "checkpoint": {
+    "revision": "6d412e1b19955766db398618d759d09e33508b0e",
+    "checks": "zig build test and run_all -q pass except the interface diff that fails on dev; 1 vs 4 thread and split runs equal on showcase and reserve; one-day before/after on four seeds within noise"
+  },
+  "completed_by": "Claude@cloud-timers"
+}

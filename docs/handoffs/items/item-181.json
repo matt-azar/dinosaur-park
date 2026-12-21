@@ -1,0 +1,20 @@
+{
+  "title": "Tracy profiler in the desktop build",
+  "goal": "Trace each hitch and slow frame to its zones (Zig sim systems, drawing, Godot host handoff, rebuilds, audio, saves) with the Tracy profiler, desktop only, off and free by default",
+  "accept": "zig build godot -Dtracy=true links Tracy 0.14.1 and a profiler sees frames, zones, worker threads and Godot render/GPU plots; the default build and the web build contain no Tracy code; quick tier passes; docs/profiling.md says how Matt runs it",
+  "rank": 20,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/tracy.md",
+  "risk": "architecture",
+  "checkpoint": {
+    "revision": "980ec9742f7ec79789a4ebd686df8a933c3cc890",
+    "checks": "probe at 980ec974: 57 frames, 16 zone kinds, 6 plots, localhost only; plain library has no Tracy symbols; quick tier ENGINE PASS before rebase. Left: Matt's laptop run with the 0.14.1 window, worker-pool zones unseen in cloud"
+  },
+  "review": {
+    "by": "independent-reviewer (subagent)",
+    "summary": "Default and wasm builds link no Tracy; C declarations match TracyC.h; no sim state touched. Found network-exposed port, crash-handler takeover, unpaired zones, stale version; all fixed in 980ec974 and the probe rerun passed.",
+    "revision": "980ec9742f7ec79789a4ebd686df8a933c3cc890"
+  },
+  "completed_by": "Claude@cloud-tracy"
+}

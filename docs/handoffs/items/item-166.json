@@ -1,0 +1,20 @@
+{
+  "title": "Mating when playing as an animal",
+  "goal": "A fertile adult male the player is playing can mate with a fertile adult female of its kind nearby, through the existing breeding mechanic",
+  "accept": "Played fertile male near a ready fertile female gets a mate prompt and a clutch or litter follows; sterile, young, female or unready animals get none; tests pass",
+  "rank": 20,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/animal-mating.md",
+  "risk": "simulation",
+  "review": {
+    "by": "independent-reviewer (Claude subagents)",
+    "summary": "Review of 0b65316d found repeat mating, zero-rest stock courting and an index-dependent partner search; fixed in cac2e177. Recheck found lone stock resting outside the density pace; fixed at 9ca36156109dfaef27e2cabca649659ec70dac10 and verified by stock and played-animal tests.",
+    "revision": "9ca36156109dfaef27e2cabca649659ec70dac10"
+  },
+  "checkpoint": {
+    "revision": "9ca36156109dfaef27e2cabca649659ec70dac10",
+    "checks": "zig build test exit 0 at cac2e177; played animal and stock zig tests and tests/run_all.sh -q ENGINE PASS at 9ca36156109dfaef27e2cabca649659ec70dac10"
+  },
+  "completed_by": "Claude@cloud-v81v"
+}

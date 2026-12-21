@@ -14,10 +14,12 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import ConvexHull
 
+import bollard
 from cutaways import refine
 from simplify import simplify
 from high_post import build_post
 from foliage import build_tree
+from generate import TREES
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rigging"))
 from rig import read_mesh
@@ -33,10 +35,12 @@ SPECS = {
     "balloon": (10.9, 13.8, 10.9, 1200),
     "conifer_a": (4.0, 6.5, 4.0, 360),
     "conifer_b": (3.0, 6.1, 3.0, 300),
+    "conifer_c": (1.8, 6.5, 1.8, 360),
     "cycad_a": (4.2, 3.0, 4.2, 360),
     "cycad_b": (4.4, 3.1, 4.0, 360),
     "broadleaf_a": (4.8, 6.3, 4.5, 380),
     "broadleaf_b": (3.7, 5.7, 3.9, 320),
+    "broadleaf_c": (4.8, 5.8, 4.6, 380),
     "entrance": (5.95, 4.8, 3.25, 1500),
     "viewing_platform": (1.98, 4.5, 1.98, 1500),
     "viewing_tower": (5.3, 12.5, 5.3, 1500),
@@ -94,6 +98,7 @@ SPECS = {
     # Giant trees (2026-12-10): the height sets the size, crowns begin about 9 m up.
     "giant_a": (8.0, 16.0, 8.0, 420),
     "giant_b": (6.5, 19.0, 6.5, 420),
+    "giant_c": (8.5, 18.0, 8.5, 420),
     # Decorations (2026-12-10). Not for clean.py: it would take the plants for growth.
     "garden": (3.8, 0, 3.8, 1500),
     "flower_garden": (5.8, 0, 5.8, 1600),
@@ -135,11 +140,23 @@ TURNS = {"bench": 2, "maintenance_garage": 2, "ranger_garage": 2}
 # Drawn taller than the source's own proportions (height 0 in SPECS): the
 # garages' bay doors came out lower than the trucks and jeeps that park in them.
 TALLER = {"maintenance_garage": 1.32, "ranger_garage": 1.4}
+# Match the spray in Effects after the Grand Garden scales its fountain by 0.85.
+TALLER.update({"garden": 0.91781, "grand_fountain": 0.72493})
 # Models kept at more detail than the usual three times the budget and a
 # 1024 px picture: triangles close up, picture size. The distant index buffer
 # still meets the budget in SPECS (Matt, 2026-12-09: the Resort Hotel at the
 # highest detail, without costing the laptop anything at a distance).
 DETAIL = {"resort": (30000, 2048)}
+# Living Paleoart sources have too many UV seams for the usual reduction. Keep the original budgets.
+DETAIL.update({"first_aid": (5400, 768), "bus_stop": (3300, 768), "fossil_museum": (7800, 1024)})
+DETAIL.update({"welcome_center": (9000, 1024), "rd_workshop": (5700, 768),
+    "landscaping_shed": (5400, 768), "guest_office": (4500, 768), "security_post": (4800, 768)})
+DETAIL.update({"cleaning_hut": (4500, 768), "restaurant": (4500, 768),
+    "drinks_stand": (4200, 768), "fossil_lab": (5700, 768),
+    "park_hq": (8100, 1024), "shelter": (5400, 768), "tour_station": (4500, 768), "bus_depot": (6000, 1024)})
+DETAIL.update({"food_stand": (4500, 768), "souvenir_shop": (4500, 768), "billboard": (3300, 768)})
+DETAIL.update({"restaurant_tidewater": (6000, 1024), "restaurant_orchard": (6000, 1024),
+    "food_stand_tidewater": (4500, 768), "food_stand_orchard": (4500, 768), "balloon_kiosk": (2700, 768)})
 # The decorations of 2026-12-10 are all leaves, petals and twigs: thousands of
 # small parts that the usual route cannot reduce (the statue stayed at 31,000
 # triangles). The same new layout brings them to a building's usual size.
@@ -197,13 +214,16 @@ def reduce_mesh(source, budget, detail=None):
 
 
 def build(stage, name):
+    if name in ("lamp", "bin"):
+        bollard.build(stage, name)
+        return
     width, height, depth, budget = SPECS[name]
     source = stage / (name + ".glb")
     if name == "high_post" and not source.exists():
         build_post(stage, PROPS.index(name), budget)
         return
-    if name.endswith(("_a", "_b")):
-        build_tree(source, OUT, np.array([width, height, depth]))
+    if name in TREES:
+        build_tree(source, OUT, np.array([width, height, depth]), budget)
         return
     pos, norm, uv, indices, lod, image = reduce_mesh(source, budget, DETAIL.get(name))
     prop = name in PROPS
@@ -251,12 +271,14 @@ def build(stage, name):
         "vertices": rows.round(6).tolist(),
         "indices": indices.reshape(-1, 3)[:, ::-1].ravel().tolist(),
         "texture": "furniture" if prop else name,
-        "tree": name.endswith(("_a", "_b")),
+        "tree": False,
+        "budget": {"near": DETAIL[name][0] if name in DETAIL else 3 * budget,
+                   "far": budget, "pixels": 1056 if prop else pixels},
     }
     doc["lod"] = lod[:, ::-1].ravel().tolist()
     # Buildings merged into one mesh by the game keep their distant indices.
     doc["batch"] = height == 0
-    # Godot uses an object-space geometric error and the camera's pixel threshold.
+    # Use an object-space geometric error and the camera's pixel threshold.
     doc["error"] = max(width, height, depth) * (0.055 if prop else 0.025)
     refine(name, doc)
     source.with_suffix(".json").write_text(json.dumps(doc, separators=(",", ":")))
@@ -265,6 +287,9 @@ def build(stage, name):
 def atlas(stage):
     sheet = Image.new("RGB", (1056, 1056))
     for i, name in enumerate(PROPS):
+        if name in ("lamp", "bin"):
+            sheet.paste(bollard.paint(name), (bollard.OFFSET[name], 0))
+            continue
         tile = np.array(Image.open(stage / (name + ".jpg")))
         padded = np.pad(tile, ((4, 4), (4, 4), (0, 0)), mode="edge")
         sheet.paste(Image.fromarray(padded), (i % 4 * 264, i // 4 * 264))

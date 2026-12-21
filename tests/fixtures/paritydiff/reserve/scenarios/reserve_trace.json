@@ -1,0 +1,30 @@
+{
+  "id": "reserve_trace",
+  "mechanics": [
+    "animals.reserve-release-stocking",
+    "animals.hunt-bite-kill",
+    "animals.nest-hatch",
+    "animals.dino-starve-parch-damage",
+    "livestock.stock-needs-death",
+    "livestock.dino-carcass-rot"
+  ],
+  "park": "reserve",
+  "restart_transients": false,
+  "ops": [],
+  "warmup": 0,
+  "seconds": 480,
+  "every": 60,
+  "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
+  "metrics": [
+    "reserve.day",
+    "reserve.dinosaurs",
+    "reserve.herbivores",
+    "reserve.carnivores",
+    "reserve.livestock",
+    "reserve.carcasses",
+    "reserve.births",
+    "reserve.deaths",
+    "reserve.kills"
+  ],
+  "stats": ["mean", "final"]
+}

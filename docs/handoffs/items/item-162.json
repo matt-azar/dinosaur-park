@@ -1,0 +1,14 @@
+{
+  "title": "Clean up and update all docs",
+  "goal": "Fold finished handoffs into living docs, delete them, and correct every living doc against the current code (Matt, 2026-12-19)",
+  "accept": "Done handoffs folded and removed, living docs match code, links resolve, American spelling",
+  "rank": 50,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/docs-cleanup.md",
+  "checkpoint": {
+    "revision": "c4f2fc97aaed0589eb119969344d990b3450d22c",
+    "checks": "All Markdown links and anchors resolve; claims consistent; docs only"
+  },
+  "completed_by": "Claude@cloud-docs"
+}

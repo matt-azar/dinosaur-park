@@ -1,0 +1,14 @@
+{
+  "title": "engine: rendering and lighting",
+  "goal": "Match the shipping Living Paleoart standard across terrain, surfaces, sky, haze, shadows, water, vegetation, animals, people, buildings and interiors. Include distance detail and culling.",
+  "accept": "Compare walking and overview, target 60 fps at High on dellpc and measure Ultra. Verify 30 fps at Low on mjapc with Matt running or authorizing the test. Follow the art budget.",
+  "rank": 40,
+  "state": "waiting",
+  "handoff": "docs/handoffs/engine-rendering.md",
+  "suits": "Codex",
+  "needs": [
+    "gpu"
+  ],
+  "risk": "graphics",
+  "next": "Paused for 0.5.0 (Godot frontend replaces SDL renderer qualification until standalone Zig renderer work resumes)."
+}

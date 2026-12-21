@@ -1,0 +1,25 @@
+{
+  "title": "Ridge Lift mission and a stocked Tables Turn",
+  "goal": "Add the Ridge Lift glider mission and stock The Tables Turn's island so the owner faces other carnivores",
+  "accept": "Ridge Lift playable from the title with markers and a time; The Tables Turn island stocked, the owner reacts to other carnivores; zig build test and run_all -q pass",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/missions-ridge-lift.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-missions",
+  "paths": [
+    "docs/handoffs/missions-ridge-lift.md"
+  ],
+  "risk": "simulation",
+  "next": "Matt to play Ridge Lift and The Tables Turn by hand",
+  "checkpoint": {
+    "revision": "1d767f58a9488248bfc67b3935c164b7eb5c185b",
+    "checks": "tests/run_all.sh passed (zig build test 1369/1369 after UI diff rebaseline, engine scenarios pass); ridge and mission tests 121/121"
+  },
+  "review": {
+    "by": "Claude subagent (independent read-only review)",
+    "summary": "Found HUD/compass/heading using the owner instead of the flyer, editor start not moving the flyer, free take-off and water beats, rounds spent on sleeping carnivores; all fixed in e72826a0 and covered by the Ridge Lift test",
+    "revision": "e72826a09e49c729286e63040a6d15f1c38b3b6a"
+  }
+}

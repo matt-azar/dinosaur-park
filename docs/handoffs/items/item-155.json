@@ -1,0 +1,14 @@
+{
+  "title": "Parity program wave 0: shared tools/paritydiff harness, calibration and static sweep",
+  "goal": "Build the shared 0.3.1 vs Zig paritydiff harness (PD-1 and PD-2), reconcile behavior-diff catalogs into mechanics.tsv, run A/A calibration and the 3 historical revert checks, and run the PD-3 constants and tables sweep",
+  "accept": "tools/paritydiff/ records 0.3.1 and Zig on converted showcase/starter/reserve/lab start parks, 16-seed A/A calibration classifies noisy metrics, reverting a987c702/5d90bf00/b13398d7 each flags DIFF, PD-3 static sweep covers static constants and tables, and zig build test-paritydiff + tests/run_all.sh -q pass",
+  "rank": 13,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/paritydiff-wave0.md",
+  "checkpoint": {
+    "revision": "35ef89f2f8c72b3d3be8b0200d7759a2dbc763c6",
+    "checks": "showcase_trace A/A 0 noisy; Zig vs 0.3.1 36 MATCH 9 DIFF (known regressions); Day-24 reserve census 3 seeds both versions; test-paritydiff; run_all.sh full ENGINE PASS"
+  },
+  "completed_by": "Claude@cloud-xnji7k-3"
+}

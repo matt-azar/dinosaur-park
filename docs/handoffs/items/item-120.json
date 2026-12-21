@@ -1,0 +1,20 @@
+{
+  "title": "Dinosaur routines, reserve ecology and gameplay parity",
+  "goal": "Restore 0.3.1 animal habits, check ecology, then ordinary park rules before save recovery",
+  "accept": "Multi-night behavior, representative reserve runs, normal park play, deterministic restarts",
+  "rank": 20,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/gameplay-parity.md",
+  "risk": "simulation",
+  "checkpoint": {
+    "revision": "33888b7acdb7c3eb58334dd00da500312352cf4f",
+    "checks": "515 main tests passed, 35 cached. Paid opening passed across 41200 ticks. Nightfall restart at 7210 to 7450 matched workers 1 vs 4 and 2."
+  },
+  "review": {
+    "by": "simulation_review",
+    "summary": "Rechecked the three fixes for nighttime hunger, reserve bands and distant prey. Nightfall restart and straight run were identical, no open blockers.",
+    "revision": "33888b7acdb7c3eb58334dd00da500312352cf4f"
+  },
+  "completed_by": "Codex@dellpc-2"
+}

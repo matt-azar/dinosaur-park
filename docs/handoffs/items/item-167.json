@@ -1,0 +1,20 @@
+{
+  "title": "Give every animal an attack and show the attacked animal's health",
+  "goal": "One shared strike mechanic: herbivores and livestock kick, gore, tail-swing or rear, for the AI's defense and the played animal; a top-center health bar when a carnivore attacks. Edits src/game, src/kernels, src/presentation, src/ui under rule 13 (Matt's direct ask), beside item-142",
+  "accept": "Played Triceratops, Brachiosaurus and goat hit with their own move; AI guards and bitten prey strike back with the same code; bar shows the attacked animal's health",
+  "rank": 20,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/animal-attacks.md",
+  "risk": "simulation",
+  "review": {
+    "by": "independent subagent reviewer",
+    "summary": "Review of efaac1cc found 9 issues; fixes in 002c0e3c checked against each finding, new tests fail when reverted",
+    "revision": "002c0e3c8b928564b9f0ad48656449a594a19771"
+  },
+  "checkpoint": {
+    "revision": "002c0e3c8b928564b9f0ad48656449a594a19771",
+    "checks": "Focused unit set 261/261 ReleaseSafe; run_all -q 1308/1309 (only the known uidiff finance failure from origin/dev); engine scenarios and park.sh PASS; Godot 4.7 compiles zig_model shaders with the goat rear"
+  },
+  "completed_by": "Claude@cloud-attacks"
+}

@@ -1,0 +1,16 @@
+{
+  "title": "Profile Showcase Park on mjapc at Low",
+  "goal": "Identify frame bottlenecks on Intel UHD",
+  "accept": "Measure frame tails, GPU load and component costs on the showcase save",
+  "rank": 100,
+  "state": "done",
+  "needs": [
+    "mjapc"
+  ],
+  "handoff": "docs/handoffs/item-139.md",
+  "checkpoint": {
+    "revision": "83b4e9f3b4416f588570a997f4e8308eac69cc9e",
+    "checks": "Verified 14904 frames, report links and command syntax. GPU-bound Low overview measured at 22.3 FPS."
+  },
+  "completed_by": "Codex@mjapc"
+}

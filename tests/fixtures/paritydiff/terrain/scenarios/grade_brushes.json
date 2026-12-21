@@ -1,0 +1,26 @@
+{
+  "id": "grade_brushes",
+  "mechanics": [
+    "terrain.brush-cost",
+    "terrain.brush-shape",
+    "terrain.flatten-threshold",
+    "terrain.pond-guard"
+  ],
+  "park": "starter",
+  "restart_transients": false,
+  "cases": [
+    { "op": "probe_grade_brushes" }
+  ],
+  "seeds": [101],
+  "metrics": [
+    "terrain.brush_cost",
+    "terrain.vertex_h",
+    "terrain.edge_h",
+    "terrain.sub3mm_moved",
+    "terrain.pond_locked",
+    "terrain.pond_wet",
+    "terrain.pond_h",
+    "terrain.pond_near_h"
+  ],
+  "stats": ["exact"]
+}

@@ -1,0 +1,20 @@
+{
+  "title": "Complete ranger rescues and maintenance fence repairs during an escape",
+  "goal": "Identify and fix the causes of dropped or expired rescue and mend assignments in the 64,000 tick Showcase run.",
+  "accept": "Compare the same emergency by event, check permanent obstruction and deadlines, exercise live route, charge, save, and worker behavior.",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/emergency-dispatch.md",
+  "risk": "simulation",
+  "checkpoint": {
+    "revision": "714f84fb8e51e19c1103ba8e32c4ca5c6d66e204",
+    "checks": "Headless suite passed. After review, 706 application tests, 47 focused checks and staff/visitor viewer scenarios passed. One worker continuous and four workers restarted yielded identical saves. Verified zero rescue and mend expirations in the 64 and 69 gap Showcase incidents, with matching simulator event counts and visuals of the last section closing."
+  },
+  "review": {
+    "by": "Codex@dellpc-dispatch-review",
+    "summary": "Independent read-only review flagged sleepers obstructing a repair and interrupted deliveries ending early. Verified both fixes and the matching 64-gap replay in 714f84fb. No further blockers. A guard stays if no safe nearby landing exists.",
+    "revision": "714f84fb8e51e19c1103ba8e32c4ca5c6d66e204"
+  },
+  "completed_by": "Codex@dellpc-parity"
+}

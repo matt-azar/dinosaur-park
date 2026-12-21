@@ -1,0 +1,10 @@
+{"out": "user://shots/art-direction", "preset": 2, "guests": 350, "settle": 6,
+ "remove": [{"type": "billboard", "cell": [166, 111]}],
+ "crowds": [{"cell": [96, 28], "reach": 10, "count": 60}, {"cell": [111, 128], "reach": 7, "count": 50}],
+ "shots": [
+  {"name": "street", "eye": [95, 12, 9], "look": [96, 40, 1], "time": 0.3, "fov": 50, "frames": 12},
+  {"name": "exhibit", "eye": [102, 128, 9], "look": [117, 125.5, 9], "time": 0.3, "fov": 45, "frames": 12, "dinos": [{"species": "brachiosaurus", "cell": [116, 126], "offset": [0, 1], "heading": -2.75}, {"species": "stegosaurus", "cell": [118, 131], "heading": -1.6}]},
+  {"name": "above", "eye": [101, 140, 24], "look": [117, 127, 5], "time": 0.3, "fov": 50, "frames": 12},
+  {"name": "overview", "at": [100, 60], "yaw": 3.3, "pitch": 0.85, "dist": 120, "time": 0.3, "fov": 50, "frames": 12},
+  {"name": "fp_street", "eye": [96, 23, 1.7], "look": [96.5, 40, 2.6], "time": 0.3, "fov": 70, "frames": 12}
+ ]}

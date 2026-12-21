@@ -3,8 +3,6 @@ axe and fire in fal"). Both go through rebake.py to a small mesh and a 512 px
 picture and are drawn with shaders/rifle.gdshader.
 
     python tools/environment/camp_props.py STAGE axe campfire   (STAGE/NAME.glb from generate.py)
-    godot --headless --import
-    godot --headless --script tools/environment/pack.gd -- STAGE/axe.json STAGE/campfire.json
 
 The axe: its handle along +Y from the end of the grip (the origin) up to the
 head, the cutting edge toward +Z, as `Axe` holds it (`Axe.LENGTH` long).

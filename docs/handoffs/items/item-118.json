@@ -1,0 +1,13 @@
+{
+  "title": "implement agent coordination improvements",
+  "goal": "Implement one record per assignment, generated views, conflict detection, reliable progress and recovery, and independent reviews. Leave the watcher disabled.",
+  "accept": "Migrate live work intact, pass isolated coordination tests, check operating rules and confirm service state.",
+  "rank": 10,
+  "state": "done",
+  "handoff": "docs/handoffs/coordination.md",
+  "checkpoint": {
+    "revision": "4416872c050c23dc66244afb2ee95d37369f70b3",
+    "checks": "41 coordination tests, two-clone integration and manual dashboard passed. Watcher disabled."
+  },
+  "completed_by": "Codex@dellpc-2"
+}

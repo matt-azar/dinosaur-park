@@ -1,0 +1,22 @@
+{
+  "title": "One Quetzalcoatlus model that walks and flies",
+  "goal": "Matt 2026-12-20: the Quetzalcoatlus uses one model for walking and flying (played and AI), no separate flight mesh",
+  "accept": "pterosaur.glb is the only Quetzalcoatlus mesh; ground poses fold its wings, flight spreads and beats them; pterosaur_flight no longer drawn; tests pass",
+  "rank": 100,
+  "state": "done",
+  "needs": [
+    "fal"
+  ],
+  "handoff": "docs/handoffs/one-pterosaur.md",
+  "risk": "graphics",
+  "review": {
+    "by": "Claude subagent (independent read of b486bd71)",
+    "summary": "Reviewed b486bd71: no crash or determinism issues. Its halfway-key and played pitch/roll findings are fixed in 929a9bc3 (checked by the author with tools/models.sh --check, not re-reviewed). Leftover generator references left for item-178's folder.",
+    "revision": "929a9bc3b98dd5f9ed67f49b3eaf0fe04ffda6cf"
+  },
+  "checkpoint": {
+    "revision": "929a9bc3b98dd5f9ed67f49b3eaf0fe04ffda6cf",
+    "checks": "tools/models.sh --check 38/38; zig build test and tests/run_all.sh -q pass except the UI diff that fails the same on origin/dev"
+  },
+  "completed_by": "Claude@cloud-quetz"
+}

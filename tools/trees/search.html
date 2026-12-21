@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><body>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { build, SPECS } from '/trees.js';
+const q=new URLSearchParams(location.search); const n=q.get('t'); const target=+q.get('aspect');
+const res=[];
+for(let seed=1;seed<=60;seed++){ const sp=JSON.parse(JSON.stringify(SPECS[n])); sp.opts.seed=seed;
+  const t=build(sp); t.updateMatrixWorld(true); const b=new THREE.Box3().setFromObject(t.leavesMesh); const s=b.getSize(new THREE.Vector3());
+  const w=(s.x+s.z)/2, off=Math.hypot((b.min.x+b.max.x)/2,(b.min.z+b.max.z)/2)/w, round=Math.abs(s.x-s.z)/w;
+  res.push({seed, score:Math.abs(w/s.y-target)+1.5*off+0.7*round, aspect:(w/s.y).toFixed(2), off:off.toFixed(2), round:round.toFixed(2), tris:t.triangleCount}); }
+res.sort((a,b)=>a.score-b.score); window.OUT=JSON.stringify(res.slice(0,5)); window.DONE=true;
+</script></body></html>

@@ -1,0 +1,20 @@
+{
+  "title": "Precompute mesh and paint inputs, control pages, font checks and staff records",
+  "goal": "Use Zig comptime for five approved improvements with equivalent geometry, artwork, controls and save bytes. Coordinate the staff and UI files with item-128 before extending scope.",
+  "accept": "Match mesh vertices, terrain texture, six controls pages, wordmark and 64 staff combinations. Verify invalid defaults and atlas data, integrated tests, restart and browser builds.",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/item-129.md",
+  "risk": "saves",
+  "checkpoint": {
+    "revision": "f439bfbcc311e1dba5eaa50e2d7a7fdd97e888f0",
+    "checks": "686 tests passed with a fresh cache. Verified native and WebAssembly binding checks, validated WebAssembly output, matched 479952 vertices, 262144 paint bytes, 10 image pairs, 64 OPS1 subsets and all three saves."
+  },
+  "review": {
+    "by": "Codex@dellpc-comptime/slot_review",
+    "summary": "Verified OPS1 tag order, validation, all 64 optional-field subsets and replay hashes. Checked mesh fallback, paint, UI and font comparisons. Rechecked the browser Ctrl guard and all eight menu PNGs. Approved with no remaining findings.",
+    "revision": "f439bfbcc311e1dba5eaa50e2d7a7fdd97e888f0"
+  },
+  "completed_by": "Codex@dellpc-comptime"
+}

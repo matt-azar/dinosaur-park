@@ -1,0 +1,10 @@
+{
+  "title": "Layered vegetation placement",
+  "goal": "Grow forests in layers (canopy, understory, ferns, grass) with noise, slope, altitude and moisture filters, groves, a tree line, jitter and slope lean, priority blockers off paths and buildings, deterministic per seed, using O3DE's techniques but not its engine",
+  "accept": "One showcase woodland regrown this way looks clearly more natural in before/after shots on Low and High, approved by Matt; same seed grows the same island; frame targets held",
+  "rank": 100,
+  "state": "open",
+  "needs": [],
+  "handoff": "docs/handoffs/layered-vegetation.md",
+  "risk": "graphics"
+}

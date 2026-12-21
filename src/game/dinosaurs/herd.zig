@@ -1,0 +1,643 @@
+//! Contact decisions are local to the animal's spatial neighborhood. The
+//! census supplies the herd center and identities even on widely spaced trips.
+const std = @import("std");
+const park = @import("park");
+const tm = park.timers;
+const ai = @import("behavior.zig");
+const Routine = ai.Routine;
+const companions = @import("companions.zig");
+const rivalry = @import("rivalry.zig");
+const brood = @import("brood.zig");
+const damage = @import("dino_damage.zig");
+const an = park.animals;
+const sp = park.spatial;
+const DS = an.DS;
+const Batch = @import("dinos.zig").DinoBatch;
+const state = ai.state;
+const pause = ai.pause;
+
+fn distance(a: *const an.Dino, b: *const an.Dino) f64 {
+    return an.hyp(a.x - b.x, a.z - b.z);
+}
+
+fn target(self: *Routine) ?usize {
+    const d = self.d;
+    if (d.skip < 0) return null;
+    const i: usize = @intFromFloat(d.skip);
+    const f = self.turn.batch.kernel.dinoAt(@intCast(i)) orelse return null;
+    if (f.has(sp.DEAD | sp.CARRIED) or self.g.regionOf(f.x, f.z) != self.region) return null;
+    return i;
+}
+
+fn to(self: *Routine, x: f64, z: f64, action: ai.State) !bool {
+    const g = self.g;
+    const cx = g.cellOf(x);
+    const cz = g.cellOf(z);
+    if (g.regionAt(cx, cz) != self.region) return false;
+    return self.routeTo(@intCast(g.m.index(cx, cz)), action);
+}
+
+fn flee(self: *Routine, foe: *const an.Dino) !bool {
+    return fleeFrom(self, foe.x, foe.z);
+}
+
+pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
+    const d = self.d;
+    const w = &self.plan.wild;
+    if (self.region < 0) return false;
+    const heading = std.math.atan2(d.x - x0, d.z - z0);
+    if (self.turn.batch.kernel.env.reserve) {
+        const here = self.g.m.cellOf(d.x, d.z);
+        // As in Dinosaur._flee_from, try the open line directly away
+        // before looking for a sideways exit around the far bank.
+        const dx = @sin(heading);
+        const dz = @cos(heading);
+        for ([_]f64{ 18, 12, 7.5 }) |radius| {
+            const cx = @as(i32, @intCast(here.x)) + @as(i32, @intFromFloat(@round(radius * dx)));
+            const cz = @as(i32, @intCast(here.z)) + @as(i32, @intFromFloat(@round(radius * dz)));
+            if (self.g.regionAt(cx, cz) != self.region) continue;
+            if (try self.routeTo(@intCast(self.g.m.index(cx, cz)), .flee)) return true;
+        }
+    }
+    const limit: f64 = if (d.growth < 0.5) 14 else 24;
+    var goal: ?i32 = null;
+    var top = an.hyp(d.x - x0, d.z - z0);
+    for (0..14) |i| {
+        const a = heading + self.rng.range(-1.25, 1.25);
+        const reach = if (i < 7) limit else limit * 0.5;
+        const x = d.x + reach * @sin(a);
+        const z = d.z + reach * @cos(a);
+        const cx = self.g.cellOf(x);
+        const cz = self.g.cellOf(z);
+        if (self.g.regionAt(cx, cz) != self.region) continue;
+        const site: i32 = @intCast(self.g.m.index(cx, cz));
+        if (self.refuses(site)) continue;
+        var score = an.hyp(x - x0, z - z0);
+        if (w.group_size > 1) score -= @min(4, an.hyp(x - w.center_x, z - w.center_z) * 0.06);
+        if (score > top) {
+            top = score;
+            goal = site;
+        }
+    }
+    if (goal) |site| {
+        if (!try self.routeTo(site, .flee)) return false;
+        self.plan.timer = 6;
+        return true;
+    }
+    return false;
+}
+
+/// Only a second-hand alarm is screened by a guard. A direct hit or
+/// nearby noise still startles the animal that experienced it.
+pub fn warned(self: *Routine, x: f64, z: f64) !bool {
+    const d = self.d;
+    if (d.armed != 0 and d.growth > 0.7) return false;
+    if ((d.armed != 0 or (d.has(sp.CARNIVORE) and d.growth < 0.6 and self.plan.wild.mother != 0)) and try shelter(self, x, z)) return true;
+    return fleeFrom(self, x, z);
+}
+
+fn shelter(self: *Routine, x: f64, z: f64) !bool {
+    const d = self.d;
+    const b = self.turn.batch;
+    var guard: ?*const an.Dino = null;
+    var near: f64 = 30;
+    var adults = b.kernel.index.near(d.x, d.z, near);
+    while (adults.next()) |entry| {
+        if (entry.kind() != sp.DINO) continue;
+        const i = entry.row();
+        if (i == self.id or b.plans[i].wild.species != self.plan.wild.species) continue;
+        const candidate = b.kernel.dinoRow(i);
+        if (d.has(sp.CARNIVORE)) {
+            if (candidate.number != @as(f64, @floatFromInt(self.plan.wild.mother))) continue;
+        } else if (candidate.armed == 0) continue;
+        if (candidate.growth <= 0.7 or candidate.has(sp.DEAD | sp.CARRIED | sp.GONE) or
+            state(candidate) == .sleep or b.plans[i].wild.airborne) continue;
+        const gap = distance(d, candidate);
+        if (gap >= near or self.g.regionOf(candidate.x, candidate.z) != self.region) continue;
+        guard = candidate;
+        near = gap;
+    }
+    const adult = guard orelse return false;
+    if (near < 5 + adult.girth) {
+        watchAt(self, x, z);
+        return true;
+    }
+    const heading = std.math.atan2(adult.x - x, adult.z - z);
+    for ([_]f64{ 3, 1.5, 0 }) |space| {
+        const gap = adult.girth + space;
+        if (try to(self, adult.x + gap * @sin(heading), adult.z + gap * @cos(heading), .flee)) {
+            self.plan.timer = 6;
+            return true;
+        }
+    }
+    return false;
+}
+
+/// A burning fire protects an exposed owner until a hunter is starving.
+/// Members of a night pack can approach the perimeter.
+pub fn fireGuards(b: *const @import("dinos.zig").DinoBatch, i: usize, lit: bool) bool {
+    return lit and b.kernel.dinoRow(i).hunger < 0.9 and !(b.kernel.env.dark and b.plans[i].wild.kind == .deinonychus);
+}
+
+fn notice(r: *Routine, hunter: *const an.Dino) f64 {
+    if (!hunter.has(sp.STALKING)) return 1;
+    var k = r.turn.batch.kernel.tune.Dinosaur_STALK_SEEN;
+    if (state(r.d) == .watch or r.plan.wild.temperament(r.d.number) == .watchful) {
+        k *= 1.6;
+    } else switch (state(r.d)) {
+        .eat, .drink, .doze, .wallow, .bask, .spar => k *= 0.7,
+        else => {},
+    }
+    const c = r.g.m.cellOf(hunter.x, hunter.z);
+    if (r.g.m.treeFraction(c.x, c.z, 1) > 0.3) k *= 0.75;
+    return @min(1, k);
+}
+
+pub fn critical(b: *const @import("dinos.zig").DinoBatch, d: *const an.Dino) bool {
+    const limit = b.kernel.tune.Dinosaur_DESPERATE;
+    // Godot 0.3.1 desperate() requires growth above 0.3 for hunger and thirst.
+    if (!b.kernel.env.reserve) return false;
+    return d.growth > 0.3 and (d.hunger > limit or (!d.has(sp.CARNIVORE) and d.thirst > limit));
+}
+
+/// Matt, 2026-12-20: "When an undersized carnivore is nearby, they should
+/// fight back." A herbivore grown past 0.6 with a body of a tonne or more
+/// takes on a carnivore under a tonne and at most a quarter of its own
+/// body mass instead of fleeing: a raptor, a grounded Quetzalcoatlus, a
+/// young Allosaurus. A grown Allosaurus, Spinosaurus or tyrannosaur is
+/// never undersized.
+pub const bold_mass = 1000;
+/// Seconds after a defense before an animal takes the initiative again.
+pub const cool = 20;
+
+pub fn bold(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    return !d.has(sp.CARNIVORE) and d.growth > 0.6 and damage.bodyMass(b, i) >= bold_mass;
+}
+
+pub fn undersized(b: *const Batch, i: usize, foe: usize) bool {
+    const mass = damage.bodyMass(b, foe);
+    return bold(b, i) and mass < bold_mass and mass <= 0.25 * damage.bodyMass(b, i);
+}
+
+/// How near an undersized carnivore must come before it is charged:
+/// 8 m, up to 12 m for a body of ten tonnes or more.
+pub fn confrontRange(b: *const Batch, i: usize) f64 {
+    return 8 + 4 * std.math.clamp(damage.bodyMass(b, i) / 10000, 0, 1);
+}
+
+/// Whether a defender keeps after a carnivore that is not hunting: an
+/// undersized one still near, or an intruder still near its nest.
+fn pressed(self: *Routine, i: usize, gap: f64) bool {
+    const b = self.turn.batch;
+    const f = b.kernel.dinoRow(i);
+    if (state(f) == .flee or self.d.health < 0.4) return false;
+    // A played animal that struck it (`strike.struck`) is fought while it stays near.
+    if (@as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0 and gap < 16) return true;
+    if (undersized(b, self.id, i) and gap < confrontRange(b, self.id) + 4) return true;
+    return !brood.daunting(b, i, self.id) and brood.intruded(self, f.x, f.z, 6);
+}
+
+/// A threat this animal would charge rather than flee: undersized, or a
+/// carnivore at its nest it is not daunted by.
+fn chargeable(self: *Routine, i: usize) bool {
+    const b = self.turn.batch;
+    const f = b.kernel.dinoRow(i);
+    return undersized(b, self.id, i) or (!brood.daunting(b, i, self.id) and brood.intruded(self, f.x, f.z, 0));
+}
+
+fn alert(self: *Routine) !bool {
+    const d = self.d;
+    const b = self.turn.batch;
+    const w = &self.plan.wild;
+    if (state(d) == .fight or state(d) == .defend or state(d) == .flee) return false;
+    const guard = d.armed != 0 and d.growth > 0.7;
+    const watch = guard or state(d) == .watch or w.temperament(d.number) == .watchful;
+    const reserve = b.kernel.env.reserve;
+    const reach: f64 = if (reserve) (if (watch) @as(f64, 46) else 36) else if (watch) 25 else 16;
+    const dark: f64 = if (reserve and b.kernel.env.dark) b.kernel.tune.Dinosaur_NIGHT_SIGHT else 1;
+    const desperate = critical(b, d);
+    const nerve: f64 = if (desperate) 0.6 else 1;
+    const radius = reach * dark * nerve;
+    // A parent can see a raider farther than an ordinary prowler. Keep
+    // the wide query for grown animals when an actual clutch is present.
+    const brood_range: f64 = if (d.growth >= 1 and b.ecology.nests.items.len != 0) 53 else 24;
+    var near = b.kernel.index.near(d.x, d.z, @max(radius, brood_range));
+    var nearest: ?usize = null;
+    var best = radius;
+    var defend = false;
+    // A carnivore it charges, one at its nest it can only threaten, and
+    // the nearest undersized threat it watches instead of fleeing.
+    var rush: ?usize = null;
+    var rush_gap = std.math.inf(f64);
+    var stand: ?usize = null;
+    var stand_gap = std.math.inf(f64);
+    const ready = d.fight_cool <= 0 and d.health >= 0.4;
+    const reach_bold = confrontRange(b, self.id);
+    while (near.next()) |entry| {
+        if (entry.kind() != sp.DINO or entry.row() == self.id or entry.flags & (sp.CARNIVORE | sp.DEAD | sp.CARRIED) != sp.CARNIVORE) continue;
+        const fi = entry.row();
+        const f = b.kernel.dinoRow(fi);
+        const other = &b.plans[fi];
+        const raiding = other.wild.food == .eggs and (state(f) == .to_food or state(f) == .eat);
+        // Godot 0.3.1 still flees a nearby patrol when thirsty. Nerve only
+        // shortens the sight radius. A chase or nest raid stays a threat.
+        const prowl = reserve and state(f) == .patrol and f.growth > 0.5;
+        const threat = raiding or prowl or state(f) == .hunt;
+        if (f.has(sp.DEAD | sp.CARRIED | sp.GONE) or other.wild.airborne or self.g.regionOf(f.x, f.z) != self.region) continue;
+        const gap = distance(d, f);
+        if (ready and w.species != other.wild.species and state(f) != .sleep and gap < rush_gap) {
+            const small = undersized(b, self.id, fi);
+            if (brood.intruded(self, f.x, f.z, 0)) {
+                if (!brood.daunting(b, fi, self.id)) {
+                    rush = fi;
+                    rush_gap = gap;
+                } else if (gap < stand_gap) {
+                    stand = fi;
+                    stand_gap = gap;
+                }
+            } else if (small and gap < reach_bold) {
+                rush = fi;
+                rush_gap = gap;
+            }
+        }
+        if (!threat) continue;
+        const victim: ?usize = if (state(f) == .hunt and f.skip >= 0 and !f.has(sp.AFTER_STOCK)) @intFromFloat(f.skip) else null;
+        if (raiding or (victim != null and !guard)) {
+            if (w.species != other.wild.species and gap <= brood_range and brood.protects(self, fi, victim)) {
+                nearest = fi;
+                defend = true;
+                break;
+            }
+        }
+        if (raiding or (d.has(sp.CARNIVORE) and !(victim == self.id and d.growth < 0.6))) continue;
+        if (!guard and ready and undersized(b, self.id, fi)) {
+            // It never flees a carnivore a quarter its size while it is fit
+            // to fight: it stands and watches. Hurt or resting from a
+            // defense, it flees as from any other hunter.
+            if (gap < radius and gap < stand_gap) {
+                stand = fi;
+                stand_gap = gap;
+            }
+            continue;
+        }
+        if (gap >= best or gap >= radius * (if (prowl) @as(f64, 0.6) else notice(self, f))) continue;
+        nearest = fi;
+        best = gap;
+        defend = false;
+        if (guard and d.health >= 0.35) if (victim) |i| {
+            const q = b.kernel.dinoRow(i);
+            defend = i == self.id or (b.plans[i].wild.species == w.species and
+                (distance(d, q) < 24 or b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number))));
+        };
+    }
+    // A charge never replaces flight from a bigger hunter: it is taken
+    // only when nothing else threatens, or when the nearest threat is
+    // itself one it would take on.
+    if (!defend) if (rush) |i| if (nearest == null or chargeable(self, nearest.?)) {
+        nearest = i;
+        defend = true;
+    };
+    const foe = nearest orelse {
+        const i = stand orelse return false;
+        const f = b.kernel.dinoRow(i);
+        watchAt(self, f.x, f.z);
+        return true;
+    };
+    const f = b.kernel.dinoRow(foe);
+    if (defend) {
+        pause(self.plan, d, .defend, 14);
+        d.skip = @floatFromInt(foe);
+        return true;
+    }
+    if (guard) {
+        watchAt(self, f.x, f.z);
+        return true;
+    }
+    if (!try warned(self, f.x, f.z)) return false;
+    if (state(d) == .flee and !d.has(sp.CARNIVORE)) {
+        try @import("signals.zig").warnHerd(self.turn, self.id, f.x, f.z, if (watch) 28 else 12);
+        if (watch) w.called = park.world.get().tick;
+    }
+    return true;
+}
+
+fn contest(self: *Routine, dt: f64, thinking: bool) !void {
+    const d = self.d;
+    const p = self.plan;
+    const b = self.turn.batch;
+    const guard = state(d) == .defend;
+    const i = target(self) orelse {
+        // A guard that lost its target rests from taking the initiative.
+        if (guard) d.fight_cool = @max(d.fight_cool, cool);
+        return pause(p, d, .watch, 3);
+    };
+    const f = b.kernel.dinoRow(i);
+    p.timer = tm.sub(p.timer, dt);
+    const eggs = b.plans[i].wild.food == .eggs;
+    const chase = f.state == DS.DS_HUNT and f.skip >= 0 and !f.has(sp.AFTER_STOCK);
+    if (guard) {
+        // A guard keeps on while the hunter hunts, a raider raids, or a
+        // carnivore it took on stays near (`pressed`). Then it rests from
+        // taking the initiative for `cool` seconds.
+        if ((!eggs and !chase and !pressed(self, i, distance(d, f))) or p.timer <= 0 or d.health < 0.3) {
+            d.fight_cool = @max(d.fight_cool, cool);
+            return pause(p, d, .watch, 3);
+        }
+    } else {
+        if (f.state != d.state or f.skip != @as(f64, @floatFromInt(self.id))) return pause(p, d, .watch, 3);
+        if (p.timer <= 0 or (state(d) == .fight and (@min(d.health, f.health) < 0.3 or @abs(d.health - f.health) > 0.22)))
+            return rivalry.resolve(self, i);
+    }
+    const gap = distance(d, f);
+    if (state(d) == .spar) {
+        if (!self.g.clear(d.x, d.z, f.x, f.z)) return pause(p, d, .idle, 0);
+        return rivalry.press(self, f, gap, dt);
+    }
+    if (gap > d.girth + f.girth + 2 or !self.g.clear(d.x, d.z, f.x, f.z)) {
+        var x = f.x;
+        var z = f.z;
+        if (guard and !eggs and chase and gap > 14) {
+            // A threatened adult stands its ground. A guard protecting
+            // another animal runs to intercept between it and the hunter.
+            if (f.skip < 0 or f.skip == @as(f64, @floatFromInt(self.id))) {
+                p.route.clear();
+                self.facePoint(f.x, f.z);
+                return;
+            }
+            const quarry = b.kernel.dinoRow(@intFromFloat(f.skip));
+            x = std.math.lerp(quarry.x, f.x, 0.35);
+            z = std.math.lerp(quarry.z, f.z, 0.35);
+        }
+        if (thinking or p.route.empty()) {
+            const saved = p.timer;
+            if (try to(self, x, z, state(d))) {
+                p.timer = saved;
+                d.skip = @floatFromInt(i);
+            }
+        }
+        return;
+    }
+    p.route.clear();
+    self.facePoint(f.x, f.z);
+    if (guard) {
+        // The guard strikes with its own weapon on the move's cadence.
+        // Strike.defend lands the blow and drives the hunter off.
+        const strike = @import("strike.zig");
+        if (!strike.afloat(d)) _ = strike.start(&p.wild.manual, f.x - d.x, f.z - d.z, d.heading, strike.period(b, self.id));
+        return;
+    }
+    if (damage.hurt(b, i, rivalry.strength(b, self.id) * dt, self.id)) return rivalry.resolve(self, i);
+}
+
+// Dinosaur._driven_off applies to defending livestock too. A hunter can
+// be too small to survive a blow or too injured to keep up the chase.
+pub fn repel(turn: *ai.Turn, i: usize, region: i32, x: f64, z: f64, power: f64, eggs: bool) !void {
+    const b = turn.batch;
+    const f = b.kernel.dinoRow(i);
+    f.struck_t = 0;
+    if (eggs) f.raid_rest = 480;
+    const threshold = 0.6 - 0.3 * std.math.clamp((f.hunger - 0.5) / 0.45, 0, 1);
+    const outmatched = !eggs and damage.health(b, i) < 16 * power;
+    if (!eggs and !outmatched and f.health >= threshold) return;
+    f.hunt_rest = @max(f.hunt_rest, @as(f64, if (outmatched) 90 else 25));
+    if (@as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0) return;
+    pause(&b.plans[i], f, .watch, 3);
+    var defeated = Routine.init(turn, i, region, park.world.get().tick);
+    _ = try fleeFrom(&defeated, x, z);
+}
+
+// A guard can alternate between threats on opposite sides of the herd.
+// Keep the last point of interest for the watch instead of swinging the
+// entire animal through half a turn in a single simulation tick.
+fn watchAt(self: *Routine, x: f64, z: f64) void {
+    pause(self.plan, self.d, .watch, 2);
+    const c = self.g.m.cellOf(x, z);
+    if (self.g.m.inBounds(c.x, c.z)) self.plan.routine.focus = @intCast(self.g.m.index(c.x, c.z));
+}
+
+fn turnTowards(self: *Routine, dt: f64) void {
+    const d = self.d;
+    const focus = self.plan.routine.focus;
+    if (state(d) != .watch or focus < 0) return;
+    const point = self.center(focus);
+    if (an.hyp(point.x - d.x, point.z - d.z) < 0.1) return;
+    const angle = park.map.wrapPi(std.math.atan2(point.x - d.x, point.z - d.z) - d.heading);
+    const step = @min(1.6 * dt, 0.24);
+    if (@abs(angle) > 0.001) ai.orient(self.g, d, d.heading + std.math.clamp(angle, -step, step));
+}
+
+pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
+    if (self.turn.batch.ecology.species.len == 0) return false;
+    const d = self.d;
+    const p = self.plan;
+    turnTowards(self, dt);
+    if (thinking and self.turn.searches > 0 and try alert(self)) return true;
+    if (try @import("carcass_rank.zig").live(self, dt, thinking)) return true;
+    switch (state(d)) {
+        .fight, .spar, .defend => {
+            try contest(self, dt, thinking);
+            return true;
+        },
+        .flee => {
+            if (self.turn.batch.kernel.env.reserve) {
+                if (p.route.empty()) pause(p, d, .idle, 0);
+            } else {
+                p.timer = tm.sub(p.timer, dt);
+                if (p.timer <= 0 or p.route.empty()) pause(p, d, .watch, 2);
+            }
+            return true;
+        },
+        .play => {
+            try @import("play.zig").step(self, dt, thinking);
+            return true;
+        },
+        .greet, .follow => {
+            try companions.step(self, dt);
+            return true;
+        },
+        else => {},
+    }
+    return false;
+}
+
+pub fn leisure(self: *Routine) !bool {
+    const b = self.turn.batch;
+    if (b.ecology.species.len == 0) return false;
+    const d = self.d;
+    const w = &self.plan.wild;
+    const profile = w.kind.profile();
+    if (@import("play.zig").start(self)) return true;
+    if (d.growth < 0.6 and w.mother != 0 and try companions.choose(self)) return true;
+    if (w.group_size < 2) return false;
+    const center = an.hyp(w.center_x - d.x, w.center_z - d.z);
+    if (b.kernel.env.reserve and center > @as(f64, @floatFromInt(profile.spread)) * self.g.cell() * 1.5 and w.leader != @as(u32, @intFromFloat(d.number))) {
+        if (try to(self, w.center_x + self.rng.range(-3, 3), w.center_z + self.rng.range(-3, 3), .follow)) {
+            self.plan.timer = 15;
+            return true;
+        }
+    }
+    const species = b.ecology.species[w.species];
+    const chance: f64 = if (species.social[0] > 1) 0.58 else if (d.has(sp.CARNIVORE)) 0.09 else 0.28;
+    const bonus: f64 = if (w.temperament(d.number) == .sociable) 0.24 else 0;
+    if (d.growth >= 0.6 and self.rng.float() >= chance + bonus) return false;
+    return companions.choose(self);
+}
+
+pub fn raid(self: *Routine) !bool {
+    const b = self.turn.batch;
+    const d = self.d;
+    const p = self.plan;
+    if (!b.kernel.env.reserve or d.raid_rest > 0 or d.hunger <= 0.25 or d.growth < 0.5 or
+        p.food_kg * (0.25 + 0.75 * d.growth) * d.meal >= 60) return false;
+    var reach: f64 = if (d.hunger > 0.5) 70 else 30;
+    var best: ?usize = null;
+    const g = self.g;
+    for (b.ecology.nests.items, 0..) |n, i| {
+        if (n.species == p.wild.species or g.m.region[n.cell] != self.region) continue;
+        const at = self.center(@intCast(n.cell));
+        const gap = an.hyp(at.x - d.x, at.z - d.z);
+        if (gap >= reach or brood.guarded(self, &n)) continue;
+        reach = gap;
+        best = i;
+    }
+    const n = b.ecology.nests.items[best orelse return false];
+    if (!try self.routeTo(@intCast(n.cell), .to_food)) return false;
+    p.wild.food = .eggs;
+    p.wild.food_cell = @intCast(n.cell);
+    p.wild.raid = n.id;
+    return true;
+}
+pub fn eatEgg(self: *Routine, dt: f64) void {
+    const p = self.plan;
+    const d = self.d;
+    const e = &self.turn.batch.ecology;
+    const i = e.index(p.wild.raid) orelse return pause(p, d, .idle, 0);
+    const n = &e.nests.items[i];
+    if (n.cell != p.wild.food_cell) return pause(p, d, .idle, 0);
+    if (!p.route.empty()) return;
+    const at = self.center(p.wild.food_cell);
+    if (an.hyp(at.x - d.x, at.z - d.z) > d.head_front + 2 or !self.g.clear(at.x, at.z, d.x, d.z)) return pause(p, d, .idle, 0);
+    if (state(d) != .eat) {
+        d.state = DS.DS_EAT;
+        p.timer = 3;
+    }
+    p.timer = tm.sub(p.timer, dt);
+    if (p.timer > 0) return;
+    n.count -= 1;
+    self.turn.stats.meals += 1;
+    self.turn.stats.meat_meals += 1;
+    d.hunger = @max(0, d.hunger - 4 / (p.food_kg * (0.25 + 0.75 * d.growth) * d.meal));
+    if (n.count == 0) {
+        _ = e.nests.orderedRemove(i);
+        return pause(p, d, .idle, 0);
+    }
+    if (d.hunger <= 0.05) return pause(p, d, .idle, 0);
+    p.timer = 3;
+}
+
+/// Animals.gunfire and Dinosaur.heard_shot. Work directly from the
+/// current positions. Between ticks the spatial index may precede a release.
+/// A report can be heard beyond the usual sight range. Only an exposed
+/// owner on the same ground is available to an investigating hunter.
+pub fn gunfire(s: *@import("../simulation/simulation.zig").Simulation, at: [3]f64, stock: f64, dinosaurs: f64) void {
+    const b = &s.population.?.herd;
+    const k = b.kernel;
+    k.scareNear(at[0], at[1], at[2], stock, 6);
+    if (dinosaurs <= 0) return;
+    const land = an.Ground.now();
+    const p = &s.owner;
+    const cell = land.m.cellOf(p.x, p.z);
+    const possible = p.exposed() and p.spared_until <= s.time.tick and land.m.inBounds(cell.x, cell.z) and
+        (s.isReserve() or !@import("../staff/operations.zig").guardNear(s, p.x, p.z, 12));
+    const region = if (possible) land.regionOf(p.x, p.z) else -1;
+    const lit = possible and s.isReserve() and @import("../survival/camp.zig").nearFire(s, 9) != null;
+    var turn = ai.Turn{ .batch = b };
+    var sources: [@import("dinos.zig").route_budget]usize = undefined;
+    var count: usize = 0;
+    for (0..2) |pass| {
+        if (pass == 1 and (count == 0 or turn.searches == 0)) break;
+        for (k.d_live, 0..) |alive, i| {
+            if (alive == 0) continue;
+            const d = k.dinoRow(i);
+            if (d.has(sp.DEAD | sp.CARRIED | sp.GONE) or b.plans[i].wild.airborne or
+                @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) continue;
+            const dist = an.hyp(d.x - at[0], d.z - at[2]);
+            if (dist >= dinosaurs + 12 or (dist < dinosaurs) != (pass == 0)) continue;
+            if (!@import("signals.zig").canStartle(d)) continue;
+            const r = land.regionOf(d.x, d.z);
+            if (r < 0) continue;
+            var routine = ai.Routine.init(&turn, i, r, s.time.tick);
+            if (d.has(sp.CARNIVORE)) {
+                if (pass == 1 or dist >= 70 or d.hunger <= 0.3 or d.growth < 0.4 or r != region or fireGuards(b, i, lit)) continue;
+                const goal: i32 = @intCast(land.m.index(cell.x, cell.z));
+                if (routine.routeTo(goal, .hunt) catch false) {
+                    @import("hunting.zig").forget(d);
+                    d.lease = 0;
+                    routine.plan.wild.pursuit = goal;
+                    routine.plan.wild.called = s.time.tick;
+                    routine.plan.think = 0.4;
+                }
+                continue;
+            }
+            if (pass == 1) {
+                // Alarm travels one more hop within the same herd.
+                for (sources[0..count]) |index| {
+                    const other = k.dinoRow(index);
+                    if (b.plans[index].wild.species == routine.plan.wild.species and
+                        an.hyp(other.x - d.x, other.z - d.z) < 12 and land.regionOf(other.x, other.z) == r) break;
+                } else continue;
+                if (warned(&routine, at[0], at[2]) catch false) d.lease = 0;
+                continue;
+            }
+            // Respect the regular path budget. An animal without a
+            // usable route stops and looks before its next decision.
+            if (fleeFrom(&routine, at[0], at[2]) catch false) {
+                d.lease = 0;
+                if (pass == 0 and count < sources.len) {
+                    sources[count] = i;
+                    count += 1;
+                }
+            } else pause(routine.plan, d, .watch, 0.8);
+        }
+    }
+}
+
+test "a pair answers across a checkpoint and remembers permanent hatch numbers" {
+    const t = std.testing;
+    const exhibit = @import("behavior_test.zig");
+    defer park.world.shutdown();
+    _ = try exhibit.exhibit();
+    const world = park.world.get();
+    world.tick = 90;
+    var bytes = std.Io.Writer.Allocating.init(t.allocator);
+    defer bytes.deinit();
+    const bio = @import("ecology.zig").Bio{ .kind = .edmontosaurus };
+    const first = bio.temperament(13);
+    {
+        var b = try Batch.empty(&.{});
+        defer b.deinit();
+        var a = exhibit.at(4, 5);
+        a.girth = 1;
+        var other = exhibit.at(6, 5);
+        other.girth = 1;
+        other.number = 106;
+        const i = try b.add(a, .{ .wild = bio });
+        const j = try b.add(other, .{ .wild = bio });
+        b.begin(world.tick, @import("../../integration/clock.zig").TICK);
+        var turn = ai.Turn{ .batch = &b };
+        var actor = Routine.init(&turn, i, b.kernel.dino_region.items[i], world.tick);
+        try t.expect(try companions.choose(&actor));
+        try t.expectEqual(106, actor.plan.familiar);
+        try t.expectEqual(13, b.plans[j].familiar);
+        try t.expectEqual(116, b.plans[j].reply_at);
+        try t.expectEqual(ai.State.greet, state(b.kernel.dinoRow(j)));
+        try b.writeState(&bytes.writer);
+    }
+    var after = try Batch.restore(bytes.written());
+    defer after.deinit();
+    try t.expectEqual(first, after.plans[0].wild.temperament(13));
+    try t.expectEqual(106, after.plans[0].familiar);
+    try t.expectEqual(13, after.plans[1].familiar);
+    try t.expectEqual(116, after.plans[1].reply_at);
+}

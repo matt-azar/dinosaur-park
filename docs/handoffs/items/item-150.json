@@ -1,0 +1,15 @@
+{
+  "title": "Every key in every player state does what it did in 0.3.1",
+  "goal": "Matt (2026-12-18): basic control regressions like Tab in a vehicle kept slipping past the parity ledger. Record 0.3.1 by pressing every bound key in every player state, replay on the engine, diff, and fix until the diff is empty. Differences stay bugs unless docs/engine-changes.md lists them.",
+  "accept": "zig build test-inputdiff passes with known.tsv empty or each remaining entry explained, accepted.tsv entries approved by Matt and listed in docs/engine-changes.md, the diff runs in the test suite, reserve, survival and missions states recorded.",
+  "rank": 100,
+  "state": "open",
+  "needs": [],
+  "handoff": "docs/handoffs/input-diff.md",
+  "next": "Fix the ranked reserve/survival/mission key bugs in docs/handoffs/input-diff.md Left (open pack swallows keys first); 57 'Ask Matt' rows need his call",
+  "checkpoint": {
+    "revision": "35ef89f2f8c72b3d3be8b0200d7759a2dbc763c6",
+    "checks": "test-inputdiff 3000 cases, 0 unexplained, 278 known (181 new: reserve 61, survival 51, summit 54, rex 9, desk/deck 6); G2a 3000 exact match; run_all.sh full ENGINE PASS"
+  },
+  "risk": "simulation"
+}

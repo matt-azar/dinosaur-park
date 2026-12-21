@@ -1,0 +1,224 @@
+# Differences from Godot 0.3.1 still to fix. Columns: state, key, note.
+# Remove a line in the commit that fixes it: the test fails on a line that no
+# longer differs. See tools/inputdiff/README.md.
+overview.dinosaurs	B	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	Delete	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	F	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	G	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	H	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	I	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	J	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	K	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	L	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	O	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	P	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	R	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	T	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	Tab	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	U	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	X	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.dinosaurs	Y	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
+overview.fence_tool	F4	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
+overview.fence_tool	N	Windows and tools: opening the window drops the build tool. 0.3.1 kept it.
+overview.fence_tool	Y	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
+overview.finances	B	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	Delete	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	F	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	F1	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	G	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	H	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	J	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	K	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	L	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	N	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	O	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	P	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	R	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	T	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	Tab	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	U	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.finances	X	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	B	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	Delete	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	F	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	G	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	H	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	I	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	J	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	K	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	L	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	O	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	P	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	R	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	T	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	Tab	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	U	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	X	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.manager	Y	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
+overview.paleontology	B	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	Delete	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	F	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	G	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	H	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	I	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	J	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	K	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	L	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	O	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	P	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	R	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	T	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	Tab	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	U	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	X	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.paleontology	Y	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
+overview.path_tool	F4	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
+overview.path_tool	N	Windows and tools: opening the window drops the build tool. 0.3.1 kept it.
+overview.path_tool	Y	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
+overview.place	F4	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
+overview.place	N	Windows and tools: opening the window drops the build tool. 0.3.1 kept it.
+overview.place	Y	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
+overview.staff	B	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	Delete	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	F	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	F1	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	G	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	H	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	J	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	K	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	L	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	N	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	O	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	P	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	R	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	T	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	Tab	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	U	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.staff	X	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
+overview.walk_tool	F4	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
+overview.walk_tool	N	Windows and tools: opening the window drops the build tool. 0.3.1 kept it.
+overview.menu	F5	Quick save still works behind the Esc menu. 0.3.1 ignored F5 and F9 there. The save round trip in src/tests/save_comparison_test.zig presses F5 with the menu open after Save As, so change both together.
+deck	E	E on a deck says "Stand beside a vehicle to take the controls." 0.3.1 was silent. The hint names the wrong thing.
+deck	F	F on a deck steps off it. 0.3.1 ignored F on a deck (leaving is E or the stairs).
+desk	F1	At the desk F1, F3 and V do nothing. 0.3.1 hid the interface, showed the stats and went to first person there.
+desk	F3	At the desk F1, F3 and V do nothing. 0.3.1 hid the interface, showed the stats and went to first person there.
+desk	V	At the desk F1, F3 and V do nothing. 0.3.1 hid the interface, showed the stats and went to first person there.
+mission.rex.first	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
+mission.rex.menu	F5	F5 behind the Esc menu in a mission says "Mission runs restart from the beginning." 0.3.1 ignored F5 there.
+mission.rex.third	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
+mission.summit.menu	F5	F5 behind the Esc menu in a mission says "Mission runs restart from the beginning." 0.3.1 ignored F5 there.
+mission.summit.pack	1	With the pack open the key closes it. 0.3.1 kept the pack open.
+mission.summit.pack	2	With the pack open the key closes it. 0.3.1 kept the pack open.
+mission.summit.pack	3	With the pack open the key closes it. 0.3.1 kept the pack open.
+mission.summit.pack	4	With the pack open the key closes it. 0.3.1 kept the pack open.
+mission.summit.pack	5	With the pack open the key closes it. 0.3.1 kept the pack open.
+mission.summit.pack	B	B with the pack open closes it and shows the raw error "MissionRestricted". 0.3.1 kept the pack open and said Not tired enough to sleep.
+mission.summit.pack	C	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+mission.summit.pack	F1	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+mission.summit.pack	F3	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+mission.summit.pack	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+mission.summit.pack	M	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+mission.summit.pack	Q	With the pack open the key closes it. 0.3.1 kept the pack open.
+mission.summit.pack	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+mission.summit.pack	Tab	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+mission.summit.pack	V	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+mission.summit.pack	Z	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+mission.summit.walk.crouch	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
+mission.summit.walk.crouch	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+mission.summit.walk.crouch	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
+mission.summit.walk.crouch	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+mission.summit.walk.crouch	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
+mission.summit.walk.first	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
+mission.summit.walk.first	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+mission.summit.walk.first	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
+mission.summit.walk.first	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+mission.summit.walk.first	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
+mission.summit.walk.prone	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
+mission.summit.walk.prone	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+mission.summit.walk.prone	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
+mission.summit.walk.prone	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+mission.summit.walk.prone	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
+mission.summit.walk.third	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
+mission.summit.walk.third	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+mission.summit.walk.third	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
+mission.summit.walk.third	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+mission.summit.walk.third	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
+reserve.overview.menu	F5	Quick save still works behind the Esc menu, as overview.menu F5 (the test has no profile, so it shows Profile unavailable). 0.3.1 ignored F5 there.
+reserve.overview.window	B	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
+reserve.overview.window	Delete	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
+reserve.overview.window	G	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
+reserve.overview.window	I	The key closes the Reserve window. 0.3.1 kept it open.
+reserve.overview.window	J	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
+reserve.overview.window	L	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
+reserve.overview.window	O	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
+reserve.overview.window	T	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
+reserve.overview.window	Tab	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
+reserve.overview.window	U	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
+reserve.overview.window	X	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
+reserve.overview.window	Y	The key closes the Reserve window. 0.3.1 kept it open.
+reserve.pack	1	With the pack open the key closes it. 0.3.1 kept the pack open.
+reserve.pack	2	With the pack open the key closes it. 0.3.1 kept the pack open.
+reserve.pack	3	With the pack open the key closes it. 0.3.1 kept the pack open.
+reserve.pack	4	With the pack open the key closes it. 0.3.1 kept the pack open.
+reserve.pack	5	With the pack open the key closes it. 0.3.1 kept the pack open.
+reserve.pack	B	B with the pack open closes it. 0.3.1 kept the pack open.
+reserve.pack	C	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+reserve.pack	F1	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+reserve.pack	F3	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+reserve.pack	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+reserve.pack	Q	With the pack open the key closes it. 0.3.1 kept the pack open.
+reserve.pack	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+reserve.pack	Tab	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+reserve.pack	V	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+reserve.pack	Z	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+reserve.swim	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+reserve.swim	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+reserve.walk.crouch	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+reserve.walk.crouch	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+reserve.walk.first	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+reserve.walk.first	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+reserve.walk.prone	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+reserve.walk.prone	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+reserve.walk.third	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+reserve.walk.third	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+survival.menu	F5	Quick save still works behind the Esc menu, as overview.menu F5 (the test has no profile, so it shows Profile unavailable). 0.3.1 ignored F5 there.
+survival.pack	1	With the pack open the key closes it. 0.3.1 kept the pack open.
+survival.pack	2	With the pack open the key closes it. 0.3.1 kept the pack open.
+survival.pack	3	With the pack open the key closes it. 0.3.1 kept the pack open.
+survival.pack	4	With the pack open the key closes it. 0.3.1 kept the pack open.
+survival.pack	5	With the pack open the key closes it. 0.3.1 kept the pack open.
+survival.pack	B	B with the pack open closes it and lies down but does not go to the rest view at speed 4. 0.3.1 slept: You sleep in the open.
+survival.pack	C	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+survival.pack	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
+survival.pack	F1	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+survival.pack	F3	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+survival.pack	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+survival.pack	Q	With the pack open the key closes it. 0.3.1 kept the pack open.
+survival.pack	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+survival.pack	Tab	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+survival.pack	V	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+survival.pack	X	X does not eat. 0.3.1 ate cooked meat from the pack.
+survival.pack	Z	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
+survival.room	2	Speed 2 and 3 do nothing inside the cabin. 0.3.1 changed the speed.
+survival.room	3	Speed 2 and 3 do nothing inside the cabin. 0.3.1 changed the speed.
+survival.room	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+survival.walk.crouch	B	B sleeps in the open without the rest view at speed 4 (or does nothing while prone). 0.3.1: You sleep in the open.
+survival.walk.crouch	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
+survival.walk.crouch	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+survival.walk.crouch	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+survival.walk.crouch	X	X does not eat. 0.3.1 ate cooked meat from the pack.
+survival.walk.first	B	B sleeps in the open without the rest view at speed 4 (or does nothing while prone). 0.3.1: You sleep in the open.
+survival.walk.first	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
+survival.walk.first	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+survival.walk.first	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+survival.walk.first	X	X does not eat. 0.3.1 ate cooked meat from the pack.
+survival.walk.prone	B	B sleeps in the open without the rest view at speed 4 (or does nothing while prone). 0.3.1: You sleep in the open.
+survival.walk.prone	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
+survival.walk.prone	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+survival.walk.prone	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+survival.walk.prone	X	X does not eat. 0.3.1 ate cooked meat from the pack.
+survival.walk.third	B	B sleeps in the open without the rest view at speed 4 (or does nothing while prone). 0.3.1: You sleep in the open.
+survival.walk.third	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
+survival.walk.third	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
+survival.walk.third	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
+survival.walk.third	X	X does not eat. 0.3.1 ate cooked meat from the pack.

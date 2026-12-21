@@ -1,0 +1,2459 @@
+{
+  "version": 1,
+  "species": [
+    {
+      "id": "edmontosaurus",
+      "name": "Edmontosaurus",
+      "diet": "herbivore",
+      "model": "hadrosaur",
+      "cost": 6000,
+      "wow": 1.0,
+      "scale": 1.1,
+      "bulk": 1.0,
+      "rarity": 1.0,
+      "fossils": 6,
+      "color": [
+        0.62,
+        0.52,
+        0.36
+      ],
+      "color2": [
+        0.85,
+        0.78,
+        0.6
+      ],
+      "walk_speed": 2.2,
+      "run_speed": 6.0,
+      "mass": 7000,
+      "food": 130,
+      "meal": 0.75,
+      "thirst_rate": 0.0038461538461538464,
+      "health": 300.0,
+      "attack": 0.0,
+      "defense": 0.0,
+      "space": 50,
+      "social": [
+        2,
+        8
+      ],
+      "forest": 0.125,
+      "aggression": 0.1,
+      "wade": 0.14,
+      "desc": "A gentle duck-billed herd animal. Easy to keep, likes company and some tree cover."
+    },
+    {
+      "id": "deinonychus",
+      "name": "Deinonychus",
+      "diet": "carnivore",
+      "model": "raptor",
+      "cost": 9000,
+      "wow": 1.5,
+      "scale": 0.42,
+      "bulk": 0.5,
+      "rarity": 1.3,
+      "fossils": 10,
+      "color": [
+        0.4,
+        0.36,
+        0.3
+      ],
+      "color2": [
+        0.75,
+        0.3,
+        0.2
+      ],
+      "walk_speed": 2.6,
+      "run_speed": 9.0,
+      "mass": 100,
+      "food": 3,
+      "meal": 4.0,
+      "thirst_rate": 0.0038461538461538464,
+      "health": 90.0,
+      "attack": 16.0,
+      "defense": 0.0,
+      "space": 35,
+      "social": [
+        2,
+        6
+      ],
+      "forest": 0.1,
+      "aggression": 0.7,
+      "desc": "A small, fast carnivore that hunts in packs. Unhappy alone, and quick to test the fences."
+    },
+    {
+      "id": "thescelosaurus",
+      "name": "Thescelosaurus",
+      "diet": "herbivore",
+      "model": "thescelosaur",
+      "cost": 7000,
+      "wow": 1.1,
+      "scale": 1.0,
+      "bulk": 0.6,
+      "rarity": 0.8,
+      "fossils": 4,
+      "color": [
+        0.45,
+        0.47,
+        0.3
+      ],
+      "color2": [
+        0.8,
+        0.72,
+        0.52
+      ],
+      "walk_speed": 2.4,
+      "run_speed": 8.0,
+      "mass": 300,
+      "food": 12,
+      "meal": 0.75,
+      "thirst_rate": 0.0038461538461538464,
+      "health": 70.0,
+      "attack": 0.0,
+      "defense": 0.0,
+      "space": 30,
+      "social": [
+        3,
+        10
+      ],
+      "forest": 0.2,
+      "aggression": 0.1,
+      "desc": "A small, quick herbivore that lives in groups and breeds fast. Its only defense is speed. A favorite meal of every carnivore."
+    },
+    {
+      "id": "deinosuchus",
+      "name": "Deinosuchus",
+      "diet": "carnivore",
+      "model": "crocodilian",
+      "cost": 12000,
+      "wow": 2.9,
+      "scale": 1.0,
+      "bulk": 1.5,
+      "rarity": 1.6,
+      "fossils": 12,
+      "color": [
+        0.33,
+        0.36,
+        0.25
+      ],
+      "color2": [
+        0.8,
+        0.76,
+        0.58
+      ],
+      "walk_speed": 1.5,
+      "run_speed": 5.0,
+      "mass": 8500,
+      "food": 40,
+      "meal": 3.0,
+      "thirst_rate": 0.004545454545454545,
+      "health": 460.0,
+      "attack": 70.0,
+      "defense": 8.0,
+      "space": 110,
+      "social": [
+        1,
+        3
+      ],
+      "forest": 0.0,
+      "aggression": 0.45,
+      "shore": true,
+      "aquatic": true,
+      "ambush": true,
+      "float": 1.7,
+      "desc": "A giant alligator relative, 12 m long. It lies low in the water and lunges at prey that comes to the bank. It also catches fish. Needs at least 192 m² of enclosed water, and is happiest with 480 m²."
+    },
+    {
+      "id": "stegosaurus",
+      "name": "Stegosaurus",
+      "diet": "herbivore",
+      "model": "stegosaur",
+      "cost": 11000,
+      "wow": 1.6,
+      "scale": 1.04,
+      "bulk": 1.1,
+      "rarity": 1.2,
+      "fossils": 8,
+      "color": [
+        0.42,
+        0.5,
+        0.38
+      ],
+      "color2": [
+        0.85,
+        0.5,
+        0.25
+      ],
+      "walk_speed": 1.8,
+      "run_speed": 4.5,
+      "mass": 6900,
+      "food": 110,
+      "meal": 0.75,
+      "thirst_rate": 0.003703703703703704,
+      "health": 360.0,
+      "attack": 0.0,
+      "defense": 20.0,
+      "space": 55,
+      "social": [
+        1,
+        6
+      ],
+      "forest": 0.15,
+      "aggression": 0.2,
+      "desc": "A plated browser with a spiked tail. Slow, but dangerous to attack. Loves forest."
+    },
+    {
+      "id": "allosaurus",
+      "name": "Allosaurus",
+      "diet": "carnivore",
+      "model": "theropod",
+      "cost": 18000,
+      "wow": 2.5,
+      "scale": 1.02,
+      "bulk": 1.0,
+      "rarity": 1.5,
+      "fossils": 12,
+      "color": [
+        0.56,
+        0.4,
+        0.27
+      ],
+      "color2": [
+        0.82,
+        0.68,
+        0.48
+      ],
+      "walk_speed": 2.5,
+      "run_speed": 7.5,
+      "mass": 4600,
+      "food": 30,
+      "meal": 2.0,
+      "thirst_rate": 0.0038461538461538464,
+      "health": 260.0,
+      "attack": 45.0,
+      "defense": 0.0,
+      "space": 120,
+      "social": [
+        1,
+        3
+      ],
+      "forest": 0.06,
+      "aggression": 0.6,
+      "desc": "A big predator and a star attraction. Keep it fed, and keep the fences strong."
+    },
+    {
+      "id": "ankylosaurus",
+      "name": "Ankylosaurus",
+      "diet": "herbivore",
+      "model": "ankylosaur",
+      "cost": 20000,
+      "wow": 2.3,
+      "scale": 1.07,
+      "bulk": 1.3,
+      "rarity": 1.5,
+      "fossils": 12,
+      "color": [
+        0.62,
+        0.5,
+        0.33
+      ],
+      "color2": [
+        0.5,
+        0.3,
+        0.2
+      ],
+      "walk_speed": 1.7,
+      "run_speed": 4.2,
+      "mass": 8000,
+      "food": 160,
+      "meal": 0.75,
+      "thirst_rate": 0.0038461538461538464,
+      "health": 440.0,
+      "attack": 0.0,
+      "defense": 34.0,
+      "space": 60,
+      "social": [
+        1,
+        4
+      ],
+      "forest": 0.1,
+      "aggression": 0.25,
+      "desc": "A living tank with a bone club on its tail. No animal in the park is harder to bring down."
+    },
+    {
+      "id": "triceratops",
+      "name": "Triceratops",
+      "diet": "herbivore",
+      "model": "ceratopsian",
+      "cost": 22000,
+      "wow": 1.8,
+      "scale": 1.02,
+      "bulk": 1.2,
+      "rarity": 1.0,
+      "fossils": 8,
+      "color": [
+        0.5,
+        0.47,
+        0.4
+      ],
+      "color2": [
+        0.8,
+        0.62,
+        0.4
+      ],
+      "walk_speed": 2.0,
+      "run_speed": 5.5,
+      "mass": 10000,
+      "food": 190,
+      "meal": 0.75,
+      "thirst_rate": 0.0038461538461538464,
+      "health": 420.0,
+      "attack": 0.0,
+      "defense": 28.0,
+      "space": 60,
+      "social": [
+        1,
+        5
+      ],
+      "forest": 0.075,
+      "aggression": 0.3,
+      "desc": "A horned tank. Stands its ground and fights back against predators."
+    },
+    {
+      "id": "quetzalcoatlus",
+      "name": "Quetzalcoatlus",
+      "diet": "carnivore",
+      "model": "pterosaur",
+      "cost": 24000,
+      "wow": 3.0,
+      "scale": 1.0,
+      "bulk": 0.8,
+      "rarity": 1.4,
+      "fossils": 9,
+      "color": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "color2": [
+        0.55,
+        0.25,
+        0.22
+      ],
+      "walk_speed": 2.2,
+      "run_speed": 6.0,
+      "mass": 250,
+      "food": 11,
+      "meal": 2.0,
+      "thirst_rate": 0.004166666666666667,
+      "health": 160.0,
+      "attack": 22.0,
+      "defense": 4.0,
+      "space": 90,
+      "social": [
+        1,
+        4
+      ],
+      "forest": 0.0,
+      "aggression": 0.3,
+      "shore": true,
+      "fisher": true,
+      "flies": true,
+      "desc": "A giant pterosaur as tall as a giraffe, with a wingspan of 10 m. It stalks small animals on foot, takes carcasses and catches fish from the shore. With no meat in its exhibit it flies out to hunt wild goats and pigs and carries the kill home. Raised by hand and fitted with a tracking collar, it flies home to its exhibit's water. Keep fish in that water. A hungry one, or one caught in a storm, can stray, and rangers bring it back."
+    },
+    {
+      "id": "brachiosaurus",
+      "name": "Brachiosaurus",
+      "diet": "herbivore",
+      "model": "sauropod",
+      "cost": 26000,
+      "wow": 3.2,
+      "scale": 1.25,
+      "bulk": 2.2,
+      "rarity": 1.8,
+      "fossils": 14,
+      "color": [
+        0.5,
+        0.53,
+        0.5
+      ],
+      "color2": [
+        0.75,
+        0.74,
+        0.65
+      ],
+      "walk_speed": 2.0,
+      "run_speed": 3.5,
+      "mass": 46900,
+      "food": 500,
+      "meal": 0.6,
+      "thirst_rate": 0.004166666666666667,
+      "health": 900.0,
+      "attack": 0.0,
+      "defense": 18.0,
+      "space": 130,
+      "social": [
+        1,
+        4
+      ],
+      "forest": 0.15,
+      "aggression": 0.15,
+      "security": 1,
+      "wade": 0.12,
+      "desc": "A towering giant and a huge draw. Needs lots of room, lots of food and high-security fences."
+    },
+    {
+      "id": "spinosaurus",
+      "name": "Spinosaurus",
+      "diet": "carnivore",
+      "model": "spinosaur",
+      "cost": 30000,
+      "wow": 3.8,
+      "scale": 1.02,
+      "bulk": 1.4,
+      "rarity": 2.0,
+      "fossils": 16,
+      "color": [
+        0.35,
+        0.41,
+        0.4
+      ],
+      "color2": [
+        0.86,
+        0.48,
+        0.2
+      ],
+      "walk_speed": 2.2,
+      "run_speed": 6.0,
+      "mass": 7400,
+      "food": 70,
+      "meal": 2.0,
+      "thirst_rate": 0.004545454545454545,
+      "health": 420.0,
+      "attack": 60.0,
+      "defense": 0.0,
+      "space": 150,
+      "social": [
+        1,
+        2
+      ],
+      "forest": 0.025,
+      "aggression": 0.5,
+      "shore": true,
+      "aquatic": true,
+      "security": 1,
+      "desc": "A sail-backed river giant, longer than any other carnivore. It swims and catches fish. Needs high-security fences and at least 192 m² of enclosed water, and is happiest with 480 m²."
+    },
+    {
+      "id": "tyrannosaurus",
+      "name": "Tyrannosaurus",
+      "diet": "carnivore",
+      "model": "tyrannosaur",
+      "cost": 34000,
+      "wow": 4.2,
+      "scale": 1.08,
+      "bulk": 1.5,
+      "rarity": 2.2,
+      "fossils": 16,
+      "color": [
+        0.37,
+        0.31,
+        0.22
+      ],
+      "color2": [
+        0.72,
+        0.64,
+        0.48
+      ],
+      "walk_speed": 2.6,
+      "run_speed": 7.0,
+      "mass": 9200,
+      "food": 75,
+      "meal": 2.0,
+      "thirst_rate": 0.0038461538461538464,
+      "health": 480.0,
+      "attack": 80.0,
+      "defense": 0.0,
+      "space": 170,
+      "social": [
+        1,
+        2
+      ],
+      "forest": 0.05,
+      "aggression": 0.8,
+      "security": 1,
+      "desc": "The park's greatest draw and its greatest danger. Needs a huge enclosure and high-security fences."
+    }
+  ],
+  "buildings": [
+    {
+      "id": "entrance",
+      "name": "Welcome Center",
+      "kind": "entrance",
+      "cost": 0,
+      "upkeep": 0,
+      "size": [
+        5,
+        6
+      ],
+      "color": [
+        0.55,
+        0.42,
+        0.3
+      ],
+      "desc": "Where guests arrive and leave."
+    },
+    {
+      "id": "entrance_small",
+      "name": "Park Entrance",
+      "kind": "entrance",
+      "cost": 0,
+      "upkeep": 0,
+      "hidden": true,
+      "size": [
+        3,
+        2
+      ],
+      "color": [
+        0.55,
+        0.42,
+        0.3
+      ],
+      "desc": "Where guests arrive and leave."
+    },
+    {
+      "id": "food_stand",
+      "name": "Food Stand",
+      "kind": "shop",
+      "serves": "hunger",
+      "price": 24,
+      "cost": 2500,
+      "upkeep": 150,
+      "unit_cost": 12.0,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.85,
+        0.42,
+        0.2
+      ],
+      "desc": "Feeds hungry guests and earns money. Must face a path."
+    },
+    {
+      "id": "restroom",
+      "name": "Restrooms",
+      "kind": "shop",
+      "serves": "bladder",
+      "price": 0,
+      "cost": 1500,
+      "upkeep": 120,
+      "unit_cost": 0.4,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.3,
+        0.52,
+        0.78
+      ],
+      "desc": "Guests get unhappy without one. Must face a path."
+    },
+    {
+      "id": "first_aid",
+      "name": "First Aid Clinic",
+      "kind": "clinic",
+      "serves": "first_aid",
+      "salaries": 350,
+      "cost": 4000,
+      "upkeep": 200,
+      "size": [
+        3,
+        2
+      ],
+      "color": [
+        0.2,
+        0.55,
+        0.38
+      ],
+      "desc": "A paramedic in a buggy treats guests who fall ill or are hurt within about 180 m and brings serious cases here. Guests left without help think much worse of the park. Must face a path."
+    },
+    {
+      "id": "helipad",
+      "name": "Helipad",
+      "kind": "helipad",
+      "salaries": 400,
+      "cost": 22000,
+      "upkeep": 500,
+      "size": [
+        4,
+        4
+      ],
+      "color": [
+        0.9,
+        0.55,
+        0.15
+      ],
+      "desc": "The park's helicopter flies seriously ill or injured guests to your First Aid Clinic or the mainland from anywhere in the park. Its ranger darts loose dinosaurs from the air and it lifts them home. Only a helicopter can move a sleeping dinosaur. On its pad you can fly it yourself (select it, or walk up and press E) and do its work with E."
+    },
+    {
+      "id": "souvenir_shop",
+      "name": "Souvenir Shop",
+      "kind": "shop",
+      "serves": "souvenir",
+      "cost": 3500,
+      "upkeep": 220,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.7,
+        0.35,
+        0.65
+      ],
+      "desc": "Sells postcards, key chains, T-shirts, plush dinosaurs, field guides and fossil casts. Excited guests come in to look, and many buy. Must face a path.",
+      "items": [
+        {
+          "id": "postcards",
+          "name": "Postcards",
+          "price": 8,
+          "cost": 2.0,
+          "age": [
+            0.3,
+            0.8,
+            1.3
+          ],
+          "tourist": 0.3,
+          "taste": {
+            "nature": 0.4,
+            "learner": 0.2
+          }
+        },
+        {
+          "id": "keychain",
+          "name": "Key chain",
+          "price": 18,
+          "cost": 6.0,
+          "age": [
+            0.9,
+            0.7,
+            0.3
+          ],
+          "taste": {
+            "thrill": 0.3
+          }
+        },
+        {
+          "id": "tshirt",
+          "name": "T-shirt",
+          "price": 55,
+          "cost": 22.0,
+          "age": [
+            0.5,
+            1.0,
+            0.4
+          ],
+          "tourist": 0.2,
+          "taste": {
+            "thrill": 0.5
+          }
+        },
+        {
+          "id": "plush",
+          "name": "Plush dinosaur",
+          "price": 50,
+          "cost": 22.0,
+          "age": [
+            2.0,
+            0.3,
+            0.5
+          ],
+          "taste": {
+            "family": 0.8
+          }
+        },
+        {
+          "id": "guide",
+          "name": "Field guide",
+          "price": 40,
+          "cost": 16.0,
+          "age": [
+            0.3,
+            0.6,
+            1.0
+          ],
+          "taste": {
+            "learner": 0.9,
+            "nature": 0.4
+          }
+        },
+        {
+          "id": "fossil",
+          "name": "Fossil cast",
+          "price": 100,
+          "cost": 55.0,
+          "age": [
+            0.3,
+            0.5,
+            0.6
+          ],
+          "tourist": 0.3,
+          "taste": {
+            "learner": 0.5,
+            "thrill": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "id": "drinks_stand",
+      "name": "Drinks Stand",
+      "kind": "shop",
+      "serves": "thirst",
+      "price": 12,
+      "cost": 1800,
+      "upkeep": 100,
+      "unit_cost": 4.0,
+      "size": [
+        1,
+        1
+      ],
+      "color": [
+        0.3,
+        0.7,
+        0.85
+      ],
+      "desc": "Sells cold drinks to thirsty guests. Must face a path."
+    },
+    {
+      "id": "restaurant",
+      "name": "Restaurant",
+      "kind": "shop",
+      "serves": "meal",
+      "price": 60,
+      "also": [
+        "bladder"
+      ],
+      "cost": 7000,
+      "upkeep": 800,
+      "unit_cost": 39.0,
+      "size": [
+        3,
+        2
+      ],
+      "color": [
+        0.75,
+        0.25,
+        0.22
+      ],
+      "desc": "A sit-down meal that feeds guests, quenches thirst and rests tired feet. Any guest can use its restrooms. Must face a path."
+    },
+    {
+      "id": "picnic_area",
+      "name": "Picnic Area",
+      "kind": "rest",
+      "any_side": true,
+      "serves": "rest",
+      "price": 0,
+      "cost": 800,
+      "upkeep": 40,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.55,
+        0.38,
+        0.22
+      ],
+      "desc": "Benches and tables where tired guests sit down for free. Must touch a path."
+    },
+    {
+      "id": "garden",
+      "name": "Fountain Garden",
+      "kind": "decor",
+      "scenery": "garden",
+      "tend": true,
+      "cost": 1200,
+      "upkeep": 60,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.85,
+        0.4,
+        0.6
+      ],
+      "desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must face a path. The mouse wheel switches to the 9 x 9 Grand Garden."
+    },
+    {
+      "id": "grand_garden",
+      "name": "Grand Garden",
+      "kind": "decor",
+      "scenery": "garden",
+      "tend": true,
+      "walks": true,
+      "also": [
+        "rest"
+      ],
+      "cost": 9000,
+      "upkeep": 300,
+      "size": [
+        9,
+        9
+      ],
+      "color": [
+        0.8,
+        0.5,
+        0.7
+      ],
+      "desc": "A large formal garden. A footpath from each side leads to a loop around the fountain in the middle, and guests walk through it. Tired guests rest on its benches for free. Landscapers keep it tidy."
+    },
+    {
+      "id": "flower_garden",
+      "name": "Flower Garden",
+      "kind": "decor",
+      "any_side": true,
+      "scenery": "garden",
+      "tend": true,
+      "cost": 2400,
+      "upkeep": 100,
+      "size": [
+        3,
+        3
+      ],
+      "color": [
+        0.9,
+        0.5,
+        0.3
+      ],
+      "desc": "Formal flower beds around a sundial. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it tidy. Must touch a path."
+    },
+    {
+      "id": "topiary",
+      "name": "Topiary Garden",
+      "kind": "decor",
+      "scenery": "garden",
+      "tend": true,
+      "cost": 1800,
+      "upkeep": 80,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.3,
+        0.6,
+        0.3
+      ],
+      "desc": "A hedge clipped into a long-necked dinosaur. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it trimmed. Must face a path."
+    },
+    {
+      "id": "statue",
+      "name": "Bronze Statue",
+      "kind": "decor",
+      "scenery": "sculpture",
+      "cost": 3000,
+      "upkeep": 20,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.3,
+        0.45,
+        0.4
+      ],
+      "desc": "A life-size bronze horned dinosaur on a limestone plinth. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must face a path."
+    },
+    {
+      "id": "fossil_display",
+      "name": "Fossil Display",
+      "kind": "decor",
+      "scenery": "sculpture",
+      "cost": 2200,
+      "upkeep": 20,
+      "size": [
+        2,
+        1
+      ],
+      "color": [
+        0.85,
+        0.75,
+        0.5
+      ],
+      "desc": "A limestone slab with a fossil skeleton, under its own little roof. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must face a path."
+    },
+    {
+      "id": "egg_sculpture",
+      "name": "Egg Sculpture",
+      "kind": "decor",
+      "any_side": true,
+      "scenery": "sculpture",
+      "hidden": true,
+      "cost": 900,
+      "upkeep": 10,
+      "size": [
+        1,
+        1
+      ],
+      "color": [
+        0.9,
+        0.87,
+        0.75
+      ],
+      "desc": "Three giant stone eggs in a nest. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path."
+    },
+    {
+      "id": "gazebo",
+      "name": "Gazebo",
+      "kind": "rest",
+      "any_side": true,
+      "serves": "rest",
+      "price": 0,
+      "scenery": "gazebo",
+      "cost": 1600,
+      "upkeep": 50,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.5,
+        0.62,
+        0.5
+      ],
+      "desc": "A timber pavilion with benches where tired guests sit down for free. It counts as a decoration too. Must touch a path."
+    },
+    {
+      "id": "dig_pit",
+      "name": "Fossil Dig Pit",
+      "kind": "play",
+      "serves": "play",
+      "price": 0,
+      "play": "dig_pit",
+      "cost": 1800,
+      "upkeep": 40,
+      "unit_cost": 0.5,
+      "size": [
+        3,
+        3
+      ],
+      "color": [
+        0.88,
+        0.78,
+        0.55
+      ],
+      "desc": "A sand pit where children dig up plaster bones. Free. Children who play here enjoy the visit more, and so do the adults with them. Must face a path."
+    },
+    {
+      "id": "playground",
+      "name": "Dinosaur Playground",
+      "kind": "play",
+      "serves": "play",
+      "price": 0,
+      "play": "playground",
+      "cost": 3200,
+      "upkeep": 90,
+      "size": [
+        3,
+        3
+      ],
+      "color": [
+        0.45,
+        0.68,
+        0.4
+      ],
+      "desc": "A long-necked dinosaur slide and a rib-cage climbing frame. Free. Children who play here enjoy the visit more, and so do the adults with them. Must face a path."
+    },
+    {
+      "id": "fossil_museum",
+      "name": "Fossil Museum",
+      "kind": "attraction",
+      "serves": "museum",
+      "price": 30,
+      "cost": 12000,
+      "upkeep": 400,
+      "unit_cost": 3.0,
+      "size": [
+        3,
+        3
+      ],
+      "color": [
+        0.8,
+        0.72,
+        0.55
+      ],
+      "desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must face a path."
+    },
+    {
+      "id": "resort",
+      "name": "Resort Hotel",
+      "kind": "resort",
+      "serves": "room",
+      "price": 250,
+      "rooms": 48,
+      "also": [
+        "meal",
+        "bladder",
+        "rest"
+      ],
+      "meal_price": 60,
+      "cost": 90000,
+      "upkeep": 3500,
+      "unit_cost": 70.0,
+      "meal_cost": 39.0,
+      "salaries": 2000,
+      "size": [
+        8,
+        6
+      ],
+      "color": [
+        0.35,
+        0.55,
+        0.7
+      ],
+      "desc": "A grand hotel with 48 rooms around a pool. Parties pay per night, and happy guests stay several days. Any guest can eat, rest, use the restrooms and shelter from storms here. Must face a path."
+    },
+    {
+      "id": "viewing_platform",
+      "name": "Viewing Platform",
+      "kind": "viewing",
+      "cost": 1200,
+      "upkeep": 80,
+      "size": [
+        1,
+        1
+      ],
+      "color": [
+        0.6,
+        0.45,
+        0.3
+      ],
+      "desc": "Guests on the path beside it enjoy dinosaurs twice as much. Must face a path."
+    },
+    {
+      "id": "viewing_tower",
+      "name": "Viewing Tower",
+      "kind": "tower",
+      "any_side": true,
+      "serves": "view",
+      "view": {
+        "range": 70.0,
+        "bonus": 2.5,
+        "height": 10.15,
+        "time": 15.0
+      },
+      "cost": 9000,
+      "upkeep": 240,
+      "size": [
+        3,
+        3
+      ],
+      "color": [
+        0.35,
+        0.55,
+        0.6
+      ],
+      "desc": "Stairs up to a roofed deck 9 m high. Guests see dinosaurs up to 70 m away and enjoy them 2.5 times as much. Must touch a path."
+    },
+    {
+      "id": "viewing_dome",
+      "name": "Viewing Dome",
+      "kind": "dome",
+      "cost": 15000,
+      "upkeep": 400,
+      "size": [
+        3,
+        3
+      ],
+      "color": [
+        0.55,
+        0.7,
+        0.75
+      ],
+      "desc": "A glass dome inside an enclosure, reached by tunnel from an entrance outside the fence. Place the entrance facing a path first, then the dome within 30 tiles. Guests see the animals face to face, three times as thrilling. The price includes the entrance."
+    },
+    {
+      "id": "dome_entrance",
+      "name": "Dome Entrance",
+      "kind": "dome_entrance",
+      "serves": "view",
+      "view": {
+        "range": 40.0,
+        "bonus": 3.0,
+        "height": 1.8,
+        "time": 20.0
+      },
+      "cost": 2500,
+      "upkeep": 80,
+      "size": [
+        1,
+        2
+      ],
+      "color": [
+        0.55,
+        0.7,
+        0.75
+      ],
+      "desc": "Stairs down to the tunnel that leads to the nearest Viewing Dome (within 30 tiles). Must face a path."
+    },
+    {
+      "id": "shelter",
+      "name": "Storm Shelter",
+      "kind": "shelter",
+      "cost": 1500,
+      "upkeep": 60,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.35,
+        0.5,
+        0.4
+      ],
+      "desc": "Keeps nearby guests happy during storms. Must face a path."
+    },
+    {
+      "id": "tour_station",
+      "name": "Safari Tour Station",
+      "kind": "tour",
+      "serves": "tour",
+      "price": 50,
+      "cost": 5000,
+      "upkeep": 400,
+      "unit_cost": 8.0,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.9,
+        0.7,
+        0.2
+      ],
+      "desc": "Runs jeep tours along tour track, even through enclosures. Must face a path and touch tour track."
+    },
+    {
+      "id": "balloon_field",
+      "name": "Balloon Ride",
+      "kind": "attraction",
+      "serves": "view",
+      "price": 60,
+      "view": {
+        "range": 95.0,
+        "bonus": 2.5,
+        "height": 28.0,
+        "time": 60.0
+      },
+      "balloon": {
+        "parties": 3,
+        "altitude": 28.0
+      },
+      "cost": 14000,
+      "upkeep": 220,
+      "unit_cost": 15.0,
+      "salaries": 500,
+      "size": [
+        4,
+        4
+      ],
+      "color": [
+        0.8,
+        0.3,
+        0.2
+      ],
+      "desc": "A hot air balloon lifts up to 3 parties 28 m up and drifts over the nearest dinosaurs. Guests see animals up to 95 m away, 2.5 times as thrilling. Ticket per person. Must face a path."
+    },
+    {
+      "id": "herbivore_feeder",
+      "name": "Herbivore Feeder",
+      "kind": "feeder",
+      "diet": "herbivore",
+      "cost": 1500,
+      "upkeep": 240,
+      "size": [
+        1,
+        1
+      ],
+      "color": [
+        0.85,
+        0.75,
+        0.3
+      ],
+      "desc": "Feeds herbivores in the same enclosure."
+    },
+    {
+      "id": "carnivore_feeder",
+      "name": "Livestock Feeder",
+      "kind": "feeder",
+      "diet": "carnivore",
+      "cost": 2500,
+      "upkeep": 0,
+      "unit_cost": 200.0,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.5,
+        0.3,
+        0.25
+      ],
+      "desc": "Switched on, a lift cage brings up a live goat or pig four times a day for hungry carnivores to hunt. A goat is 45 kg of meat, a pig 90. In an enclosure it pauses when there are enough. Uneaten animals form herds, graze, drink and breed, so switch it off when there are enough."
+    },
+    {
+      "id": "fossil_lab",
+      "name": "Fossil Lab",
+      "kind": "lab",
+      "cost": 15000,
+      "upkeep": 800,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.75,
+        0.8,
+        0.85
+      ],
+      "desc": "Turns fossils into genome progress and houses the head paleontologist's team, which runs the studies. More labs decode faster, and up to five speed up the studies."
+    },
+    {
+      "id": "hatchery",
+      "name": "Hatchery",
+      "kind": "hatchery",
+      "cost": 10000,
+      "upkeep": 800,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.85,
+        0.85,
+        0.7
+      ],
+      "desc": "Incubates dinosaur eggs, two at a time."
+    },
+    {
+      "id": "rd_workshop",
+      "name": "R&D Workshop",
+      "kind": "rd",
+      "unique": true,
+      "cost": 18000,
+      "upkeep": 800,
+      "size": [
+        3,
+        2
+      ],
+      "color": [
+        0.2,
+        0.5,
+        0.62
+      ],
+      "desc": "A second engineering team. Two park development projects run at once (Engineering window). One per park."
+    },
+    {
+      "id": "ranger_station",
+      "name": "Ranger Station",
+      "kind": "ranger",
+      "salaries": 400,
+      "cost": 6000,
+      "upkeep": 300,
+      "size": [
+        5,
+        3
+      ],
+      "color": [
+        0.3,
+        0.45,
+        0.3
+      ],
+      "garage": {
+        "bays": [
+          [
+            -2.985,
+            0.25
+          ],
+          [
+            -0.205,
+            0.25
+          ]
+        ],
+        "door": 2.9,
+        "width": 2.5,
+        "vehicle": 2.1,
+        "length": 4.2,
+        "inside": [
+          -4.6,
+          1.25,
+          -2.6,
+          2.8
+        ],
+        "kit": "ranger"
+      },
+      "desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones. The jeeps wait in the garage, which opens on the front."
+    },
+    {
+      "id": "ranger_station_small",
+      "name": "Ranger Station",
+      "kind": "ranger",
+      "salaries": 400,
+      "hidden": true,
+      "cost": 6000,
+      "upkeep": 300,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.3,
+        0.45,
+        0.3
+      ],
+      "desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones. This old station has no garage, so the jeeps park outside."
+    },
+    {
+      "id": "cleaning_hut",
+      "name": "Cleaning Hut",
+      "kind": "cleaning",
+      "salaries": 160,
+      "cost": 2000,
+      "upkeep": 100,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.35,
+        0.6,
+        0.85
+      ],
+      "desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner handles 80 more. Beyond that, guests start dropping litter. Cleaners sweep up whatever is dropped, wherever it lies. Must face a path."
+    },
+    {
+      "id": "bus_depot",
+      "name": "Bus Depot",
+      "kind": "bus_depot",
+      "salaries": 240,
+      "cost": 6000,
+      "upkeep": 300,
+      "size": [
+        4,
+        2
+      ],
+      "color": [
+        0.2,
+        0.45,
+        0.75
+      ],
+      "desc": "Houses two park buses that run a line round the Bus Stops nearest it (build at least two), so guests and staff can reach the far side of a big park. Lines meet at a shared stop, where riders change. A bus never crosses a fence. Must face a road."
+    },
+    {
+      "id": "bus_stop",
+      "name": "Bus Stop",
+      "kind": "bus_stop",
+      "cost": 400,
+      "upkeep": 20,
+      "size": [
+        2,
+        1
+      ],
+      "color": [
+        0.2,
+        0.45,
+        0.75
+      ],
+      "desc": "Where guests and staff catch the park bus. Build two or more, each facing a road with a path beside it, and a Bus Depot. Guests take the bus when it saves them a long walk."
+    },
+    {
+      "id": "maintenance",
+      "name": "Maintenance Workshop",
+      "kind": "maintenance",
+      "salaries": 300,
+      "cost": 5000,
+      "upkeep": 300,
+      "size": [
+        5,
+        3
+      ],
+      "color": [
+        0.85,
+        0.55,
+        0.15
+      ],
+      "garage": {
+        "bays": [
+          [
+            -2.69,
+            0.15
+          ],
+          [
+            0.53,
+            0.15
+          ]
+        ],
+        "door": 2.9,
+        "width": 2.6,
+        "vehicle": 2.2,
+        "length": 4.9,
+        "inside": [
+          -4.55,
+          2.1,
+          -2.6,
+          2.85
+        ],
+        "kit": "workshop"
+      },
+      "desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours. The trucks wait in the garage, which opens on the front."
+    },
+    {
+      "id": "maintenance_small",
+      "name": "Maintenance Workshop",
+      "kind": "maintenance",
+      "salaries": 300,
+      "hidden": true,
+      "cost": 5000,
+      "upkeep": 300,
+      "size": [
+        3,
+        2
+      ],
+      "color": [
+        0.85,
+        0.55,
+        0.15
+      ],
+      "desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours. This old workshop has no garage, so the trucks park outside."
+    },
+    {
+      "id": "landscaping_shed",
+      "name": "Landscaping Shed",
+      "kind": "landscaping",
+      "salaries": 160,
+      "cost": 2500,
+      "upkeep": 120,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.36,
+        0.56,
+        0.26
+      ],
+      "desc": "Two landscapers mow the grass along the paths and tend the gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Needs no path."
+    },
+    {
+      "id": "guest_office",
+      "name": "Guest Services Office",
+      "kind": "guest_services",
+      "salaries": 200,
+      "cost": 3000,
+      "upkeep": 160,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.25,
+        0.5,
+        0.72
+      ],
+      "desc": "Two staff survey guests and write the Feedback report: what guests think and where the park loses stars. Without one you see only the rating. Must face a path."
+    },
+    {
+      "id": "security_post",
+      "name": "Security Post",
+      "kind": "security",
+      "salaries": 360,
+      "cost": 4000,
+      "upkeep": 160,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.22,
+        0.3,
+        0.5
+      ],
+      "desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum on their rounds. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must face a path."
+    },
+    {
+      "id": "camp_cabin",
+      "name": "Cabin",
+      "kind": "hut",
+      "cost": 0,
+      "upkeep": 0,
+      "hidden": true,
+      "size": [
+        2,
+        2
+      ],
+      "color": [
+        0.5,
+        0.4,
+        0.3
+      ],
+      "desc": "Your own cabin in the reserve, built from felled trees. Sleep safe on its cot and keep food and wood in its locker."
+    },
+    {
+      "id": "ruin_lab",
+      "name": "Old Laboratory",
+      "kind": "ruin",
+      "cost": 0,
+      "upkeep": 0,
+      "hidden": true,
+      "size": [
+        5,
+        3
+      ],
+      "color": [
+        0.6,
+        0.6,
+        0.5
+      ],
+      "desc": "A field laboratory of the old research station, empty for decades."
+    },
+    {
+      "id": "ruin_bunkhouse",
+      "name": "Old Bunkhouse",
+      "kind": "ruin",
+      "cost": 0,
+      "upkeep": 0,
+      "hidden": true,
+      "size": [
+        6,
+        3
+      ],
+      "color": [
+        0.5,
+        0.6,
+        0.5
+      ],
+      "desc": "Where the old research station's crew slept, empty for decades."
+    },
+    {
+      "id": "ruin_relay",
+      "name": "Radio Relay",
+      "kind": "ruin",
+      "cost": 0,
+      "upkeep": 0,
+      "hidden": true,
+      "size": [
+        4,
+        4
+      ],
+      "color": [
+        0.6,
+        0.55,
+        0.5
+      ],
+      "desc": "The old research station's radio relay. Its radio could still reach the mainland."
+    },
+    {
+      "id": "ruin_tank",
+      "name": "Old Water Tower",
+      "kind": "ruin",
+      "cost": 0,
+      "upkeep": 0,
+      "hidden": true,
+      "size": [
+        3,
+        3
+      ],
+      "color": [
+        0.55,
+        0.45,
+        0.4
+      ],
+      "desc": "The old research station's water tower, rusted through."
+    },
+    {
+      "id": "ruin_truck",
+      "name": "Abandoned Truck",
+      "kind": "ruin",
+      "cost": 0,
+      "upkeep": 0,
+      "hidden": true,
+      "size": [
+        2,
+        3
+      ],
+      "color": [
+        0.45,
+        0.5,
+        0.4
+      ],
+      "desc": "A truck of the old research station, left where it stopped."
+    },
+    {
+      "id": "ruin_shed",
+      "name": "Old Storage Shed",
+      "kind": "ruin",
+      "cost": 0,
+      "upkeep": 0,
+      "hidden": true,
+      "size": [
+        3,
+        2
+      ],
+      "color": [
+        0.55,
+        0.55,
+        0.5
+      ],
+      "desc": "A storage shed of the old research station, half fallen in."
+    },
+    {
+      "id": "ruin_garage",
+      "name": "Old Garage",
+      "kind": "ruin",
+      "cost": 0,
+      "upkeep": 0,
+      "hidden": true,
+      "size": [
+        4,
+        4
+      ],
+      "color": [
+        0.55,
+        0.55,
+        0.5
+      ],
+      "desc": "The old research station's motor garage, open on one side."
+    },
+    {
+      "id": "camp_tower",
+      "name": "Lookout",
+      "kind": "lookout",
+      "cost": 0,
+      "upkeep": 0,
+      "hidden": true,
+      "size": [
+        3,
+        3
+      ],
+      "color": [
+        0.5,
+        0.4,
+        0.3
+      ],
+      "desc": "A lookout tower you built from felled trees. Climb it to see far and shoot from the rail. Nothing can reach you up there."
+    },
+    {
+      "id": "billboard",
+      "name": "Billboard",
+      "kind": "billboard",
+      "cost": 2000,
+      "upkeep": 30,
+      "size": [
+        2,
+        1
+      ],
+      "color": [
+        0.45,
+        0.35,
+        0.25
+      ],
+      "desc": "A painted ad for the park. Each billboard brings a few more guests and lifts the park's reputation a little. Every extra one adds less than the last. Needs no path."
+    },
+    {
+      "id": "staff_lodge",
+      "name": "Employee Lodge",
+      "kind": "lodge",
+      "beds": 12,
+      "cost": 8000,
+      "upkeep": 120,
+      "size": [
+        5,
+        4
+      ],
+      "color": [
+        0.9,
+        0.85,
+        0.72
+      ],
+      "desc": "Three floors of apartments that house 12 employees. Each pays $20 a day in rent. Employees with no bed in a lodge take Resort Hotel rooms, two to a room, and pay nothing. With no bed anywhere, each costs $150 a day to bring over from the mainland. Needs no path."
+    },
+    {
+      "id": "park_hq",
+      "name": "Park Headquarters",
+      "kind": "hq",
+      "salaries": 500,
+      "unique": true,
+      "cost": 0,
+      "upkeep": 160,
+      "size": [
+        3,
+        3
+      ],
+      "color": [
+        0.55,
+        0.3,
+        0.22
+      ],
+      "desc": "The park's offices, free from the investors. Dave, your park manager, works here. The park can't open without it. One per park."
+    }
+  ],
+  "dig_sites": [
+    {
+      "id": "ashfall",
+      "name": "Ashfall Badlands",
+      "cost": 4000,
+      "days": 0.4,
+      "finds": [
+        2,
+        3
+      ],
+      "species": [
+        {
+          "id": "deinonychus",
+          "weight": 3
+        },
+        {
+          "id": "thescelosaurus",
+          "weight": 1
+        },
+        {
+          "id": "deinosuchus",
+          "weight": 1
+        },
+        {
+          "id": "edmontosaurus",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "id": "kestrel",
+      "name": "Kestrel Ridge Quarry",
+      "cost": 6000,
+      "days": 0.6,
+      "finds": [
+        2,
+        3
+      ],
+      "species": [
+        {
+          "id": "deinosuchus",
+          "weight": 3
+        },
+        {
+          "id": "stegosaurus",
+          "weight": 2
+        },
+        {
+          "id": "deinonychus",
+          "weight": 1
+        },
+        {
+          "id": "thescelosaurus",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "id": "saltmarsh",
+      "name": "Saltmarsh Flats",
+      "cost": 6000,
+      "days": 0.6,
+      "finds": [
+        2,
+        3
+      ],
+      "species": [
+        {
+          "id": "allosaurus",
+          "weight": 3
+        },
+        {
+          "id": "stegosaurus",
+          "weight": 2
+        },
+        {
+          "id": "triceratops",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "id": "cypressbend",
+      "name": "Cypress Bend Clay Beds",
+      "cost": 8000,
+      "days": 0.8,
+      "finds": [
+        2,
+        4
+      ],
+      "species": [
+        {
+          "id": "ankylosaurus",
+          "weight": 3
+        },
+        {
+          "id": "triceratops",
+          "weight": 3
+        },
+        {
+          "id": "quetzalcoatlus",
+          "weight": 2
+        },
+        {
+          "id": "deinosuchus",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "id": "redmesa",
+      "name": "Red Mesa Basin",
+      "cost": 9000,
+      "days": 0.9,
+      "finds": [
+        2,
+        4
+      ],
+      "species": [
+        {
+          "id": "brachiosaurus",
+          "weight": 3
+        },
+        {
+          "id": "allosaurus",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "amberdelta",
+      "name": "Amber Delta Sandstones",
+      "cost": 12000,
+      "days": 1.1,
+      "finds": [
+        2,
+        4
+      ],
+      "species": [
+        {
+          "id": "spinosaurus",
+          "weight": 3
+        },
+        {
+          "id": "deinonychus",
+          "weight": 1
+        },
+        {
+          "id": "edmontosaurus",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "id": "coldwater",
+      "name": "Coldwater Coulee",
+      "cost": 13000,
+      "days": 1.1,
+      "finds": [
+        2,
+        4
+      ],
+      "species": [
+        {
+          "id": "tyrannosaurus",
+          "weight": 3
+        },
+        {
+          "id": "triceratops",
+          "weight": 1
+        },
+        {
+          "id": "edmontosaurus",
+          "weight": 1
+        }
+      ]
+    }
+  ],
+  "paleo": [
+    {
+      "id": "survey_kestrel",
+      "name": "Survey Kestrel Ridge",
+      "site": "kestrel",
+      "cost": 5000,
+      "days": 1.3,
+      "desc": "Map the quarry's bone beds, cut through an old river channel: Deinosuchus and Stegosaurus, with a few Deinonychus."
+    },
+    {
+      "id": "survey_saltmarsh",
+      "name": "Survey Saltmarsh Flats",
+      "site": "saltmarsh",
+      "cost": 5000,
+      "days": 1.3,
+      "desc": "Find where the tidal flats hold bones: Allosaurus, with some Stegosaurus."
+    },
+    {
+      "id": "field_camp",
+      "name": "Field Camp",
+      "teams": 1,
+      "cost": 13000,
+      "days": 1.9,
+      "needs": [
+        "survey_kestrel"
+      ],
+      "desc": "A permanent camp and a third dig team in the field."
+    },
+    {
+      "id": "embryo_deinonychus",
+      "name": "Raptor Embryology",
+      "species": "deinonychus",
+      "cost": 4000,
+      "days": 0.9,
+      "desc": "The park's second species and its first carnivore: a viable Deinonychus embryo."
+    },
+    {
+      "id": "embryo_thescelosaurus",
+      "name": "Ornithopod Embryology",
+      "species": "thescelosaurus",
+      "cost": 4000,
+      "days": 0.4,
+      "needs": [
+        "embryo_deinonychus"
+      ],
+      "desc": "A small, quick herbivore that breeds fast: a viable Thescelosaurus embryo."
+    },
+    {
+      "id": "embryo_deinosuchus",
+      "name": "Crocodilian Embryology",
+      "species": "deinosuchus",
+      "cost": 5000,
+      "days": 1.2,
+      "needs": [
+        "embryo_thescelosaurus"
+      ],
+      "desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."
+    },
+    {
+      "id": "embryo_stegosaurus",
+      "name": "Stegosaur Embryology",
+      "species": "stegosaurus",
+      "cost": 8000,
+      "days": 1.6,
+      "needs": [
+        "embryo_deinosuchus"
+      ],
+      "desc": "Grow a viable Stegosaurus embryo from the decoded genome."
+    },
+    {
+      "id": "survey_redmesa",
+      "name": "Survey Red Mesa Basin",
+      "site": "redmesa",
+      "cost": 14000,
+      "days": 2.5,
+      "needs": [
+        "survey_kestrel"
+      ],
+      "desc": "A remote basin of giants: Brachiosaurus and Allosaurus."
+    },
+    {
+      "id": "embryo_allosaurus",
+      "name": "Large Theropod Embryology",
+      "species": "allosaurus",
+      "cost": 17000,
+      "days": 2.5,
+      "needs": [
+        "embryo_stegosaurus"
+      ],
+      "desc": "The first big carnivore: a viable Allosaurus embryo."
+    },
+    {
+      "id": "survey_cypressbend",
+      "name": "Survey Cypress Bend",
+      "site": "cypressbend",
+      "cost": 6000,
+      "days": 1.0,
+      "needs": [
+        "survey_saltmarsh"
+      ],
+      "desc": "An old river mouth full of horns and armor: Triceratops, Ankylosaurus and the pterosaur Quetzalcoatlus."
+    },
+    {
+      "id": "embryo_ankylosaurus",
+      "name": "Ankylosaur Embryology",
+      "species": "ankylosaurus",
+      "cost": 12000,
+      "days": 1.8,
+      "needs": [
+        "embryo_allosaurus"
+      ],
+      "desc": "Armor that grows with the animal: a viable Ankylosaurus embryo."
+    },
+    {
+      "id": "embryo_triceratops",
+      "name": "Ceratopsian Embryology",
+      "species": "triceratops",
+      "cost": 13000,
+      "days": 2.0,
+      "needs": [
+        "embryo_ankylosaurus"
+      ],
+      "desc": "Grow a viable Triceratops embryo from the decoded genome."
+    },
+    {
+      "id": "embryo_quetzalcoatlus",
+      "name": "Pterosaur Embryology",
+      "species": "quetzalcoatlus",
+      "cost": 14000,
+      "days": 1.0,
+      "needs": [
+        "embryo_triceratops"
+      ],
+      "desc": "Not a dinosaur but a flying reptile with a wingspan of 10 m: a viable Quetzalcoatlus embryo."
+    },
+    {
+      "id": "embryo_brachiosaurus",
+      "name": "Sauropod Embryology",
+      "species": "brachiosaurus",
+      "cost": 23000,
+      "days": 2.3,
+      "needs": [
+        "embryo_quetzalcoatlus"
+      ],
+      "desc": "An egg for an animal that grows to fifty tons: a viable Brachiosaurus embryo."
+    },
+    {
+      "id": "survey_amberdelta",
+      "name": "Survey Amber Delta",
+      "site": "amberdelta",
+      "cost": 25000,
+      "days": 2.6,
+      "needs": [
+        "survey_saltmarsh",
+        "survey_redmesa"
+      ],
+      "desc": "An old river delta far inland: Spinosaurus."
+    },
+    {
+      "id": "survey_coldwater",
+      "name": "Survey Coldwater Coulee",
+      "site": "coldwater",
+      "cost": 28000,
+      "days": 2.6,
+      "needs": [
+        "survey_amberdelta"
+      ],
+      "desc": "A deep northern coulee: Tyrannosaurus."
+    },
+    {
+      "id": "embryo_spinosaurus",
+      "name": "Spinosaur Embryology",
+      "species": "spinosaurus",
+      "cost": 38000,
+      "days": 2.8,
+      "needs": [
+        "embryo_brachiosaurus"
+      ],
+      "desc": "The strangest carnivore of all: a viable Spinosaurus embryo."
+    },
+    {
+      "id": "embryo_tyrannosaurus",
+      "name": "Tyrannosaur Embryology",
+      "species": "tyrannosaurus",
+      "cost": 42000,
+      "days": 3.2,
+      "needs": [
+        "embryo_spinosaurus"
+      ],
+      "desc": "The tyrant: a viable Tyrannosaurus embryo."
+    }
+  ],
+  "tech": [
+    {
+      "id": "guest_services",
+      "name": "Guest Services",
+      "cost": 4000,
+      "days": 0.25,
+      "unlocks": [
+        "souvenir_shop",
+        "garden",
+        "grand_garden",
+        "flower_garden",
+        "topiary",
+        "statue",
+        "fossil_display",
+        "gazebo",
+        "dig_pit",
+        "playground",
+        "shelter"
+      ],
+      "desc": "Gift shops, gardens, sculptures, play areas and storm shelters for a more comfortable visit."
+    },
+    {
+      "id": "sanitation",
+      "name": "Sanitation",
+      "cost": 3000,
+      "days": 0.2,
+      "unlocks": [
+        "cleaning_hut"
+      ],
+      "desc": "Cleaning crews to keep the paths tidy as the crowds grow."
+    },
+    {
+      "id": "engineering",
+      "name": "Engineering",
+      "cost": 5000,
+      "days": 0.3,
+      "unlocks": [
+        "maintenance",
+        "road",
+        "bridge_foot",
+        "bridge_road"
+      ],
+      "desc": "Mechanics to mend fences and fix broken-down buildings. Also service roads and bridges."
+    },
+    {
+      "id": "catering",
+      "name": "Catering",
+      "cost": 8000,
+      "days": 0.4,
+      "needs": [
+        "guest_services"
+      ],
+      "unlocks": [
+        "restaurant"
+      ],
+      "desc": "Sit-down restaurants: a full meal, a drink and a rest in one stop."
+    },
+    {
+      "id": "safari",
+      "name": "Safari Tours",
+      "cost": 8000,
+      "days": 0.4,
+      "needs": [
+        "engineering"
+      ],
+      "unlocks": [
+        "tour_station",
+        "track"
+      ],
+      "desc": "Jeep tours that drive guests right through the enclosures."
+    },
+    {
+      "id": "exhibits",
+      "name": "Exhibits",
+      "cost": 10000,
+      "days": 0.5,
+      "needs": [
+        "guest_services"
+      ],
+      "unlocks": [
+        "fossil_museum",
+        "viewing_tower"
+      ],
+      "desc": "A fossil museum that thrills guests even in a park with few dinosaurs, and a viewing tower that sees across a whole enclosure."
+    },
+    {
+      "id": "ballooning",
+      "name": "Ballooning",
+      "cost": 9000,
+      "days": 0.4,
+      "needs": [
+        "exhibits"
+      ],
+      "unlocks": [
+        "balloon_field"
+      ],
+      "desc": "Hot air balloon rides: a basketful of guests drifts over the enclosures and sees the animals from above."
+    },
+    {
+      "id": "security",
+      "name": "Security",
+      "cost": 12000,
+      "days": 0.5,
+      "needs": [
+        "engineering"
+      ],
+      "unlocks": [
+        "high_fence",
+        "security_post"
+      ],
+      "desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Also Security Posts, whose guards protect guests when a dinosaur gets out."
+    },
+    {
+      "id": "transit",
+      "name": "Transit",
+      "cost": 10000,
+      "days": 0.5,
+      "needs": [
+        "engineering"
+      ],
+      "unlocks": [
+        "bus_depot",
+        "bus_stop"
+      ],
+      "desc": "A park bus. Guests walk only a few hundred meters a day, so a big park needs one to reach its far side."
+    },
+    {
+      "id": "immersion",
+      "name": "Immersion",
+      "cost": 15000,
+      "days": 0.6,
+      "needs": [
+        "exhibits",
+        "security"
+      ],
+      "unlocks": [
+        "viewing_dome",
+        "dome_entrance"
+      ],
+      "desc": "A glass viewing dome inside an enclosure, reached by tunnel: the most thrilling way to see the animals."
+    },
+    {
+      "id": "hospitality",
+      "name": "Hospitality",
+      "cost": 20000,
+      "days": 0.75,
+      "needs": [
+        "catering"
+      ],
+      "unlocks": [
+        "resort"
+      ],
+      "desc": "A resort hotel where guests stay the night and spend well."
+    },
+    {
+      "id": "medical",
+      "name": "Medical Care",
+      "cost": 3000,
+      "days": 0.2,
+      "unlocks": [
+        "first_aid"
+      ],
+      "desc": "First aid clinics with paramedics, for guests who are taken ill or hurt."
+    },
+    {
+      "id": "air_rescue",
+      "name": "Helicopter",
+      "cost": 15000,
+      "days": 0.5,
+      "needs": [
+        "medical",
+        "engineering"
+      ],
+      "unlocks": [
+        "helipad"
+      ],
+      "desc": "The park's helicopter and its pad. It moves sleeping dinosaurs, flies guests to care and rangers to loose dinosaurs, and you can fly it yourself."
+    }
+  ],
+  "objectives": [
+    {
+      "id": "open",
+      "text": "Open the park: build the Park Entrance (it needs a Park Headquarters and a dinosaur in an exhibit first)",
+      "reward": 0
+    },
+    {
+      "id": "first_dino",
+      "text": "Release your first dinosaur",
+      "reward": 2000
+    },
+    {
+      "id": "guests30",
+      "text": "Have 30 guests in the park at once",
+      "reward": 3000
+    },
+    {
+      "id": "expedition",
+      "text": "Complete a fossil expedition",
+      "reward": 3000
+    },
+    {
+      "id": "tech1",
+      "text": "Finish a park development project (Engineering)",
+      "reward": 3000
+    },
+    {
+      "id": "species3",
+      "text": "Exhibit 3 different species",
+      "reward": 8000
+    },
+    {
+      "id": "rating3",
+      "text": "Reach a park rating of 3.0",
+      "reward": 5000
+    },
+    {
+      "id": "guests100",
+      "text": "Have 100 guests in the park at once",
+      "reward": 10000
+    },
+    {
+      "id": "profit5k",
+      "text": "Earn a daily operating profit of $10,000",
+      "reward": 10000
+    },
+    {
+      "id": "rating45",
+      "text": "Reach a park rating of 4.5",
+      "reward": 15000
+    },
+    {
+      "id": "species6",
+      "text": "Exhibit 6 different species",
+      "reward": 30000
+    },
+    {
+      "id": "species_all",
+      "text": "Exhibit every species",
+      "reward": 40000
+    }
+  ],
+  "rules": [
+    {
+      "id": "money",
+      "modes": 1
+    },
+    {
+      "id": "guests",
+      "modes": 1
+    },
+    {
+      "id": "staff",
+      "modes": 1
+    },
+    {
+      "id": "park_events",
+      "modes": 1
+    },
+    {
+      "id": "advisers",
+      "modes": 1
+    },
+    {
+      "id": "marketing",
+      "modes": 1
+    },
+    {
+      "id": "staff_talk",
+      "modes": 1
+    },
+    {
+      "id": "achievements",
+      "modes": 1
+    },
+    {
+      "id": "story",
+      "modes": 1
+    },
+    {
+      "id": "giant",
+      "modes": 1
+    },
+    {
+      "id": "saving",
+      "modes": 5
+    },
+    {
+      "id": "survival",
+      "modes": 12
+    },
+    {
+      "id": "ailments",
+      "modes": 4
+    },
+    {
+      "id": "kit",
+      "modes": 12
+    },
+    {
+      "id": "stealth",
+      "modes": 12
+    },
+    {
+      "id": "wary",
+      "modes": 12
+    },
+    {
+      "id": "nights",
+      "modes": 12
+    },
+    {
+      "id": "hunts_give_up",
+      "modes": 12
+    },
+    {
+      "id": "wild_build",
+      "modes": 12
+    },
+    {
+      "id": "all_research",
+      "modes": 12
+    },
+    {
+      "id": "outpost",
+      "modes": 4
+    }
+  ],
+  "settings": {
+    "cell": 2.0,
+    "map_sizes": [
+      128,
+      192,
+      256,
+      384,
+      768
+    ],
+    "water_level": 0.0,
+    "day_length": 480.0,
+    "old_day_length": 240.0,
+    "start_money": 250000,
+    "start_fee": 300,
+    "fee_anchor": 300.0,
+    "child_ticket": 0.5,
+    "senior_ticket": 0.75,
+    "concession_shares": [
+      0.0,
+      0.25,
+      0.5,
+      0.75,
+      1.0
+    ],
+    "cost_path": 15,
+    "cost_track": 30,
+    "cost_road": 25,
+    "cost_footbridge": 120,
+    "cost_road_bridge": 200,
+    "cost_track_bridge": 160,
+    "cost_fence": 60,
+    "cost_tree": 25,
+    "cost_giant_tree": 150,
+    "cost_terrain": 10,
+    "cost_grass": 20,
+    "dino_upkeep": 240,
+    "hatch_genome": 0.5,
+    "incubation": 30.0,
+    "grow_days": 1.0,
+    "lab_time": 18.0,
+    "entrance_move_cost": 1000,
+    "second_entrance_cost": 200000,
+    "second_entrance_upkeep": 2000,
+    "entrance_gap": 30,
+    "move_cost": 500,
+    "building_move_share": 0.25,
+    "building_move_least": 250,
+    "treat_cost": 200,
+    "spay_share": 0.05,
+    "sale_share": 0.1,
+    "repair_cost": 30,
+    "fix_cost": 100,
+    "contractor_cost": 600,
+    "tranq_cost": 100,
+    "death_compensation": 5000,
+    "shot_hp": 60.0
+  }
+}

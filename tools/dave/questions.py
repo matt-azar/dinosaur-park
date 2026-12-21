@@ -1,20 +1,17 @@
 """What the player may ask Dave, the park manager, and how they may say it.
 
-`INTENTS` maps each kind of question (an intent; `scripts/dave.gd` has one
-`_a_<intent>` answer function for each) to patterns: "(a|b|)" picks one of
+`INTENTS` maps each kind of question (an intent) to patterns: "(a|b|)" picks one of
 the alternatives (an empty one leaves it out), "{species}", "{building}",
-"{staff}", "{tech}" and "{site}" stand for any of that kind's names in
+"{staff}", "{tech}", "{study}" and "{site}" stand for any of that kind's names in
 `ALIASES`. build.py expands them into the training questions.
 
-`TESTS` and `FRESH` are questions written by hand in other words, never used
-for training: build.py reports how many the trained model gets right. Patterns
-were added after looking at which TESTS failed; FRESH was written afterward
-and is not looked at while tuning, so it is the honest figure. Keep it so: if
-you tune against FRESH, write a new set.
+Keep `TESTS` unchanged for comparisons with earlier models and add regression
+cases to `NEW_TESTS`. Use these two sets for development only. Keep `FRESH`
+and the independent questions in holdout.py separate from tuning.
 
 A new kind of question: an entry here (a dozen patterns, said in as many
-different ways as you can think of), four or more TESTS, an `_a_<intent>`
-function in `scripts/dave.gd`, then run build.py.
+different ways as you can think of), four or more NEW_TESTS, an answer
+in `src/game/advisers/`, then run build.py.
 """
 import random
 import re
@@ -22,30 +19,30 @@ import re
 # What the names in a question stand for: kind -> the game's key -> ways to
 # say it (lower case, no punctuation; a plural "s" is added automatically).
 # Keys are the game's own: Game.SPECIES, Game.BUILDINGS (and the tools a
-# project unlocks), Staff kinds, Game.TECH, Game.DIG_SITES.
+# project unlocks), Staff kinds, Game.TECH, Game.PALEO, Game.DIG_SITES.
 ALIASES = {
     "species": {
-        "edmontosaurus": ["edmontosaurus", "edmonto", "duckbill", "duck bill", "hadrosaur"],
-        "triceratops": ["triceratops", "trike", "three horn"],
+        "edmontosaurus": ["edmontosaurus", "edmonto", "edmontosaur", "duckbill", "duck bill", "hadrosaur"],
+        "triceratops": ["triceratops", "trike", "three horn", "triceratopses"],
         "stegosaurus": ["stegosaurus", "stego", "stegosaur"],
         "brachiosaurus": ["brachiosaurus", "brachio", "brachiosaur", "sauropod", "long neck", "longneck"],
-        "deinonychus": ["deinonychus", "raptor", "deino"],
+        "deinonychus": ["deinonychus", "raptor", "deino", "deinonychuses"],
         "allosaurus": ["allosaurus", "allosaur", "allo"],
-        "deinosuchus": ["deinosuchus", "giant crocodile", "giant alligator", "crocodile", "alligator", "croc", "gator"],
+        "deinosuchus": ["deinosuchus", "giant crocodile", "giant alligator", "crocodile", "alligator", "croc", "gator", "crocodilian"],
         "ankylosaurus": ["ankylosaurus", "ankylosaur", "ankylo", "anky"],
         "thescelosaurus": ["thescelosaurus", "thescelosaur", "thescelo", "thesco"],
-        "quetzalcoatlus": ["quetzalcoatlus", "quetzal", "pterosaur", "pterodactyl", "flyer", "flying reptile"],
+        "quetzalcoatlus": ["quetzalcoatlus", "quetzal", "quetz", "pterosaur", "pterodactyl", "flyer", "flying reptile"],
         "spinosaurus": ["spinosaurus", "spino", "spinosaur"],
         "tyrannosaurus": ["tyrannosaurus", "tyrannosaurus rex", "t rex", "trex", "rex", "tyrannosaur"],
     },
     "building": {
-        "entrance": ["park entrance", "entrance", "front gate", "main gate"],
-        "food_stand": ["food stand", "food stall", "burger stand", "snack stand", "food kiosk"],
+        "entrance": ["welcome center", "park entrance", "entrance", "front gate", "main gate", "park gate", "second gate", "second entrance", "visitor center", "visitors center", "welcome centre"],
+        "food_stand": ["food stand", "food stall", "burger stand", "snack stand", "food kiosk", "snack bar"],
         "restroom": ["restroom", "toilet", "bathroom", "loo", "washroom", "lavatory"],
         "first_aid": ["first aid clinic", "first aid", "clinic", "first aid post", "medical center"],
-        "helipad": ["emergency helipad", "helipad", "helicopter pad", "air ambulance", "helicopter"],
+        "helipad": ["emergency helipad", "helipad", "helicopter pad", "air ambulance", "helicopter", "heli pad", "landing pad"],
         "souvenir_shop": ["souvenir shop", "gift shop", "souvenir stand", "gift store"],
-        "drinks_stand": ["drinks stand", "drink stand", "drinks stall", "drinks kiosk", "juice stand"],
+        "drinks_stand": ["drinks stand", "drink stand", "drinks stall", "drink stall", "drinks kiosk", "juice stand", "drink kiosk"],
         "restaurant": ["restaurant", "diner"],
         "picnic_area": ["picnic area", "picnic spot", "picnic table"],
         "garden": ["fountain garden", "garden", "fountain"],
@@ -56,37 +53,38 @@ ALIASES = {
         "fossil_display": ["fossil display", "fossil slab"],
         "egg_sculpture": ["egg sculpture", "stone eggs", "sculpture"],
         "gazebo": ["gazebo", "pavilion"],
-        "dig_pit": ["fossil dig pit", "dig pit", "sand pit", "sandbox", "sandpit"],
+        "dig_pit": ["fossil dig pit", "dig pit", "sand pit", "sandpit"],
         "playground": ["dinosaur playground", "playground", "play area", "climbing frame"],
         "fossil_museum": ["fossil museum", "museum"],
         "resort": ["resort hotel", "resort", "hotel"],
-        "viewing_platform": ["viewing platform", "platform", "lookout"],
+        "viewing_platform": ["viewing platform", "platform", "lookout", "viewing deck"],
         "viewing_tower": ["viewing tower", "tower", "observation tower"],
         "viewing_dome": ["viewing dome", "dome", "glass dome"],
-        "dome_entrance": ["dome entrance", "dome tunnel"],
+        "dome_entrance": ["dome entrance", "dome tunnel", "viewing dome entrance", "viewing dome tunnel"],
         "shelter": ["storm shelter", "shelter"],
         "tour_station": ["safari tour station", "tour station", "safari tour", "safari", "jeep tour"],
         "balloon_field": ["balloon ride", "balloon", "hot air balloon", "balloon field"],
-        "herbivore_feeder": ["herbivore feeder", "plant feeder", "feeder"],
-        "carnivore_feeder": ["livestock feeder", "carnivore feeder", "meat feeder"],
+        "herbivore_feeder": ["herbivore feeder", "plant feeder", "feeder", "vegetation feeder"],
+        "carnivore_feeder": ["livestock feeder", "carnivore feeder", "meat feeder", "goat feeder", "pig feeder", "live prey feeder", "live feeder", "live food feeder"],
         "fossil_lab": ["fossil lab", "lab", "laboratory"],
         "hatchery": ["hatchery", "incubator"],
         "ranger_station": ["ranger station", "ranger post"],
         "cleaning_hut": ["cleaning hut", "cleaners hut", "janitor hut"],
         "bus_depot": ["bus depot", "bus garage"],
-        "bus_stop": ["bus stop", "bus", "buses", "park bus", "park buses", "shuttle"],
-        "maintenance": ["maintenance workshop", "workshop", "maintenance building"],
-        "rd_workshop": ["r d workshop", "rd workshop", "research workshop"],
+        "bus_stop": ["bus stop", "shuttle stop", "bus station", "park bus stop"],
+        "maintenance": ["maintenance workshop", "workshop", "maintenance building", "maintenance shop"],
+        "rd_workshop": ["r d workshop", "rd workshop", "r and d workshop", "research workshop", "research and development workshop", "research development workshop"],
         "landscaping_shed": ["landscaping shed", "gardeners shed", "landscapers shed"],
-        "guest_office": ["guest services office", "guest office", "survey office"],
-        "staff_lodge": ["employee lodge", "employees lodge", "staff lodge", "lodge", "staff housing", "employee housing", "staff apartments", "staff quarters", "dormitory"],
+        "guest_office": ["guest services office", "guest office", "survey office", "guest service office"],
+        "staff_lodge": ["employee lodge", "employees lodge", "staff lodge", "lodge", "staff housing", "employee housing", "staff apartments", "staff quarters", "dormitory", "staff dorm", "staff accommodations"],
         "security_post": ["security post", "guard post", "guardhouse", "security building", "security office"],
-        "park_hq": ["park headquarters", "headquarters", "hq", "head office"],
+        "park_hq": ["park headquarters", "headquarters", "hq", "head office", "head quarters", "park hq"],
+        "billboard": ["billboard", "bill board", "advertising sign"],
         "road": ["road", "service road"],
         "bridge_foot": ["footbridge", "foot bridge", "bridge"],
         "bridge_road": ["road bridge"],
-        "track": ["tour track", "safari track", "jeep track"],
-        "high_fence": ["high security fence", "high fence", "strong fence", "security fence", "electric fence"],
+        "track": ["tour track", "safari track", "jeep track", "safari tour track"],
+        "high_fence": ["high security fence", "high security fencing", "high fence", "strong fence", "security fence", "electric fence"],
     },
     "staff": {
         "ranger": ["ranger"],
@@ -95,16 +93,17 @@ ALIASES = {
         "bus_depot": ["bus driver"],
         "cleaning": ["cleaner", "janitor", "cleaning staff", "cleaning crew"],
         "landscaping": ["landscaper", "gardener", "groundskeeper"],
-        "guest_services": ["guest services staff", "surveyor", "guest services people"],
-        "security": ["security guard", "guard", "security staff", "park security"],
+        "guest_services": ["guest services staff", "surveyor", "guest services people", "guest service staff", "guest services employee"],
+        "security": ["security guard", "guard", "security staff", "park security", "security officer"],
         "hq": ["park manager"],
+        "lab": ["head paleontologist", "paleontologist", "paula"],
     },
     "tech": {
         "guest_services": ["guest services"],
         "sanitation": ["sanitation"],
         "engineering": ["engineering"],
         "catering": ["catering"],
-        "safari": ["safari tours project", "safari tours research"],
+        "safari": ["safari tours project", "safari tours research", "safari project", "safari research"],
         "exhibits": ["exhibits"],
         "ballooning": ["ballooning"],
         "security": ["security"],
@@ -112,7 +111,27 @@ ALIASES = {
         "immersion": ["immersion"],
         "hospitality": ["hospitality"],
         "medical": ["medical care"],
-        "air_rescue": ["air rescue", "helicopter project", "helicopter research", "helicopter development"],
+        "air_rescue": ["air rescue", "helicopter project", "helicopter research", "helicopter development", "helicopter tech"],
+    },
+    "study": {
+        "survey_kestrel": ["survey kestrel ridge", "kestrel ridge survey"],
+        "survey_saltmarsh": ["survey saltmarsh flats", "saltmarsh flats survey"],
+        "field_camp": ["field camp"],
+        "embryo_deinonychus": ["raptor embryology", "deinonychus embryology"],
+        "embryo_thescelosaurus": ["ornithopod embryology", "thescelosaurus embryology"],
+        "embryo_deinosuchus": ["crocodilian embryology", "deinosuchus embryology"],
+        "embryo_stegosaurus": ["stegosaur embryology", "stegosaurus embryology"],
+        "survey_redmesa": ["survey red mesa basin", "red mesa basin survey"],
+        "embryo_allosaurus": ["large theropod embryology", "allosaurus embryology"],
+        "survey_cypressbend": ["survey cypress bend", "cypress bend survey"],
+        "embryo_ankylosaurus": ["ankylosaur embryology", "ankylosaurus embryology"],
+        "embryo_triceratops": ["ceratopsian embryology", "triceratops embryology"],
+        "embryo_quetzalcoatlus": ["pterosaur embryology", "quetzalcoatlus embryology"],
+        "embryo_brachiosaurus": ["sauropod embryology", "brachiosaurus embryology"],
+        "survey_amberdelta": ["survey amber delta", "amber delta survey"],
+        "survey_coldwater": ["survey coldwater coulee", "coldwater coulee survey"],
+        "embryo_spinosaurus": ["spinosaur embryology", "spinosaurus embryology"],
+        "embryo_tyrannosaurus": ["tyrannosaur embryology", "tyrannosaurus embryology"],
     },
     "site": {
         "ashfall": ["ashfall badlands", "ashfall", "badlands"],
@@ -125,9 +144,39 @@ ALIASES = {
     },
 }
 
+# Give less common words the meaning of a word in the shipped table.
+# Keep the original spelling for name matching and the game's answer.
+# A future embed.py run can supply a word's own vector instead.
+VOCABULARY = {
+    "toggles": "switches",
+    "upping": "raising",
+    "quicksave": "save", "quickload": "load", "quicksaves": "saves", "autosaves": "saves",
+    "shoplifter": "thief", "shoplifters": "thieves", "escapee": "escape", "escapees": "escapes",
+    "heli": "helicopter",
+    "ornithopod": "dinosaur", "embryology": "embryo", "bollards": "barriers",
+    "bollard": "barrier",
+    "bottlenecks": "bottleneck",
+    "faints": "faint", "gripe": "complaint", "reposition": "move", "walkways": "paths",
+    "grayed": "gray", "topiary": "garden", "topiaries": "garden",
+    "gazebo": "pavilion", "gazebos": "pavilion", "pavilions": "pavilion",
+    "guardhouse": "guard", "guardhouses": "guard",
+    "dormitories": "dormitory", "sandpit": "sandbox", "sandpits": "sandbox",
+    "paleontologist": "scientist", "paleontologists": "scientist", "paulas": "paula",
+    "paleontology": "fossil", "thefts": "theft", "mascots": "mascot",
+    "retry": "restart", "populate": "populated", "offload": "sell",
+    "littering": "litter", "replant": "plant", "reseed": "seed",
+    "grazed": "grazing", "grazes": "grazing", "overgrazed": "grazing", "overgrazing": "grazing",
+    "spay": "sterilization", "spayed": "sterilization", "spaying": "sterilization",
+    "neuter": "sterilization", "neutered": "sterilization", "neutering": "sterilization",
+    "sterilize": "sterilization", "pickpocket": "thief",
+}
+
 INTENTS = {
     # --- The park now ---------------------------------------------------------
     "money": [
+        "(are we|is this park|am i) (even|actually|still|) (turning|making|bringing in|seeing) (a profit|any money|a loss|a decent profit)",
+        "(are we|am i|is my park) (going broke|bankrupt|losing cash|out of funds|broke|in trouble with money)",
+        "(how much is|what have i got|whats) (left|still left|remaining) (in the bank|in our account|after costs|after expenses|of our budget)",
         "(whats|hows|how is) (our|the) (balance|bank balance|bank account) (looking|looking like|like|doing)",
         "are we (in the red|in the black|solvent|skint|short of money|running out of money|ok for money)",
         "how much (money|cash) (do we have|have we got|is there|is left|is in the bank)",
@@ -144,6 +193,8 @@ INTENTS = {
         "(whats|what is) the (financial|money) situation",
     ],
     "income": [
+        "(how much|what) (has|did|does|is) (the|our|my|a) {building} (earn|earn today|earned|made|bring in|bring in yesterday|taken in|make|bring us|making in sales)",
+        "(show me|what is|whats|give me) (todays|the|our|yesterdays) (income|profit|sales|takings|revenue|earnings) (at|from|for) (my|a|the|our) {building}",
         "where (does|is) (our|the|all the) (money|income|revenue) (come|coming) from",
         "what (makes|earns|brings in) (us|) the most (money|income|revenue)",
         "(what is|whats) our (biggest|main|best) (earner|source of income|money maker)",
@@ -155,6 +206,9 @@ INTENTS = {
         "(break down|list) (our|the) (income|earnings|revenue)",
     ],
     "costs": [
+        "(whats|how high is|how bad is|tell me about) (my|our|the parks|the) (daily overhead|overhead|daily cost|operating cost|fixed cost|running cost|payroll)",
+        "(whos|what is|whats|which staff member is) (costing|taking|eating|using up|draining) (us the most|all our money|the most|all my cash|our money) (in wages|in salaries|every day|each day|)",
+        "(what|how much) (did i|did we|have we|did the park) (pay|spend|lose|pay out) (on wages|in wages|on salaries|on staff transport|for upkeep|in running costs|in salaries) (today|yesterday|last night|so far|)",
         "(what are|what is|whats) (we|the park|) (spending|paying) (the most|so much|money|) on",
         "where (does|is|did) (all|) (our|the|my) money (go|going|gone)",
         "(what are|whats) (our|the) (biggest|main|highest|running) (costs|expenses|expense|cost|outgoings)",
@@ -167,6 +221,10 @@ INTENTS = {
         "(break down|list) (our|the) (costs|expenses|spending)",
     ],
     "fee": [
+        "(can we get away with|what do you think about|what if i try|can i risk) (hiking|upping|increasing|raising|lowering|reducing) (the|our|my) (entry fee|admission|ticket prices|gate price|adult fare|park admission)",
+        "how much (do|should) (kids|children|seniors|adults|families) pay (for a ticket|to get in|at the gate|)",
+        "(can we|how do i|should i) (give|change|offer) (a discount|cheaper tickets|discounts) (for|to) (seniors|children|kids)",
+        "(child|senior|adult|kids) (discount|admission|ticket|ticket price|tickets)",
         "(what is|whats) the (ticket|entry|entrance|admission|gate) (price|fee|cost)",
         "how much (is|are|does) (a ticket|tickets|entry|admission|it cost to get in)",
         "should (we|i) (raise|increase|lower|drop|cut|change|put up) the (ticket|entry|entrance|admission) (price|fee)",
@@ -179,6 +237,16 @@ INTENTS = {
         "(ticket|entry|admission) price (advice|check|)",
     ],
     "prices": [
+        "(what does|how much does|what will) (a drink|a room|an item|a burger|a meal|a gift|a souvenir|a soda|a snack) (cost|set me back|sell for|cost a guest) (at|in|from) (my|the|our|a) (restaurant|food stand|souvenir shop|drinks stand|resort|shop)",
+        "(is|are) (the|our|my) (gift shop|souvenir shop|drinks stand|restaurant|food stand|shops) (overpriced|charging too much|too dear|expensive|underpriced)",
+        "(whats|what is|should i change|how do i change|show me) (the price of|the price for|our price for|our prices for) (a ticket on the safari tour|a kids meal|postcards|a plush dinosaur|a burger|drinks|a room|fossil casts|a t shirt)",
+        "(what|how much) (do we|are we|should we be|can i be) (asking|charging|charge) (for|for a) (drink|burger|toy|meal|shop item|hot dog|souvenir|train ride|tour)",
+        "(should i|can we|what if we) (put|push|move) (our|the|) (shop|restaurant|museum|food|drink|souvenir|tour) (prices|price) (up|down|higher|lower)",
+        "(are|do) (my|the|our) (shops|stores|rides|restaurants|food stands) (lose|losing|turning away) (sales|guests|customers|business) (because of prices|over the price|by charging too much|from high prices)",
+        "how much (should|do|will) (guests|visitors|people) pay (at the|to use the|to visit the|for a) {building}",
+        "what (does|would) (a drink|food|a meal|a souvenir|a ticket|a room) (cost|sell for) at (the|my|our) {building}",
+        "(what|how much) (does|should) the {building} charge (guests|per person|per visit|per night|)",
+        "are (people|guests|visitors) (refusing to pay|paying too much|walking away|complaining about prices) at (the|our) {building}",
         "(are|is) (our|the|my|shop|) prices (too high|too low|fair|ok|right|too expensive)",
         "should (we|i) (raise|lower|change|increase|cut) (the|our|shop|) prices",
         "how much (does|do) (a|the|) {building} (cost guests|charge|cost to use)",
@@ -192,6 +260,10 @@ INTENTS = {
         "how much (is|are) (food|drinks|a drink|a meal|souvenirs|a room|a tour)",
     ],
     "rating": [
+        "how (can i|do i|can we|do we|should i) (get|push|bring) (our rating|the rating|our score|the park rating|my star count|my parks rating) (up|higher|back up|to five|to five stars)",
+        "(how do we look|how are we doing|how do we rate|how did we do) (in the reviews|on ratings|in the ratings|on stars) (lately|today|so far|)",
+        "(why did|how come|why has|why does) (my|our|the) (rating|star rating|score|star count|park rating) (tank|collapse|fall|drop|go down|go up|change) (recently|today|)",
+        "(how would you rate|rate|give me a score for|score) (our park|the park|us|my park)",
         "(what is|whats) (our|the|the parks|my) (rating|park rating|star rating|score)",
         "why is (our|the|the parks|my) rating (so low|low|bad|only|dropping|falling|going down|not higher|stuck)",
         "how (can|do) (we|i) (improve|raise|boost|increase|get up|fix) (the|our|my) (rating|park rating|stars|score)",
@@ -201,11 +273,16 @@ INTENTS = {
         "how (happy|satisfied|pleased) are (the|our|) (guests|visitors|customers|people)",
         "(are|is) (the|our|) (guests|visitors|people) (happy|enjoying themselves|having a good time|enjoying the park|satisfied)",
         "what do (i|we) need to (fix|do|change) (to get|for) (a better|a higher|more) (rating|stars)",
-        "(what is|whats) (hurting|costing) (us|our rating|the rating) (the most|most|stars|)",
+        "(what is|whats) (hurting|dragging down|lowering) (our rating|the rating) (the most|most|)",
+        "(what is|whats) costing us (stars|the most stars|a better rating)",
         "why (did|has) (the|our) rating (drop|dropped|fall|fallen|gone down)",
         "how do guests (rate|like|feel about) (the|our) park",
     ],
     "complaints": [
+        "(any|whats the|have we had|did we get) (negative feedback|negative reviews|angry comments|bad reviews|negative reactions|bad feedback) (lately|recently|from guests|from the public|)",
+        "(what didnt|what dont) (the last guests|our guests|people|our last visitors|the customers) (like|enjoy|like about the visit|like about the park|like here)",
+        "(why is|whys|why are|why were) (everyone|everybody|the visitors|guests|people) (writing|giving|making|leaving|posting) (bad reviews|negative comments|poor reviews|complaints|bad comments)",
+        "(most common|big|main|top|worst|current) (gripe|gripes|guest complaints|issue for guests|complaint from visitors)",
         "what (are|do) (the|our|) (guests|visitors|people|customers) (complaining|complain|moaning|unhappy|grumbling|upset) (about|)",
         "(what are|whats|list) the (main|biggest|top|most common|) (complaints|complaint|gripes|problems guests have)",
         "what (dont|do not) (the|our|) (guests|visitors|people) like (about the park|here|)",
@@ -219,6 +296,10 @@ INTENTS = {
         "what do guests think (of|about) the {building}",
     ],
     "praise": [
+        "(has|did|does|can) (anyone|anybody|a visitor|any guest) (say|said|have) (anything nice|a good word|something good|anything good|anything positive) (about us|about the park|about my park|)",
+        "what (impressed|pleased|excited|thrilled|delighted) (people|visitors|our guests|guests|tourists) (most|the most|today|here|)",
+        "(which|what) (things|bits|parts|places|features|attractions|areas) (did|do|would) (the visitors|our guests|the tourists|most people) (enjoy|like|recommend|praise|love) (most|the most|best|here|)",
+        "(what|any|got any) (compliments|good reviews|praise|positive comments) (from visitors|from the guests|from the crowd|lately|today|)",
         "is (there|) anything (we are|were|the park is) (doing right|doing well|getting right|good at)",
         "what (do|are) (the|our|) (guests|visitors|people) (like|love|enjoy|enjoying|liking|praise) (about the park|here|most|the most|best|)",
         "what (are|is) (we|the park) doing (well|right|good)",
@@ -231,8 +312,19 @@ INTENTS = {
         "which (attractions|things|dinosaurs) do (guests|visitors|people) (like|love|enjoy) (best|most|the most)",
     ],
     "guests": [
+        "(nobody|no one|hardly anyone|no visitors|no guests) (is showing up|shows up|comes in|is coming in|are showing up|comes anymore|wants to visit|is here)",
+        "how many (tourists|people|guests|visitors) have (visited us|come through|made it through|been through the gate|entered|come in) (today|so far|since we opened|)",
+        "(why is|why does|why has|how come|why) (this place|the park|our island|the place|my park) (feel empty|look deserted|a ghost town|is a ghost town|so quiet|empty|almost empty|completely empty)",
+        "(nobodys|nobody is|no one is|no ones|hardly anyone is) (showing up|coming|coming in|visiting|buying tickets|turning up|arriving) (anymore|today|at all|)",
+        "how many (people|tourists|visitors|day guests|guests) are (here|in the park|on the island|visiting|inside the gates) (in all|today|at the moment|right now|at present|)",
+        "(how do i|why cant i|can i|when can we) (open|close|reopen|shut down) (the park|my park|the park to guests|for visitors)",
+        "what (happens|happens to guests|happens to visitors) (if|when) (we close|i close the park|the park closes|i reopen)",
+        "(is|why is) (the|my|our) park (closed|open|shut|empty|still closed|not open)",
+        "why (is nobody coming|cant guests get in|are no guests arriving|is no one showing up|is nobody visiting) (at the entrance|to the park|to my park|)",
+        "(how do i|what do i need to) (get guests in|let visitors in|open the entrance|connect my welcome center|open my park)",
+        "(guest count|attendance|visitors|arrivals|visitor numbers|guests per day)",
         "how many (guests|visitors|people|customers) (do we have|are there|are here|are in the park|have we got|came today|came yesterday|have visited|)",
-        "how (busy|full|crowded|quiet) (is|are) (the park|we|it) (today|right now|now|)",
+        "how (busy|full|quiet) (is|are) (the park|we|it) (today|right now|now|)",
         "(what is|whats) (the|our) (attendance|guest count|visitor count|headcount|visitor numbers)",
         "how many (guests|visitors|people) (have we had|did we get|did we have|have come) (today|so far|in total|yesterday|altogether|)",
         "(are|is) (many|enough|any) (guests|visitors|people) (coming|turning up|visiting|arriving)",
@@ -243,6 +335,11 @@ INTENTS = {
         "(whats|what is) the most (guests|visitors) we have had",
     ],
     "dinos": [
+        "(have i got|did we get|do we own|do we have|are there) (a|any|some|) {species} (yet|already|in here|on show|on display|off display|in holding pens|)",
+        "(list|name|show|what are|tell me) (all species|the dinos|the species|our dinosaurs|the animals) (currently|still|really|) (in the park|on show|on display|alive|living here|on this island)",
+        "(have we got|have we had|are there|do i have|did we get) (any|some|a) {species} (yet|here|already|at all)",
+        "(show me|where is|where are|find|locate) (the|my|our|a|an|) {species}",
+        "how many (animals|dinosaurs|{species}) are (on display|off display|in holding pens|on show|hidden)",
         "how many (dinosaurs|dinos|animals|creatures|species) (do we have|have we got|are there|are in the park|do we own|are on show|)",
         "how many {species} (do we have|have we got|are there|are in the park|do we own|)",
         "(what|which) (dinosaurs|dinos|animals|species) (do we have|have we got|are in the park|are on show|do we own|are here)",
@@ -255,6 +352,14 @@ INTENTS = {
         "how old (is|are) (the|our) (dinosaurs|{species})",
     ],
     "dino_health": [
+        "(are|is) (the|my|our|) ({species}|dinosaurs|animals) (getting enough|having enough|getting anything|finding enough) (to eat|to drink|food|water|rest)",
+        "(is|are|how do i know if|how can i tell if) (a|the|my|our) {species} (healthy|doing well|sick|ill|comfortable|in pain|hungry|suffering|unwell)",
+        "(are|is|why isnt|why arent) (my|our|a|the|) ({species}|dinosaur|animals|dinos) (in good shape|in bad shape|in good condition|in trouble|in poor health|doing well|doing ok)",
+        "(how is|how about|what about|is|hows) (dinosaur|animal|dino|{species}) (2|11|52|7|8|23) (doing|in trouble|in good health|well|ok|doing fine|hurt|)",
+        "(is there|are there|do i have|are any of) (any|a|my|our|) (hungry|sick|lonely|thirsty|injured|unhappy) ({species}|dinosaurs|animals) (in the park|in the pen|here|)",
+        "how (can|do) (i|we) (tell|know|check) if (a dinosaur|an animal|a {species}|my {species}) is (sick|hungry|unhappy|hurt|thirsty)",
+        "how (do|can) (i|we) (treat|help|heal|cure|save) (a|my|the) (sick|injured|dying|ill) (dinosaur|animal|{species})",
+        "which (animals|dinosaurs|{species}) (need help|are sick|are hungry|are low on water|are unhappy|need treatment)",
         "(is|are) (the|my|our|) {species} (ok|okay|alright|fine|well|healthy|happy|hungry|thirsty|sick)",
         "(hows|how is|how are) (the|my|our|) {species}",
         "(is|are) (the|our|my|all the|) (dinosaurs|dinos|animals|{species}) (ok|okay|healthy|all right|alright|well|happy|doing well|fine|comfortable)",
@@ -270,6 +375,9 @@ INTENTS = {
         "(have|has) (any|a|the) (dinosaurs|dinosaur|animals|{species}) died",
     ],
     "loose": [
+        "(where is|wheres|where did|can you find|show me|find) (the|our|a) (escapee|escaped dinosaur|loose dinosaur|escaped animal|runaway) (go|get to|hide|now|)",
+        "(are|is|have we got) (anything|any dinosaurs|something|a dinosaur|an animal) (roaming|wandering|walking|running) (loose|outside the enclosure|outside its pen|on the paths|with the visitors)",
+        "(has|did|could) (anything|any animal|anyone|a dinosaur|a carnivore) (get out|escape|break loose|break out) (today|at night|overnight|again|)",
         "(is|are) (any|a|there a|there any) (dinosaur|dinosaurs|dinos|animals|{species}) (loose|on the loose|escaped|out|free|running around|out of its pen)",
         "(has|have) (anything|any dinosaur|any dinosaurs|a dinosaur|the {species}|any animals) (escaped|got out|broken out|got loose)",
         "(is|are) (everything|all the dinosaurs|all the animals|the {species}) (contained|locked up|secure|inside the fences|in its pen|in their pens)",
@@ -281,6 +389,10 @@ INTENTS = {
         "(theres|there is) a (dinosaur|{species}) (loose|out|among the guests) what do i do",
     ],
     "fences": [
+        "(are there any|have we got|can you find|do we have|are there) (holes|gaps|breaks|weak points|openings) in (our|the|my) (perimeter|enclosures|fences|fencing|pens|exhibits)",
+        "which (fence|fences|section of fence|enclosure|pen) (is closest to breaking|will break first|is weakest|has the most damage|is damaged the most)",
+        "(are any of|what about|are|why are|have) (my|our|the) (pens|fences|exhibits|enclosures) (open|broken open|breached|been breached|got holes|intact|secure)",
+        "(which|any|are any|are the) (fences|pens|enclosures|exhibits) (broken|damaged|broken open|missing sections|weak|down|open)",
         "(how are|hows|what about) (the|our) (fences|fencing|fence)",
         "(are|is) (the|our|any|any of the) (fences|fence) (ok|damaged|broken|holding|strong enough|secure|safe|in good shape|down)",
         "(do|does) (any|the|our) (fences|fence|enclosures|pens|exhibits) need (repair|repairs|repairing|fixing|upgrading|mending|work)",
@@ -293,9 +405,16 @@ INTENTS = {
         "should (we|i) upgrade (the|any|our) (fences|fence)",
     ],
     "staff": [
+        "(do we have|are there|have we got|got) (any jobs|jobs|positions|posts|vacancies) (open|still open|that havent been filled|available|unfilled|to fill) (yet|right now|)",
+        "(do we have|have i got|are we missing|how many are in) (a full crew|a full team|full staff|the crew|a full staff) (at|in|for) (our|the|my) (security post|ranger station|maintenance workshop|guest services office|cleaning hut|bus depot)",
+        "how many (more|extra|additional|) {staff} (are we able to|can i|can we|can we still|should we) (employ|hire|take on|fit in|afford) (here|right now|)",
+        "(are we|am i|could we be|is the park) (short of|running low on|in need of|missing|short on|low on) {staff}",
+        "(what does|how much does|what would|how much would|what will) (a|our|one|the) {staff} (earn|get paid|make in a day|cost per day|take home)",
+        "(what|how much) (do|does|will) (a|each|our|the|) {staff} (earn|get paid|make|cost us|get in wages) (each day|a day|)",
         "what (does|do) (a|the|our) {staff} (get paid|earn|cost|cost us|make)",
         "how much (is|are) (a|the|our) {staff} paid",
-        "how many (staff|employees|workers|people) (do we have|do we employ|work here|are employed|have we got|are on the payroll)",
+        "how many (staff|employees|workers) (do we have|do we employ|work here|are employed|have we got|are on the payroll)",
+        "how many people (do we employ|work here|are employed|are on the payroll)",
         "how many {staff} (do we have|have we got|do we employ|are there|are employed|could we have|can we hire|)",
         "(do we have|have we got|are there) (enough|too many|too few|any) (staff|{staff})",
         "should (we|i) (hire|employ|take on|lay off|fire|sack|get) (more|some|fewer|any|) (staff|{staff})",
@@ -309,6 +428,9 @@ INTENTS = {
         "(are|is) (the|our) {staff} (busy|coping|keeping up|overworked|doing their job)",
     ],
     "litter": [
+        "(can|are|how are) (our cleaners|the cleaners|our janitors|the janitors|cleaning staff) (keep up with|keeping up with|handling|managing|coping with) (the mess|the mess on the paths|litter|all the trash|the garbage|the bins|the crowds)",
+        "(the paths|the walkways|these paths|our grounds) (are|look) (filthy|dirty|disgusting|a mess|full of litter|covered in trash) (what happened|whats going on|whats the problem|whats wrong|now what)",
+        "(the|my|these) (paths|walkways|grounds|bins) (are|look) (dirty|filthy|full of trash|disgusting|a mess) (what should i do|why|whats wrong|how do i fix it|)",
         "why is (there|the park) (so much|all this|) (litter|rubbish|trash|garbage|mess|so dirty|so messy|filthy)",
         "(is|are) the (park|paths|place) (clean|dirty|tidy|messy|filthy|clean enough)",
         "how (clean|dirty|tidy) is the park",
@@ -320,6 +442,8 @@ INTENTS = {
         "(litter|cleanliness|rubbish) (report|status|check)",
     ],
     "crowding": [
+        "(where are|are there|where is|show me|do we have) (any|the worst|the biggest|the|a|) (bottleneck|bottlenecks|traffic jams|crowded spots|crowds|congestion)",
+        "why (is everyone|are people|are so many visitors|is everybody) (standing|gathered|bunched up|waiting|) (in one place|in a group|together|in the same spot|here)",
         "(is|are) the (park|paths|place) (too crowded|overcrowded|crowded|too busy|packed|congested|too full)",
         "how (crowded|congested|packed) (is|are) (the park|the paths|it|we)",
         "(where is|wheres) (it|the park) (most crowded|busiest|most congested|most packed)",
@@ -332,6 +456,10 @@ INTENTS = {
         "(are|is) (the|our) guests (spreading out|spread out|getting round the park|all in one place)",
     ],
     "needs": [
+        "(is|was) (anyone|anybody|someone|a visitor) (dying for|thirsty for|asking for|looking for) (a drink|a meal|a seat|water|a toilet)",
+        "(are guests|is anybody|are people|is anyone|how many people are) (desperate for|dying for|looking for|going without|waiting for) (some food|a drink|a seat|a restroom|a toilet|a meal)",
+        "(do we have|are there|have we got) (enough|too few|any) (toilets|restrooms|seats|drinks|food stands) (for everyone|for the crowd|for the guests|along the path|yet)",
+        "how many (visitors|guests|people) (went home|are|left|were) (hungry|thirsty|tired|without a drink|without a seat)",
         "(do|are) (we|guests|visitors) (have|finding|getting|got) enough (food|drink|drinks|toilets|seats|benches|places to eat|places to sit|to eat|to drink)",
         "(are|is) (the|our|) (guests|visitors|people) (hungry|thirsty|tired|going hungry|going thirsty|finding food|finding the toilets|able to find food)",
         "(are|is) there enough (food|drink|restrooms|toilets|seating|shops|amenities|facilities|places to rest|places to eat)",
@@ -341,12 +469,20 @@ INTENTS = {
         "(are|is) (the|our) (shops|amenities|facilities|food and drink) (too far|too far apart|far enough|close enough|well placed|in the right places)",
         "(are|is) (guests|visitors) needs (being met|met|covered|looked after)",
         "where (should|do) (i|we) (put|build|need) (more|another|a) (food|drink|shop|shops|seating|amenities)",
-        "what do (the|our|) (guests|visitors) (need|want|lack|go without)",
-        "where (should|do) (i|we) (put|build|need) (more|another|a|the next) {building}",
-        "do (we|i) (need|have enough) (more|another|) {building}",
-        "(is|are) there enough {building}",
+        "what do (the|our) (guests|visitors) (still need|want|lack|go without)",
+        "where (should|do) (i|we) (put|build|need) (more|another|a|the next) (restroom|food stand|drinks stand|picnic area|restaurant|gazebo)",
+        "do (we|i) (need|have enough) (more|another|) (food stands|seats|restroom|toilets|restaurants|picnic areas|drinks stands)",
+        "(is|are) there enough (restrooms|seats|food stands|drinks stands|restaurants|picnic areas)",
     ],
     "research": [
+        "(will|can|does) (a workshop|our workshop|the workshop|the lab|an r d workshop) (run|let me work on|do|allow|handle) (more projects|several projects|two projects|2 projects|more than one project) (at once|at a time|together|in parallel|)",
+        "(what is|explain|what does|whats the point of|tell me about|how does) {study} (do|unlock|give us|work|)",
+        "(can we|can i|why cant i|what do i need to|how do i) (research|start|study|unlock|finish|begin) {study} (yet|now|)",
+        "(how much does|what is the cost of|how long does|how much time does) {study} (take|cost|need|have left|)",
+        "(is|has|have we finished|are we doing) {study} (ready|done|over|available|under way|finished|)",
+        "(what are|whats|what is|anything) (the labs|our lab|our fossil lab|our engineers|the scientists|paula|the laboratory|the workshop) (working on|researching|studying|developing) (right now|at the moment|today|)",
+        "how many (research projects|development projects|projects|things) (can we work on|can i research|can we run|can we develop) (together|at once|at a time|in parallel)",
+        "(can i|can we|how do i) research (two projects|more than one project|two things|multiple projects) (at once|together|in parallel|)",
         "what (are|is) the (labs|scientists|researchers|research team|boffins) (working on|doing|up to|researching) (at the moment|now|right now|)",
         "(what is|whats|what are we|what are the labs) (being researched|researching|in development|working on)",
         "how (is|are) (the|our|) (research|development|the project|the current project) (going|doing|coming along|getting on)",
@@ -363,6 +499,16 @@ INTENTS = {
         "how (much|long) (does|is|will) (the|) {tech} (project|research|) (cost|take)",
     ],
     "unlock": [
+        "what (do i need to|do we need to|do i have to|do we have to|should we|must we) (research|develop|unlock) (for|to get|to run|to have|before i can use) (a bus|bus service|buses|public transport|bus lines|a shuttle)",
+        "why (is|are) (my|the|our) {building} (still|always|) (grayed out|locked|not available|disabled|unavailable|missing from the menu)",
+        "(why is|why is it|how come its|when will it be|why isnt it) (impossible|possible|so hard|not possible) to (place|build|add|buy) (a|the|an) {building}",
+        "(why cant i|why cant we|why can i not|how do i) (build|put up|place|buy|put down) (a|the|my|an) {building} (yet|here|now|)",
+        "(what|which) (development|project|research|technology|upgrade) (gives us|gets us|allows|gives me|lets me have|is needed for|unlocks) (a|the|) {building}",
+        "(can i|why cant i|can we|should i) (get|have|build|buy) (a|the|an) {building} (before|without) (researching|finishing|doing|unlocking) {tech}",
+        "(why cant i|why wont it let me|why cant we|when can i) (place|buy|put down|put up|select) (a|the|an) {building} (yet|here|now|)",
+        "what (do we|should i|must i|can i) research (for|to get|to build|to unlock) (buses|bus stops|a bus depot|a helicopter|a helipad|a guard post|a security post|the high fence)",
+        "(which|what) (technology|research|project|development) (do i need to build|unlocks|do we need for) (a|an|the|) {building}",
+        "(unlock|research needed for|requirements for) (a|the|) {building}",
         "how (do|can) (i|we) (unlock|get|build|make|get access to) (a|an|the|) {building}",
         "why (cant|cannot|can not) (i|we) build (a|an|the|) {building}",
         "why (is|are) (the|) {building} (locked|grayed out|unavailable|not available|disabled)",
@@ -376,6 +522,9 @@ INTENTS = {
         "why (is|are) (so much|so many buildings|everything|half the menu) (locked|grayed out)",
     ],
     "digs": [
+        "(where would i have|where do we have|which site has|wheres) (the best chance of finding|the highest chance of getting|the greatest chance for|the most|the best odds of finding) {species} (fossils|bones|remains)",
+        "(how do i|can i|why cant i) (dig at|survey|unlock|send a team to|get to|visit) {site} (now|yet|)",
+        "(how many|are there any|are there more|do we have any) (fossils|finds|specimens|fossil samples) (waiting for|waiting at|left in|piling up at|back at|waiting in) (the fossil lab|the laboratory|our lab|the lab|analysis|processing)",
         "(where is|wheres|how is|hows) (the|our) (expedition|dig|dig team|fossil hunt|expeditions)",
         "(when will|when does|how long until|how long before) the (expedition|dig|dig team|team) (returns|return|comes back|come back|gets back|is back|be back)",
         "(do we have|have we got|are there) any (expeditions|digs|teams) (out|running|under way|in the field|)",
@@ -390,12 +539,13 @@ INTENTS = {
         "(what is|whats) the (fossil lab|lab) (doing|working on|processing)",
     ],
     "genome": [
+        "(is|hows) (the|our|my|) {species} (dna|genome|genetic code|fossil research) (ready|finished|complete|done|high enough|good enough|)",
         "(what is|whats|hows|how is) (the|our) {species} genome",
         "how (complete|far along|finished) is the {species} (genome|dna|research)",
-        "(can|could) (we|i) (hatch|breed|clone|make|get|grow) (a|an|another|more|) {species} (yet|now|)",
-        "(when|how) (can|do) (we|i) (hatch|get|breed|make) (a|an|another|more|) {species}",
+        "(can|could) (we|i) (hatch|clone|make|get|grow) (a|an|another|more|) {species} (yet|now|)",
+        "(when|how) (can|do) (we|i) (hatch|get|make|unlock) (a|an|another|more|) {species}",
         "how much (more|) (genome|dna) do (we|i) need (for|to hatch) (a|an|the|) {species}",
-        "(which|what) (species|dinosaurs|dinos) can (we|i) (hatch|breed|clone|make) (now|yet|)",
+        "(which|what) (species|dinosaurs|dinos) can (we|i) (hatch|clone|make) (now|yet|)",
         "(what is|whats) (in the|) (hatchery|incubating|hatching|in the incubators) (doing|now|)",
         "(are|is) (there|) (any|an) (eggs|egg) (incubating|hatching|in the hatchery|ready|about to hatch)",
         "how (are|is) (the|our) (genomes|genome|dna|eggs) (coming along|going|doing|)",
@@ -405,7 +555,7 @@ INTENTS = {
         "where (do|can) (we|i) (find|get|dig up) {species} (fossils|bones|dna|)",
     ],
     "goals": [
-        "(what are|whats|what is) (our|the|my) (goals|objectives|goal|objective|targets|aims|mission|next goal|next objective)",
+        "(what are|whats|what is) (our|the|my) (goals|objectives|goal|objective|targets|aims|next goal|next objective)",
         "what (should|do) (we|i) (be|) (aim|aiming|work|working) (for|toward|on) (next|)",
         "(which|what) (objectives|goals) (are left|have we done|are done|remain|have we completed|are still open)",
         "how (close|far) are (we|) (to|from) (the|our) (next|) (goal|objective|target)",
@@ -416,6 +566,7 @@ INTENTS = {
         "(what is|whats) left to (do|achieve|complete)",
     ],
     "weather": [
+        "(how bad|how serious|how strong|how severe|how long) (is|will) (the storm|this storm|this rain|this shower) (be|today|last|)",
         "(what is|whats|hows|how is) the weather (like|doing|looking|)",
         "is (it|there) (going to|) (raining|rain|storm|stormy|a storm coming|a storm|bad weather coming)",
         "(when will|how long until|will) the (storm|rain|weather) (stop|end|pass|clear|clear up|be over)",
@@ -425,6 +576,10 @@ INTENTS = {
         "(is|will) (it|the weather) (sunny|clear|fine|nice|stay fine|hold)",
     ],
     "urgent": [
+        "(give me|tell me|show me|whats) (just one|one|the first|the next|a single) (thing|problem|job|issue) (i should fix|to tackle|to solve|to fix|to deal with) (first|now|today|)",
+        "(do we have|is there|have we got|anything) (an emergency|an urgent problem|a crisis|an urgent situation|an urgent issue|urgent) (here|at the park|today|right now|)",
+        "(most pressing|most urgent|most serious|biggest|worst|number one) (problem|problems|concern|issue|priority|task|job|emergency) (right now|at the moment|to fix|today|)",
+        "(whats the|whats our|what is the|) (biggest|most important|most urgent|most pressing|worst) (issue|problem|thing to fix|priority|task) (right now|in the park|today|)",
         "how (are|is) (things|everything|it all) (going|looking|getting on) (in the park|at the park|out there|today)",
         "what should (i|we) do (next|now|first|today|)",
         "(what is|whats) (the|) (most urgent|most important|top priority|the priority|the biggest problem|our biggest problem)",
@@ -432,7 +587,7 @@ INTENTS = {
         "(any|got any|have you any|do you have any|whats your) (advice|suggestions|recommendations|tips|ideas)",
         "what (do you|would you) (recommend|suggest|advise|think i should do|do in my place)",
         "(is|are) (there|) (anything|something|any problems|any issues) (i|we) (should|need to) (know|worry|know about|worry about|look at|deal with|fix)",
-        "(whats|what is) (wrong|going wrong|the problem|up|the matter) (with the park|in the park|)",
+        "(whats|what is) (wrong|going wrong|the problem|the matter) (with the park|in the park|)",
         "(give me|i want|can i have) (a|your|the) (report|status report|summary|rundown|overview|briefing|update)",
         "how (is|are) (the park|things|we|everything) (doing|going|looking|)",
         "(whats|what is) (happening|going on|new|the situation|the news) (in the park|today|)",
@@ -442,18 +597,28 @@ INTENTS = {
         "what (am i|are we) doing wrong",
     ],
     "buildings": [
+        "(point me to|where can i find|take me to|show me|find) (the closest|a nearby|the nearest) {building}",
+        "(any|are there any|do we have any) {building} (here|nearby|around here|close by|near me|around)",
+        "(where did i put|can you show me|can you find|where can i find|take me to|point out|wheres) (my|the|our|a|) {building}",
+        "(show me|find|locate|point me to|take me to) (my|the|a|an|the nearest|our|) {building}",
+        "(wheres|where is|where can i see) (my|the closest|that|our|the) {building}",
+        "(do we have|have we built|is there|have i got) (a|any|another|) (first aid clinic|fossil dig pit|fossil lab|security post|employee lodge|billboard|welcome center)",
+        "(does the park have|have i built|do i have|have we already got) (a|an|any|) {building}",
         "(have we|have i|did we) (built|build|put up) (a|an|any) {building} (yet|)",
         "is there (a|an) {building} (in the park|anywhere|yet|)",
         "do we (own|have) (a|an|any) {building}",
         "how many {building} (do we have|have we got|are there|are in the park|have i built|did i build|)",
-        "(do we have|have we got|is there|are there|did i build) (a|an|any|enough) {building} (yet|in the park|)",
+        "(do we have|have we got|is there|are there|did i build) (a|an|any) {building} (yet|in the park|)",
         "how many (buildings|shops|attractions|facilities) (do we have|have we got|are there|have i built)",
-        "(what|which) (buildings|shops|attractions|facilities) (do we have|have we got|have i built|are in the park|are there)",
+        "(what|which) (buildings|shops|attractions|facilities) (do we have|have we got|have i built|are in the park|are there in my park)",
         "(list|show me|name) (the|our|all the|all our|my) (buildings|shops|attractions|facilities)",
         "where (is|are) (the|our|my|the nearest) {building}",
         "(what have|what did) (we|i) (built|build) (so far|already|)",
     ],
     "broken": [
+        "(is the|is a|is our|is my) (balloon ride|ride|museum|restaurant|shop|safari tour|hotel) (running|still running|up and running|in working order|operational|working again)",
+        "(is|are) (the|my|our|) {building} (up and running|still running|still working|operational|in working order|in good repair|out of action)",
+        "(are any|which|any|are the) (rides|attractions|buildings|shops|restaurants) (out of order|not working|out of service|broken down|closed for repairs)",
         "(is|are) (anything|any buildings|any building|something|any shops|any of the shops) (broken|broken down|out of order|not working|closed|shut)",
         "(what is|whats|which buildings are|which building is) (broken|broken down|out of order|not working|closed)",
         "(does|do) (anything|any buildings|any building|something) need (fixing|repair|repairing|mending|a mechanic)",
@@ -465,6 +630,8 @@ INTENTS = {
         "why (do|are) (our|the|my) buildings (keep breaking|break down|breaking down|always broken)",
     ],
     "safety": [
+        "(is it|would it be|is this place|is the park) (safe|too dangerous|risky|unsafe) for (guests|people|visitors|children|families) (to walk around|to visit|to be here|to explore|)",
+        "(have we|has the park) (lost|had to treat|had to rescue) (any visitors|any guests|people) (to a dinosaur|after an escape|so far|to attacks|)",
         "(is|are) the park safe (for guests|for visitors|)",
         "how safe (is|are) (the park|we|our guests|the guests)",
         "(has|have) (anyone|any guests|any visitors|anybody|a guest) (died|been killed|been hurt|been eaten|been injured|been attacked|got hurt)",
@@ -477,6 +644,8 @@ INTENTS = {
         "(is|are) (anyone|any guest|somebody|a guest) (hurt|ill|injured|down|in trouble) (right now|now|)",
     ],
     "scenery": [
+        "(any|are any|do we have any) (gardens|flower beds|lawns|trees|plants) (in rough shape|neglected|looking bad|overgrown|needing attention)",
+        "(is|why is|has) (our grass|the grass|the lawn|our lawn|the grass by the paths) (getting out of hand|so tall|getting long|too long|been cut|overgrown)",
         "(how is|hows|what about) the (grass|scenery|landscaping|lawn|gardens|grounds)",
         "(does|do) the (grass|lawn|lawns|gardens|grounds) need (cutting|mowing|tending|attention|work|a gardener)",
         "(is|are) the (grass|park|gardens|grounds|lawns) (overgrown|too long|neglected|tidy|looking good|well kept|pretty)",
@@ -488,6 +657,9 @@ INTENTS = {
         "should (i|we) plant (more|some|) (trees|flowers|gardens)",
     ],
     "buses": [
+        "(why arent|why isnt|how come|why wont) (the buses|the bus|any buses|buses|our buses) (stopping|stop|turning up|calling|coming) (at this stop|at my new stop|at the bus stop|at that stop|here)",
+        "(when|how often|what time) (does|will|should) (the|our|a|the next) (shuttle bus|shuttle|bus|park bus) (come|arrive|get here|drive by|stop here|leave|bring in guests|run)",
+        "why (isnt|wont|cant) (my|the|our) (bus|shuttle|bus line|bus route) (run|running|start|working|work|moving|move)",
         "(how is|hows|what about|how are) the (bus|buses|bus service|bus route|park bus|bus network|transport)",
         "(are|is) (guests|visitors|people|anyone|anybody) (using|riding|taking|catching) the (bus|buses)",
         "how many (guests|people|passengers) (use|ride|take|are using|are on) the (bus|buses)",
@@ -499,18 +671,125 @@ INTENTS = {
         "(is|are) the park too (big|large|spread out) (to walk|for guests|to get round|)",
         "(bus|transport|transit) (report|status|check)",
     ],
+    "marketing": [
+        "(are|do|is) (the|our|these|those|my) (billboards|ads|ad campaigns|advertisements|promotions|marketing campaigns) (actually|even|really|) (helping|work|help|working|worth it|bringing anyone in)",
+        "(how much|what) (would it cost|do we pay|do i pay|will it cost|is the price) (for|to run) (a campaign|an ad|advertising|a promotion) (for|aimed at|targeting) (nature lovers|families|seniors|learners|thrill seekers|wealthy guests) (for 3 days|for 7 days|for two weeks|)",
+        "(can|does|will|could|would) (the|a|another|my|more|) (campaign|advertising|billboards|billboard|advert|sign) (help|bring in|draw in|attract|get) (more|new|any|extra) (people|visitors|guests|tourists|customers)",
+        "(is|was|will) (that|our|the|my) (campaign|ad campaign|advert|promotion|advertising) (we paid for|i bought|we started|i started|we launched|we bought) (be running|running|still working|still going|still active|work|over)",
+        "(did|is|are|will) (the|our|this) (campaign|ad|ads|marketing campaign|promotion|advertising) (we paid for|we started|) (still running|over|working|work|live|active|finished)",
+        "(can|could|would|does) (the|our|a) {species} (make|be) (a good|the best|a better|a bad) (mascot|mascot for our park)",
+        "(can i|how can we|when should we) (promote|advertise|announce) (a new species|a new building|an attraction|a dinosaur) before (its here|we open it|its ready|it opens)",
+        "how (do|can|should) (we|i) (market|advertise|promote) (the park|this park|my park|a new exhibit|a new species|an attraction)",
+        "how (do|does) (marketing|advertising|publicity|the press|the marketing window|an ad campaign) work",
+        "(are we|should we be|can we start) (advertising|running ads|running a campaign|doing any marketing|promoting the park)",
+        "(what|which|how many) (campaigns|ads|marketing campaigns|advertising campaigns) (are running|are active|should i run|can i start|do we have|are available)",
+        "how (long|much) (does|will|would) (a campaign|an ad|a marketing campaign|an advertising campaign) (run|last|cost|cost per day|help)",
+        "(how do i|can i|should i) (start|run|stop|cancel|pay for) (an ad|a campaign|a marketing campaign|advertising|a launch event)",
+        "how (do|can) (i|we) (attract|target|reach|bring in) more (families|children|seniors|wealthy guests|thrill seekers|nature lovers|learners)",
+        "what (is|happened to|affects|hurts|improves) (our|the parks|my) (reputation|reputation score|public image)",
+        "(why is|how do i improve|how can we raise) (our|the parks) reputation (so low|falling|going down|)",
+        "(any|what are the|show me the) (press reports|headlines|news stories|recent headlines)",
+        "what (are the papers|is the press) saying (about us|about our park|about the dinosaurs|)",
+        "(have we had|any|how can we recover from) (bad press|negative headlines|bad publicity)",
+        "how (can|do|should) (i|we) (announce|schedule|plan|prepare for) (a launch|an event|a new attraction|a new dinosaur|a {species} launch)",
+        "(when is|are we ready for|what happens on|what if we miss) (the|our) (launch|launch day|next launch|launch event)",
+        "(how do i pick|who is|which dinosaur should be|do we have|should we get) (a|our|the) mascot",
+        "(can|should) (a|my|the) {species} be (the|our) (mascot|park mascot)",
+        "(what do|how do|do) (billboards|advertising signs|mascots|ads|marketing campaigns) (do|help|work|attract visitors|increase sales|bring in more guests)",
+        "(marketing|advertising|campaign|launch|mascot|reputation|press) (advice|status|report|update|tips|)",
+    ],
+    "lodges": [
+        "(is there|would there be|do you see) (any point|a point|a benefit|an advantage|any benefit) (building|to building|in building|adding|in adding|buying) (another|one more|a second|a new) (employee lodge|staff lodge|lodge)",
+        "(are|do|will|can) (staff|the employees|my workers|the staff at the hotel|employees at the resort|employees) (take up|using up|take|occupy|use up|hold|using) (rooms|beds|hotel rooms|rooms for guests|resort rooms|guest rooms)",
+        "(is there any|do you see any|is there much|is there a) (point|benefit|advantage|reason) (in buying|buying|putting up|adding|building|in having) (a second|an extra|another|one more|a third) (employee lodge|staff lodge|lodge)",
+        "how much (rent|revenue|money) (do we get|do we collect|comes in|can we get) from (lodges|employees in lodges|our staff|an employee lodge|the lodge) (every day|each day|)",
+        "how much (are we spending|do we pay|do we spend|will i spend|does it cost) (on|for|to transport|bringing|transporting) (staff|employees|workers) (to work|over to the island|over from the mainland|from home|to the park)",
+        "(would|will|could|does) (an extra|another|one more|a second|a new) (employee lodge|staff lodge|lodge) (save money|pay off|pay for itself|be worth it|help)",
+        "(is there|isnt there|whats the|is there any) (point|benefit|value|reason|advantage) (in opening|in|to|buying|building|adding) (another|a new|an|a second|an extra) (employee lodge|lodge|staff lodge|staff housing|staff room)",
+        "(is it worth|any point in|should i bother|should i consider) (buying|adding|building) (another|an|a new) (lodge|employee lodge|staff lodge)",
+        "where (do|can|should) (our|the|my|) (staff|employees|workers|{staff}) (stay|sleep|live|spend the night)",
+        "(how|where) (do|can|should) (we|i) (house|accommodate|find beds for|provide housing for) (the staff|employees|my workers|our {staff})",
+        "(do we have|are there|have we got) enough (beds|rooms|lodges|housing|places to sleep) (for staff|for employees|for all our workers|)",
+        "how many (staff|workers|employees|people) (live in lodges|are commuting|come from the mainland|need a bed|stay at the hotel|fit in a lodge)",
+        "how many (rooms|beds|hotel rooms|lodges) (are taken by staff|do we need for staff|are empty in the lodge|are the employees using)",
+        "why (are|do) (staff|our employees|the workers) (take|taking|use|using|staying in) (rooms at the resort|guest rooms|hotel rooms|the hotel)",
+        "what (does|will|would) (a lodge|an employee lodge|staff housing) (save us|earn in rent|do for staff|save in transport costs)",
+        "(do|should|why do) (we|i) (build|need|buy|want) (another|a|an|more) (staff lodge|employee lodge|lodges|staff housing)",
+        "how much (does|will) (staff transport|commuting|employee travel|transporting our staff) cost (us|a day|each day|)",
+        "(how much do|do|why do) (the staff|employees|workers) pay (rent|to live here|to stay at the lodge)",
+        "(how do i|can we|how can we) (cut|reduce|save on) (staff travel|staff transport|commuting costs|transportation costs|employee housing)",
+        "why (are we|am i) paying (so much for|for) (staff transport|transportation|staff travel|employee housing)",
+        "how (do|does) (shifts|staff housing|lodging|lodges|employee housing|shift changes|the commute|staff transport) work",
+        "(when|how often|what time) (do|does) (the staff|employees|{staff}|my workers) (change shifts|go home|start work|finish work|come to work)",
+        "(can|do|how do) (staff|employees|workers|{staff}) (commute|get to work|ride the bus|take buses|share beds|travel to work)",
+        "why are (my staff|employees|workers|{staff}) (off duty|leaving work|walking home|at the restaurant|on the bus)",
+        "(lodging|staff housing|staff transport|shifts|staff rent|commuting|staff accommodations) (costs|report|situation|update|)",
+    ],
+    "security": [
+        "(does|is|are) (the|our|my) (museum|souvenir shop|restaurant|hotel|resort|gift shop) (within patrol range|under guard|in range of a patrol|covered by a guard|within range of security|on the patrol route)",
+        "(how much|what) (have we|have i|did we|did i) (lost to|lose to|paid for|lost through) (theft|shoplifters|thieves|shoplifting|disturbances|scenes)",
+        "(how do we|what can we do about|what do i do about|who deals with|how should i deal with) (a guest|a visitor|someone|customers) (acting up|making a scene|causing trouble|fighting|making trouble|getting angry) (at the hotel|at a restaurant|at a resort|in the restaurant|in the hotel|)",
+        "(what|why|when|how) (is that|do we have a|does the|do we use the|is the) (cart|guard cart|patrol car|security cart) (by the|next to the|outside the|at the) (security post|guard post) (for|do|there|used for|respond|work)",
+        "(can|does|will|would|could) (our guard|the guard|a patrol|a guard patrol|security|a staffed post) (reach|cover|look after|protect|patrol) (my|our|that|the) (gift shop|museum|restaurant|hotel|resort hotel|souvenir shop)",
+        "(what is|whats|what do you use|what do we use) (the|a) (vehicle|cart|car|patrol car|patrol) (at|beside|from) (the|a) (security post|guard post|guardhouse) (used for|for|there for|good for)",
+        "(what is|what does|when does|how does) (the cart|the vehicle|the guard) (at|from) (the|a) security post (do|work|go out|respond|used for)",
+        "how (does|do) (park security|security guards|security carts|guard patrols|security coverage) work",
+        "(how many|do we have enough|where do i need) (guards|security guards|security posts) (on patrol|to cover the park|to protect guests|to stop theft)",
+        "(how far|what area|which buildings) (can|do|does) (guards|security|a guard|a security post|the cart) (cover|patrol|reach|protect)",
+        "(is|are) (the|our|my) (museum|fossil museum|souvenir shop|gift shop|shops) (safe from theft|protected|at risk of theft|covered by security|being robbed)",
+        "(what|which) (buildings|shops|parts of the park) (are exposed|need guards|lack security|can be robbed|need protection)",
+        "how (do|can) (we|i|guards) (prevent|stop|reduce|deal with) (theft|thefts|thieves|stealing|crime|rowdy guests|security incidents)",
+        "(has|have|did) (anyone|someone|we|guests) (stolen anything|steal anything|been robbed|lost money to theft|made a scene)",
+        "(how many|any|have there been any) (thefts|robberies|security incidents|scenes|rowdy guests|thieves) (today|so far|in the park|)",
+        "(who|what) (stops|deals with|calms|handles) (a rowdy guest|a scene|a fight|trouble at the hotel|trouble at the restaurant)",
+        "what happens (when|if) (someone steals|a guest makes a scene|a guest gets angry|a guard is late|a guest starts a fight)",
+        "(what does|where is|how do i use|do we have) (the|a) (security cart|guard cart|security patrol)",
+        "(can|do|will|how do) guards (give first aid|help injured guests|protect visitors|stop theft|help when a dinosaur escapes)",
+        "how (safe|effective|good) (is|are) (our security|the guards|our patrols)",
+        "(security|theft|crime|guard patrol|security coverage|security incident) (report|check|status|advice|)",
+    ],
+    "gates": [
+        "(can|will|does|could|would) (a road|the tour track|a track|a road crossing|a safari track) (work as|act as|serve as|make|create|double as|add) (a gate|an entrance for rangers|a service gate|gates) (automatically|in the fence|for me|)",
+        "do (gates|the gates|our service gates|the ranger gates) (shut|close|open) (on their own|automatically|if i walk up|by themselves)",
+        "(can i|how do we|could i) (take out|pick up|remove|take down|move|delete) (a gate|the gate|the service gate|a staff gate) (from a fence|without removing the fence|and keep the fence|without losing the fence|from a pen)",
+        "(how do i|can i|what if i) take (a gate|a service gate|the old gate) (out|down|off|away) (and leave|without breaking|and keep|without deleting) (the fence|the enclosure|the pen|the rest) (there|standing|intact|up|)",
+        "how (do|can) (i|we) (build|add|place|make|remove|move|open|close) (a gate|a fence gate|a ranger gate|a sliding gate|an exhibit gate)",
+        "(where|how) (do|can|should) (i|we) (put|place|install|add) a gate (in a fence|on my fence|in the enclosure|for the rangers|for vehicles|)",
+        "why (cant|cannot|wont) (i place a gate|the gate open|my gate close|the gate work|i put a gate here)",
+        "(how much|what) (does|will) (a gate|a fence gate|a high security gate) cost (to build|to install|)",
+        "(do|can|will) (rangers|jeeps|vehicles|trucks|ranger jeeps|mechanics) (need a gate|drive through fences|cross my fence|use safari gates|open gates)",
+        "why (cant|wont|dont) (rangers|vehicles|ranger jeeps|my rangers) (enter|reach|get into|get inside|get through) (the exhibit|the pen|my enclosure|a fence|the gate)",
+        "how (do|can) (rangers|vehicles|jeeps|i) (cross a fence|enter an exhibit|get inside the fence|get past the fence|access the enclosure)",
+        "(can|will|do) (dinosaurs|animals|guests|{species}|goats) (escape|leave|walk|get out|go) through (a gate|open gates|an open gate|a fence gate)",
+        "what happens (if|when) (a road|the track|a safari track|a tour track) (crosses|goes through|meets) (a fence|an exhibit|a gate)",
+        "how (do|does) (gates|a gate|a fence gate|tour gates|sliding gates|automatic gates) (work|open|close|keep dinosaurs in)",
+        "(who|what) (can go through|can use|opens|closes|can pass through) (a gate|a fence gate|the exhibit gates|a safari gate)",
+        "how many (fence sections|straight sections) (do i need for a gate|to add a gate|does a gate take)",
+        "(do i need a gate|do i need more gates|how many gates do we need) (per exhibit|for ranger access|in each pen|)",
+        "(fence gate|gates|ranger access|gate placement|safari gate|gate tool) (help|cost|requirements|)",
+    ],
     # --- How the game works ---------------------------------------------------
     "how_rating": [
+        "(how do i|what do i do to|what should i do to|how can we) (get|earn|gain|win) (five stars|5 stars|a higher score|that last star|another star|the final star)",
+        "(does|will|can) (litter|crowding|bad weather|an escape|too few seats|a high ticket price) (lower our rating|hurt the rating|affect the rating|make people rate us lower|cost us stars)",
+        "what (goes into|makes up|determines|counts toward) (a guests|the visitors|our|my parks) (rating|score|final rating|stars|happiness)",
         "how (is|does) the (rating|park rating|star rating|score) (worked out|calculated|work|decided|made up|computed)",
         "what (affects|decides|determines|goes into|makes up|counts toward) the (rating|park rating|stars|score)",
         "how (does|do) (guest happiness|happiness|guest ratings|stars|the stars) work",
         "what (makes|gives) a (guest|visitor) (happy|give five stars|give a good rating|rate us well|unhappy)",
         "(explain|tell me about|how do you work out) the (rating|rating system|star rating|happiness system)",
         "what (is|are) the (rating|score|happiness) (made of|based on|parts|categories|components)",
-        "how do (guests|visitors) (decide|judge|rate|score) (the park|their rating|us|how many stars)",
+        "how do (guests|visitors) (decide|choose|calculate) (their rating|a score|how many stars to give|what rating to give us)",
         "what do the (rating parts|feedback categories|categories in the feedback window) mean",
     ],
     "how_excite": [
+        "(is|are|could) (a tree|trees|a hill|the mountain|the fence|that building|these hills|the terrain) (blocking|be blocking|obstructing|in the way of|spoiling|blocking off) (their view|the view|the sight line|the view of the animals|sight lines|guest views)",
+        "(can|does|will|is) (a hill|the hills|terrain|a tree|tall grass|a forest|a fence) (block the view|in the way|stop guests seeing dinosaurs|block sight|hide animals)",
+        "why (cant|dont|can no) (guests|visitors|people) (see|spot|find) (my dinosaurs|the animals|the {species}|my exhibits|any dinosaurs)",
+        "do (trees|hills|buildings|forests|rocks|fences) (block|obstruct|ruin) (the view|guests view|sight lines|the line of sight)",
+        "how (can|do) (i|we) improve (visibility|sight lines|the view|dinosaur visibility|views of the animals) (in my exhibit|for visitors|for the guests|)",
+        "why (is|are) (my dinosaurs|the {species}|the animals|my exhibit) (hidden|invisible|out of sight|hard to see) (from the path|from the trail|)",
+        "how (far|close) can (a guest|visitors|guests) see (a dinosaur|the animals|the {species}|into the enclosure|from a tower|from the path)",
         "how do (guests|visitors) (get|become) (excited|thrilled) (about|by|) (the|) (dinosaurs|)",
         "how (does|do) (excitement|dinosaur excitement|the dinosaurs rating|viewing|thrills) work",
         "how (do|can) (i|we) (get|make|let|help) guests (see|to see|closer to|excited about|enjoy|thrilled by) (the|more|) dinosaurs",
@@ -523,6 +802,10 @@ INTENTS = {
         "where (should|do) (i|we) (put|place|build) (paths|platforms|viewing platforms) (so guests see|to show off|for seeing|near) the dinosaurs",
     ],
     "how_needs": [
+        "(where|how often|how frequently) (do i|should i|should we) (place|put|add|build) (benches|picnic tables|seats|toilets|restrooms|food stands) so (guests|people|visitors) (can rest|can sit down|dont get tired|can find them|wont have to walk far)",
+        "(do|how do|why do) (groups|families|children|friends|couples|parents and kids) (stick together|travel together|walk together|stay together|split up|wander off|move as a group|eat together)",
+        "(how far apart|how close together|how often|where) (do|should|can) (i|we) (space|put|place|build) (the|my|) (food stands|toilets|restrooms|picnic areas|drinks stands) (along paths|on a path|around the park|)",
+        "how far (does|will|can) (a visitor|a guest|someone) (walk|go|travel) (for food|to find a seat|to use a restroom|for a drink)",
         "how far (do|will|can) (guests|visitors|people) walk (in a day|)",
         "how far apart should (shops|amenities|restrooms|toilets|food stands|benches|facilities|buildings) be",
         "how (do|does) (guest needs|guests needs|hunger|thirst|needs|guest hunger) work",
@@ -536,6 +819,10 @@ INTENTS = {
         "how (do|does) (parties|families|groups|guest groups) work",
     ],
     "how_fences": [
+        "(can|does|will) (a fence|fencing|my fence|the fence) (run through|go through|cross|stand in|work in) (water|a pond|a lake|the sea|the water)",
+        "(which|what) (dinosaurs|animals|dinos|species) (need|require|make me pay for|can break|have to have) (the|a|) (strong fence|high fence|high security fence|stronger fencing)",
+        "(how do|how can|can) (i|we) (upgrade|reinforce|replace|strengthen|improve) (an entire|the whole|a whole|a|an) (pen|fence|enclosure|exhibit|stretch of fence) (in one go|at once|quickly|)",
+        "(can|how can|should) (i|we) (place|put|run|drag|build) (fences|a fence) (through|across|over|in) (a pond|water|a lake|the sea|a river)",
         "how (do|does) (fences|fencing|fence|enclosures|pens|the fence kinds) work",
         "(what is|whats) the difference between (the|) (fences|fence types|ordinary and high security fence|fence kinds)",
         "(which|what) (dinosaurs|species|animals) (need|needs|break|can break|get through) (high security|strong|the high|ordinary|normal|stronger) (fence|fences|fencing)",
@@ -549,6 +836,20 @@ INTENTS = {
         "(can|do) fences (go|stand|work|cross) (in|through|across|over) water",
     ],
     "how_care": [
+        "how much (food|meat|space|water|grass) (is needed|will i need|do i need|should i allow|should i leave) for (2|3|4|5|6|8|10|12|15) {species} (adults|in one pen|a day|)",
+        "(how do i|tell me how to|how do we|how can i) (take care of|care for|look after|feed) (all my|our|my|the|all the) (dinosaurs|animals|carnivores|herbivores|{species}) (properly|well|)",
+        "(how many kg of|how many kilograms of|how much) (meat|food|fish|plants|grass|fodder) (does|do|will) (a|my|an adult|our|) {species} (go through|consume|eat|get through|require|need) (every day|per day|each day|daily|in one day|)",
+        "(can|should|could) (our|a|the|) (feeder|livestock feeder|carnivore feeder|goat feeder) (be|ever be) (paused|shut off|switched off|turned off|restarted|stopped|shut down)",
+        "(can|do|will) (herbivores|the herbivores|my {species}) (eat|graze on|live off|survive on) (grass|plants|leaves|trees) (alone|without feeders|instead of a feeder|only|)",
+        "how much (food|meat|grass|fish|water|vegetation) (do|does|will) (the|my|a|) (dinosaurs|carnivores|herbivores|{species}) (need|eat|consume) (a day|per day|in a day|)",
+        "how many (kg|kilograms|pounds) (of food|of meat|of plants|) (does a {species}|do {species}|does a dinosaur|do carnivores) (eat|need|require) (daily|each day|per day|)",
+        "how (many|much) (goats|pigs|livestock|prey|meat|feeders) (do i need|does it take|do we need) to feed (my|a|the|) (carnivores|dinosaurs|{species})",
+        "how (do|does|often does) (the|a|) (livestock feeder|herbivore feeder|carnivore feeder|feeders) (work|feed dinosaurs|release goats|supply food)",
+        "(do|can|will) (herbivores|dinosaurs|{species}) (graze|browse|eat leaves|eat grass|eat trees|live without feeders|find their own food)",
+        "(can|do) (carnivores|{species}) (catch fish|eat fish|hunt goats|eat pigs|need live prey|need a feeder)",
+        "(how do i|can i|should i) (pause|stop|turn off|restart|switch on) (a|the|my|) (livestock feeder|feeders|carnivore feeder)",
+        "(what kind of|which|what) (feeder|feeders|food|diet) (do i need for|is best for|should i use for) (a|my|the|) (carnivores|herbivores|{species})",
+        "(feeding|diet|food requirements|space requirements|habitat|group size) (of|for|) (a|my|) {species}",
         "what (do|does) (dinosaurs|a dinosaur|the dinosaurs|animals|my dinosaurs) need (to be happy|to stay healthy|to live|to survive|)",
         "how (do|can|should) (i|we) (look after|care for|keep|take care of|feed|water) (the|my|our|a|) (dinosaurs|dinosaur|animals)",
         "what (do|does) (a|an|the|) {species} (need|eat|want|like|drink)",
@@ -560,12 +861,15 @@ INTENTS = {
         "what makes (a|the|) (dinosaur|dinosaurs|{species}) (comfortable|happy|unhappy|stressed|sick|uncomfortable)",
         "(can|should|will) (i|we) (mix|keep) (carnivores|meat eaters|predators) (and|with) (herbivores|plant eaters|prey) (together|)",
         "why do (dinosaurs|the dinosaurs|animals|they) (get sick|fall ill|die|get unhappy|fight)",
-        "how long (do|does) (dinosaurs|a dinosaur|a {species}|they) live",
+        "how (do|can) (i|we) keep (the|my) (dinosaurs|{species}|animals) (fed|healthy|happy|comfortable|alive)",
         "how (does|do) (comfort|dinosaur comfort|dinosaur happiness) work",
     ],
     "how_newdinos": [
+        "(i dont have|i havent got|we dont have|theres no|no) (any dinosaurs|animals|dinosaurs|any animals|dinos|any dinos) (here|yet|to start with|) (how do i get some|what do i do|where do they come from|how do i get one|where do i start)",
+        "what (do i need|will we need|do i have to build|should we do) (before we can|before i can|to) (start hatching|get|hatch|make|release) (dinosaurs|animals|dinos|my first dinosaur)",
+        "(help me with|show me how to|walk me through|how do i go about) (getting|acquiring|hatching|buying|making|creating|finding) (my first|a new|a second|more|another) (dinosaur|species|dino|animal)",
         "how (do|can) (i|we) get (more|new|a new|another|my first|) (dinosaurs|dinosaur|species|animals)",
-        "how (do|does|can) (i|we|hatching|cloning|breeding|the hatchery|fossil hunting|genomes|expeditions) (hatch|work|breed|clone|make|create) (a dinosaur|dinosaurs|eggs|)",
+        "how (do|does|can) (i|we|hatching|cloning|the hatchery|fossil hunting|genomes|expeditions) (hatch|work|clone|make|create) (a dinosaur|dinosaurs|eggs|)",
         "how (do|does) (the|a|) (genome|genomes|dna|fossils|fossil lab|hatchery|expeditions|digs|dig sites) work",
         "where do (dinosaurs|new dinosaurs|eggs|new species|the dinosaurs) come from",
         "how (do|can) (i|we) (unlock|discover|find|research) (a|) new (species|dinosaurs|dinosaur)",
@@ -576,6 +880,9 @@ INTENTS = {
         "(what is|whats) the (first step|way) to (get|getting) (a dinosaur|dinosaurs|my first dinosaur)",
     ],
     "how_sell": [
+        "(what would i get|what do i get|how much will i get|how much would you give me|how much will they pay me) for (a|my|the|) {species}",
+        "(can i|will anyone let me|how do i|can we) (sell|trade away) (a|the|an|my) {species} (thats still growing|before its grown|thats still young|that hasnt grown up yet|thats just hatched|while its still a baby)",
+        "(can i|how do i|where can i) sell (a nest|my eggs|an egg|dinosaur eggs|a whole clutch|the eggs in my exhibit|a {species} egg)",
         "how (do|can) (i|we) (sell|get rid of|part with|dispose of|offload) (a|an|the|my|our|some|this|that|) (dinosaur|dinosaurs|animal|animals|{species}|hatchling|hatchlings)",
         "(can|could|may) (i|we) sell (a|an|the|my|our|some|) (dinosaur|dinosaurs|animal|animals|{species}|hatchling|hatchlings)",
         "how much (will|would|can|do) (i|we) get (for|from) (selling|) (a|an|the|my|) (dinosaur|dinosaurs|{species}|hatchling)",
@@ -590,6 +897,11 @@ INTENTS = {
         "(can|do) (i|we) get (money|my money|anything|some money) back (for|from|on) (a|an|the|my|) (dinosaur|{species}|hatchling)",
     ],
     "how_staff": [
+        "who (fixes|looks after|repairs|mends|replaces) (my|the|our|broken) (buildings|rides|shops|fences|exhibits) (when they break|if they break|after a storm|when damaged)",
+        "(can i|how do we|how do i|can we) (reduce|cut back on|cut|lower) (the number of|how many|the amount of) {staff} (i employ|we have|i have|we employ|)",
+        "(can i|can we|how do you|how can i|how do we) (recruit|let go of|dismiss|lay off|hire|fire|train) (a|an|another|more|a new|some|) {staff}",
+        "who (mends|repairs|fixes|takes care of|maintains) (the|our|my|broken|damaged) (fences|buildings|exhibits|shops)",
+        "who (is|works as) (paula|the head paleontologist|our paleontologist) (in this park|and what does she do|)",
         "what (do|does) (the|a|) {staff} do",
         "(what is|whats) (a|the) {staff} for",
         "why (do|would|should) (i|we) (need|want|hire|employ) (a|any|) {staff}",
@@ -602,6 +914,9 @@ INTENTS = {
         "how (are|is) (staff|wages|the staff) paid",
     ],
     "how_money": [
+        "(any tips for|some tips on|how do i go about|what helps with) (keeping|making|getting) (us|my park|the park|this place) (profitable|out of debt|making money|in profit|back in the black)",
+        "(what happens|what do we do|what should i do|what do i do) (when|if|after) (the money runs out|i run out of money|we go broke|we run out of cash|we cant pay the bills)",
+        "how (do|can|could) (i|we) (make|bring in|raise|get|earn|collect) (more cash|more money|extra money|extra cash|more profit|enough money|some income|more revenue)",
         "how (do|can) (i|we) (make|earn|get|raise) (more|) (money|profit|income|cash)",
         "how (does|do) (the|) (economy|money|income|finances|profit|the finances) work",
         "(what is|whats) the best way to (make|earn) (money|a profit|more money)",
@@ -614,10 +929,21 @@ INTENTS = {
         "how (do|should) (i|we) set (prices|the prices|a fair price|the ticket price)",
     ],
     "how_controls": [
+        "how (can i|do i|do you|can we) (walk around|explore|enter the park|see the park|wander around) (as a visitor|on foot|like a guest|like a visitor|in person|in first person)",
+        "(what key|which button|what shortcut|which key|what hotkey) (opens|brings up|shows|toggles) (the map|the minimap|the manager|the staff window|the build menu|the controls)",
+        "(does it cost anything|what can i expect to pay|how much will i pay|is there a charge|is it free) to (move|relocate|pick up|reposition) (a|the|my) {building}",
+        "(how do i|can i|can we) (move|relocate|reposition) (a building|a shop|the entrance|an animal|a dinosaur) (without starting over|without selling it|after building it|without destroying it|instead of selling it|to a better spot)",
+        "(how much does it cost to|can i|how do i|how can i|how much would i pay to) (move|relocate|reposition) (a|the|an|my) {building} (somewhere else|across the park|)",
+        "(what are|can we put up|how can we place|how do i add|explain) (bollards|giant trees|employees only paths|employees only signs|staff only paths|staff only gates)",
+        "how (do|can) i (leave|get out of|exit|return from|turn off) (walk mode|first person|third person|walking mode)",
+        "(can i|how do i|how can we) (move|relocate|reposition) (a building|the park entrance|a shop|a dinosaur) (without rebuilding it|instead of deleting it|after placing it|to another place|)",
+        "how (do|can) (i|we) (replant|lay|reseed|replace|restore|grow) (the|some|new|fresh|) (grass|turf|grazed grass|bare ground)",
+        "what (can i do about|fixes|do i do about) (bare dirt|overgrazed land|trampled grass|bare ground) (in the exhibit|in my enclosure|)",
+        "how (do|can) (i|we) (move|relocate) (a|the|my) ({species}|hatchling|{building}) (somewhere else|to another spot|)",
         "how (do|can) i (walk|wander|stroll|go) (around|round|about|through) (the park|my park|) (myself|in person|on foot)",
         "(what are|whats|list|show me) the (controls|hotkeys|keys|shortcuts|keyboard shortcuts|key bindings)",
         "how (do|can) (i|we) (move|rotate|turn|zoom|pan|spin|tilt) the (camera|view|map|screen)",
-        "how (do|can) (i|we) (build|place|put down|make|lay|draw) (a|) (path|paths|building|buildings|fence|fences|roads|a road|things|something)",
+        "how (do|can) (i|we) (build|place|put down|make|lay|draw) (a|) (path|paths|building|buildings|things|something)",
         "how (do|can) (i|we) (delete|remove|demolish|bulldoze|get rid of|knock down|sell) (a|) (building|buildings|path|fence|things|something|trees)",
         "(what is|whats|which key is) the (hotkey|key|shortcut|button) (for|to) (paths|fences|roads|bulldoze|building|the menu|pause|walking|walk mode)",
         "how (do|can) (i|we) (walk around|walk round|explore|enter walk mode|go into first person|walk in) (the park|on foot|)",
@@ -630,6 +956,12 @@ INTENTS = {
         "how (do|can) (i|we) open the (menu|settings|options|map|minimap|windows)",
     ],
     "species_info": [
+        "(which|what) (species|dinosaur|animal) (has the cheapest eggs|has the most expensive egg|costs the most to hatch|is cheapest to buy|has the cheapest egg|has the lowest price)",
+        "(compare|tell me about|whats the difference between|how about) (a|) {species} (vs|versus|and|or) (a|) {species}",
+        "(which is|which one is|which dinosaur is) (better|cheaper|more attractive|more expensive|more impressive|more popular) (a|the|) {species} (or|versus|vs|and) (a|the|) {species}",
+        "how long (do|does|can|will) (my|our|a|the|) ({species}|dinosaur|dinosaurs) (live|survive|usually live)",
+        "(what is|whats|tell me) the (lifespan|life span|life expectancy|average age) of (a|an|the|) {species}",
+        "(does|will|can) the (genome|dna|genome percentage) (affect|limit|change|shorten) (lifespan|the life of a {species}|how long a {species} lives)",
         "(tell me about|what is|whats|describe|what do you know about|info on) (a|an|the|) {species}",
         "(is|are) (a|an|the|) {species} (dangerous|a carnivore|a herbivore|a meat eater|a plant eater|aggressive|safe|a predator|friendly)",
         "how (big|dangerous|impressive|popular|strong|fast|aggressive|exciting) (is|are) (a|an|the|) {species}",
@@ -642,6 +974,20 @@ INTENTS = {
         "(compare|whats the difference between) the (species|dinosaurs|carnivores|herbivores)",
     ],
     "building_info": [
+        "(can i|how do i|how can we|when do i|where can i) (reopen|close|open|shut down|close down) (my park|our park|the park|the park to visitors)",
+        "(is|would) (one more|another|a new|a second|an extra) (employee lodge|staff lodge|staff building|building|security post|ranger station) (be in our budget|in my budget|in our budget|affordable|within our budget)",
+        "what (would|does|will|did) (a|an|the|another) {building} (set me back|set us back|cost in all|cost to keep|cost per day|cost me today)",
+        "(is|would) (a|another|the|an extra) {building} (in our budget|be affordable|within my budget|too expensive|affordable|in my price range)",
+        "how expensive (is a|is the|is an|are) {building} (to buy|to keep|to run|to maintain|to build|)",
+        "(compare|whats the difference between|which is cheaper|which is more expensive) (the|a|) {building} (versus|vs|and|or) (the|a|) {building}",
+        "how much (would i have to spend|money do i need|do we need|would i pay|money does it cost|cash will we need) to (add|put up|put down|build|buy|place) (a|the|an|) {building}",
+        "(what does|what do|tell me about|explain) (the|our|a|this|) {building} (do|actually do|offer|provide|)",
+        "how much (does it|will it|would it) cost to (build|place|buy|put up|run) (a|an|the|) {building}",
+        "(can|could) (i|we|the park) afford (to build|to buy|to place|) (a|an|the|another|) {building}",
+        "how much (will|would|does) (a|an|the|another) {building} (set me back|cost me|cost us|cost per day|cost to maintain)",
+        "(what is|whats|tell me) the (build price|cost|building cost|construction cost|daily upkeep) (of|for) (a|an|the|) {building}",
+        "(cost|upkeep|size|footprint) (of|for|) (a|the|) {building}",
+        "how much (is|does) (the|a|another|) (first aid clinic|fossil museum|fossil lab|restroom|restaurant|gift shop|helipad|bus stop|welcome center) (cost|cost to build|to buy|to put up)",
         "what (is|are) (a|an|the|) {building} (for|good for|meant to do)",
         "what (do|does) (a|an|the|) {building} (do|give us|do for us|do for guests)",
         "what (does|do) (a|an|the|) {building} do",
@@ -657,6 +1003,7 @@ INTENTS = {
         "what (buildings|shops|attractions) (are there|can i build|can we build|exist)",
     ],
     "how_storms": [
+        "(how can|how do) (i|we) (keep|help keep) (my guests|the visitors|people) (dry|safe|out of the rain) (in storms|when it rains|during a storm|)",
         "what (happens|do storms do|does a storm do|does rain do) (in|during|when there is|) (a storm|storms|bad weather|rain|to the park|)",
         "how (do|does) (storms|weather|the weather|rain|storm shelters|shelters) work",
         "how (do|can|should) (i|we) (prepare for|deal with|protect guests from|protect the park from|get ready for|survive) (a storm|storms|bad weather|rain)",
@@ -666,6 +1013,12 @@ INTENTS = {
         "(are|is) (storms|a storm|the weather) dangerous",
     ],
     "how_save": [
+        "(what key|what shortcut|which button|which key|how) (does a|makes a|can i use for a|lets me|do i) (quicksave|quickload|quick save|quick load|manual save)",
+        "(how do i|can i|how can i) make (the menus|the text|the windows|the panels|the ui) (bigger|larger|smaller|easier to read)",
+        "(where do i|how do i|can i|where can i) (change|turn down|turn up|mute|turn off|adjust|lower) (the music|the sound|game audio|the volume|music volume|the sound effects)",
+        "(where are|how do i get to|how do i find|can i change|how do i change) (my saves|autosave settings|the quick save|the save button|the game settings)",
+        "(how do i open|how do we enter|how do i get into|what is|tell me about|how do i use) (sandbox|sandbox mode|the sandbox|the sandbox tab)",
+        "(how do we|can i|how can i|how do i) (export|import|share|back up|transfer|copy|download) (a park|a park file|a saved game|my save|the save file|my park) (with a friend|as a file|to another computer|from a file|)",
         "how (do|can) i (turn|set|put) the (graphics|sound|volume|music|quality|detail) (down|up|lower|higher|off)",
         "how (do|can) (i|we) (save|load|quit|exit|restart|reload) (the game|my game|my park|the park|a save|)",
         "where (is|are) (the|my) (save|saves|saved games|save files|save game|settings|options) (kept|stored|)",
@@ -675,10 +1028,12 @@ INTENTS = {
         "(what are|whats|how do i start|how do i play) (the|an|) (exercises|exercise|scenarios|scenario|challenges)",
         "does the game (save automatically|autosave|auto save|save itself)",
         "how (do|can) (i|we) (make the game run faster|improve performance|get more fps|fix the lag|stop the stutter)",
-        "how (do|can) (i|we) (get|give myself|add) (more|free|sandbox) money",
+        "how (do|can) (i|we) (get|give myself|add) (free|sandbox|unlimited) money",
         "how (do|can) (i|we) (make|get|choose) a (bigger|smaller|larger) (map|park|island)",
     ],
     "how_medical": [
+        "who (looks after|treats|takes care of|helps|rescues|deals with) (visitors|guests|customers|people) (who fall ill|that get sick|who collapse|when they get hurt|who faint|that pass out)",
+        "what (should i do|can i do|do i do|happens) if (someone|somebody|a guest) (faints|falls down|gets hurt|is injured|passes out|collapses)",
         "what (happens|do i do) (when|if) (a|) (guest|guests|visitor|someone) (collapses|collapse|is hurt|gets hurt|is taken ill|falls ill|gets ill|is injured|is attacked)",
         "how (do|does) (medical|first aid|emergencies|guest emergencies|the clinic|paramedics|the air ambulance|medics|the helicopter) work",
         "how (do|can) (i|we) (help|treat|save|look after) (a|an|) (sick|injured|hurt|ill|collapsed) (guest|guests|visitor|visitors)",
@@ -688,14 +1043,123 @@ INTENTS = {
         "what (is|does) (the|a|an|) (air ambulance|emergency helicopter|paramedic|medic) (for|do)",
         "what (happens|if) (when|) nobody (helps|reaches|comes to) (a|an|) (sick|injured|collapsed|hurt) (guest|visitor)",
     ],
+    "reserve": [
+        "(can i|could i|how do i|where do i) (run|create|play|start) (a nature preserve|a nature reserve|a wildlife reserve|a wild island) (without guests|without money|without visitors|without tourists|for free|)",
+        "(what is|whats|tell me about|explain) (a nature reserve|the reserve|reserve mode|the nature reserve mode)",
+        "how (do|can) (i|we) (start|create|choose|open|play|set up|switch to) (a reserve|a nature reserve|reserve mode|a wildlife reserve)",
+        "(whats|what is) the difference between (a park and a reserve|a nature reserve and a park|reserve and park mode|a reserve and a regular park)",
+        "how (is|does) (a reserve|the nature reserve|reserve mode) (different|work|play|compare to a park)",
+        "(can i|do i need to|how can i) (build|hatch dinosaurs|release animals|buy buildings|unlock species|earn money|get guests) in (a reserve|the nature reserve|reserve mode)",
+        "(is there money|are there staff|is there research|are there guests|is everything free|is research needed|is there a goal) in (a reserve|reserve mode|the nature reserve)",
+        "why (dont i have|are there no|cant i have) (guests|visitors|staff|fences|money|tickets) in (a nature reserve|reserve mode|my reserve)",
+        "how (do|can) i (stock|populate|release dinosaurs into|add animals to|put wildlife in) (a reserve|the reserve|my nature reserve|a wild island)",
+        "how (do|does) (wildlife|wild dinosaurs|wild animals|herds|packs|the ecosystem) (work|live|find food|survive) (in the wild|in a reserve|in reserve mode)",
+        "(where|how) (can i|do i) (see|check|find|track) (wildlife records|population records|wildlife numbers|my reserve records)",
+        "(is there|what happens at|how long is|why is there) (night|nighttime|a real night|darkness) in (a reserve|the nature reserve|reserve mode)",
+        "(nature reserve|reserve mode|wildlife reserve|reserve|wildlife records) (help|rules|tips|guide|)",
+    ],
+    "survival": [
+        "(can i|is there a way to|how can i|how do i) (rest|sleep|spend the night|camp) (outside|safely outdoors|outdoors|out in the open|in the woods|in the wild)",
+        "(where can i|how can i|how do i|where do i|can i) (refill|fill|top up|get water for|drink from) (the|my|a|an empty) (canteen|water bottle|flask) (in the wild|while walking|in a reserve|)",
+        "(how do i|how can i|what do i need to) (survive|stay alive|stay warm|find shelter|make camp) (in the wild|in a reserve|on foot|the first night|at night|)",
+        "(what is|how do i start|tell me about|how do i play) (survival|survival mode|survival in a reserve)",
+        "how does (survival|survival mode|survival in a reserve|cooking|sleeping outdoors) work",
+        "(how do i|where can i|can i) (make|build|light|start|keep) (a fire|a campfire|a fire at night|a camp fire)",
+        "(what|how much wood|what materials) do i need (to build a cabin|for a fire|to make a shelter|for a campfire|to set up camp)",
+        "(how do i|where do i|can i) (build|make|use|enter) (a cabin|a hut|a shelter|a camp|a log cabin) (on foot|in a reserve|in survival|)",
+        "(where|how) (do|can) i (find water|drink water|drink|get food|find food|eat|sleep|rest|store my food) (in survival|in a reserve|at night|on foot|in the wild|)",
+        "(how do i|where can i|can i|should i) (cook|eat|store|save|heat up) (raw meat|my food|meat|food|cooked meat) (on a fire|in a cabin|in the wild|)",
+        "how long does (food|meat|raw meat|cooked meat) (last|keep|stay good)",
+        "(can|why does) (food|meat|raw meat|cooked meat) (spoil|go bad|make me sick)",
+        "why (am i|do i keep) (freezing|cold|getting cold|starving|getting sick|thirsty|hungry|getting tired|losing health) (in the rain|in survival|in a reserve|at night|)",
+        "how (can|do) i (warm up|dry off|stay dry|stop being cold|avoid freezing|keep warm) (at night|in the rain|after swimming|)",
+        "(how do i|where can i) (open my inventory|use my pack|store supplies|find my bed|use the cabin locker|sleep in a cabin)",
+        "(survival|survival mode|campfire|camping|cooking meat|cabin) (tips|help|controls|guide|)",
+    ],
+    "missions": [
+        "(what are|what is|whats|tell me about|explain) (the missions|a mission|mission mode|the missions tab|timed missions)",
+        "(where|how) (do|can) i (start|find|choose|play|select|unlock|access|pick) (a mission|missions|the missions|mission mode|another mission)",
+        "(which|what|how many) missions (are there|can i play|are available|do we have|can i try|are in the game)",
+        "(list|show me|name) (the missions|all the missions|all missions|every mission|my mission times)",
+        "how (do|does) (missions|a mission|mission times|the mission timer|mission scoring|best times) work",
+        "(can i|how do i|where can i) (save|restart|retry|resume|load|quit|replay) (a mission|this mission|the mission|missions)",
+        "(what happens if|can i try again if) i (fail|lose|quit|finish|complete|die in) (the mission|a mission|my mission)",
+        "(what is|whats|where can i see|can i beat) my (best time|record|fastest time|score) (on this mission|for a mission|in missions)",
+        "(what is|how do i start|how do i play|whats the goal of|tell me about|how do i win) (summit run|bring home the stray|last patrol|the tables turn|a day in the reeds)",
+        "(summit run|bring home the stray|last patrol|the tables turn|a day in the reeds) (mission|goal|best time|help|)",
+        "do missions (have objectives|have a timer|save my time|use my park|end when i die)",
+        "are missions (timed|saved|on the same island|part of a park)",
+        "(missions|mission|mission mode|mission list|mission goals|mission records) (tips|help|guide|)",
+    ],
+    "interiors": [
+        "(which|what|how many) (buildings|shops|places|attractions) (are open to me|can i enter|can i actually visit|let me go inside|have interiors) (in person|on foot|when walking|in first person|)",
+        "(how do i|how can i|where do i|can i) (get out of|leave|walk out of|exit) (my|the|a) (lab|fossil lab|headquarters|office|restaurant|gift shop|building|museum|hotel)",
+        "(where|how) (can i find|did i leave|do i read|do i get to|do i open) (my journal|the journal|my desk|my computer|my office|the office computer)",
+        "(how do i|can i|how can i|where can i) (get out of|exit|leave|walk out of|go outside from) (the|my|a|our) {building}",
+        "how (can|do) (i|we) (enter|go inside|get inside|walk into|explore|go into) (a|the|my|) (building|buildings|shop|office|{building})",
+        "(can i|why cant i|how do i) (go inside|enter|go indoors|see inside|look inside) (the|a|my|) {building} (in walk mode|on foot|)",
+        "(which|what|how many) (buildings|shops|places) (have interiors|have rooms|can i enter|let me in|can i go inside|are open to me)",
+        "what (is|can i do|can i see|will i find) inside (the|a|my) (buildings|shops|headquarters|office|{building})",
+        "(how do i|where can i|can i) (talk|speak|chat) to (staff|employees|the staff|a worker|paula|dave|the cashier|the person at the counter|a {staff})",
+        "(how do i|can i) (start|have) a conversation with (the staff|an employee|a worker|the clerk|a {staff})",
+        "(who|what staff) (works|can i talk to|will i meet|is) (at the counter|inside the building|inside the {building}|behind the desk|in the office)",
+        "(how do i|can i) (order food|buy a drink|buy something|get served|talk to the clerk) (at the counter|at the stand|in person|on foot|inside a shop)",
+        "(where is|wheres|how do i find|how do i get to|do i have) (my office|my desk|the owners office|the office computer|my own office|the front desk)",
+        "(what can i do|how do i work) (in my office|at my desk|at the computer|in the headquarters|inside the hq)",
+        "(what key|which button|which key) (lets me|do i press to) (enter a building|go inside|leave a room|talk to staff|use the door)",
+        "how (do|can) i (leave|exit|get out of|go outside from) (the room|a building|the interior|my office|the {building})",
+        "(interiors|building interiors|talking to staff|entering buildings|owners office) (help|controls|guide|)",
+    ],
+    "breeding": [
+        "(how much does it cost|what does it cost|what do we pay|whats the fee) to (spay|neuter|sterilize) (a|an|my|the|) {species}",
+        "(how can i|can i|how do we|is it possible to) (stop|prevent|control) ({species}|a dinosaur|the dinosaurs|a pair|the animals) (from breeding|from laying eggs|breeding|having babies|from mating)",
+        "(can|how can|should|how do) (we|i) (move|relocate|pick up|transfer) (the nest|a nest|a clutch of eggs|some nests|that nest) (without moving|away from|without upsetting|along with|separately from) (the mother|their parents|the parents|the adults|the herd)",
+        "(how do i|how can we|can i|when can we) (breed|get babies from|breed more) (dinosaurs|my animals|the {species}|{species}) (in the park|in a pen|naturally|)",
+        "how (do|does) (breeding|dinosaur breeding|mating|nests|spaying|neutering|breeding in exhibits) work",
+        "why (arent|wont|cant|dont) (the|my|our|) (animals|dinosaurs|{species}) (breed|breeding|mate|mating|lay eggs|laying eggs|have babies|build nests)",
+        "what (do|does) (a|my|the|) (dinosaur|dinosaurs|{species}) need (to breed|to lay eggs|to have babies|to mate|to nest)",
+        "how (often|soon|old) (do|can|will) (my|our|female|) (dinosaurs|{species}) (breed|lay eggs|have young|make nests|mate)",
+        "(how many|are there any|do we have any|where are the) (nests|eggs in nests|breeding pairs|{species} nests) (in the park|in my exhibits|in this pen|)",
+        "how many eggs (are in a nest|in a clutch|can a {species} lay|can fit in my enclosure)",
+        "(how long until|when will|when do) (the eggs in a nest|eggs in the exhibit|the nests|the eggs in my pen) hatch",
+        "(how do i|can i|should i|what does it cost to) (spay|neuter|sterilize) (a dinosaur|my animals|my {species}|a {species}|the female|a male)",
+        "(how do i|can i|how can we) (prevent|control|stop|turn off|limit) (breeding|reproduction|unwanted babies|dinosaurs breeding|my {species} having babies)",
+        "(can|will|do) (spayed|neutered|sterile|young|female|male) (dinosaurs|animals|{species}) (breed|mate|have babies|lay eggs)",
+        "(how do i|what happens if i|can we) (move|relocate|inspect|select) (a nest|eggs in a nest|a clutch|the eggs in an exhibit)",
+        "(do|can|will) (baby dinosaurs|babies|offspring|hatchlings|{species}) (inherit traits|take after their parents|need both parents|have parents)",
+        "(do i need|is there) (a male|a female|a pair|enough room|a mate) (to breed|for breeding|for a nest|to lay eggs)",
+        "(breeding|nests|nesting|mating|baby dinosaurs) (advice|help|requirements|tips|)",
+    ],
+    "seasons": [
+        "(when|how soon|how often) (do|will|should) (the rains|the seasons|the wet season|the dry season) (change|come back|start again|begin|return)",
+        "(what is|when will|when is|whats|how far into) (the wet season|the dry season|this season|next season) (start|end|over|starting|ending|going to end|)",
+        "what (season|time of year|day of the season) (is it|are we in|is it now|comes next)",
+        "(is it|are we in|when is) (the|) (wet|dry|rainy) season (yet|already|now|)",
+        "(how long|how many days) (is|does) (a year|each season|the wet season|the rainy season|the dry season) (last|take|)",
+        "(when will|when does|how long until) (the wet season|the dry season|the rainy season|this season|the rains) (start|begin|end|change|return|)",
+        "how many days (are left in|until|till|to go in) (this season|the wet season|the dry season|the next season)",
+        "(what are|explain|how do|how often do) the seasons (work|change|in the park|)",
+        "(what happens|what changes|does it rain|are there storms) (in|during) (the dry season|the wet season|the rainy season)",
+        "how (do|does) (the seasons|the wet season|the dry season|time of year) affect (the park|animals|rain|storms|grass|plants|growth|weather)",
+        "(when|why) (does|is|has) the grass (turn brown|brown|yellow|turned brown|dry|grow faster|grow back)",
+        "why (is|does) the grass (growing slowly|grow so fast|turn yellow|dry out|stop growing) (in the dry season|this season|)",
+        "(which|what) season (has the most storms|gets more rain|is better for grazing|has faster growth|gets the least rain)",
+        "(seasons|wet season|dry season|rainy season|seasonal changes|growing season) (guide|length|effects|report|)",
+    ],
     # --- Small talk -----------------------------------------------------------
     "hello": [
+        "(evening|morning|afternoon|good evening|hey there|hi|hello|morning sir) (dave|boss|everyone|there|again|)",
+        "(morning|greetings|hi|hello|howdy|hiya|afternoon|yo|hey)( there| dave| boss|)",
+        "(good afternoon|evening|good evening|good morning|morning|greetings|hi there|hello there) (sir|dave|manager|everyone|boss|my friend|again|)",
+        "(hey there|hello|hi|howdy) (how are things|how are you|how have you been|how is it going|hows everything|how are we doing)",
         "(hello|hi|hey|morning|good morning|good afternoon|good evening|hiya|howdy|greetings|yo) (dave|there|boss|mate|)",
         "(how are you|how are you doing|hows it going|how do you do|you all right|how are things with you|hows life) (dave|today|)",
         "(are you there|you there|anyone there|can you hear me) (dave|)",
         "(whats up|sup|alright) dave",
     ],
     "thanks": [
+        "(thanks|appreciate it|much appreciated|thank you|i appreciate) (for that|your help|the help|the advice|your advice|your time)",
+        "(ok|okay|cool|nice|great|awesome|all right) (cool|thanks|got it|makes sense|understood)",
         "(thanks|thank you|cheers|ta|much appreciated|thanks a lot|thank you very much|great thanks|ok thanks|nice one) (dave|mate|)",
         "(good|great|nice|excellent|well done|good work|great job|good job|nice work|perfect|brilliant|lovely) (dave|)",
         "(ok|okay|got it|i see|understood|right|fine|will do|makes sense|noted|sounds good)",
@@ -703,18 +1167,23 @@ INTENTS = {
         "(bye|goodbye|see you|see you later|thats all|carry on|as you were|back to work) (dave|)",
     ],
     "who": [
+        "(whos|who is) (giving me|giving us|offering|giving|writing) (this advice|all this help|these tips|these suggestions|the reports|these messages)",
+        "(who is|whos|are you) (advising me|giving advice|in charge here|giving me advice|my adviser|my advisor)",
         "who are you",
         "(what is|whats) your (name|job|role)",
         "what (do|can) you do (here|for me|for the park|)",
         "(are you|you are) (the|my|a|our) (manager|park manager|boss|robot|real person|human|an ai)",
         "(tell me about|introduce) yourself",
-        "what (is|does) (a|the) park manager (do|for)",
+        "what (do you do|is your job|is your role) as (park manager|my manager|our adviser)",
         "how long have you (worked|been) here",
         "(do you like|how do you like|do you enjoy) (your job|working here|the park|dinosaurs)",
         "who is dave",
         "where (is|are) (you|your office|the park manager)",
     ],
     "help": [
+        "(any idea|can you tell me|can you explain|tell me) (where to start with|how to use|what to do with|how you use) (this chat|this question box|ask dave|the question box)",
+        "(how do i use|how does|what is|what can i do with) (ask dave|the question box|this chat|this window)",
+        "what (kind|kinds|sort|sorts|types) of (questions|things) (can you answer|do you handle|should i ask about|do you understand)",
         "what can (i|we) ask (you|about|)",
         "what (questions|things|sort of things|kind of questions) can (i|you) (ask|answer|help with|tell me)",
         "(help|help me|i need help|can you help|can you help me|i am stuck|im stuck|im lost|i dont know what to do)",
@@ -728,6 +1197,12 @@ INTENTS = {
     ],
     # Things Dave has no business answering: he says so.
     "other": [
+        "(how old is|whats the height of|how tall is|where can i see|when was) (the empire state building|the eiffel tower|the great wall of china|the statue of liberty|the leaning tower of pisa) (built|opened|)",
+        "(when is|what day of the week is|what date is|how far away is) (christmas|new years eve|thanksgiving|independence day|easter) (this year|next year|)",
+        "(whats|what is|whats cooking|what do we have|what should i eat) for (dinner|lunch|breakfast|supper) (at home|in my house|at my house|tonight|tomorrow|next week|)",
+        "(give me|tell me|show me|pick|choose) (a winning|the winning|the right|my|a lucky|some) (lottery numbers|lottery ticket|poker hand|sports team|birthday gift|christmas present)",
+        "(my|the) (phone|car|computer|laptop|tablet) (wont start|is broken|wont charge|stopped working|is too hot)",
+        "(whats|what is|what should we make) for (dinner|lunch|supper|breakfast) (tonight|at home|tomorrow|in my kitchen|)",
         "(what is|whats) the (capital|population|president|prime minister|currency|language|flag) of (france|spain|japan|brazil|canada|germany|india|china|italy|egypt)",
         "(tell|give) me a (joke|story|poem|riddle|secret|fun fact|limerick)",
         "(write|compose|make up) (a|an|me a) (poem|song|essay|story|email|letter|haiku) (about|for) (love|my mother|the sea|cats|work|my boss|summer)",
@@ -754,6 +1229,101 @@ INTENTS = {
         "(can|could) you (do my homework|drive a car|fix my computer|lend me money|call my wife|order a pizza|book a flight)",
     ],
 }
+
+# December 2026 regression questions. Keep the original TESTS below intact.
+NEW_TESTS = [
+    ("Could you explain Field Camp?", "research"),
+    ("Can I start Raptor Embryology yet?", "research"),
+    ("What do I need before I can survey Coldwater Coulee?", "research"),
+    ("Do we have a full crew at our security post?", "staff"),
+    ("What did we pay in wages yesterday?", "costs"),
+    ("How do I refill my canteen?", "survival"),
+    ("How much does it cost to spay a triceratops?", "breeding"),
+    ("Where can I turn down the music?", "how_save"),
+    ("Can I export a saved park?", "how_save"),
+    ("How do I add an employees only path?", "how_controls"),
+    ("Where can we plant giant trees?", "how_controls"),
+    ("How much food is needed for 5 trikes?", "how_care"),
+    ("How much has the gift shop earned today?", "income"),
+    ("Does it cost anything to move the museum?", "how_controls"),
+    ("What is a billboard for?", "building_info"),
+    ("Is that raptor healthy?", "dino_health"),
+    ("When do my employees change shifts?", "lodges"),
+    ("Which species are off display?", "dinos"),
+    ("Is that campaign we paid for still running?", "marketing"),
+    ("Can a billboard bring in more visitors?", "marketing"),
+    ("Did we get any bad press recently?", "marketing"),
+    ("Would a raptor make a good mascot for us?", "marketing"),
+    ("What if a launch day comes and the exhibit isn't ready?", "marketing"),
+    ("Is our reputation going up or down?", "marketing"),
+    ("Can all our workers sleep on the island?", "lodges"),
+    ("I see employees at the resort. Are they using up rooms?", "lodges"),
+    ("How much do we spend bringing staff over from the mainland?", "lodges"),
+    ("When does the next shift come in?", "lodges"),
+    ("Is there any point building another Employee Lodge?", "lodges"),
+    ("Someone stole from the gift shop. How do I keep it from happening again?", "security"),
+    ("Does a guard patrol cover our museum?", "security"),
+    ("What do we do about a guest causing trouble at a restaurant?", "security"),
+    ("What is the cart at the Security Post used for?", "security"),
+    ("Which of my shops are at risk of being robbed?", "security"),
+    ("Can a ranger get into a pen without a gate?", "gates"),
+    ("If a gate opens for a jeep will my trikes run out?", "gates"),
+    ("Could the tour track serve as a gate?", "gates"),
+    ("The Gate tool won't let me click that bit of fence. Why?", "gates"),
+    ("Can I take a gate out and leave the fence standing?", "gates"),
+    ("Do I still pay for things in a nature reserve?", "reserve"),
+    ("Where do I pick a reserve instead of a park?", "reserve"),
+    ("Can you let animals roam free in reserve mode?", "reserve"),
+    ("How can I see how my wild herds are doing?", "reserve"),
+    ("Does it actually get dark in the reserve?", "reserve"),
+    ("How do I get through a cold night out in the rain?", "survival"),
+    ("Is it safe to eat my meat raw?", "survival"),
+    ("How do I make a campfire for cooking?", "survival"),
+    ("Can I sleep in my cabin?", "survival"),
+    ("Where can I get something to drink in survival mode?", "survival"),
+    ("How do I get to the list of missions?", "missions"),
+    ("If I quit halfway through a mission will it save my place?", "missions"),
+    ("What am I trying to do in Summit Run?", "missions"),
+    ("Can I go back and try a mission again?", "missions"),
+    ("Does it keep my best mission time?", "missions"),
+    ("Can I walk right into a fossil lab?", "interiors"),
+    ("What can the computer in my office do?", "interiors"),
+    ("Which buildings can I actually visit in person?", "interiors"),
+    ("Can I have a conversation with the employees inside?", "interiors"),
+    ("I'm inside the hotel. How do I get back outside?", "interiors"),
+    ("What is stopping my stegosaurus from laying eggs?", "breeding"),
+    ("Do raptors need a mate to have young?", "breeding"),
+    ("Can I move a nest without moving the mother?", "breeding"),
+    ("What does it cost to have a trike neutered?", "breeding"),
+    ("If I spay her can she still have babies?", "breeding"),
+    ("Will the babies get their parents' traits?", "breeding"),
+    ("How far are we into the wet season?", "seasons"),
+    ("Does the grass grow less in the dry part of the year?", "seasons"),
+    ("How many seasons make up a year?", "seasons"),
+    ("When are the rains coming back?", "seasons"),
+    ("Does the season change the chances of a storm?", "seasons"),
+    ("Can people come in if I've closed the park?", "guests"),
+    ("Can we give seniors a better deal on tickets?", "fee"),
+    ("How big a discount do children get?", "fee"),
+    ("Where is our Welcome Center?", "buildings"),
+    ("Point me to my nearest clinic.", "buildings"),
+    ("Do we own an R&D Workshop?", "buildings"),
+    ("How much money do I need to put up a billboard?", "building_info"),
+    ("What's the price to build a second entrance?", "building_info"),
+    ("What does a guest pay to use the balloon ride?", "prices"),
+    ("How much do we pay the head paleontologist?", "staff"),
+    ("How many projects can I have going at the same time?", "research"),
+    ("Can I get a helipad before researching Helicopter?", "unlock"),
+    ("Why aren't guests able to see the raptors through those trees?", "how_excite"),
+    ("Is the hill in the way of the view?", "how_excite"),
+    ("Will an Edmontosaurus eat the leaves off trees?", "how_care"),
+    ("How many kilograms of meat does a rex go through each day?", "how_care"),
+    ("Can a livestock feeder be shut off?", "how_care"),
+    ("Do spinos eat fish as well as goats?", "how_care"),
+    ("How can I get a sick animal treated?", "dino_health"),
+    ("What's the life expectancy of a T. rex?", "species_info"),
+    ("Can I get money for selling a whole nest of eggs?", "how_sell"),
+]
 
 # Held-out questions: (text, intent). Written by hand, in different words from
 # the patterns. Names stay as typed (the game finds them).
@@ -1042,8 +1612,12 @@ _SLOT = re.compile(r"\{(\w+)\}")
 
 
 def plural(name: str) -> str:
-    if name.endswith(("s", "x", "ch", "sh")):
-        return name + "es" if not name.endswith(("ss", "us", "ops")) and not name.endswith("s") else name
+    if name.endswith("saurus"):
+        return name + "es"
+    if name.endswith(("s", "staff", "people", "housing", "fencing", "headquarters")):
+        return name
+    if name.endswith(("x", "ch", "sh")):
+        return name + "es"
     if name.endswith("y") and name[-2] not in "aeiou":
         return name[:-1] + "ies"
     return name + "s"
@@ -1056,9 +1630,14 @@ def forms(kind: str) -> dict[str, str]:
     for key, names in ALIASES[kind].items():
         for n in names:
             out.setdefault(n, key)
+    if kind in ("site", "tech", "study"):
+        return out
     for key, names in ALIASES[kind].items():
         for n in names:
             out.setdefault(plural(n), key)
+            # Dropping apostrophes makes "T. rex's" into "t rexs".
+            if kind == "species" and n.endswith("rex"):
+                out.setdefault(n + "s", key)
     return out
 
 
@@ -1077,20 +1656,44 @@ def expand(pattern: str, rng: random.Random) -> str:
     return " ".join(s.split())
 
 
-def training(per_pattern: int = 40, seed: int = 7) -> list[tuple[str, str]]:
+# A rare building with a long name deserves the same basic questions as a
+# common one. Cover all the names explicitly before sampling free variations.
+BUILDING_QUESTIONS = {
+    "buildings": ["where is the {}", "show me a {}", "do we have a {}",
+                  "can you find my {}", "how many {} do we have"],
+    "building_info": ["how much does a {} cost", "what does a {} do", "what is a {} for", "tell me about the {}"],
+    "unlock": ["how do i unlock the {}"],
+    "interiors": ["how do i get out of the {}", "can i enter the {}"],
+}
+
+
+def training(per_pattern: int = 56, seed: int = 7) -> list[tuple[str, str]]:
+    # Exclude accidental exact matches even after normalizing punctuation.
+    from holdout import HOLDOUT
+    from text import words
+    excluded = {tuple(words(q)) for q, _ in TESTS + NEW_TESTS + FRESH + HOLDOUT}
     rng = random.Random(seed)
-    out: list[tuple[str, str]] = []
+    # Avoid double-counting duplicates and assigning conflicting labels to
+    # the same sentence when two patterns generate it.
+    labels: dict[tuple[str, ...], str] = {}
+
+    def add(sentence: str, intent: str) -> None:
+        key = tuple(words(sentence))
+        if key not in excluded:
+            labels[key] = intent if labels.get(key, intent) == intent else ""
+
     for intent, patterns in INTENTS.items():
-        seen: set[str] = set()
+        for prompt in BUILDING_QUESTIONS.get(intent, []):
+            for aliases in ALIASES["building"].values():
+                for name in aliases:
+                    add(prompt.format(name), intent)
         for p in patterns:
             for _ in range(per_pattern):
                 q = expand(p, rng)
                 if intent not in ("hello", "thanks"):
                     q = rng.choice(LEAD) + q + rng.choice(TAIL)
-                if q not in seen:
-                    seen.add(q)
-                    out.append((q, intent))
-    return out
+                add(q, intent)
+    return [(" ".join(key), intent) for key, intent in labels.items() if intent]
 
 
 if __name__ == "__main__":

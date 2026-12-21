@@ -1,0 +1,14 @@
+{
+  "title": "Re-inventory the full 0.3.1 game against the standalone engine",
+  "goal": "Rebuild the feature and evidence inventory from both trees, including untested interactions and earlier unresolved comparisons.",
+  "accept": "Ship an auditable per-feature checklist with precise source pointers, gaps, replay criteria and repeatable coverage checks beyond the 66 test scripts. Keep play verification open.",
+  "rank": 10,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/parity-inventory.md",
+  "checkpoint": {
+    "revision": "7844263fec73adb7cb9b4713c8d76a92eaba0fe8",
+    "checks": "Inventory complete. 647 probes, 71 leads, 315 reference files, 130 runner entries, 115 archived hashes. Ten Python tests and both Chromium layouts passed. All twelve paired journeys remain open."
+  },
+  "completed_by": "Codex@dellpc-parity"
+}

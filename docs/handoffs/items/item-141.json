@@ -1,0 +1,22 @@
+{
+  "title": "Optimize Low terrain shading and distant foliage on Intel UHD",
+  "goal": "Reduce Showcase Park GPU time at the existing 75% Low resolution",
+  "accept": "Verify Low shaders and canopy LOD with matched captures, live frame times and an independent review",
+  "rank": 100,
+  "state": "done",
+  "needs": [
+    "mjapc"
+  ],
+  "handoff": "docs/handoffs/item-141.md",
+  "risk": "graphics",
+  "checkpoint": {
+    "revision": "8a70119e1c4e1c0afa31a606b2791c26aef76ab8",
+    "checks": "ReleaseFast Vulkan on mjapc. 941x1030 opening 20.6 to 25.7 to 31.2 FPS, 35.7 to 24.5 estimated GPU ms. At 4x 30.1 FPS with no tick loss. At 1412x1545 13.8 to 19.5 FPS. 31 repeated captures passed, seven higher-preset matches. Separate Medium overview readback failure predates work. Zig tests passed, 772 and then 735 with three cached targets. SPIR-V, Metal binding and WebGL GLSL checks passed."
+  },
+  "review": {
+    "by": "Codex@mjapc-canopy-review",
+    "summary": "Reviewed graphics passes, matched views and frame evidence. Found missing-partner canopy tiles could lose transparent edge colors. Corrected and checked all 11 species at 72932384. No outstanding blockers. Confirmed report at 8a70119e against both framebuffer sizes and raw intervals. Sources identical to 72932384.",
+    "revision": "8a70119e1c4e1c0afa31a606b2791c26aef76ab8"
+  },
+  "completed_by": "Codex@mjapc"
+}

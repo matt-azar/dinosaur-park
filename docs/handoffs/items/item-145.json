@@ -1,0 +1,20 @@
+{
+  "title": "Reduce dinosaur skin work and guest worker overhead",
+  "goal": "Keep full nearby skins and simulation results. Coordinate with item-142 via rule 13 for small independent models.zig load and guest_kernel.zig dispatch hooks only. Preserve parity changes and item-144 profiling.",
+  "accept": "Compare animated skin coverage, geometry, timed CPU throughput, cross-worker saves and independent review. Report GPU qualification separately.",
+  "rank": 15,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/item-145.md",
+  "risk": "graphics",
+  "checkpoint": {
+    "revision": "d09ecfdc334940236683e2f626863b58457541e1",
+    "checks": "84 matched CPU pairs, byte-identical restarts on integrated tree, 998 full tests before guard then 76 focused and 11 kernel tests after, web type check, 864 outline and matched offscreen comparisons. No hardware FPS claim."
+  },
+  "review": {
+    "by": "Codex integrated_review",
+    "summary": "Checked both workers and restarts, animation and silhouette evidence, 24 source hashes and bounds, 139 retained entries, shader selection and screen comparisons. Flagged inverted collision windows and verified the fix and both regression cases at d09ecfdc. No blockers. Physical GPU timings and continuous transitions remain unverified.",
+    "revision": "d09ecfdc334940236683e2f626863b58457541e1"
+  },
+  "completed_by": "Codex@cloud-36a3"
+}

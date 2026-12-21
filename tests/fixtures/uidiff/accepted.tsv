@@ -1,0 +1,492 @@
+view	element	field	note
+hud	box	extra	engine-changes.md item-126 rating trend graph
+hud	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.park	box	extra	engine-changes.md item-126 rating trend graph
+window.park	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.dinosaurs	box	extra	engine-changes.md item-126 rating trend graph
+window.dinosaurs	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.paleontology.species	box	extra	engine-changes.md item-126 rating trend graph
+window.paleontology.species	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.paleontology.studies	box	extra	engine-changes.md item-126 rating trend graph
+window.paleontology.studies	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.paleontology.digs	box	extra	engine-changes.md item-126 rating trend graph
+window.paleontology.digs	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.paleontology.advice	box	extra	engine-changes.md item-126 rating trend graph
+window.paleontology.advice	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.engineering	box	extra	engine-changes.md item-126 rating trend graph
+window.engineering	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.finances	box	extra	engine-changes.md item-126 rating trend graph
+window.finances	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.feedback	box	extra	engine-changes.md item-126 rating trend graph
+window.feedback	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.goals.objectives	box	extra	engine-changes.md item-126 rating trend graph
+window.goals.objectives	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.goals.story	box	extra	engine-changes.md item-126 rating trend graph
+window.goals.story	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.journal	box	extra	engine-changes.md item-126 rating trend graph
+window.journal	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.notices	box	extra	engine-changes.md item-126 rating trend graph
+window.notices	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.staff	box	extra	engine-changes.md item-126 rating trend graph
+window.staff	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.manager	box	extra	engine-changes.md item-126 rating trend graph
+window.manager	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.marketing	box	extra	engine-changes.md item-126 rating trend graph
+window.marketing	button:feedback	extra	engine-changes.md item-126 rating trend graph
+window.awards	box	extra	engine-changes.md item-126 rating trend graph
+window.awards	button:feedback	extra	engine-changes.md item-126 rating trend graph
+menu.game	box	extra	engine-changes.md item-126 rating trend graph
+menu.game	button:feedback	extra	engine-changes.md item-126 rating trend graph
+menu.graphics	box	extra	engine-changes.md item-126 rating trend graph
+menu.graphics	button:feedback	extra	engine-changes.md item-126 rating trend graph
+menu.interface	box	extra	engine-changes.md item-126 rating trend graph
+menu.interface	button:feedback	extra	engine-changes.md item-126 rating trend graph
+menu.sound	box	extra	engine-changes.md item-126 rating trend graph
+menu.sound	button:feedback	extra	engine-changes.md item-126 rating trend graph
+menu.controls	box	extra	engine-changes.md item-126 rating trend graph
+menu.controls	button:feedback	extra	engine-changes.md item-126 rating trend graph
+menu.sandbox	box	extra	engine-changes.md item-126 rating trend graph
+menu.sandbox	button:feedback	extra	engine-changes.md item-126 rating trend graph
+menu.achievements	box	extra	engine-changes.md item-126 rating trend graph
+menu.achievements	button:feedback	extra	engine-changes.md item-126 rating trend graph
+build.terrain	box	extra	engine-changes.md item-126 rating trend graph
+build.terrain	button:feedback	extra	engine-changes.md item-126 rating trend graph
+build.terrain	box#8	extra	engine-changes.md item-88 terrain Round/Rectangle & live price strip
+build.terrain	button:brush_shape	extra	engine-changes.md item-88 terrain Round/Rectangle & live price strip
+build.terrain	text:"$#  Hold right to paint. Wheel changes s"	extra	engine-changes.md item-88 terrain Round/Rectangle & live price strip
+build.terrain	text:"Round  (#)"	extra	engine-changes.md item-88 terrain Round/Rectangle & live price strip
+build.paths	box	extra	engine-changes.md item-126 rating trend graph
+build.paths	button:feedback	extra	engine-changes.md item-126 rating trend graph
+build.roads	box	extra	engine-changes.md item-126 rating trend graph
+build.roads	button:feedback	extra	engine-changes.md item-126 rating trend graph
+build.amenities	box	extra	engine-changes.md item-126 rating trend graph
+build.amenities	button:feedback	extra	engine-changes.md item-126 rating trend graph
+build.attractions	box	extra	engine-changes.md item-126 rating trend graph
+build.attractions	button:feedback	extra	engine-changes.md item-126 rating trend graph
+build.operations	box	extra	engine-changes.md item-126 rating trend graph
+build.operations	button:feedback	extra	engine-changes.md item-126 rating trend graph
+build.staff	box	extra	engine-changes.md item-126 rating trend graph
+build.staff	button:feedback	extra	engine-changes.md item-126 rating trend graph
+build.bulldoze	box	extra	engine-changes.md item-126 rating trend graph
+build.bulldoze	button:feedback	extra	engine-changes.md item-126 rating trend graph
+inspect.dinosaur	box	extra	engine-changes.md item-126 rating trend graph
+inspect.dinosaur	button:feedback	extra	engine-changes.md item-126 rating trend graph
+inspect.guest	box	extra	engine-changes.md item-126 rating trend graph
+inspect.guest	button:feedback	extra	engine-changes.md item-126 rating trend graph
+inspect.building	box	extra	engine-changes.md item-126 rating trend graph
+inspect.building	button:feedback	extra	engine-changes.md item-126 rating trend graph
+inspect.fence	box	extra	engine-changes.md item-126 rating trend graph
+inspect.fence	button:feedback	extra	engine-changes.md item-126 rating trend graph
+inspect.stock	box	extra	engine-changes.md item-126 rating trend graph
+inspect.stock	button:feedback	extra	engine-changes.md item-126 rating trend graph
+title.load	box#4	extra	engine-changes.md item-103 save backups browser
+title.load	button:file#3	extra	engine-changes.md item-103 save backups browser
+title.load	text:"Backups"	extra	engine-changes.md item-103 save backups browser
+inspect.dinosaur	button:animal_action#2	extra	engine-changes.md item-165 play as any animal
+inspect.dinosaur	text:"Play"	extra	engine-changes.md item-165 play as any animal
+inspect.dinosaur	box#16	extra	engine-changes.md item-165 play as any animal
+inspect.stock	box:Button#3	rect	engine-changes.md item-165 play as any animal
+inspect.stock	button:"Follow"	rect	engine-changes.md item-165 play as any animal
+inspect.stock	button:livestock	extra	engine-changes.md item-165 play as any animal
+inspect.stock	text:"Follow"	pos	engine-changes.md item-165 play as any animal
+inspect.stock	text:"Play"	extra	engine-changes.md item-165 play as any animal
+inspect.stock	box#7	extra	engine-changes.md item-165 play as any animal
+menu.graphics	box:OptionButton#2	rect	engine-changes.md item-163 Medium renders at 87.5%
+menu.graphics	button:"#%"	rect	engine-changes.md item-163 Medium renders at 87.5%
+menu.graphics	text:"#%"	pos	engine-changes.md item-163 Medium renders at 87.5%
+title	text:"A good place to start if you're trying t"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title	text:"Showcase park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title	text:"game for the first time."	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title	text:"Load park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.new	text:"A good place to start if you're trying t"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.new	text:"Showcase park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.new	text:"game for the first time."	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.new	text:"Load park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.load	text:"A good place to start if you're trying t"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.load	text:"Showcase park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.load	text:"game for the first time."	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.load	text:"Load park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.missions	text:"A good place to start if you're trying t"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.missions	text:"Showcase park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.missions	text:"game for the first time."	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.missions	text:"Load park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.settings	text:"A good place to start if you're trying t"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.settings	text:"Showcase park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.settings	text:"game for the first time."	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.settings	text:"Load park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.credits	text:"A good place to start if you're trying t"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.credits	text:"Showcase park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.credits	text:"game for the first time."	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.credits	text:"Load park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.missions	text:"Medium island   Best time: none yet"	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)
+title.missions	text:"Medium island   Best time: none yet"#2	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)
+title.new	text:"Large (# m)"	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)
+title	text:"DINOSAUR"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	text:"PARK"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box:ColorRect	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box:Button	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:"New park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	text:"New park"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:title	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box:Button#2	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:"Showcase park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box#3	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:file	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box:Button#3	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:"Load park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box#4	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:title#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box:Button#4	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	text:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box#5	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:challenge	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box:Button#5	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:"Missions"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	text:"Missions"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box#6	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:title#3	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box:Button#6	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:"Settings"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	text:"Settings"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box#7	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:title#4	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box:Button#7	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:"Credits"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	text:"Credits"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box#8	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:quit	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	box:Button#8	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	button:"Quit"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title	text:"Quit"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box:TextureRect	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	text:"DINOSAUR"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	text:"PARK"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box:ColorRect	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box:Button	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:"New park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	text:"New park"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:title	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	window	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box:Button#2	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:"Showcase park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box#3	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:file	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box:Button#3	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:"Load park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box#4	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:title#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box:Button#4	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	text:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box#5	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:challenge	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box:Button#5	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:"Missions"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	text:"Missions"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box#6	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:title#3	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box:Button#6	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:"Settings"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	text:"Settings"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box#7	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:title#4	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box:Button#7	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:"Credits"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	text:"Credits"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box#8	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:quit	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	box:Button#8	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	button:"Quit"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.new	text:"Quit"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"DINOSAUR"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Credits"	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:TabBar	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:TabBar#2	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:TabBar#3	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:TabBar#4	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:TabBar#5	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:TabBar#6	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:TabBar#7	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Credits"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Missions"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Graphics"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Interface"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Sound"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Controls"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Achievements"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"PARK"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:ColorRect	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:"New park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"New park"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:title#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:Button#3	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:"Showcase park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box#6	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:Button#4	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:"Load park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box#7	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:title#3	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:Button#5	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Exercises"#2	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box#8	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:Button#6	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:"Missions"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Missions"#2	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box#9	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:title#4	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:Button#7	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:"Settings"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Settings"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box#10	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:title#5	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:Button#8	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:"Credits"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:Button#9	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box#11	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:quit	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box#12	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:file#5	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	box:Button#10	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	button:"Quit"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.load	text:"Quit"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"DINOSAUR"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Credits"	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar	border_width	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar	fill	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar#2	border_width	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar#2	fill	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar#2	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar#3	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar#4	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar#5	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar#6	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:TabBar#7	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Credits"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Missions"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Graphics"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Interface"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Sound"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Controls"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Achievements"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"PARK"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:ColorRect	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:"New park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"New park"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:title#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:"Showcase park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:file#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:Button#4	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:"Load park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box#8	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:title#3	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:Button#5	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Exercises"#2	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box#9	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:Button#6	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box#10	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:Button#7	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:"Missions"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Missions"#2	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box#11	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:title#4	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:Button#8	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:"Settings"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Settings"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box#12	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:title#5	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:Button#9	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:"Credits"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:Button#10	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box#13	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:quit	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box#14	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	box:Button#11	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	button:"Quit"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.missions	text:"Quit"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"DINOSAUR"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Credits"	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar	border_width	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar	fill	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar#2	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar#2	border_width	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar#2	fill	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar#3	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar#4	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar#5	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar#6	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:TabBar#7	rect	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Credits"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Missions"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Graphics"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Interface"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Sound"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Controls"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Achievements"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"PARK"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:ColorRect	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:"New park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"New park"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:title#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:Button#2	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:"Showcase park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:file#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:Button#3	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:"Load park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box#5	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:title#3	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:Button#4	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Exercises"#2	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box#6	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:Button#5	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:"Missions"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Missions"#2	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box#7	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:title#4	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:Button#6	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:"Settings"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Settings"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box#8	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:title#5	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box#9	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:Button#7	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:"Credits"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:Button#8	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box#10	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:quit	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box#11	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	box:Button#9	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	button:"Quit"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.settings	text:"Quit"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	text:"DINOSAUR"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	text:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	text:"Credits"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	text:"PARK"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box:ColorRect	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:"New park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	text:"New park"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:title#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box:Button#2	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:"Showcase park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box#7	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:file#2	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box:Button#3	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:"Load park"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box#8	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:title#3	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box:Button#4	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:"Exercises"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	text:"Exercises"#2	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box#9	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box:Button#5	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:"Missions"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	text:"Missions"#2	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box#10	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:title#4	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box:Button#6	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:"Settings"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	text:"Settings"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box#11	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:title#5	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box:Button#7	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:"Credits"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	text:"Credits"#2	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box:Button#8	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box#12	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:quit	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box#13	extra	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	box:Button#9	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	button:"Quit"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
+title.credits	text:"Quit"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+menu.controls	box#10	extra	engine-changes.md row-links striped label rows
+menu.controls	box#11	extra	engine-changes.md row-links striped label rows
+menu.controls	box#12	extra	engine-changes.md row-links striped label rows
+menu.controls	box#6	extra	engine-changes.md row-links striped label rows
+menu.controls	box#7	extra	engine-changes.md row-links striped label rows
+menu.controls	box#8	extra	engine-changes.md row-links striped label rows
+menu.controls	box#9	extra	engine-changes.md row-links striped label rows
+menu.controls	button:"A or Left"	rect	engine-changes.md row-links striped label rows
+menu.controls	button:"S or Down"	rect	engine-changes.md row-links striped label rows
+menu.controls	button:"W or Up"	rect	engine-changes.md row-links striped label rows
+menu.game	box#4	extra	engine-changes.md row-links striped label rows
+menu.game	button:menu_action	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#4	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#5	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#6	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#7	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#8	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#9	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#10	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#11	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#12	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#2	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#3	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#4	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#5	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#6	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#7	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#8	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#9	extra	engine-changes.md row-links striped label rows
+menu.interface	box#5	extra	engine-changes.md row-links striped label rows
+menu.interface	box#6	extra	engine-changes.md row-links striped label rows
+menu.interface	box#7	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#2	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#3	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#4	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#5	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#6	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#7	extra	engine-changes.md row-links striped label rows
+menu.sound	box#22	extra	engine-changes.md row-links striped label rows
+menu.sound	box#23	extra	engine-changes.md row-links striped label rows
+menu.sound	box#24	extra	engine-changes.md row-links striped label rows
+menu.sound	box#25	extra	engine-changes.md row-links striped label rows
+menu.sound	box#26	extra	engine-changes.md row-links striped label rows
+menu.sound	button:menu_action	extra	engine-changes.md row-links striped label rows
+menu.sound	button:menu_action#2	extra	engine-changes.md row-links striped label rows
+menu.sound	button:menu_action#3	extra	engine-changes.md row-links striped label rows
+menu.sound	button:menu_action#4	extra	engine-changes.md row-links striped label rows
+title.settings	box#12	extra	engine-changes.md row-links striped label rows
+title.settings	box#13	extra	engine-changes.md row-links striped label rows
+title.settings	box#14	extra	engine-changes.md row-links striped label rows
+title.settings	box#15	extra	engine-changes.md row-links striped label rows
+title.settings	box#16	extra	engine-changes.md row-links striped label rows
+title.settings	box#17	extra	engine-changes.md row-links striped label rows
+title.settings	button:"Back"	rect	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#10	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#11	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#12	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#2	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#3	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#4	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#5	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#6	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#7	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#8	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#9	extra	engine-changes.md row-links striped label rows
+window.park	box#14	extra	engine-changes.md row-links striped label rows
+window.park	box#15	extra	engine-changes.md row-links striped label rows
+build.terrain	plate:PanelContainer#3	rect	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	window	rect	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	button:select	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	button:select#2	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	icon:rock	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	icon:rock#2	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	text:"Scanned Rock"	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	text:"Fallen Log"	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	text:"$#"	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	text:"$#"#2	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	box#9	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	box#10	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log

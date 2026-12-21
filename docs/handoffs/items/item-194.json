@@ -1,0 +1,14 @@
+{
+  "title": "Optimization sweep: route queue, autosave hash, scenery cull, x86_64_v2",
+  "goal": "Bring the optimization sweep from claude/jolly-rubin-7ebi2l onto dev (faster route search queue, autosave SHA-256 on the worker, scenery cull eight rows a step, Tracy capture script) and build x86-64 releases for x86_64_v2 (Matt, 2026-12-20). Same outputs as before. The src/ edits are small independent changes inside item-142's directories (AGENTS rule 13): src/kernels/route.zig, src/saves/save.zig, src/presentation/models.zig, src/presentation/rendering/bounds.zig, src/presentation/sun.zig, src/game/simulation/simulation.zig, src/ui/management/filing.zig.",
+  "accept": "Commits on dev; zig build test and tests/run_all.sh -q pass, input diff included",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/optimization-sweep.md",
+  "checkpoint": {
+    "revision": "af0355620807842d911823af745c7d6cbafa0a4a",
+    "checks": "zig build test pass (input diff 3000 cases, 0 unexplained); tests/run_all.sh -q ENGINE PASS; full x86_64_v2 Linux library not built in cloud (xiph.org blocked)"
+  },
+  "completed_by": "Claude@cloud-fv02ya"
+}

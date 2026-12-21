@@ -1,0 +1,23 @@
+{
+  "title": "0.5.0 M2: Godot host foundation",
+  "goal": "Implement all Godot host calls (HUD/windows, 3D overlays, minimap, pasture, audio, saves, title, new park, play, Continue, quit, loading screen) and pass G2a inputdiff and G2b checkpoint hash gates",
+  "accept": "Every host call wired, interactive title/new park/play/save/Continue/quit and audio work in Godot, G2a (all 23 states, 1380 inputdiff cases through Godot host) matches zig build test-inputdiff, G2b scripted session checkpoint hash matches SDL viewer, tests/run_all.sh -q passes",
+  "rank": 15,
+  "state": "done",
+  "needs": [
+    "dellpc",
+    "gpu"
+  ],
+  "handoff": "docs/handoffs/godot-host.md",
+  "risk": "architecture",
+  "checkpoint": {
+    "revision": "54eff34e14dd386c16ea5ba7c9f9fe71522e0a4e",
+    "checks": "zig build godot, zig build test-core, zig build test, tests/godot_host.sh (G2a 1380/1380, G2b check+window digests, flow check on xvfb and GTX 1660 Ti with audio), tests/run_all.sh -q, ./play --check, tools/web.sh build"
+  },
+  "review": {
+    "by": "Antigravity-Reviewer@dellpc",
+    "summary": "Independent architecture review verified all M2 host methods, shaders, lifecycle, G2a/G2b gates, text_input arity fix, window-close handling, and zero-overlap claim compliance",
+    "revision": "54eff34e14dd386c16ea5ba7c9f9fe71522e0a4e"
+  },
+  "completed_by": "Antigravity@dellpc"
+}

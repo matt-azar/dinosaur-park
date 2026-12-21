@@ -1,0 +1,18 @@
+<!DOCTYPE html><html><body>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { build, SPECS } from '/trees.js';
+const out={};
+for(const n of (new URLSearchParams(location.search).get('t')||Object.keys(SPECS).join(',')).split(',')){
+  const t=build(SPECS[n]); t.updateMatrixWorld(true);
+  const parts={};
+  for(const [k,m] of [['bark',t.branchesMesh],['leaf',t.leavesMesh]]){
+    const g=m.geometry.clone(); g.applyMatrix4(m.matrixWorld);
+    if(k==='bark') g.computeVertexNormals();
+    parts[k]={p:Array.from(g.attributes.position.array),n:Array.from(g.attributes.normal.array),uv:Array.from(g.attributes.uv.array),i:Array.from(g.index.array)};
+  }
+  out[n]=parts;
+}
+window.OUT=JSON.stringify(out);window.DONE=true;
+</script></body></html>

@@ -1,7 +1,7 @@
 """Bind the approved single-mesh GLBs to the park's runtime animation skeleton.
 
 Run with Python 3, numpy, scipy and Pillow. Input is the directory containing
-the eight named source GLBs. Output is the game's assets/models directory.
+the selected source GLBs (all twelve by default). Output is the game's assets/models directory.
 
     python tools/rigging/rig.py SOURCE_DIR assets/models [names...]
 
@@ -10,8 +10,8 @@ directory again (same mesh and textures, new skeleton, weights and clips):
 
     python tools/rigging/rig.py --rerig assets/models [names...]
 
-Afterward import the project and run tools/rigging/check.tscn, which measures
-that left and right legs do the same thing half a cycle apart.
+Afterward rebuild the model packs with python3 data/models.py rebuild
+and check animation contacts with tools/models.sh --check.
 """
 
 import argparse
@@ -226,6 +226,10 @@ FEET = {
 }
 
 
+def foot_tags(model):
+    return ("R", "L") if len(FEET[model]) == 2 else ("hind_R", "hind_L", "front_R", "front_L")
+
+
 def skeleton(model, v):
     lo = v.min(0)
     span = np.ptp(v, axis=0)
@@ -274,10 +278,9 @@ def skeleton(model, v):
     jaw_tip[1] -= span[1] * 0.05
     bone("jaw", "head", hinge, jaw_tip)
     legs = []
-    for i, (x, z) in enumerate(FEET[model]):
+    for i, (tag, (x, z)) in enumerate(zip(foot_tags(model), FEET[model], strict=True)):
         front = i >= 2
         side = ["R", "L"][i % 2]
-        tag = (("front_" if front else "hind_") if len(FEET[model]) == 4 else "") + side
         anchor = chest if front else hip
         start = anchor.copy()
         # Hips and shoulders the same distance either side of the spine.
@@ -533,6 +536,17 @@ def calm_hide(v, normals, uv, indices, keep, textures, smooth, blend, mute, fine
     return v, normals, out
 
 
+def bind_rest(model, v, indices):
+    """Center grounded vertices in place. Joints and segments stay in source coordinates."""
+    joints, segments, legs = skeleton(model, v)
+    # Put the gameplay pivot at the hips rather than halfway along a long tail.
+    center = joints["body"][1].copy()
+    center[1] = 0
+    v -= center
+    ids, weights = bind(v + center, indices, segments)
+    return joints, segments, legs, center, ids, weights
+
+
 def write_model(model, path, output, rigged=False):
     doc, v, normals, uv, indices, images = read_mesh(path)
     if rigged:
@@ -573,12 +587,32 @@ def write_model(model, path, output, rigged=False):
     if calmed or not rigged:
         for suffix, img in textures.items():
             img.save(output / f"{model}_{suffix}.png")
-    joints, segments, legs = skeleton(model, v)
-    # Put the gameplay pivot at the hips rather than halfway along a long tail.
-    center = joints["body"][1].copy()
-    center[1] = 0
-    v -= center
-    ids, weights = bind(v + center, indices, segments)
+    fly = None
+    if model == "pterosaur":
+        # One mesh walks and flies (Matt, 2026-12-20): bind the spread
+        # source, fold it for the rest pose and keep the spread as a clip.
+        if rigged:
+            raise SystemExit("pterosaur: rebind from the spread source (tools/rigging/wings.py), not --rerig")
+        import wings
+
+        spread = wings.skeleton()
+        k = np.ptp(v[:, 2]) / wings.SOURCE_LENGTH
+        ids, weights = bind(v, indices, [(s * k, e * k) for _, s, e in spread.values()])
+        v, normals, folded, ids, weights, fly = wings.fold(v, normals, ids, weights, spread)
+        # Stand on the hind feet (the membrane may hang lower in a bad fold).
+        names_ = list(folded)
+        feet = np.isin(ids[np.arange(len(ids)), weights.argmax(1)], [names_.index("foot_hind_R"), names_.index("foot_hind_L")])
+        drop = np.array([0, v[feet, 1].min(), 0])
+        print("pterosaur: lowest point %.2f m against the hind feet" % (v[:, 1].min() - drop[1]))
+        v -= drop
+        joints = {name: (parent, s - drop) for name, (parent, s, _) in folded.items()}
+        segments = [(s - drop, e - drop) for _, s, e in folded.values()]
+        legs = ["hind_R", "hind_L", "front_R", "front_L"]
+        center = joints["body"][1].copy()
+        center[1] = 0
+        v -= center
+    else:
+        joints, segments, legs, center, ids, weights = bind_rest(model, v, indices)
     names = list(joints)
     binary = bytearray()
     views, accessors = [], []
@@ -621,7 +655,7 @@ def write_model(model, path, output, rigged=False):
     assert indices.max() < 65536
     nodes.append(dict(name="Hide", mesh=0, skin=0))
     animations = []
-    # Limb clips run on the simulation clock. The Godot controller layers gaze,
+    # Limb clips run on the simulation clock. The controller layers gaze,
     # feeding, calls, breathing, banking, rest and death on the remaining bones.
     times = np.linspace(0, 1, KEYS)
     time_accessor = accessor(times, "<f4", 5126, "SCALAR", True)
@@ -654,6 +688,16 @@ def write_model(model, path, output, rigged=False):
                 track("shin_" + tag, "translation", np.outer(slide, knee - hip))
                 track("foot_" + tag, "translation", np.outer(slide, ankle - knee))
         animations.append(dict(name=clip, samplers=samplers, channels=channels))
+    if fly is not None:
+        # Two keys: halfway open and the gliding pose (DinoRig.fly).
+        samplers, channels = [], []
+        still = accessor(np.array([0.0, 1.0]), "<f4", 5126, "SCALAR", True)
+        middle, glide = fly
+        for name, rotation in glide.items():
+            keys = np.stack([middle[name].as_quat(), rotation.as_quat()])
+            samplers.append(dict(input=still, output=accessor(keys, "<f4", 5126, "VEC4"), interpolation="LINEAR"))
+            channels.append(dict(sampler=len(samplers) - 1, target=dict(node=names.index(name), path="rotation")))
+        animations.append(dict(name="fly", samplers=samplers, channels=channels))
     uris = [dict(uri=f"{model}_{suffix}.png") for suffix, _ in slots]
     material = dict(
         name=model,
@@ -694,10 +738,15 @@ def write_model(model, path, output, rigged=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rerig", action="store_true", help="bind the models in OUTPUT again")
-    parser.add_argument("paths", type=Path, nargs="+", help="SOURCE_DIR OUTPUT [names], or with --rerig OUTPUT [names]")
+    parser.add_argument("paths", nargs="+", help="SOURCE_DIR OUTPUT [names], or with --rerig OUTPUT [names]")
     args = parser.parse_args()
-    paths = args.paths[:1] * 2 + args.paths[1:] if args.rerig else args.paths
-    sources, output, only = paths[0], paths[1], [str(p) for p in paths[2:]]
+    if not args.rerig and len(args.paths) < 2:
+        parser.error("expected SOURCE_DIR OUTPUT [names...]")
+    paths = args.paths[:1] + args.paths if args.rerig else args.paths
+    sources, output, only = Path(paths[0]), Path(paths[1]), paths[2:]
+    unknown = sorted(set(only) - FILES.keys())
+    if unknown:
+        parser.error(f"unknown model keys: {', '.join(unknown)} (choose from {', '.join(FILES)})")
     output.mkdir(exist_ok=True, parents=True)
     for key, filename in FILES.items():
         if only and key not in only:

@@ -1,0 +1,134 @@
+{
+  "reference": "0ac406c5bd0d88c787d1358f7cb7009fa8d166b1",
+  "showcase": [
+    {"name": "avenue", "at": [96, 23], "lift": 1.65, "yaw": -3.12, "pitch": 0.03, "dist": 14, "fov": 64, "time": 0.3, "storm": 0, "frames": 14, "camera": [193.0, 4.34015512466431, 47.0, 13.9470453262329, -3.12000001810222, 0.109344259727879]},
+    {"name": "lagoon", "at": [116, 129], "lift": 1.7, "yaw": 1.28, "pitch": 0.64, "dist": 54, "fov": 50, "time": 0.3, "storm": 0, "frames": 14, "camera": [233.0, 2.57197451591492, 259.0, 53.7930526733398, 1.27999982037638, 0.634815230537703]},
+    {"name": "waterline", "at": [116, 129], "lift": 3.45, "yaw": 1.02, "pitch": 0.18, "dist": 19.8, "fov": 50, "time": 0.3, "storm": 0, "frames": 14, "camera": [233.0, 4.3219747543335, 259.0, 19.685905456543, 1.02000006254186, 0.144724804659642]},
+    {"name": "woodland", "at": [53, 61], "lift": 1.65, "yaw": -0.52, "pitch": 0.22, "dist": 10, "fov": 50, "time": 0.3, "storm": 0, "frames": 14, "camera": [107.0, 2.67652487754822, 123.0, 9.99891471862793, -0.519999725368807, 0.219515183712314]},
+    {"name": "canopy", "at": [100, 60], "lift": 5, "yaw": 3.3, "pitch": 0.85, "dist": 120, "fov": 50, "time": 0.3, "storm": 0, "frames": 14, "camera": [201.0, 12.4634199142456, 121.0, 119.336235046387, -2.9831853817041, 0.845103254846562]},
+    {"name": "gates", "at": [96, 41], "lift": 1.38, "yaw": -3.12, "pitch": 0.15, "dist": 36, "fov": 58, "time": 0.3, "storm": 0, "frames": 14, "camera": [193.0, 3.226637840271, 83.0, 35.9638824462891, -3.11999978782992, 0.143202065660427]},
+    {"name": "sunset", "at": [116, 129], "lift": 2.0, "yaw": 1.28, "pitch": 0.43, "dist": 55, "fov": 50, "time": 0.84, "storm": 0, "frames": 14, "camera": [233.0, 2.8719744682312, 259.0, 54.8307228088379, 1.27999970725433, 0.423218147967697]}
+  ],
+  "routes": [
+    {
+      "id": "save-return",
+      "priority": 0,
+      "play": "Start two parks, Save As with the same name, quick save, end a day, quit, continue, export and reimport. Damage only a disposable latest generation.",
+      "check": "Compare proposed names, active park, visible dates, autosave and recovery choices. Verify balances, selections, population and time after restart. Show both files when a name collides.",
+      "godot": ["scripts/save_system.gd", "scripts/ui/menu.gd"],
+      "tests": ["save_drop", "slot_web", "edition", "menu"],
+      "zig": ["src/saves", "src/ui/management/filing.zig", "src/saves/slot_test.zig"],
+      "evidence": ["state", "input", "picture", "restart"]
+    },
+    {
+      "id": "construct",
+      "priority": 0,
+      "play": "Build an entrance, path, corner, road and gate. Repeat a tile, extend through an overlap, drag a wide turn, undo a move and demolish near a guest. Paint ordinary and giant trees on a hill.",
+      "check": "Match footprint, cost, refund, delay, access and undo behavior. The radius contains the previewed sites. All three giants occur. Invalid sites explain why and never charge for a rejected edit.",
+      "godot": ["scripts/build_tool.gd", "scripts/world/terrain.gd"],
+      "tests": ["bollard", "contain", "dev_edit", "move", "relocate", "terrain", "tree"],
+      "zig": ["src/world", "src/presentation/edit.zig", "src/presentation/tree_brush.zig", "tests/construction.sh", "tests/edit.sh"],
+      "evidence": ["state", "input", "picture", "restart"]
+    },
+    {
+      "id": "drive-ride",
+      "priority": 0,
+      "play": "Board every vehicle at its normal location. Drive out of the bay, accelerate for two seconds, make a turn, brake, reverse, cross a slope, approach a gate, dismount and reboard. Ride the bus and jeep.",
+      "check": "Compare first and chase cameras, steering return, stop distance, gate safety, wheel contact, boarding and engine transitions at pause and every speed. Include straight and side glances through every windshield.",
+      "godot": ["scripts/entities/drive.gd", "scripts/entities/vehicle.gd", "scripts/entities/wheel_set.gd"],
+      "tests": ["garage", "vehicle_body", "bus_fence", "bus_line", "staff_bus"],
+      "zig": ["src/game/player/owner_motor.zig", "src/game/staff/operation_test.zig", "src/presentation/cockpit.zig", "src/presentation/walk.zig"],
+      "evidence": ["state", "input", "motion", "sound", "picture"]
+    },
+    {
+      "id": "hunt-survive",
+      "priority": 0,
+      "play": "In a human mission and survival, toggle the rifle and iron sights, fire, reload, switch darts, miss and hit with an axe, chop wood, swim, build shelter and reach a station.",
+      "check": "Compare hip spread, loaded and spare rounds, impact versus park alerts, melee reach, cover, health, timing, animation and prompts. Repeat with moving, low and obstructed targets.",
+      "godot": ["scripts/entities/rifle.gd", "scripts/entities/axe.gd", "scripts/ui/survival_hud.gd"],
+      "tests": ["rifle", "hit", "camp", "outpost", "foray"],
+      "zig": ["src/game/survival", "src/game/wildlife/wild_target.zig", "src/ui/hud/mission_hud.zig", "src/presentation/survival.zig", "src/tests/audio_test.zig"],
+      "evidence": ["state", "input", "picture", "sound", "motion"]
+    },
+    {
+      "id": "win-retry",
+      "priority": 0,
+      "play": "For every mission and exercise read the briefing, start, fail a constraint, retry, win and return to the title. Repeat an animal role and check the prior park.",
+      "check": "Match goals, supplies, allowable actions, borrowing, score, rewards, saved records, replay and failure reasons. A mission must never replace a park.",
+      "godot": ["scripts/missions.gd", "scripts/exercises.gd", "scripts/achievements.gd"],
+      "tests": ["achieve", "animal_control", "mission", "titan"],
+      "zig": ["src/game/missions", "src/game/progression", "src/view.zig"],
+      "evidence": ["state", "input", "picture", "restart"]
+    },
+    {
+      "id": "herd",
+      "priority": 1,
+      "play": "Follow representative bipeds, quadrupeds, young, flying and swimming species through idle, turning, feeding, hunting, breeding, sleep, injury, death and scavenging on flat and sloping ground.",
+      "check": "Compare behavior and event order. Measure foot slip, pole direction, contact, stride and speed. Inspect transitions from front, side and behind. Dead bodies settle with bent, supported limbs.",
+      "godot": ["scripts/entities/dino_model.gd", "scripts/entities/dino_routine.gd", "scripts/entities/predation.gd"],
+      "tests": ["animal", "behavior", "breed", "dino_routine", "dino_stuck", "fence_stuck", "herd", "pose", "reserve", "swim_prey", "wild"],
+      "zig": ["src/game/dinosaurs", "src/presentation/animation", "src/model_contacts.zig", "tools/standalone/art/review.py"],
+      "evidence": ["state", "motion", "sound", "picture"]
+    },
+    {
+      "id": "camera-hud",
+      "priority": 1,
+      "play": "Pan and tilt over a ridge, drag the minimap, select a guest, follow a dinosaur, change a key binding, receive several alerts and open the ledger. Repeat in walk mode and a narrow window.",
+      "check": "Check speed and direction, modifier keys, click targets, zoom retention, alignment, money above a million, alert ordering, severity and keyboard hints. Check menu controls and return focus.",
+      "godot": ["scripts/camera_rig.gd", "scripts/keys.gd", "scripts/ui/minimap.gd", "scripts/ui/hud.gd"],
+      "tests": ["article", "hover", "icon", "key", "sight"],
+      "zig": ["src/view.zig", "src/ui/hud", "src/presentation/rendering/camera.zig"],
+      "evidence": ["input", "picture", "motion", "sound"]
+    },
+    {
+      "id": "living-paleoart",
+      "priority": 1,
+      "play": "Match an enclosure, a wooded bank, a beach, a cliff, a busy avenue, a fountain and an interior at noon, sunset, night and rain. Walk under foliage, turn toward water and zoom out.",
+      "check": "Inspect silhouettes, layer seams, grass, painted stone, wetness, foam, underwater visibility, shadows, depth, reflections, motion and detail transitions. Listen to 16-second idle and active recordings for loops and masking.",
+      "godot": ["shaders/terrain.gdshader", "shaders/water.gdshader", "shaders/foliage_merged.gdshader", "scripts/world/effects.gd", "scripts/audio.gd"],
+      "tests": ["scenery", "season"],
+      "zig": ["src/viewer/shaders", "src/presentation/models.zig", "src/presentation/audio", "src/tests/audio_test.zig"],
+      "evidence": ["picture", "motion", "sound", "timing"]
+    },
+    {
+      "id": "open-operate",
+      "priority": 1,
+      "play": "Open a paid park from scratch, borrow and repay, admit a family, attract a crowd, alter prices, serve meals, sell souvenirs, run an advert, watch a show, close and settle the day.",
+      "check": "Compare prices, cash deltas, queue times, satisfaction, return routes and reputation on each action. Compare distribution over several days where random draws differ.",
+      "godot": ["scripts/park_sim.gd", "scripts/entities/visitor.gd", "scripts/marketing.gd"],
+      "tests": ["crowd", "guest", "guest_tick", "guest_trace", "marketing", "park", "shop", "show", "taste", "ticket"],
+      "zig": ["src/game/economy", "src/game/visitors", "tests/economy.sh", "tests/visitors.sh", "tests/park.sh"],
+      "evidence": ["state", "input", "picture", "restart"]
+    },
+    {
+      "id": "staff-emergency",
+      "priority": 1,
+      "play": "Hire and house staff, change shifts, lose access to a route, breach an enclosure, dispatch a ranger and medic, recover and resume after a save.",
+      "check": "Compare order assignment, response times, safe access, wages, casualties, visible notices, spoken lines and completion.",
+      "godot": ["scripts/staff.gd", "scripts/shifts.gd", "scripts/medical.gd", "scripts/security.gd"],
+      "tests": ["lodge", "rest", "security", "shift"],
+      "zig": ["src/game/staff", "src/game/vehicles", "tests/operations.sh"],
+      "evidence": ["state", "motion", "sound", "restart"]
+    },
+    {
+      "id": "research-story",
+      "priority": 1,
+      "play": "Complete a dig, extract, hatch, visit an office, ask both advisers about the park, talk to staff, pursue a story objective and revisit the character.",
+      "check": "Match unlocks, costs and delays, office interactions, advice, identity, voice, subtitle timing, camera, journal and relationship persistence.",
+      "godot": ["scripts/research.gd", "scripts/plot.gd", "scripts/manager.gd", "scripts/staff_story.gd"],
+      "tests": ["manager", "paleo", "plot", "story"],
+      "zig": ["src/game/research", "src/game/advisers", "src/game/missions", "tests/research.sh"],
+      "evidence": ["state", "input", "picture", "sound", "restart"]
+    },
+    {
+      "id": "soak-platform",
+      "priority": 2,
+      "play": "Run a long park and populated reserve across season changes, vary threads, restart mid-run and repeat on desktop and browser. Include walking and overhead routes with sound on.",
+      "check": "Compare same-engine replay hashes and first divergent tick. Across engines compare observable outcomes, hitches, memory growth, frame percentiles, dropped ticks, load time and recovery.",
+      "godot": ["scripts/main.gd", "scripts/benchmark.gd", "scripts/sim.gd"],
+      "tests": ["audit", "day", "native", "sim", "thread"],
+      "zig": ["tests/year.sh", "tests/run_all.sh", "tools/standalone/measure.py", "tools/desktop.sh", "tools/web.sh"],
+      "evidence": ["state", "timing", "restart", "picture", "sound"]
+    }
+  ]
+}

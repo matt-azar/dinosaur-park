@@ -1,0 +1,20 @@
+{
+  "title": "Quetzalcoatlus swoops, carries and drops prey",
+  "goal": "A played Quetzalcoatlus flying low swoops on attack to grab a goat, pig or guest, attack again drops it, falls do damage",
+  "accept": "zig build test passes with swoop, grab, drop and fall-damage tests; tests/run_all.sh -q passes",
+  "rank": 100,
+  "state": "done",
+  "needs": [],
+  "handoff": "docs/handoffs/quetzalcoatlus-swoop.md",
+  "risk": "simulation",
+  "review": {
+    "by": "Claude subagent (read-only review)",
+    "summary": "5 findings (one-tick fall from moveStock, stuck SF_CONTROLLED/FROZEN on reset, fatal drop lost while party unreachable, stock landing on unwalkable cells, takeover of a held goat); all fixed and covered by the darted-flyer test",
+    "revision": "56974e934111919a176faf9ac16b9f1b8559b0ea"
+  },
+  "checkpoint": {
+    "revision": "56974e934111919a176faf9ac16b9f1b8559b0ea",
+    "checks": "area tests 63/63; zig build test 1309/1310 and run_all -q 1358/1359, the one failure is the Shift input diff from 5761cc7e"
+  },
+  "completed_by": "Claude@cloud-swoop"
+}

@@ -1,0 +1,106 @@
+diff --git a/native/src/route.zig b/native/src/route.zig
+index e522cca..95a7457 100644
+--- a/native/src/route.zig
++++ b/native/src/route.zig
+@@ -63,15 +63,20 @@ const FAR_NONE: u16 = 30000;
+ /// double does, from 0 up), then the least still to go, then how far the
+ /// cell is off the straight line from start to goal, then the cell.
+ const Entry = u128;
++const Q: u64 = 1311738121;
++const P: u64 = 1855077841;
++comptime {
++    if (P * P + 1 != 2 * Q * Q or (CELLS_MOST + 1023) * 1000 >= Q) @compileError("Pell bounds");
++}
+ const CELL_BITS = 20;
+ /// The most cells a map may have for a search (1,024 a side).
+ pub const CELLS_MOST: usize = 1 << CELL_BITS;
+ 
+-inline fn entry(f: f64, least: f64, off_line: u64, cell: usize) Entry {
+-    const near: u64 = @min(@as(u64, @intFromFloat(least * 16.0)), 0xFFFFFF);
++inline fn entry(f: u64, least: u64, off_line: u64, cell: usize) Entry {
++    const near: u64 = @min((least * 16) / Q, 0xFFFFFF);
+     const off: u64 = @min(off_line, 0xFFFFF);
+     const tie: u64 = (near << 40) | (off << CELL_BITS) | @as(u64, cell);
+-    return (@as(u128, @as(u64, @bitCast(f))) << 64) | tie;
++    return (@as(u128, f) << 64) | tie;
+ }
+ inline fn cellOf(e: Entry) usize {
+     return @intCast(e & (CELLS_MOST - 1));
+@@ -80,8 +85,7 @@ inline fn cellOf(e: Entry) usize {
+ /// What a search knows of a cell, side by side so that a cell and its
+ /// neighbors in the row are one fetch.
+ const Node = extern struct {
+-    straight: u32, // cost so far: the straight steps' weight
+-    diagonal: u32, // and the diagonal steps'
++    key: u64,
+     mark: u32, // == `round`: this search has reached the cell
+     via: u8, // the step it was reached by, and CLOSED
+     unused: u8,
+@@ -397,10 +401,9 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
+     const nodes = s.nodes;
+     const round = s.round;
+     nodes[start].mark = round;
+-    nodes[start].straight = 0;
+-    nodes[start].diagonal = 0;
++    nodes[start].key = 0;
+     nodes[start].via = 0;
+-    s.push(entry(0.0, 0.0, 0, start));
++    s.push(entry(0, 0, 0, start));
+     var found = false;
+     while (s.heap.len > 0) {
+         const i = cellOf(s.pop());
+@@ -419,26 +422,22 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
+             .bus => busSteps(m, x, z),
+         };
+         if (steps == 0) continue;
+-        const here_s = nodes[i].straight;
+-        const here_d = nodes[i].diagonal;
++        const here = nodes[i].key;
+         inline for (0..8) |d| {
+             if ((steps & (@as(u8, 1) << d)) != 0) step: {
+                 const j: usize = @intCast(@as(i64, @intCast(i)) + offset[d]);
+                 const weight: u32 = if (wheels and (m.flags[j] & map_zig.ROAD) == 0) heavy else 1;
+-                const ns = here_s + (if (d < 4) weight else 0);
+-                const nd = here_d + (if (d < 4) 0 else weight);
++                const candidate = here + weight * (if (d < 4) Q else P);
+                 const node = &nodes[j];
+                 if (node.mark == round) {
+                     // A dinosaur's estimate never drops by more than the step
+                     // costs, so a cell taken off the heap is done with. A
+                     // vehicle's can (rarely): a better way to a done cell opens it again.
+                     if (kind == .dinosaur and (node.via & CLOSED) != 0) break :step;
+-                    if (ns == node.straight and nd == node.diagonal) break :step;
+-                    if (!(value(ns, nd) < value(node.straight, node.diagonal))) break :step;
++                    if (candidate >= node.key) break :step;
+                 }
+                 node.mark = round;
+-                node.straight = ns;
+-                node.diagonal = nd;
++                node.key = candidate;
+                 node.via = d;
+                 // The least still to go: diagonal steps while both axes are off, then straight ones.
+                 const jx: i64 = @as(i64, @intCast(x)) + STEP_X[d];
+@@ -448,20 +447,16 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
+                 const lo = @min(ax, az);
+                 const hi = @max(ax, az);
+                 // The weight still to go, at least: of straight steps and of diagonal ones.
+-                var least_s = hi - lo;
+-                var least_d = lo;
++                var least = (hi - lo) * Q + lo * P;
+                 if (wheels and heavy > 1) {
+                     // Off the road all the way (every step heavy), or off it
+                     // to a road and off it again at the goal: the lesser.
+                     const here_far: u64 = node.far;
+                     const off_steps = (if (here_far > 0) here_far - 1 else 0) + goal_far;
+-                    if (value(hi - lo, lo) <= @as(f64, @floatFromInt(off_steps))) {
+-                        least_s *= heavy;
+-                        least_d *= heavy;
+-                    } else least_s += (heavy - 1) * off_steps;
++                    least += (heavy - 1) * @min(least, off_steps * Q);
+                 }
+                 const off_line: u64 = @abs((jx - gx) * (sz - gz) - (sx - gx) * (jz - gz));
+-                s.push(entry(value(ns + least_s, nd + least_d), value(least_s, least_d), off_line, j));
++                s.push(entry(candidate + least, least, off_line, j));
+             }
+         }
+     }
