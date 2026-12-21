@@ -1,0 +1,15 @@
+{
+  "title": "Remake the outdated animal models",
+  "goal": "Animals as good as the newest ones: T. rex, Triceratops, Edmontosaurus, Stegosaurus, Brachiosaurus, Spinosaurus, goat and pig",
+  "accept": "Every animal matches the newest models side by side and in the game, with clean walks and jaws",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/animal-models.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-animals",
+  "paths": [
+    "docs/handoffs/animal-models.md"
+  ],
+  "risk": "graphics"
+}
