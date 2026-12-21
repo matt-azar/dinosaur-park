@@ -153,10 +153,6 @@ cp "$ROOT"/assets/environment/ground/*.png "$shared/assets/environment/ground/"
 if [ -f "$ROOT/assets/licenses/credits.txt" ]; then
 	cp "$ROOT/assets/licenses/credits.txt" "$shared/LICENSES.txt"
 fi
-if [ -f "$ROOT/src/ui/clay/LICENSE" ]; then
-	printf '\n## Clay UI Layout Library\n\n' >> "$shared/LICENSES.txt"
-	cat "$ROOT/src/ui/clay/LICENSE" >> "$shared/LICENSES.txt"
-fi
 # Godot's MIT license must ship with every export. COPYRIGHT.txt adds the
 # notices of the third-party code built into the engine (FreeType, ENet...).
 printf '\n## Godot Engine 4.7\n\n' >> "$shared/LICENSES.txt"

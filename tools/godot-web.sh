@@ -151,10 +151,6 @@ echo "godot-web: preparing sounds and music (no voices)..."
 python3 "$ROOT/tools/sound/prepare.py" "$ROOT/assets" "$files/assets" --without-speech >/dev/null
 {
 	[ -f "$ROOT/assets/licenses/credits.txt" ] && cat "$ROOT/assets/licenses/credits.txt"
-	if [ -f "$ROOT/src/ui/clay/LICENSE" ]; then
-		printf '\n## Clay UI Layout Library\n\n'
-		cat "$ROOT/src/ui/clay/LICENSE"
-	fi
 	# Godot's MIT license and its third-party notices ship with every export.
 	printf '\n## Godot Engine 4.7\n\n'
 	cat "$ROOT/assets/licenses/godot/LICENSE.txt"

@@ -2236,8 +2236,6 @@ title.credits	button:menu_action	extra	ref=- zig=120.0,117.0 398.0x30.0
 title.credits	box#4	extra	ref=- zig=526.0,117.0 112.0x30.0
 title.credits	button:credit	extra	ref=- zig=526.0,117.0 112.0x30.0
 title.credits	text:"Copy section"	extra	ref=- zig=Copy section
-title.credits	text:"We wrote the stories and music, made the"	pos	ref=18.0,159.0 zig=18.0,189.0
-title.credits	text:"We wrote the stories and music, made the"	text	ref=We wrote the stories and music, made the sound effects and built the park in Godot. zig=We wrote the stories and made the sound effects for Dinosaur Park.
 title.credits	text:""	extra	ref=- zig=
 title.credits	text:"We created the park scenery, the owner's"	pos	ref=18.0,203.0 zig=18.0,277.0
 title.credits	box#5	extra	ref=- zig=110.0,352.0 250.0x2.0
@@ -2253,8 +2251,6 @@ title.credits	text:"Quaternius made the animation libraries "	text	ref=Quaterniu
 title.credits	text:"and word data from Mixedbread and Robyn "	pos	ref=18.0,335.0 zig=18.0,343.0
 title.credits	text:"and word data from Mixedbread and Robyn "	text	ref=and word data from Mixedbread and Robyn Speer for Dave's answers. zig=illustrations we turned into animated dinosaurs. Each model keeps the license of its source.
 title.credits	text:""#3	extra	ref=- zig=
-title.credits	text:"Quaternius made the animation libraries "	extra	ref=- zig=Quaternius made the animation libraries we used for the owner. We used Kokoro for the 
-title.credits	text:"voices and word data from Mixedbread and"	extra	ref=- zig=voices and word data from Mixedbread and Robyn Speer for Dave's answers.
 title.credits	button:challenge#4	extra	ref=- zig=110.0,558.0 431.0x46.0
 title.credits	button:"Back"	missing	ref=8.0,555.0 640.0x30.0 zig=-
 title.credits	text:"Back"	pos	ref=312.0,575.0 zig=312.5,604.8

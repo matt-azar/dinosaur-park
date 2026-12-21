@@ -490,3 +490,21 @@ build.terrain	text:"$#"	extra	engine-changes.md item-205 Poly Haven trial brushe
 build.terrain	text:"$#"#2	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
 build.terrain	box#9	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
 build.terrain	box#10	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+title.credits	text:"Dinosaur Park"	text	engine-changes.md required-credits
+title.credits	button:scroll	extra	engine-changes.md required-credits
+title.credits	text:"We wrote the stories and music, made the"	missing	engine-changes.md required-credits
+title.credits	text:"We created the park scenery, the owner's"	text	engine-changes.md required-credits
+title.credits	text:"Edmontosaurus · Connor Ashbridge · CC "	extra	engine-changes.md required-credits
+title.credits	text:"https://commons.wikimedia.org/wiki/File:"	extra	engine-changes.md required-credits
+title.credits	button:scroll#2	extra	engine-changes.md required-credits
+title.credits	text:"Stegosaurus · Fred Wierum · CC BY-SA #"	extra	engine-changes.md required-credits
+title.credits	text:"Stegosaurus stenops Life Reconstruction."	extra	engine-changes.md required-credits
+title.credits	text:"https://commons.wikimedia.org/wiki/File:"#2	extra	engine-changes.md required-credits
+title.credits	text:""#4	extra	engine-changes.md required-credits
+title.credits	text:"Brachiosaurus · Levi bernardo · CC BY-"	extra	engine-changes.md required-credits
+title.credits	text:"Brachiosaurus althi.jpg"	extra	engine-changes.md required-credits
+title.credits	text:"https://commons.wikimedia.org/wiki/File:"#3	extra	engine-changes.md required-credits
+title.credits	text:""#5	extra	engine-changes.md required-credits
+title.credits	text:"Deinonychus · Fred Wierum · CC BY-SA #"	extra	engine-changes.md required-credits
+title.credits	box#14	extra	engine-changes.md required-credits
+title.credits	box#15	extra	engine-changes.md required-credits

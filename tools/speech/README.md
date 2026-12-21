@@ -126,8 +126,9 @@ reading of the published licenses, not legal advice):
 - The model card lists two CC BY datasets in the training data and asks for
   attribution: Koniwa `tnc` (CC BY 3.0, https://github.com/koniwa/koniwa)
   and SIWIS (CC BY 4.0, https://datashare.ed.ac.uk/handle/10283/2353). The
-  game's credits should say: "Voices generated with Kokoro-82M (Apache 2.0),
-  whose training data includes Koniwa (CC BY 3.0) and SIWIS (CC BY 4.0)."
+  game ships neither the model nor those recordings, so this is a request,
+  not a license condition. Matt asked on 2026-12-21 for the shipped credits
+  to hold only required notices, so they no longer name Kokoro or the data.
 - phonemizer and eSpeak NG are GPL, but they are tools run on the
   developer's machine to turn text into phonemes. No part of them is in the
   clips or in the game, so the GPL does not reach the game.
