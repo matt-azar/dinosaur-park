@@ -238,8 +238,12 @@ fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?sp.Entry {
     const k = b.kernel;
     const length = if (stock) stockReach(b, k.stockRow(row)) else reach(b, row);
     const girth = if (stock) 0 else k.dinoRow(row).girth;
-    // Outside ST_DEFEND a goat's `opponent` is another goat in a bout.
-    const named: f64 = if (!stock) k.dinoRow(row).skip else if (k.stockRow(row).state == an.ST.ST_DEFEND) @floatFromInt(b.stock.social[row].opponent) else -1;
+    // Outside a fight `skip` is a companion, and a goat's `opponent` is
+    // another goat in a bout.
+    const named: f64 = if (!stock) switch (ai.state(k.dinoRow(row))) {
+        .defend, .fight, .watch => k.dinoRow(row).skip,
+        else => -1,
+    } else if (k.stockRow(row).state == an.ST.ST_DEFEND) @floatFromInt(b.stock.social[row].opponent) else -1;
     var near = k.index.near(x, z, length + 9);
     var best = std.math.inf(f64);
     var found: ?sp.Entry = null;
