@@ -129,7 +129,24 @@ Bridges: `terrain.BridgePart` names the modeled parts and their modeled sizes. `
 
 Nest (`camp/dino_nest`, a fal model): 112 vertices had zero normals, so the loader refused it (`glb.zig` `InvalidVertex`) and the code nest drew. `tools/environment/office_props.py` summed the normals of coincident vertices, which cancel on thin shells: it now keeps the vertex's own normal there. The shipped GLB was patched in place with face normals for those 112 (the fal source is not in the repository).
 
-Not remade: the balloon burner (`environment/balloon.glb` already has a burner frame, only the code flame is drawn over it) and the dome tunnel lining.
+Not remade: the balloon burner (`environment/balloon.glb` already has a burner frame, only the code flame is drawn over it). The tunnel lining was remade in batch 6.
+
+Batch 6 (sixth thread, Claude@cloud-standins6, one subagent for the boards and lamps): the dome tunnel lining (row 17), the last table row, as 16 models in `assets/standalone/camp/` built by `tools/blender/props/shapes_tunnel.py` and `shapes_tunnel_decor.py`.
+
+| Model | Triangles | Texture | Replaces |
+|---|---|---|---|
+| `tunnel_wall` | 108 | 512 px | each side's wall panels: plaster, dark skirting, sage glazed tile dado, a green tile band, the brass strip, the timber band and the brass handrail on two brackets. Modeled on a 1.5 m run and fitted to each section |
+| `tunnel_floor` | 12 | 512 px | the paving quads: sandstone flags in two staggered rows, worn paler down the middle |
+| `tunnel_ceiling` | 36 | 256 px | the ceiling quads: plaster with two timber battens |
+| `tunnel_cable` | 42 | 128 px | the iron cable tube, with clips |
+| `tunnel_post`, `tunnel_beam` | 36, 12 | 256 px | each arch's posts (plinth, brass collar, iron strap) and its cross beam (iron plates, stretched to the span) |
+| `tunnel_lintel` | 24 | 256 px | the striped board over each end |
+| `tunnel_step` | 36 | 256 px | the hut stair's tread, riser and brass nosing (scaled to each rise). The stair's walls, rails and ceiling and the hut stay code |
+| `tunnel_print_0` to `_3` | 52 each | 256 px | the four enamel prints (footprint, bone, eggs, fern), painted with PIL into the bake |
+| `tunnel_sign_dome`, `tunnel_sign_exit` | 52 each | 512 px | the two direction boards |
+| `tunnel_lantern`, `tunnel_light` | 188, 144 | 256 px | the wall lanterns and the ceiling lights. Their lamps stay code |
+
+How it is fitted (`passage.zig`): each section model is an affine frame (`fitted`): its 1.5 m x runs from one station to the next, y up, z into the tunnel, so a wall is exact on bends and slopes. A frame that would be left-handed starts from the far end instead (the sections are symmetric along x). The floor and ceiling are parallelograms on the section's left edge, and on a bend (left and right edges differ by more than 4 cm) a second copy on the right edge covers the trapezoid; the code floor and ceiling stay under them in the joint color. Footprints stay code. Because the tunnel's lights and its dark interior light are set on the camera before `Library.begin`, the lining is walked twice with the pack: `passage.nearby` (lights only) before it, `passage.nearbyModels` (models and the remaining code) after it in `view.zig`. Without the pack `nearby` draws everything in code as before. `data/camp.dpz` grew from 12.0 MB to 13.4 MB.
 
 ## Measured
 
@@ -142,6 +159,8 @@ Batch 2 review (this thread, Godot frontend, llvmpipe, High and Low, current Sho
 Batch 4 (Godot frontend, llvmpipe, High, noon, Showcase): the nine models placed by the `DP_PROPS` hook (see Review hooks) all load, are textured and lit and cast shadows: trays, eggs, young, open journal, tooth on its stand, the clue tooth, pier and collar. In play in the reserve: the forage fruit on the trees, and the rifle raised in first person, where the batch 3 sights (rear notch, hooded front blade and bead) sit on the line of sight; the rifle itself reads near black in the shade of trees. On the Showcase the sloped-fence piers are along the lake fence at x 184, z 248 to 262 (seen only from the bridge beside it). In the shots `pier_a/b` from there it was not possible to tell the piers apart from the bridge. Pictures: project files `agent-shots/2026-12-21-standins-batch4/`.
 
 Batch 5 (Godot frontend, llvmpipe, High, noon, Showcase): the lake footbridge (cells 93-94, 123-133) and the footbridge over the road (107-109, 37-44) with the modeled posts, piles and stairs in place and the code strips meeting them. Pictures: project files `agent-shots/2026-12-21-standins-batch5/` (`in-game-bridges.jpg`, `blender-previews.jpg`). The Showcase has no highway bridge, so the highway post and pier parts were seen only in Blender. The gull, fish, minigun, monitor strip and cab frames were seen only in Blender. The nest was not looked at in game after the fix.
+
+Batch 6 (Godot frontend, llvmpipe, Medium, noon, Showcase dome entrance at cell 127, 78): walked through the tunnel in first person with a temporary hook (not committed) that put the owner on the way at set distances. Every lining model loads and is lit by the tunnel's lamps; the walls meet at the bends; the bend's floor is covered after the second-copy fix. Pictures: project files `agent-shots/2026-12-21-standins-batch6/` (`tunnel-before-after.jpg`, `tunnel-corridor.jpg`, `tunnel-lantern.jpg`, `tunnel-bend.jpg`, Blender previews `blender-*.jpg` and `blender/`). A first plaster paint read as dark speckles under the tunnel's warm light and was toned down. Batch 5 checks attempted: driving (`DP_DRIVE` hook) found no free maintenance truck or old truck on the Showcase again, and `--office` with a playbot opened the map view instead of the desk, so the cab frames and the monitor strip are still unseen in play.
 
 ## Choices made (unconfirmed by Matt)
 
@@ -156,6 +175,8 @@ Batch 5 (Godot frontend, llvmpipe, High, noon, Showcase): the lake footbridge (c
 - Batch 4: an open journal with ruled, written pages (the code book showed a page on top), two fossil trays (femur, vertebrae and rib), a curved keeled tooth with a stained root for both the clue and the office (the code office tooth was straight), and a bolted steel sleeve for the pier's collar.
 
 - Batch 5: tarred dark timber for the bridge parts, close to the code rails' colors. A square galvanized highway post. The pier wall has half-round ends (the code box was square). A trout-like fishery fish, also for the fish in a jaw (the code jaw fish was gray-teal). The gull's head and beak are drawn at every distance (the code dropped them past 65 m). Cab visors folded flat and no mirror, to keep the road in view. The monitor strip's beige is a guess, not sampled from the computer's texture.
+
+- Batch 6: a 1990s station look for the tunnel: sage glazed tile dado under a dark green tile band, lime plaster above, sandstone flags, plaster ceiling with timber battens. Painted enamel motifs (a splayed three-toed footprint, a knobbed bone, a cream and a gold egg, a fern frond; a geodesic half dome on the dome sign). Lanterns with iron guard wires.
 
 ## Workarounds
 
@@ -179,17 +200,23 @@ Batch 4 (before its push): `python3 data/models.py rebuild --check`, `tests/run_
 ## Left
 
 - Look in game at what batch 5 never saw there: a highway bridge with piers over water (build one), the gulls overhead, fish in fished water and in a jaw, the minigun in The Chase (mount and body orientation and spin direction were worked out by hand), the monitor strip in the furnished office (it may sink in or stand proud), the cab frames with the owner at the wheel, the nest in a park.
-- The dome tunnel lining (row 17) is the only table row not remade.
-- Seen in play by batch 4: the forage fruit on reserve trees (walk mode). Not yet seen in play: the batch 4 props in their own rooms (the Showcase's rooms are empty), a utility truck's cab while driving (no Showcase maintenance truck was free to take in about a minute of play; the security buggy has its own code cab), the helicopter cockpit while flying (the Showcase has no helipad), the snag on a stripped reserve tree, the pier on a real sloped fence. Graphics review of batches 2-4 on a real GPU.
+- Every table row is now remade. Still code on purpose or for now: the hut and its stair walls, rails and ceiling (`passage.stairwell`), the tunnel footprints, bridge deck strips and abutments, the rescue sling, the hatchery heat lamp and indicator, and the rifle muzzle flash (one frame).
+- Tunnel: not seen on a real GPU, nor on a tunnel with a sharp jog (the Showcase's has one bend). The stair-hut ceiling over the steps (code, 0x897762) reads mauve under the tunnel light.
+- Found while auditing: the security, medic, ranger and tour vehicles have no dash or cab in first person (`cockpit.draw` and `furnishedCab` only serve `old_truck` and `maintenance`). That is a missing feature, not a stand-in.
+- Seen in play by batch 4: the forage fruit on reserve trees (walk mode). Not yet seen in play: the batch 4 props in their own rooms (the Showcase's rooms are empty), a utility truck's cab while driving (no Showcase maintenance truck was free to take in about a minute of play), the helicopter cockpit while flying (the Showcase has no helipad), the snag on a stripped reserve tree, the pier on a real sloped fence. Graphics review of batches 2-4 on a real GPU.
 - To add a prop: a builder in `tools/blender/props/shapes.py` (parts in game coordinates through `kit.blob`, `kit.tube`, `kit.lathe`, `kit.rounded_box`, `kit.sheet`, paint through `kit.material`), an entry in `PROPS` with its triangle budget (and `"game"` if it models its own game mesh), then the steps above. Keep a Library argument out of functions that unit tests call (see Workarounds; `anytype` works).
 
 ## Review hooks
 
 Batch 4 used two temporary hooks in `view.zig` beside the litter draw (not committed). `DP_PROPS=1` draws `Contents.drawWith` for the office (with the tooth), lab (four trays) and hatchery (four eggs, three young), the clue tooth and a pier near 287, 147 on the Showcase, for `--shots` views such as `{"name":"desk","camera":[287.0,4.0,147.0,1.2,0.8,0.6]}`. `DP_DRIVE=m` (or `h`, `r`) teleports the walking owner beside the first takeable vehicle of that role and calls `owner_ride.enter`; start walking with a playbot (`key Tab`, `lclick 640 360`). `tools/godot.sh --quick` builds the host in Debug in seconds instead of about 5 minutes. In the reserve, `key V` before `key 1` and `rmb+` raises the rifle in first person. The Showcase's rooms are empty (no fossils, eggs or story), which is why the props were placed by hand.
 
+Batch 6 used `DP_DECK=1` (not committed), beside the first `passage.nearby` call in `view.zig`: once the owner is on foot it puts him at the first dome entrance's way (`owner.enterDeck`), then every 10 s sets his `x`, `y`, `z`, `yaw` and `deck_dist` from `way.sample` at the next of 1.0, 2.6 ... 14.0 m. Playbot: `wait 25`, `key Tab`, `lclick 640 360`, `key V`, `move 0 -22`, then a `shot` every 10 s. A second env var skipping `nearbyModels` and passing `models = false` gave the code-only pictures.
+
 ## Overlap
 
 `src/presentation/camp_world.zig` and `src/presentation/mission.zig` are inside item-142's `src/presentation/` claim, so they are not in this item's claim. The edits there are small and independent (rule 13): each draw call tries the model first and keeps its old code as the fallback.
+
+Batch 6 edits `src/presentation/passage.zig` and one call in `view.zig` under the same rule.
 
 Batch 5 edits `src/presentation/terrain.zig`, `models.zig`, `rendering/mesh.zig`, `seabirds.zig`, `shoals.zig`, `wild_splash.zig`, `residents.zig`, `story_gun.zig`, `cockpit.zig`, `walk.zig`, `src/ui/office/workstation.zig` and two call sites in `view.zig` under the same rule.
 

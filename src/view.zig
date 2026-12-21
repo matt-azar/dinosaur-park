@@ -1016,6 +1016,7 @@ pub const Scene = struct {
                 defer begin_zone.end();
                 try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15, following);
             }
+            if (actors) try @import("presentation/passage.zig").nearbyModels(&self.mesh, &camera, self.world, models);
             if (actors and indoors == null)
                 try models.shoals.draw(self.world, &models.view, &models.batch, models);
         }

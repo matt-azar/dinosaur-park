@@ -108,6 +108,22 @@
     "stair_tread",
     "tire",
     "tooth",
-    "tooth_stand"
+    "tooth_stand",
+    "tunnel_beam",
+    "tunnel_cable",
+    "tunnel_ceiling",
+    "tunnel_floor",
+    "tunnel_lantern",
+    "tunnel_light",
+    "tunnel_lintel",
+    "tunnel_post",
+    "tunnel_print_0",
+    "tunnel_print_1",
+    "tunnel_print_2",
+    "tunnel_print_3",
+    "tunnel_sign_dome",
+    "tunnel_sign_exit",
+    "tunnel_step",
+    "tunnel_wall"
   ]
 }

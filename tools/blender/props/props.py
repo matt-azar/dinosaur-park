@@ -26,6 +26,8 @@ import kit  # noqa: E402
 import shapes  # noqa: E402
 import shapes_gear  # noqa: E402,F401
 import shapes_fauna  # noqa: E402,F401
+import shapes_tunnel_decor  # noqa: E402,F401
+import shapes_tunnel  # noqa: E402,F401
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
