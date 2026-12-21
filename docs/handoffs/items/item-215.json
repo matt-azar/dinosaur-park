@@ -1,0 +1,15 @@
+{
+  "title": "Dinosaurs need rest",
+  "goal": "Every dinosaur tires, slows when worn out and must rest, played or not, from one energy need",
+  "accept": "Tired AI and played dinosaurs cannot run, collapse at zero, sleep to recover, show it in the inspector and HUD, and reserve balance is measured before and after",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/dinosaur-rest.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-rest",
+  "paths": [
+    "docs/handoffs/dinosaur-rest.md"
+  ],
+  "risk": "simulation"
+}
