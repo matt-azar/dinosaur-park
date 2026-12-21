@@ -29,12 +29,15 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory ~/.cache/dinopark/godot
 
 ## Measured (2026-12-21)
 
-- Final zip from dev 4cebe26e (stand-ins batch 5 included): 87 files, 347.9 MB extracted, largest `files/models.dp` 190.4 MB (itch cap 200 MB a file, the tightest limit), zip 254 MB. Copy with sha256 in project files `web-build/godot-050-4cebe26e/`. Matt (01:38 UTC): no size trimming.
+- Final zip from dev 41b1db95 (stand-ins batch 5 included): 87 files, 347.9 MB extracted, largest `files/models.dp` 190.4 MB (itch cap 200 MB a file, the tightest limit), zip 254 MB. Copy with sha256 in project files `web-build/godot-050-41b1db95/`. Matt (01:38 UTC): no size trimming.
 - Cloud, headless Chromium with SwiftShader: title and showcase play, `?args=--flow_check` gives FLOW_CHECK PASS with the same digest as desktop (8b6c1b29...). Saves land in IndexedDB `/userfs/godot/app_userdata/Dinosaur Park/profile` and the game lists them after a browser restart and after a same-tab reload (persistent Playwright profile). In a throwaway (non-persistent) Playwright context the list came back empty after a reload although the files were in memory: not seen with a real profile, not explained.
 - dellpc, GTX 1660 Ti, Chromium through ANGLE/OpenGL, 1920x1080, starter park (128 cells), dev dc9f2e3e: vsync on 60 fps on Low, Medium and High. Uncapped: Low 139 fps (1% low 78), Medium 106 (59), High 81 (49), worst High shot 62. Draw CPU 1.6 / 2.4 / 2.9 ms.
 - dellpc: every park open freezes about 55-60 s on its first frames (drawing, not script: shader compiles through ANGLE), also on a second visit with the same browser profile. Title ready about 97 s after the page opens on a local server.
 
+- dellpc normal path (title, then Showcase park), seconds from page open, before -> after 038f28b1 (browser warm-up cut): first visit title on screen 41 -> 27, title warm-up done 110 -> 71, park playable 119 -> 80; second visit (Chromium's own shader cache) playable 39 -> 27. A park opens in about 7.5 s once the title's warm-up is done. Clicking Showcase as soon as the title shows: 77 -> 87 s (one run each, several seconds of noise), the loading bar then sits ~20 s at "Lighting the park". Walk mode and V afterwards: one 160 ms hitch, no stalls.
+
 ## Choices made
+- Browser warm-up (038f28b1): the title's stage waits 6 frames, then compiles 2 of 8 states (outdoor, no extra light and both lights); the park's ShaderWarm skips the other shadow mode. Indoor and single-light variants compile on first use.
 
 - No threads (nothreads template): the simulation costs about 0.5 ms a frame on mjapc, and this needs no cross-origin isolation.
 - WAV sounds instead of an Ogg decoder in the browser.
@@ -46,7 +49,7 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory ~/.cache/dinopark/godot
 
 ## Left
 
-- The ~60 s freeze at each park open (shader compiles). Measure on Windows Chrome (D3D11) and Firefox first, then warm shaders during loading or cut shader variants.
+- First visit still needs ~70-80 s before play (shader compiles). Next: answer a title click at once and show real compile progress (an early click is now the slowest path), and measure Windows Chrome (D3D11) and Firefox.
 - First person throws "WrongDocumentError ... pointer lock" every frame when the page never got a click (seen in unattended runs). AudioWorkletNode error at quit.
 - `tools/godot.sh --headless --rendercount` exits with LoadingTipTooLong (opening the title) after writing the trial files; harmless for packaging, but it is a real tip wrap failure at small window sizes.
 - Export download and import (picker or drop) are coded but not driven end to end in a browser; check `park verify` on a downloaded file.
