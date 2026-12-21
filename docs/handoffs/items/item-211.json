@@ -18,5 +18,10 @@
     "tools/economy/",
     "docs/handoffs/economy-tuning.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Stage 3 amenities, then independent review and full suite",
+  "checkpoint": {
+    "revision": "a1281daafce2f81a822cb626e4595677d505477c",
+    "checks": "tests/run_all.sh -q passed on stage 1 (ef019cf) and stage 2 (a1281da); harness measurements in the handoff"
+  }
 }
