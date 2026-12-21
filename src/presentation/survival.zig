@@ -496,7 +496,6 @@ fn fieldHint(ui: *const hud.Ui, s: *const Sim, buf: []u8) !Text {
 pub fn tools(c: Canvas, s: *const Sim) !void {
     try feedback(c, s);
     const control = &c.ui.survival;
-    const l = &s.survival.life;
     var buf: [240]u8 = undefined;
     const keys = &c.ui.settings;
     const list = belt(s);
@@ -550,18 +549,8 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
     }
     const low = top - 8 - 68 * f(rows - 1);
     if (s.owner.mode == .foot or platform) try @import("animal_tracks.zig").hint(c, s, c.height - low + 84);
-    if (l.hunter != 0 and s.owner.exposed()) {
-        const b = &s.population.?.herd;
-        for (b.kernel.d_live, 0..) |v, i| {
-            if (v == 0 or b.kernel.dinoRow(i).number != @as(f64, @floatFromInt(l.hunter))) continue;
-            const circling = @import("../game/dinosaurs/hunting_owner.zig").circling(s, i);
-            const animal = &b.plans[i].wild;
-            const name = if (animal.name_len != 0) animal.label() else s.catalog.?.data().species[animal.species].name;
-            const warning = if (circling) "Raptors circle the fire. Keep it burning." else try print(&buf, "{s} is hunting you!", .{name});
-            try ribbon(c, s, low - 64, warning, orange);
-            break;
-        }
-    }
+    // No on-screen notice names a hunter (Matt, 2026-12-21). Sounds and
+    // the animals themselves are the warning.
     const hint = try fieldHint(c.ui, s, &buf);
     if (hint.len != 0) {
         const h = beltBounds(c, s, c.bodyWidth(hint, 13) + 28);
