@@ -3,16 +3,10 @@
   "goal": "Prey notice hunters by sight, scent and sound, and Allosaurus stalks through cover and downwind",
   "accept": "Twelve paired reserves: at least 45% of Allosaurus stalks reach a rush, total kills within 25%, no extra starvation, and a video that shows the stalk",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/stalking-senses.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-senses",
-  "paths": [
-    "docs/handoffs/stalking-senses.md"
-  ],
   "risk": "simulation",
-  "next": "Finish",
   "checkpoint": {
     "revision": "81fac45cefe763f66cc9f4c29a02c13599723681",
     "checks": "Full suite passed before the last rebase and 304 area tests after it. This item changed only its handoff since 471d147c, link and command review"
@@ -21,5 +15,6 @@
     "by": "independent review subagent",
     "summary": "Reviewed 51c0c65c. Three hunting bugs found and fixed in 471d147c with tests, fixes checked by the author. Only the handoff changed since",
     "revision": "81fac45cefe763f66cc9f4c29a02c13599723681"
-  }
+  },
+  "completed_by": "Claude@cloud-senses"
 }
