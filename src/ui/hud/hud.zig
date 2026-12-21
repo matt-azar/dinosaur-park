@@ -1252,6 +1252,11 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             }
             try constructionBar(c, info, w, tools);
         }
+        // A tool's own hint stays beside Finances or Staff (item-151).
+        if (world != null and (info.finances != null or info.roster != null)) {
+            if (ui.placing_owner) try @import("../../presentation/walk.zig").hint(c);
+            if (ui.measuring) try @import("ruler.zig").draw(c, orbit);
+        }
         if (info.finances) |r| {
             try @import("../management/accounts.zig").draw(c, r, world);
         } else if (info.visitors) |v| {

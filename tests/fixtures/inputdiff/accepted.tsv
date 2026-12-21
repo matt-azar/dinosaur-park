@@ -70,6 +70,7 @@ mission.summit.walk.prone	R	engine-changes 2026-12-20 item-150 (all modes): R wi
 mission.summit.walk.third	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 mission.summit.walk.third	R	engine-changes 2026-12-20 item-150 (all modes): R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 reserve.overview	Y	engine-changes 2026-12-20 item-150 (all modes): Next animal (item-109, approved for the park view as overview*) also answers in the reserve view, with a hint when nothing is visible.
+reserve.overview.window	Y	Same approved change as reserve.overview Y: with the Reserve window open the window now stays (item-151) and only the hint differs.
 reserve.overview.menu	B	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
 reserve.overview.menu	Delete	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
 reserve.overview.menu	G	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.

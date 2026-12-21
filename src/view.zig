@@ -1095,7 +1095,7 @@ pub const Scene = struct {
 
     fn toggleEditor(self: *Scene, construction: bool) void {
         if (construction and self.world.catalog == null) return;
-        self.ui.panel = .none;
+        if (!dockPanel(self.ui.panel)) self.ui.panel = .none;
         self.ui.scroll = 0;
         self.ui.measuring = false;
         self.cursor = null;
@@ -1120,7 +1120,7 @@ pub const Scene = struct {
     // looking, even when closing an inspector with a saved return view.
     fn selectEditor(self: *Scene, construction: bool) void {
         const here = self.orbit;
-        self.overviewMode();
+        self.dropTool();
         self.orbit = here;
         self.toggleEditor(construction);
     }
@@ -1384,7 +1384,7 @@ pub const Scene = struct {
     }
 
     fn move(self: *Scene, dx: f32, dz: f32) void {
-        if (self.inspector != null or self.roster != null or (dx == 0 and dz == 0)) return;
+        if (self.inspector != null or (self.roster != null and self.roster.?.following) or (dx == 0 and dz == 0)) return;
         self.cursor = null;
         self.ui.range.tracking = null;
         self.ui.range.following = false;
@@ -1572,6 +1572,87 @@ pub const Scene = struct {
         while (self.finances != null or self.inspector != null or self.roster != null or self.editor.active or self.ui.panel != .none) self.dismiss();
         self.orbit.follow = null;
         self.cursor = null;
+    }
+
+    /// The dock's own windows. In 0.3.1 these stayed open beside a build
+    /// tool: picking, swapping or putting down a tool kept them, and opening
+    /// one kept the tool (item-151). Inspectors and the desk are not here.
+    fn dockPanel(panel: hud.Panel) bool {
+        return switch (panel) {
+            .journal, .notices, .advice, .marketing, .reserve, .paleo, .engineering, .goals, .report, .dinosaurs, .feedback => true,
+            else => false,
+        };
+    }
+
+    const DockWindows = struct {
+        panel: hud.Panel = .none,
+        finances: ?finance.Panel = null,
+        roster: ?staff.Panel = null,
+
+        fn any(self: DockWindows) bool {
+            return self.panel != .none or self.finances != null or self.roster != null;
+        }
+    };
+
+    /// The dock windows open now. A staff roster opened from a worker on
+    /// the map is an inspector and is left out.
+    fn dockWindows(self: *const Scene) DockWindows {
+        var open = DockWindows{ .finances = self.finances };
+        if (dockPanel(self.ui.panel)) open.panel = self.ui.panel;
+        if (self.roster) |r| if (!r.on_map) {
+            open.roster = r;
+            open.roster.?.following = false;
+        };
+        return open;
+    }
+
+    /// Put down the tool (building, terrain, ruler, walk placement, move)
+    /// and close inspectors, but keep the dock windows and the camera
+    /// where it is. With no dock window open this is `overviewMode`.
+    fn dropTool(self: *Scene) void {
+        const open = self.dockWindows();
+        const here = self.orbit;
+        self.overviewMode();
+        if (!open.any()) return;
+        self.orbit = here;
+        self.orbit.follow = null;
+        if (open.panel != .none) self.ui.panel = open.panel;
+        self.finances = open.finances;
+        self.roster = open.roster;
+    }
+
+    fn holdingTool(self: *const Scene) bool {
+        const ui = &self.ui;
+        return self.editor.active or ui.measuring or ui.placing_owner or ui.relocating != null;
+    }
+
+    /// Close every window before opening another, keeping the tool in
+    /// hand. With no tool held this is `overviewMode`.
+    fn closeWindows(self: *Scene) void {
+        if (!self.holdingTool()) return self.overviewMode();
+        const ui = &self.ui;
+        const editor = self.editor;
+        const tools = self.tools;
+        const range = ui.range;
+        const measuring = ui.measuring;
+        const from = ui.from;
+        const to = ui.to;
+        const placing = ui.placing_owner;
+        const relocating = ui.relocating;
+        const here = self.orbit;
+        // An inspector that moved the camera puts it back as it closes.
+        const moved = self.inspector != null or (self.roster != null and self.roster.?.following);
+        self.overviewMode();
+        if (!moved) self.orbit = here;
+        self.orbit.follow = null;
+        self.editor = editor;
+        self.tools = tools;
+        ui.range = range;
+        ui.measuring = measuring;
+        ui.from = from;
+        ui.to = to;
+        ui.placing_owner = placing;
+        ui.relocating = relocating;
     }
 
     fn greet(self: *Scene, event: @import("game/simulation/events.zig").Event) void {
@@ -1847,7 +1928,7 @@ pub const Scene = struct {
                 } else if (ui.placing_owner) {
                     self.placeOwner(self.orbit.target, true);
                 } else {
-                    self.overviewMode();
+                    self.dropTool();
                     self.overlay = true;
                     ui.placing_owner = true;
                     ui.remaining = 0;
@@ -1921,7 +2002,7 @@ pub const Scene = struct {
             .census => {
                 if (!w.isReserve()) return true;
                 const open = ui.panel != .reserve;
-                self.overviewMode();
+                self.closeWindows();
                 if (open) ui.panel = .reserve;
                 ui.scroll = 0;
             },
@@ -2159,7 +2240,7 @@ pub const Scene = struct {
             .map_size => ui.large_map = !ui.large_map,
             .ruler => {
                 const enabled = !ui.measuring;
-                self.overviewMode();
+                self.dropTool();
                 ui.measuring = enabled;
                 ui.from = null;
                 ui.to = null;
@@ -2178,7 +2259,7 @@ pub const Scene = struct {
                 };
                 ui.message(if (w.buildings.open) "Park now open" else "Park now closed");
             },
-            .inspect => self.overviewMode(),
+            .inspect => self.dropTool(),
             .account => |action| if (self.finances) |*panel| {
                 ui.scroll = 0;
                 panel.act(action);
@@ -2214,7 +2295,7 @@ pub const Scene = struct {
                     else => unreachable,
                 };
                 const toggle = ui.panel != panel;
-                self.overviewMode();
+                self.closeWindows();
                 ui.scroll = 0;
                 ui.dev.sale = null;
                 if (toggle) ui.panel = panel;
@@ -2228,8 +2309,10 @@ pub const Scene = struct {
                 }
             },
             .animals => {
-                if (self.editor.active or self.inspector != null or self.roster != null or self.finances != null) self.overviewMode();
-                ui.panel = .none;
+                // Windows and the tool in hand stay (item-151). Only an
+                // inspector that holds the camera lets go of it.
+                if (self.inspector != null or (self.roster != null and self.roster.?.on_map)) self.leaveInspection();
+                if (!dockPanel(ui.panel)) ui.panel = .none;
                 self.orbit.nextAnimal(w);
                 if (self.orbit.follow == null) ui.message("No visible animals to follow.");
             },
@@ -2245,7 +2328,7 @@ pub const Scene = struct {
                 const data = if (w.catalog) |*cat| cat.data() else null;
                 const current = palette.current(self.hudInfo().editing, if (self.tools) |*t| t else null);
                 if (group == .inspect or (current != null and current.?.group(data, if (self.tools) |*t| t else null) == group)) {
-                    self.overviewMode();
+                    self.dropTool();
                 } else {
                     var list = palette.List{};
                     const choices = if (data) |d| Tools.init(d) else null;
@@ -2657,7 +2740,9 @@ pub const Scene = struct {
         if (self.world.catalog != null) {
             if (code == sdl.SDLK_M) return self.activate(.minimap);
             if (code == sdl.SDLK_TAB) {
-                if (self.finances != null or self.roster != null or self.inspector != null) return self.key(code);
+                // The guest inspector steps through parties. Finances and
+                // Staff stay open beside the walk tool, as in 0.3.1.
+                if (self.inspector != null) return self.key(code);
                 // Matt (2026-12-20): with an animal selected, the walk key
                 // takes it over, as its Play button does.
                 if (self.selectedAnimal()) |action| return self.activate(action);
@@ -2688,7 +2773,7 @@ pub const Scene = struct {
             sdl.SDLK_F6, sdl.SDLK_F7, sdl.SDLK_F8, sdl.SDLK_N => return true,
             else => {},
         };
-        if (self.editor.active and self.finances == null and self.inspector == null and self.roster == null) {
+        if (self.editor.active and self.inspector == null) {
             const brush = @import("presentation/edit.zig").brushes[self.editor.index];
             if ((self.tools != null or brush.tool == .rock or brush.bridge()) and ui.settings.shortcuts.hit(.rotate, physical)) return self.activate(.rotate);
             if (self.tools == null and brush.grading() and brush.extra == .regular and ui.settings.shortcuts.hit(.brush_shape, physical)) return self.activate(.brush_shape);
@@ -2696,7 +2781,10 @@ pub const Scene = struct {
         // Native menu clicks use semantic actions. Physical bindings follow
         // the park's context (R selects roads, or rotates the held building).
         switch (code) {
-            sdl.SDLK_F1 => return self.key(sdl.SDLK_H),
+            sdl.SDLK_F1 => {
+                self.overlay = !self.overlay;
+                return true;
+            },
             sdl.SDLK_F3 => return self.activate(.stats),
             sdl.SDLK_F4 => return self.activate(.dinosaurs),
             sdl.SDLK_F6 => return self.key(sdl.SDLK_F),
@@ -2705,7 +2793,14 @@ pub const Scene = struct {
             sdl.SDLK_3 => return self.key(sdl.SDLK_4),
             else => {},
         }
-        if (self.finances != null or self.inspector != null or self.roster != null) return self.key(code);
+        // Finances and Staff keep their own keys (close, step, hire and
+        // fire). Every other key does what it does with no window open, as
+        // in 0.3.1 (item-151). The guest inspector keeps all its keys.
+        if (self.inspector != null) return self.key(code);
+        if (self.finances != null or self.roster != null) switch (code) {
+            sdl.SDLK_ESCAPE, sdl.SDLK_BACKSPACE, sdl.SDLK_PLUS, sdl.SDLK_EQUALS, sdl.SDLK_KP_PLUS, sdl.SDLK_MINUS, sdl.SDLK_KP_MINUS => return self.key(code),
+            else => {},
+        };
         if (self.world.catalog == null) return self.key(code);
         switch (code) {
             sdl.SDLK_V => {
@@ -2857,7 +2952,7 @@ pub const Scene = struct {
 
     pub fn beginStroke(self: *Scene) void {
         const ui = &self.ui;
-        if (ui.at_title or ui.menu != null or ui.pressed != null or self.finances != null or self.tools != null or !self.editor.active) return;
+        if (ui.at_title or ui.menu != null or ui.pressed != null or self.tools != null or !self.editor.active) return;
         const pos = self.terrainPoint() orelse return;
         const sel = self.editor.selection(&park.world.get().map, pos);
         if (!sel.draggable() and !sel.paintable()) return;
@@ -2941,8 +3036,11 @@ pub const Scene = struct {
             ui.used = 0;
             return keep_playing;
         }
-        if (ui.at_title or self.world.owner.active() or ui.pressed != null or ui.menu != null or self.finances != null) return true;
-        if (self.roster != null or self.inspector != null) {
+        if (ui.at_title or self.world.owner.active() or ui.pressed != null or ui.menu != null) return true;
+        // With a tool in hand the world takes the click and Finances or
+        // Staff stays open beside it, as in 0.3.1 (item-151).
+        if (self.finances != null and !self.holdingTool()) return true;
+        if (self.inspector != null or (self.roster != null and (self.roster.?.on_map or !self.holdingTool()))) {
             if (button != sdl.SDL_BUTTON_LEFT or self.rotating) return true;
             if (self.roster) |r| if (!r.on_map) return true;
             if (self.inspector != null and ui.guests.page == .list) return true;
@@ -3002,14 +3100,23 @@ pub const Scene = struct {
                 self.cursor = pos;
                 self.applyBrush();
             } else if (button == sdl.SDL_BUTTON_LEFT and !self.rotating) {
-                // An empty patch keeps the current tool and the camera in place.
+                // An empty patch keeps the current tool, the dock windows
+                // and the camera in place.
                 const editor = self.editor;
                 const tools = self.tools;
+                const open = self.dockWindows();
+                const here = self.orbit;
                 self.inspect(pos);
                 if (ui.panel == .none and self.orbit.follow == null and self.inspector == null and self.roster == null) {
                     self.editor = editor;
                     self.tools = tools;
                     self.cursor = pos;
+                    if (open.any()) {
+                        self.orbit = here;
+                        if (open.panel != .none) ui.panel = open.panel;
+                        self.finances = open.finances;
+                        self.roster = open.roster;
+                    }
                 }
             }
         } else if (button == sdl.SDL_BUTTON_LEFT and !self.rotating and self.overlay) self.inspect(pos);
@@ -3410,7 +3517,7 @@ pub const Scene = struct {
         self.move(dx * stride, dz * stride);
         const tilt = signed(self.held(.tilt_down), self.held(.tilt_up));
         self.orbit.turn(signed(self.held(.turn_left), self.held(.turn_right)) * seconds * 1.6, tilt * seconds * 1.2);
-        if (self.roster == null) self.orbit.advanceZoom(seconds, signed(self.held(.zoom_in), self.held(.zoom_out)));
+        if (self.roster == null or !self.roster.?.following) self.orbit.advanceZoom(seconds, signed(self.held(.zoom_in), self.held(.zoom_out)));
         if (self.cursor != null) self.cursor = self.terrainPoint();
         return true;
     }
