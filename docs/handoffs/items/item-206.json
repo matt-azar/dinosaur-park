@@ -14,5 +14,10 @@
     "docs/import-saves.md",
     "docs/handoffs/legacy-import.md"
   ],
-  "risk": "saves"
+  "risk": "saves",
+  "review": {
+    "by": "Claude subagent (independent read-only review)",
+    "summary": "No writes to the 0.3 folder, no overwrite, title only; fixed: failed writes hid saves, record written per file, dinosaur number range, UTF-8 name cut",
+    "revision": "034be85f8dadd29320a597a33c79e759bcbdb041"
+  }
 }
