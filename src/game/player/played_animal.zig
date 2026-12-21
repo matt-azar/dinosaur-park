@@ -17,6 +17,7 @@ const breeding = @import("../dinosaurs/breeding.zig");
 const stock_birth = @import("../wildlife/stock_birth.zig");
 const egg = @import("played_egg.zig");
 const swoop = @import("played_swoop.zig");
+const calls = @import("../dinosaurs/calls.zig");
 
 /// An egg is named by its nest: the player is the clutch's first egg.
 pub const Target = union(enum) { dinosaur: Handle, stock: u32, egg: u32 };
@@ -63,6 +64,7 @@ pub const Action = union(enum) {
     drink,
     mate,
     rest,
+    call,
 
     pub fn validate(action: Action) !void {
         switch (action) {
@@ -314,9 +316,11 @@ fn mate(s: *Simulation) !void {
     }
 }
 
-pub const Act = enum { view, feed, drink, interact, mate, rest };
+pub const Act = enum { view, feed, drink, interact, mate, rest, call };
 pub fn act(s: *Simulation, what: Act) !void {
     const t = target(s) orelse return error.PlayableAnimalRequired;
+    // It can call in the air, at a run and with its mouth full.
+    if (what == .call) return calls.start(s, t);
     // In the air its attack is a swoop, or lets go of what it carries.
     if (what == .interact and flying(s)) return swoop.attack(s, t.dinosaur);
     if (what != .view and flying(s)) return error.AnimalBusy;
@@ -341,6 +345,7 @@ pub fn act(s: *Simulation, what: Act) !void {
             },
             else => return error.NotTired,
         },
+        .call => unreachable,
         .interact => {
             const yaw = input(s).yaw;
             const ok = switch (t) {
@@ -420,6 +425,7 @@ pub fn apply(s: *Simulation, action: Action) !void {
         .drink => try act(s, .drink),
         .mate => try act(s, .mate),
         .rest => try act(s, .rest),
+        .call => try act(s, .call),
     }
 }
 
@@ -495,4 +501,5 @@ test {
     _ = @import("played_flight.zig");
     _ = @import("played_egg.zig");
     _ = swoop;
+    _ = calls;
 }

@@ -79,7 +79,7 @@ fn missions(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) void
         e.add("{s}. {s}", .{ def.title, def.goal });
         if ((key == .pig or key == .rex) and a.any("drink thirsty water thirst")) {
             e.add(" Stand still beside a freshwater pond.", .{});
-            if (q.labels) |k| e.add(" Press {s} or {s} to drink.", .{ k.use, k.sip });
+            if (q.labels) |k| e.add(" Press {s} to drink.", .{k.sip});
             return;
         }
         if ((key == .pig or key == .rex) and a.any("eat feed food hungry forage")) {
@@ -88,7 +88,7 @@ fn missions(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) void
             return;
         }
         if (key == .pig or key == .rex) {
-            if (q.labels) |k| e.add(" Use {s} to switch views and {s} to walk or run.", .{ k.view, k.run });
+            if (q.labels) |k| e.add(" Use {s} to switch views, {s} to walk or run and {s} to call.", .{ k.view, k.run, k.use });
         } else e.add(" {s}", .{def.brief});
         return;
     }

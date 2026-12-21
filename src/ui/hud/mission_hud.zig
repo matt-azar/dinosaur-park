@@ -152,7 +152,35 @@ fn map(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void 
     try sheet.goal(p, f32of(mark.radius) * sheet.unit, rgb);
 }
 
+/// Answers to the player's call: a small arrow round the middle of the
+/// view points to each animal of its kind that calls, then shrinks away.
+fn answers(c: Canvas, s: *const Simulation, d: play.Body) !void {
+    const calls = @import("../../game/dinosaurs/calls.zig");
+    var heard: [12]calls.Voice = undefined;
+    const middle = clay.anchor(c.bounds(), 0, 0, .center, .center);
+    const ring = @min(c.width, c.height) * 0.3;
+    for (calls.voices(s, &heard)) |v| {
+        const dx = v.x - d.x;
+        const dz = v.z - d.z;
+        if (std.math.hypot(dx, dz) < 3) continue;
+        const a = f32of(std.math.atan2(dx, dz) - played.input(s).yaw);
+        // Ahead is up. The yaw turns to the left as it grows.
+        const ux = -@sin(a);
+        const uy = -@cos(a);
+        const size = 9 * f32of(@min(1, (calls.voice_time - v.age) * 2)) * f32of(@min(1, 0.4 + v.age * 4));
+        const x = middle.x + ux * ring;
+        const y = middle.y + uy * ring;
+        for ([_]f32{ 2.5, 0 }, [_]u32{ dark, sage }) |edge, rgb| {
+            const tip = size * 1.5 + 2 * edge;
+            const back = size * 0.7 + edge;
+            const side = size * 0.75 + 1.3 * edge;
+            try c.tri(.{ x + ux * tip, y + uy * tip }, .{ x - ux * back - uy * side, y - uy * back + ux * side }, .{ x - ux * back + uy * side, y - uy * back - ux * side }, rgb);
+        }
+    }
+}
+
 fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
+    try answers(c, s, d);
     const box = animalPlate(c, d);
     try field.plate(c, box.x, box.y, box.w, box.h);
     // Only an animal that tires has the fourth meter, the owner's "Rest".

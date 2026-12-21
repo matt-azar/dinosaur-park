@@ -326,6 +326,35 @@ def grunt_stegosaur():
     return g, False
 
 
+def bleat_goat():
+    """A nanny's bleat: a nasal voice chopped by a quick, uneven tremble."""
+    dur = 0.95
+    seed(22)
+    v = voice(dur, [(0, 330), (0.12, 410), (0.7, 385), (0.95, 320)],
+              [(720, 5.0, 0), (1550, 6.0, -2), (2700, 6.0, -6), (3900, 7.0, -12)],
+              breath=0.25, growl=(0.15, 45), jitter=0.02, rasp=1.6, env=(0.04, 0.08, 0.85, 0.3),
+              open_q=0.45, tilt=0.1)
+    t = t_axis(dur)
+    tremble = 0.62 + 0.38 * np.sin(2 * np.pi * np.cumsum(8.5 * (1 + smooth_noise(dur, 5, 0.12))) / SR - 1.2)
+    # The voice settles into the tremble after its first note.
+    depth = np.clip((t - 0.1) / 0.12, 0, 1)
+    return v * (1 - depth + depth * tremble), False
+
+
+def grunt_pig():
+    """Three short, breathy grunts in the snout."""
+    dur = 0.95
+    seed(23)
+    out = np.zeros(secs(dur))
+    for i, (st, f) in enumerate([(0.0, 92), (0.27, 110), (0.55, 84)]):
+        d = 0.24 + 0.04 * i
+        g = voice(d, [(0, f * 0.85), (d * 0.3, f * 1.2), (d, f * 0.8)],
+                  [(480, 4.0, 0), (1150, 5.0, -3), (2300, 5.0, -8)],
+                  breath=0.8, growl=(0.6, 28), jitter=0.06, rasp=2.2, env=(0.02, 0.05, 0.7, 0.12))
+        place(out, g, secs(st), 1.0 - 0.12 * i)
+    return out, False
+
+
 def step_heavy():
     """A heavy foot coming down: a dropping thump and a little debris."""
     dur = 0.5
@@ -921,6 +950,8 @@ SPECS = {
     "bellow_sauropod": (bellow_sauropod, -15),
     "grunt_ceratopsian": (grunt_ceratopsian, -17),
     "grunt_stegosaur": (grunt_stegosaur, -17),
+    "bleat_goat": (bleat_goat, -18),
+    "grunt_pig": (grunt_pig, -18),
     "step_heavy": (step_heavy, -16),
     "step_heavy2": (step_heavy2, -16),
     "step_grass": (step_grass, -24),

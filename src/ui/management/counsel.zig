@@ -631,7 +631,7 @@ test "research-story Manager and desk capture the current bindings when the ques
         .{ "How do I open the map?", "K to toggle" },
         .{ "What key pauses the game?", "P pauses." },
         .{ "How do I drink in survival mode?", "Press N for a sip" },
-        .{ "How do I drink as a pig?", "Press G or N to drink" },
+        .{ "How do I drink as a pig?", "Press N to drink" },
         .{ "How do I quick save?", "U saves a quick save and I loads it." },
     }) |pair| {
         ui.used = pair[0].len;

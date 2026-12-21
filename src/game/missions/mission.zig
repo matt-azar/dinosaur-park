@@ -120,13 +120,14 @@ pub fn control(s: *Simulation, action: scenario.Action) !void {
     const st = &s.scenario;
     switch (action) {
         .input => |i| try move(s, i),
-        .view, .feed, .drink, .interact, .catch_owner => {
+        .view, .feed, .drink, .interact, .call, .catch_owner => {
             if (action == .catch_owner and st.id != .rex) return error.PlayableAnimalRequired;
             if (!st.playingAnimal()) return error.PlayableAnimalRequired;
             try played.act(s, switch (action) {
                 .view => .view,
                 .feed => .feed,
                 .drink => .drink,
+                .call => .call,
                 else => .interact,
             });
         },

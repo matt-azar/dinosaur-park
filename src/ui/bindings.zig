@@ -151,7 +151,7 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .bite = .{ .title = "Attack (also left click)", .scope = wild | beast, .defaults = .{ 'g', 0, 0 } },
     .jump = .{ .title = "Jump", .scope = foot, .defaults = .{ ' ', 0, 0 } },
     .run = .{ .title = "Walk or run", .scope = foot | beast, .defaults = .{ ctrl, scan + 57, 0 } },
-    .use = .{ .title = "Use, talk, enter or get out", .scope = player, .defaults = .{ 'f', 0, 0 } },
+    .use = .{ .title = "Use, talk, enter, get out or call", .scope = player, .defaults = .{ 'f', 0, 0 } },
     .drive = .{ .title = "Drive, or do the vehicle's job", .scope = walk | drive | fly, .defaults = .{ 'e', 0, 0 } },
     .free_mouse = .{ .title = "Free the mouse (hold)", .scope = player, .defaults = .{ alt, 0, 0 } },
     .climb = .{ .title = "Climb", .scope = fly, .defaults = .{ ' ', 0, 0 } },

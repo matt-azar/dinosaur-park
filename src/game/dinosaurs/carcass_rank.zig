@@ -21,7 +21,7 @@ pub fn shuns(b: *const Batch, d: *const an.Dino, p: *const Plan, t: Target) bool
         p.routine.shunned == number(b, t);
 }
 
-fn strength(d: *const an.Dino, p: *const Plan) f64 {
+pub fn strength(d: *const an.Dino, p: *const Plan) f64 {
     return p.attack * (0.4 + 0.6 * d.growth) * d.health;
 }
 
@@ -75,6 +75,19 @@ fn backOff(r: *ai.Routine, t: Target, rival: *const an.Dino) !void {
     d.shun_t = 30;
     p.routine.shunned_stock = t.kind == .livestock;
     p.routine.shunned = number(r.turn.batch, t);
+}
+
+/// A rival's roar over the kill (`calls.zig`). It backs off like an animal
+/// outranked, and gives the rival ten seconds to start eating before it
+/// looks again. A starving hunter never yields.
+pub fn yieldTo(r: *ai.Routine, rival: *const an.Dino) !bool {
+    const d = r.d;
+    if (d.hunger > 0.92 or (ai.state(d) != .to_food and ai.state(d) != .eat)) return false;
+    const t = hunting.current(r.turn.batch, d, r.region) orelse return false;
+    if (t.living()) return false;
+    try backOff(r, t, rival);
+    r.plan.think = 10;
+    return true;
 }
 
 pub fn live(r: *ai.Routine, dt: f64, thinking: bool) !bool {

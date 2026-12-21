@@ -188,13 +188,19 @@ pub fn resolve(r: *ai.Routine, i: usize) !void {
         _ = try @import("herd.zig").fleeFrom(&retreat, a.x, a.z);
         return;
     }
-    const away = std.math.atan2(f.x - a.x, f.z - a.z);
+    try withdraw(&retreat, a.x, a.z);
+}
+
+/// The loser of a contest without blood walks off a little way.
+pub fn withdraw(r: *ai.Routine, x0: f64, z0: f64) !void {
+    const d = r.d;
+    const away = std.math.atan2(d.x - x0, d.z - z0);
     for ([_]f64{ 0, 0.8, -0.8 }) |angle| {
         for ([_]f64{ 7, 4 }) |cells| {
-            const x = r.g.cellOf(f.x + @sin(away + angle) * cells * r.g.cell());
-            const z = r.g.cellOf(f.z + @cos(away + angle) * cells * r.g.cell());
+            const x = r.g.cellOf(d.x + @sin(away + angle) * cells * r.g.cell());
+            const z = r.g.cellOf(d.z + @cos(away + angle) * cells * r.g.cell());
             if (r.g.regionAt(x, z) != r.region) continue;
-            if (try retreat.routeTo(@intCast(r.g.m.index(x, z)), .wander)) return;
+            if (try r.routeTo(@intCast(r.g.m.index(x, z)), .wander)) return;
         }
     }
 }

@@ -31,7 +31,7 @@ fn target(self: *Routine) ?usize {
     return i;
 }
 
-fn to(self: *Routine, x: f64, z: f64, action: ai.State) !bool {
+pub fn to(self: *Routine, x: f64, z: f64, action: ai.State) !bool {
     const g = self.g;
     const cx = g.cellOf(x);
     const cz = g.cellOf(z);
@@ -443,7 +443,11 @@ pub fn repel(turn: *ai.Turn, i: usize, region: i32, x: f64, z: f64, power: f64, 
 // Keep the last point of interest for the watch instead of swinging the
 // entire animal through half a turn in a single simulation tick.
 fn watchAt(self: *Routine, x: f64, z: f64) void {
-    pause(self.plan, self.d, .watch, 2);
+    watchFor(self, x, z, 2);
+}
+
+pub fn watchFor(self: *Routine, x: f64, z: f64, seconds: f64) void {
+    pause(self.plan, self.d, .watch, seconds);
     const c = self.g.m.cellOf(x, z);
     if (self.g.m.inBounds(c.x, c.z)) self.plan.routine.focus = @intCast(self.g.m.index(c.x, c.z));
 }

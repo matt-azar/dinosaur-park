@@ -18,6 +18,9 @@ pub const State = extern struct {
     bank: f64 = 0,
     roar: f64 = 0,
     contact: f64 = 0,
+    /// 1 when the call is to the whole herd: the head comes up and the
+    /// mouth opens for all of it. A greeting is a small nod, at 0.
+    bellow: f64 = 0,
     curl: f64 = 0,
     head_pitch: f64 = 0,
     jaw_open: f64 = 0,
@@ -232,12 +235,17 @@ fn aimHead(s: *State, i: Input, attention: Attention, body_pitch: f64, roll: f64
     if (!hunting and i.sleeping == 0 and i.grazing == 0 and attention != .investigate and attention != .browse and attention != .sniff) {
         want.pitch += i.look_pitch;
     }
+    var calling: f64 = 0;
     if (s.contact > 0) {
         s.contact = @max(0, s.contact - i.dt);
         if (i.sleeping == 0) {
             const call_open = @sin(pi * s.contact);
             want.pitch -= 0.16 * call_open;
             want.jaw += 0.32 * call_open;
+            calling = s.bellow * smoothstep(0, 0.25, s.contact) * smoothstep(0, 0.2, 1 - s.contact);
+            want.pitch = lerp(want.pitch, -0.42, calling);
+            want.jaw = lerp(want.jaw, 0.46 + @sin(s.time * 26) * 0.02, calling);
+            want.yaw *= 1 - 0.7 * calling;
         }
     }
     want.pitch = lerp(want.pitch, -0.45, roaring) - 0.5 * jolt;
@@ -247,7 +255,7 @@ fn aimHead(s: *State, i: Input, attention: Attention, body_pitch: f64, roll: f64
     const jaw_rate: f64 = if (hunting) 24 else 10;
     const yaw_rate: f64 = if (hunting) 14 else 4;
     s.curl = lerp(s.curl, want.curl, @min(1, i.dt * 12));
-    s.head_pitch = lerp(s.head_pitch, want.pitch, @min(1, i.dt * (pitch_rate + roaring * 6 + jolt * 20)));
+    s.head_pitch = lerp(s.head_pitch, want.pitch, @min(1, i.dt * (pitch_rate + (roaring + calling) * 6 + jolt * 20)));
     s.jaw_open = lerp(s.jaw_open, want.jaw, @min(1, i.dt * jaw_rate));
     s.head_yaw = lerp(s.head_yaw, want.yaw, @min(1, i.dt * yaw_rate));
     s.neck_yaw = lerp(s.neck_yaw, s.head_yaw, @min(1, i.dt * 1.6));

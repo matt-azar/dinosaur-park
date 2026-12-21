@@ -125,6 +125,9 @@ pub const State = struct {
     // What a played flyer swoops on, carries or has dropped. Written
     // last, only when there is one.
     grip: @import("played_swoop.zig").Grip = .{},
+    // The played animal's call while it is in the air, also in a
+    // mission. Written last, only while there is one.
+    call: @import("../dinosaurs/calls.zig").Call = .{},
     const Boost = struct { person: ?Handle = null, expires: u64 = 0 };
     /// A boost lasts until `expires`, the end of the game day
     /// (`staff_effort.dayEnd`). Talking again the same day changes nothing.
@@ -211,7 +214,7 @@ pub const State = struct {
     pub fn write(p: *const State, w: *std.Io.Writer) !void {
         if (std.meta.eql(p.*, State{})) return;
         inline for (@typeInfo(State).@"struct".field_names) |field| {
-            if (comptime std.mem.eql(u8, field, "rotor_wait") or std.mem.eql(u8, field, "animal") or std.mem.eql(u8, field, "grip")) continue;
+            if (comptime std.mem.eql(u8, field, "rotor_wait") or std.mem.eql(u8, field, "animal") or std.mem.eql(u8, field, "grip") or std.mem.eql(u8, field, "call")) continue;
             try codec.put(w, @field(p, field));
         }
         if (p.mode == .fly) {
@@ -226,13 +229,17 @@ pub const State = struct {
             try w.writeAll("GRIP");
             try codec.put(w, p.grip);
         }
+        if (p.call.tick != 0) {
+            try w.writeAll("CALL");
+            try codec.put(w, p.call);
+        }
     }
     pub fn restore(bytes: []const u8, s: *const Simulation) !State {
         if (bytes.len == 0) return .{};
         var reader = std.Io.Reader.fixed(bytes);
         var p = State{};
         inline for (@typeInfo(State).@"struct".field_names) |field| {
-            if (comptime std.mem.eql(u8, field, "rotor_wait") or std.mem.eql(u8, field, "animal") or std.mem.eql(u8, field, "grip")) continue;
+            if (comptime std.mem.eql(u8, field, "rotor_wait") or std.mem.eql(u8, field, "animal") or std.mem.eql(u8, field, "grip") or std.mem.eql(u8, field, "call")) continue;
             @field(p, field) = try codec.take(@TypeOf(@field(p, field)), &reader);
         }
         if (p.mode == .fly) {
@@ -256,6 +263,11 @@ pub const State = struct {
             reader.toss(4);
             p.grip = try codec.take(@TypeOf(p.grip), &reader);
             if (!p.grip.valid() or (p.grip.phase == .none and p.grip.flyer == null)) return error.InvalidOwner;
+        }
+        if (reader.bufferedLen() >= 4 and std.mem.eql(u8, try reader.peek(4), "CALL")) {
+            reader.toss(4);
+            p.call = try codec.take(@TypeOf(p.call), &reader);
+            if (p.call.tick == 0 or !p.call.valid(s.time.tick)) return error.InvalidOwner;
         }
         const m = &park.world.get().map;
         const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();

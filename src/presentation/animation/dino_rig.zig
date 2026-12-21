@@ -95,7 +95,13 @@ pub const Input = struct {
             const elapsed = @as(f64, @floatFromInt(self.tick - p.wild.called)) * @import("../../integration/clock.zig").TICK;
             if (d.has(park.spatial.CARNIVORE) and d.growth >= 0.4 and d.state != park.animals.DS.DS_GREET) {
                 if (elapsed < 1.8) clock.roar = 1.8 - elapsed + dt;
-            } else if (elapsed < 1) clock.contact = 1 - elapsed + dt;
+            } else {
+                // The head stays up for as long as the call sounds.
+                const greeting = d.state == park.animals.DS.DS_GREET;
+                const lasts = if (greeting) 1 else @import("../audio/scene.zig").callTime(p.wild.kind);
+                clock.bellow = if (greeting) 0 else 1;
+                if (elapsed < lasts) clock.contact = 1 - elapsed / lasts + dt;
+            }
         }
         return .{ a.power, a.side };
     }

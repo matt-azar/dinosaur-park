@@ -58,6 +58,7 @@ pub const Action = union(enum) {
     feed,
     drink,
     catch_owner,
+    call,
 
     pub fn validate(action: Action) !void {
         switch (action) {

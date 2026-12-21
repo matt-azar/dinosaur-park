@@ -5,6 +5,7 @@ const std = @import("std");
 const park = @import("park");
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const events = @import("../../game/simulation/events.zig");
+const played = @import("../../game/player/played_animal.zig");
 const entities = @import("../../game/simulation/entities.zig");
 const Handle = entities.Handle;
 const clock = @import("../../integration/clock.zig");
@@ -56,6 +57,17 @@ test "sound: model names select their own calls and unknown models stay silent" 
     for (calls) |call| try std.testing.expectEqualDeep(call, callFor(call.model).?);
     try std.testing.expect(callFor("unknown") == null);
     try std.testing.expect(callFor("raptor2") == null);
+}
+
+/// Seconds an animal that calls with its head up takes over it, a little
+/// longer than its recording. Carnivores roar on the rig's own clock.
+pub fn callTime(kind: @import("../../game/dinosaurs/ecology.zig").SpeciesId) f64 {
+    return switch (kind) {
+        .brachiosaurus => 3.5,
+        .edmontosaurus => 1.9,
+        .thescelosaurus => 1.2,
+        else => 1.4,
+    };
 }
 
 const Resident = struct {
@@ -248,6 +260,9 @@ pub const Observer = struct {
     near: bool = false,
     contact: [8]Handle = undefined,
     n_contact: usize = 0,
+    /// Goats and pigs that called, by livestock number.
+    bleats: [8]struct { number: u32, pig: bool } = undefined,
+    n_bleats: usize = 0,
     equipment: @import("equipment.zig").Tracker = .{},
     giant: Resident = .{},
     roars: ?u32 = null,
@@ -263,6 +278,7 @@ pub const Observer = struct {
         self.park_id = null;
         self.on_foot = false;
         self.n_contact = 0;
+        self.n_bleats = 0;
         self.thunder = 0;
         self.idle = 0;
         self.coins_in = 0;
@@ -288,6 +304,9 @@ pub const Observer = struct {
                     self.contact[self.n_contact] = h;
                     self.n_contact += 1;
                 }
+            } else if (self.n_bleats < self.bleats.len) {
+                self.bleats[self.n_bleats] = .{ .number = @intCast(e.value), .pig = std.mem.eql(u8, e.detail, "pig") };
+                self.n_bleats += 1;
             },
             else => {},
         }
@@ -437,6 +456,19 @@ pub const Observer = struct {
         st.alternate = !st.alternate;
     }
 
+    fn livestock(self: *Observer, s: *Simulation, q: *mix.Queue) void {
+        defer self.n_bleats = 0;
+        for (self.bleats[0..self.n_bleats]) |call| {
+            const a = @import("../../game/dinosaurs/animal_control.zig").stockAt(s, call.number) orelse continue;
+            q.add(.{
+                .cue = if (call.pig) .grunt_pig else .bleat_goat,
+                // A kid or piglet is higher.
+                .pitch = @as(f32, @floatCast(1.5 - 0.5 * std.math.clamp(a.growth, 0, 1))) * self.varying(0.9, 1.1),
+                .pos = .{ @floatCast(a.x), @floatCast(a.y + 0.6), @floatCast(a.z) },
+            });
+        }
+    }
+
     fn dinosaurs(self: *Observer, s: *Simulation, f: *const mix.Frame, q: *mix.Queue) void {
         const pop = if (s.population) |*p| p else return;
         const data = if (s.catalog) |*c| c.data() else return;
@@ -501,6 +533,8 @@ pub const Observer = struct {
                 if (peer.eql(h)) break true;
             } else false;
             if (!rage and !alarm and !contact) {
+                // The player's animal speaks when the player does.
+                if (played.isDinosaur(s, h)) continue;
                 if (s.time.paused or self.now < st.next) continue;
                 st.next = self.now + info.every * self.varying(0.6, 1.6) / speed;
                 if (self.now < self.idle) continue;
@@ -592,6 +626,7 @@ pub const Observer = struct {
         if (settings.mute) {
             self.thunder = 0;
             self.n_contact = 0;
+            self.n_bleats = 0;
             self.equipment = .{};
             self.giant = .{};
             self.thuds = null;
@@ -609,6 +644,7 @@ pub const Observer = struct {
         self.equipment.observe(s, &f, q, self);
         self.story(s, &f, q);
         self.dinosaurs(s, &f, q);
+        self.livestock(s, q);
         self.feet(sample.walk, q);
         if (self.thunder != 0 and self.now >= self.thunder) {
             q.add(.{

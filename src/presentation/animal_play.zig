@@ -24,6 +24,7 @@ pub const View = struct {
     roots: bool = false,
     fruit: bool = false,
     scavenging: bool = false,
+    calling: bool = false,
 
     pub fn status(v: View) []const u8 {
         return switch (v.input.action) {
@@ -38,7 +39,7 @@ pub const View = struct {
             .drink => "Drinking",
             .eat => if (v.roots) "Rooting" else if (v.fruit) "Picking fruit" else if (v.scavenging) "Scavenging" else "Eating",
             .rest => if (v.asleep) "Asleep" else "Getting up",
-            .none => if (v.water) "Swimming" else if (v.weary) (if (v.aloft) "Tiring, glide or land" else "Weary") else "",
+            .none => if (v.calling) "Calling" else if (v.water) "Swimming" else if (v.weary) (if (v.aloft) "Tiring, glide or land" else "Weary") else "",
         };
     }
 
@@ -97,6 +98,7 @@ pub fn current(s: *const Sim) ?View {
             .roots = a.state == park.animals.ST.ST_GRAZE,
             .fruit = a.state == park.animals.ST.ST_FORAGE,
             .scavenging = a.state == park.animals.ST.ST_SCAVENGE,
+            .calling = calling(s),
         };
     }
     const h = t.dinosaur;
@@ -113,5 +115,11 @@ pub fn current(s: *const Sim) ?View {
         .asleep = d.state == @import("park").animals.DS.DS_DOZE,
         .aloft = p.wild.airborne,
         .weary = @import("../game/dinosaurs/rest.zig").isWinded(d),
+        .calling = calling(s),
     };
+}
+
+fn calling(s: *const Sim) bool {
+    const c = &s.owner.call;
+    return c.tick != 0 and s.time.tick < c.tick + 3 * clock.HZ / 2;
 }

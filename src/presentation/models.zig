@@ -1496,6 +1496,10 @@ pub const Library = struct {
         prev.head = copy.head;
         prev.lie = copy.lie;
         if (gore orelse self.sniff.stockHead(i, row.speed)) |head| o[18] = @floatCast(head);
+        // It lifts its muzzle to bleat or grunt.
+        if (!striking and !dead) if (@import("../game/dinosaurs/calls.zig").stockVoice(sim, row, alpha)) |since| {
+            o[18] -= @floatCast(0.5 * @sin(std.math.pi * since) + 0.04 * @sin(since * 50) * @sin(std.math.pi * since));
+        };
         if (striking and goat) {
             const period = @import("../game/dinosaurs/ecology.zig").StockWeapon.goat_period;
             park.animals.Animals.stockRear(&o, 1 - (action.remaining + (1 - alpha) * tick) / period);

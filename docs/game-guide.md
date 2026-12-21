@@ -297,7 +297,13 @@ In missions and survival, the short bar under the ammunition count shows progres
 
 ### Missions and records
 
-Choose a mission at the title and read its objectives before starting the clock. Human missions use the same equipment as survival. In **Bring Home the Stray**, **4** selects the four darts. Wait for the chamber to cycle and keep clear of Jessica while the dart takes effect. As the rex or pig, click or press **G** to attack, stop and hold **X** to eat, and drink with **F** or **T**. **V** changes view.
+Choose a mission at the title and read its objectives before starting the clock. Human missions use the same equipment as survival. In **Bring Home the Stray**, **4** selects the four darts. Wait for the chamber to cycle and keep clear of Jessica while the dart takes effect. As the rex or pig, click or press **G** to attack, stop and hold **X** to eat, and drink with **T**. **F** calls (below). **V** changes view.
+
+Whenever you play as an animal, in a mission, a park or a reserve, **F** makes it call or roar:
+
+- A herbivore's call is answered by its herd, one after another, and small arrows point toward each voice. Some of the herd walks over. With a carnivore close by the call is an alarm: guards and well-armed animals turn on it and the rest run or gather. A young animal's call brings its mother.
+- A grown carnivore's roar makes smaller carnivores leave a carcass and weaker rivals of its own kind back off, but a stronger rival may roar back or attack. It also scatters prey nearby, and herbivores farther off look up.
+- Any call from a lone or weak animal can bring a hungry carnivore to look.
 
 Missions restart from the briefing and do not create park saves. Developer tools can edit the island and make a practice copy. The profile keeps achievements and the fastest times on official missions. [Mission guide](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-scenarios.md) · [Records](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-achievements.md).
 

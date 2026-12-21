@@ -577,6 +577,7 @@ pub fn advance(s: *Simulation) !void {
     try @import("../dinosaurs/breeding.zig").advance(s);
     illness(s);
     try @import("wild_incidents.zig").alarm(s);
+    try @import("../dinosaurs/calls.zig").advance(s);
     {
         const p = &s.population.?;
         for (p.herd.kernel.d_live, 0..) |live, i| {

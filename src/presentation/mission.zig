@@ -27,7 +27,9 @@ pub const Controls = struct {
         const action: played.Act = switch (code) {
             sdl.SDLK_G => .interact,
             sdl.SDLK_X => .feed,
-            sdl.SDLK_F, sdl.SDLK_T => .drink,
+            // Matt (2026-12-21): F calls. T still drinks.
+            sdl.SDLK_F => .call,
+            sdl.SDLK_T => .drink,
             // One key to look closer, then to mate (`sense_card.press`).
             sdl.SDLK_E => switch (sense_card.press(&ui.sense, s)) {
                 .inspect => |t| {
@@ -121,6 +123,7 @@ pub fn submit(s: *Simulation, action: played.Act) !void {
         .feed => .feed,
         .drink => .drink,
         .interact => .interact,
+        .call => .call,
         .mate => return error.NoMate,
         .rest => return error.MissionRestricted,
     } });
@@ -129,6 +132,7 @@ pub fn submit(s: *Simulation, action: played.Act) !void {
         .feed => .feed,
         .drink => .drink,
         .interact => .interact,
+        .call => .call,
         .mate => .mate,
         .rest => .rest,
     } });
