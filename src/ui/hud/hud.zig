@@ -208,6 +208,7 @@ pub const Ui = struct {
     relocating: ?@import("../../presentation/animal.zig").Choice = null,
     story_ui: @import("../../presentation/story.zig").Ui = .{},
     attack: @import("../../presentation/attack_bar.zig").State = .{},
+    sense: @import("sense_card.zig").State = .{},
     counsel: @import("../management/counsel.zig").Ui = .{},
     reserve: @import("../../presentation/reserve.zig").Ui = .{},
     range: @import("../management/range.zig").State = .{},

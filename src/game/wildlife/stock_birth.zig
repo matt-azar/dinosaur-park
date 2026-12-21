@@ -155,6 +155,12 @@ pub fn receptive(batch: *const Batch, i: usize) bool {
     return days >= litter_days / 2;
 }
 
+/// A grown male that could father a litter.
+pub fn canSire(batch: *const Batch, i: usize) bool {
+    const a = batch.kernel.stockRow(i);
+    return a.has(SF.SF_MALE) and !a.has(SF.SF_DEAD | SF.SF_GONE) and adult(batch.kernel, a);
+}
+
 /// Whether male `m` may court female `f`: the same kind, both grown, close
 /// and on the same side of the fence.
 pub fn canCourt(batch: *const Batch, m: usize, f: usize) bool {
@@ -162,7 +168,7 @@ pub fn canCourt(batch: *const Batch, m: usize, f: usize) bool {
     const a = k.stockRow(m);
     const b = k.stockRow(f);
     if (m == f or a.kind != b.kind or a.region != b.region) return false;
-    if (!a.has(SF.SF_MALE) or a.has(SF.SF_DEAD | SF.SF_GONE) or !adult(k, a) or !receptive(batch, f)) return false;
+    if (!canSire(batch, m) or !receptive(batch, f)) return false;
     return an.hyp(a.x - b.x, a.z - b.z) <= court_reach;
 }
 

@@ -35,11 +35,19 @@ const Pack = struct {
     assisting: ?Target = null,
 };
 
+/// How many times its own strength a lone hunter takes on.
+fn daring(reserve: bool, scarce: bool) f64 {
+    return if (reserve) (if (scarce) 2.2 else 1.6) else (if (scarce) 4 else 2.4);
+}
+
+/// Whether hunter `i`, alone and not starving, would try prey this strong.
+pub fn manages(b: *const Batch, i: usize, prey: usize) bool {
+    return hp(b, b.kernel.dinoRow(prey), &b.plans[prey]) <= hp(b, b.kernel.dinoRow(i), &b.plans[i]) * daring(b.kernel.env.reserve, false);
+}
+
 fn gather(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) Pack {
     const reserve = b.kernel.env.reserve;
-    const scarce = d.hunger > 0.85;
-    const factor: f64 = if (reserve) (if (scarce) 2.2 else 1.6) else (if (scarce) 4 else 2.4);
-    var pack = Pack{ .limit = hp(b, d, p) * factor, .bite = p.attack * (0.4 + 0.6 * d.growth) };
+    var pack = Pack{ .limit = hp(b, d, p) * daring(reserve, d.hunger > 0.85), .bite = p.attack * (0.4 + 0.6 * d.growth) };
     if (!reserve and b.ecology.species[p.wild.species].social[0] <= 1) return pack;
     const reach: f64 = if (reserve) 60 else 24;
     const g = an.Ground.now();

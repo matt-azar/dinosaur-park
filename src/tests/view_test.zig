@@ -78,6 +78,7 @@ test {
     _ = @import("../ui/hud/adviser_cards.zig");
     _ = @import("../ui/hud/hit_marker.zig");
     _ = @import("../ui/hud/mission_hud.zig");
+    _ = @import("../ui/hud/sense_card.zig");
     _ = @import("../ui/hud/camp_hud.zig");
     _ = @import("../ui/hud/park_hud.zig");
     _ = @import("../ui/hud/ruler.zig");

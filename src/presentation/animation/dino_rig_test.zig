@@ -494,6 +494,12 @@ fn attention(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     input.focus = .{ -5, 0, 8 };
     for (0..180) |_| rig.sample(&state, input, palette);
     try t.expect(state.clock.head_yaw < -0.5 and state.clock.head_pitch > -0.22);
+    // Inspecting a nest, the head turns to it and goes down to sniff.
+    row.state = @backingInt(ai.State.idle);
+    input.sniff = true;
+    for (0..180) |_| rig.sample(&state, input, palette);
+    try t.expect(state.clock.head_yaw < -0.4 and state.clock.head_pitch > 0.02);
+    input.sniff = false;
     input.focus = null;
     row.state = @backingInt(ai.State.eat);
     plan.wild.food = .tree;

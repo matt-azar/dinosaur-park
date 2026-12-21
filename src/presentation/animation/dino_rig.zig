@@ -54,7 +54,7 @@ pub fn sizeOf(d: *const Dino, growth: @import("../../game/dinosaurs/dinos.zig").
 
 // First six values in DinoModel.Hunt order, as required by pose.Input.
 // The last three are the herbivores' strikes (Weapon), drawn by pose.layer.
-pub const Action = enum(u8) { idle, stalk, rush, bite, kill, feed, eat, drink, watch, investigate, sleep, swim, dead, kick, gore, tail_swing };
+pub const Action = enum(u8) { idle, stalk, rush, bite, kill, feed, eat, drink, watch, investigate, sleep, swim, dead, kick, gore, tail_swing, sniff };
 
 pub const Input = struct {
     dt: f64 = 0, // game seconds since the previous drawn pose
@@ -71,6 +71,7 @@ pub const Input = struct {
     afloat: bool = false,
     swim_seconds: ?f64 = null, // interpolated frame or fixed-step end for the shot mesh
     focus: ?Vec = null, // world-space point of interest, never kept across frames
+    sniff: bool = false, // a played animal inspecting `focus` (animal_sniff.zig)
     // For model inspection without a simulation row. Travel is signed m/s.
     speed: f64 = 0,
     walk: f64 = 1,
@@ -146,6 +147,7 @@ pub const Input = struct {
             .tail => .tail_swing,
             .rear, .tusk => .idle,
         };
+        if (self.sniff and action == .idle) return .sniff;
         return switch (action) {
             .sleep, .doze, .bask, .wallow => .sleep,
             .drink => .drink,
@@ -642,6 +644,7 @@ pub const Rig = struct {
                 .investigate => 2,
                 .eat => if (browse) 3 else 0,
                 .swim => 4,
+                .sniff => 5,
                 else => 0,
             },
             .look_pitch = look[1],

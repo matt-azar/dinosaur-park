@@ -15,6 +15,7 @@ pub const draw = @import("../ui/hud/mission_hud.zig").draw;
 const Ui = @import("../ui/hud/hud.zig").Ui;
 const animal = @import("animal_play.zig");
 const played = @import("../game/player/played_animal.zig");
+const sense_card = @import("../ui/hud/sense_card.zig");
 
 // The first key press is immediate. Only Eat repeats, and only between
 // mouthfuls. A failed attempt waits out AnimalControl's 1.6 s message.
@@ -27,7 +28,19 @@ pub const Controls = struct {
             sdl.SDLK_G => .interact,
             sdl.SDLK_X => .feed,
             sdl.SDLK_F, sdl.SDLK_T => .drink,
-            sdl.SDLK_E => .mate,
+            // One key to look closer, then to mate (`sense_card.press`).
+            sdl.SDLK_E => switch (sense_card.press(&ui.sense, s)) {
+                .inspect => |t| {
+                    ui.sense.open = t;
+                    return;
+                },
+                .close => {
+                    ui.sense.open = null;
+                    return;
+                },
+                .mate => .mate,
+                .none => return,
+            },
             else => return,
         };
         var name: [96]u8 = undefined;
@@ -229,7 +242,7 @@ test "mission flag fixes its hem to the seven metre pole and waves on both faces
 
 pub fn world(mesh: *geo.Mesh, s: *const Simulation, models: ?*Library, wind: f32) !void {
     const st = &s.scenario;
-    try @import("attack_mark.zig").draw(mesh, s);
+    try @import("animal_ring.zig").draw(mesh, s);
     if (played.target(s)) |t| if (t == .stock and !played.first(s) and (!st.mission() or st.status == .running)) {
         const a = @import("../game/dinosaurs/animal_control.zig").stockAt(s, t.stock) orelse return;
         return @import("wild_splash.zig").swimmer(mesh, s, a);

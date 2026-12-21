@@ -55,6 +55,13 @@ fn groupOf(b: *const Batch, i: usize) u64 {
     return key(if (b.kernel.env.reserve) w.band else @bitCast(regionOf(b, i)), w.species);
 }
 
+/// Whether two living dinosaurs keep one herd, as the census counts it:
+/// a band in a reserve, a species' exhibit in a park.
+pub fn together(b: *const Batch, i: usize, j: usize) bool {
+    if (b.kernel.env.reserve and b.plans[i].wild.band == 0) return false;
+    return groupOf(b, i) == groupOf(b, j);
+}
+
 fn canJoin(band: *const eco.Band, d: *const an.Dino, profile: eco.Profile) bool {
     return d.growth < 1 or (band.adults < profile.herd and (!d.has(sp.MALE) or band.males < profile.males));
 }

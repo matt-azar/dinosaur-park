@@ -403,6 +403,8 @@ pub const Library = struct {
     view: bounds.View = undefined,
     in_cab: bool = false,
     seconds: f64 = 0,
+    /// What the played animal inspects, set each frame by the view.
+    sniff: @import("animal_sniff.zig").State = .{},
     owner_motion: player.State = .{},
     owner_palette: [data.max_bones]Mat = undefined,
     owner_frame: ?struct { asset: *Asset, transform: Mat, equipment: player.Equipment } = null,
@@ -1413,6 +1415,7 @@ pub const Library = struct {
         var input = @import("wild_pose.zig").inputs(sim, i, base, yaw, elapsed, near);
         input.swim_seconds = self.seconds;
         input.alpha = alpha;
+        self.sniff.pose(i, &input);
         input.distant = !near and range2 > 160 * 160;
         var palette: [data.max_bones]Mat = undefined;
         const due = if (input.distant and population.herd.plans[i].impact.flinch == 0)
@@ -1482,7 +1485,7 @@ pub const Library = struct {
         const gore: ?f64 = if (striking and !goat) @import("../game/dinosaurs/animal_control.zig").goreHead(action.remaining + (1 - alpha) * tick) else null;
         if (dead or !copy.has(park.animals.SF.SF_CONTROLLED)) {
             copy.head = prev.head;
-        } else if (gore) |head| copy.head = head;
+        } else if (gore orelse self.sniff.stockHead(i, row.speed)) |head| copy.head = head;
         copy.lie = prev.lie;
         copy.phase = stockPhase(row, sim.population.?.herd.kernel.tune.Stock_YOUNG_SIZE, alpha);
         // Keep the upright basis and ground height. The vertex shader
@@ -1492,7 +1495,7 @@ pub const Library = struct {
         sim.population.?.herd.kernel.stockPose(&copy, alpha, if (dead) 0 else self.seconds - prev.last, &o);
         prev.head = copy.head;
         prev.lie = copy.lie;
-        if (gore) |head| o[18] = @floatCast(head);
+        if (gore orelse self.sniff.stockHead(i, row.speed)) |head| o[18] = @floatCast(head);
         if (striking and goat) {
             const period = @import("../game/dinosaurs/ecology.zig").StockWeapon.goat_period;
             park.animals.Animals.stockRear(&o, 1 - (action.remaining + (1 - alpha) * tick) / period);

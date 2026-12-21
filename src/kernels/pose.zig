@@ -93,7 +93,7 @@ pub const Pose = struct {
 };
 
 // DinoModel.Attention and DinoModel.Hunt, in script order.
-const Attention = enum(u8) { neutral, watch, investigate, browse, swim };
+const Attention = enum(u8) { neutral, watch, investigate, browse, swim, sniff };
 const Hunt = enum(u8) { none, stalk, rush, bite, kill, feed };
 
 fn clamp(x: f64, lo: f64, hi: f64) f64 {
@@ -175,6 +175,12 @@ fn aimHead(s: *State, i: Input, attention: Attention, body_pitch: f64, roll: f64
     } else if (attention == .investigate) {
         want.pitch = i.graze_pitch * (0.7 + 0.14 * @sin(s.time * 2));
         want.yaw = 0.45 * @sin(s.time * 1.6);
+    } else if (attention == .sniff) {
+        // The nose goes to what it inspects, down to the ground for a nest
+        // or a carcass, with short quick sniffs from side to side.
+        const reach = if (i.look_pitch > 0.3) i.graze_pitch * 0.75 else i.look_pitch + 0.08;
+        want.pitch = reach + 0.14 * @sin(s.time * 9);
+        want.yaw += 0.12 * @sin(s.time * 2.4);
     } else if (attention == .watch) {
         want.pitch = -0.22;
         if (@abs(i.look_yaw) < 0.01) want.yaw = 0.72 * @sin(s.time * 0.8);
@@ -198,7 +204,7 @@ fn aimHead(s: *State, i: Input, attention: Attention, body_pitch: f64, roll: f64
             }
         }
     }
-    if (!hunting and i.sleeping == 0 and i.grazing == 0 and attention != .investigate and attention != .browse) {
+    if (!hunting and i.sleeping == 0 and i.grazing == 0 and attention != .investigate and attention != .browse and attention != .sniff) {
         want.pitch += i.look_pitch;
     }
     if (s.contact > 0) {

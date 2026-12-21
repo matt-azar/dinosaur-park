@@ -422,6 +422,7 @@ pub const Scene = struct {
                 ui.remaining = 0;
                 self.walk = .{};
                 self.animal_keys = .{};
+                self.ui.sense = .{};
                 self.just_loaded = true;
                 self.overlay = true;
             },
@@ -1026,6 +1027,7 @@ pub const Scene = struct {
                 const begin_zone = park.trace.zone(@src(), "Models begin");
                 defer begin_zone.end();
                 try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15, following);
+                models.sniff.update(self.world, self.ui.sense.open, models.seconds);
             }
             if (actors) try @import("presentation/passage.zig").nearbyModels(&self.mesh, &camera, self.world, models);
             if (actors and indoors == null)
@@ -1506,6 +1508,7 @@ pub const Scene = struct {
         self.walk.run = true;
         self.played_leaving = false;
         self.animal_keys = .{};
+        self.ui.sense = .{};
     }
 
     /// The Play button of the animal the player has selected, if any: a
@@ -2575,7 +2578,7 @@ pub const Scene = struct {
 
     fn bound(self: *const Scene, physical: u32) u32 {
         const w = self.world;
-        const context: bindings.Context = if (played.active(w)) .reserve else switch (w.owner.mode) {
+        const context: bindings.Context = if (played.active(w)) .animal else switch (w.owner.mode) {
             .map => .park_view,
             .drive => .driving,
             .fly => .flying,

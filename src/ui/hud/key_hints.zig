@@ -59,6 +59,7 @@ pub const move: []const bindings.Id = &.{ .forward, .left, .back, .right };
 const animal_rows = [_]Row{
     // Matt (2026-12-20): left click is the attack, the key the second way.
     .{ .keys = &.{.bite}, .text = "Attack", .click = true },
+    one(.inspect, "Inspect"),
     one(.eat, "Eat"),
     one(.use, "Drink"),
     one(.run, "Run"),

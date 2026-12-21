@@ -15,13 +15,15 @@ const drive = 16;
 const fly = 32;
 const aim = 64;
 const pack = 128;
+/// Playing as an animal, in any mode.
+const beast = 256;
 const foot = walk | wild;
-const player = foot | drive | fly;
+const player = foot | drive | fly | beast;
 const all = park | player;
 
-pub const Context = enum(u8) { park_view = park, walking = walk, reserve = wild, driving = drive, flying = fly };
+pub const Context = enum(u16) { park_view = park, walking = walk, reserve = wild, driving = drive, flying = fly, animal = beast };
 const Keys = [3]u32;
-const Definition = struct { title: []const u8, scope: u8, defaults: Keys };
+const Definition = struct { title: []const u8, scope: u16, defaults: Keys };
 pub const Id = enum(u8) {
     pause,
     forward,
@@ -103,6 +105,7 @@ pub const Id = enum(u8) {
     pack_cabin,
     pack_lookout,
     pack_snare,
+    inspect,
 };
 pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .pause = .{ .title = "Pause", .scope = park, .defaults = .{ ' ', 0, 0 } },
@@ -123,7 +126,7 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .speed_1 = .{ .title = "Normal speed", .scope = park | walk, .defaults = .{ '1', 0, 0 } },
     .speed_2 = .{ .title = "Fast", .scope = park | walk, .defaults = .{ '2', 0, 0 } },
     .speed_3 = .{ .title = "Fastest", .scope = park | walk, .defaults = .{ '3', 0, 0 } },
-    .map = .{ .title = "Map", .scope = park | walk | wild, .defaults = .{ 'm', 0, 0 } },
+    .map = .{ .title = "Map", .scope = park | walk | wild | beast, .defaults = .{ 'm', 0, 0 } },
     .advice = .{ .title = "Dave's advice", .scope = park | walk, .defaults = .{ 'n', 0, 0 } },
     .quick_save = .{ .title = "Quick save", .scope = all, .defaults = .{ scan + 62, 0, 0 } },
     .quick_load = .{ .title = "Quick load", .scope = all, .defaults = .{ scan + 66, 0, 0 } },
@@ -145,9 +148,9 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .tool_pond = .{ .title = "Dig pond", .scope = park, .defaults = .{ 'o', 0, 0 } },
     .tool_bulldoze = .{ .title = "Bulldoze", .scope = park, .defaults = .{ 'x', 127, 0 } },
     .tool_measure = .{ .title = "Measure", .scope = park, .defaults = .{ 'b', 0, 0 } },
-    .bite = .{ .title = "Attack (also left click)", .scope = wild, .defaults = .{ 'g', 0, 0 } },
+    .bite = .{ .title = "Attack (also left click)", .scope = wild | beast, .defaults = .{ 'g', 0, 0 } },
     .jump = .{ .title = "Jump", .scope = foot, .defaults = .{ ' ', 0, 0 } },
-    .run = .{ .title = "Walk or run", .scope = foot, .defaults = .{ ctrl, scan + 57, 0 } },
+    .run = .{ .title = "Walk or run", .scope = foot | beast, .defaults = .{ ctrl, scan + 57, 0 } },
     .use = .{ .title = "Use, talk, enter or get out", .scope = player, .defaults = .{ 'f', 0, 0 } },
     .drive = .{ .title = "Drive, or do the vehicle's job", .scope = walk | drive | fly, .defaults = .{ 'e', 0, 0 } },
     .free_mouse = .{ .title = "Free the mouse (hold)", .scope = player, .defaults = .{ alt, 0, 0 } },
@@ -166,8 +169,8 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .reload = .{ .title = "Reload", .scope = wild, .defaults = .{ 'r', 0, 0 } },
     .breath = .{ .title = "Hold your breath (aiming)", .scope = aim, .defaults = .{ ctrl, 0, 0 } },
     .inventory = .{ .title = "Inventory", .scope = wild, .defaults = .{ 'e', 'i', 0 } },
-    .eat = .{ .title = "Eat", .scope = wild, .defaults = .{ 'x', 0, 0 } },
-    .sip = .{ .title = "Drink from the canteen", .scope = wild, .defaults = .{ 't', 0, 0 } },
+    .eat = .{ .title = "Eat", .scope = wild | beast, .defaults = .{ 'x', 0, 0 } },
+    .sip = .{ .title = "Drink from the canteen", .scope = wild | beast, .defaults = .{ 't', 0, 0 } },
     .bandage = .{ .title = "Bandage", .scope = wild, .defaults = .{ 'h', 0, 0 } },
     .torch = .{ .title = "Torch", .scope = wild, .defaults = .{ 'l', 0, 0 } },
     .notes = .{ .title = "Read the notes you found", .scope = wild, .defaults = .{ 'j', 0, 0 } },
@@ -185,6 +188,7 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .pack_cabin = .{ .title = "Pack cabin", .scope = pack, .defaults = .{ '6', 0, 0 } },
     .pack_lookout = .{ .title = "Pack lookout", .scope = pack, .defaults = .{ '7', 0, 0 } },
     .pack_snare = .{ .title = "Pack snare", .scope = pack, .defaults = .{ '8', 0, 0 } },
+    .inspect = .{ .title = "Inspect or mate (as an animal)", .scope = beast, .defaults = .{ 'e', 0, 0 } },
 });
 
 /// Shared by the settings page, shortcut hints and input validation.
@@ -237,7 +241,7 @@ pub const Section = enum {
             .helicopter => scope & fly != 0,
             .reserve => scope & (wild | aim | pack) != 0 and id != .slot_4 and id != .bite,
             .missions => switch (id) {
-                .slot_4, .bite, .eat, .use, .sip, .run, .view => true,
+                .slot_4, .bite, .inspect, .eat, .use, .sip, .run, .view => true,
                 else => false,
             },
         };
@@ -330,7 +334,7 @@ pub const Set = struct {
     }
 
     // Catalog order breaks ties when the player binds two actions to one key.
-    fn candidates(comptime scope: u8) []const Id {
+    fn candidates(comptime scope: u16) []const Id {
         const list = comptime blk: {
             @setEvalBranchQuota(5_000);
             var rows: [ids.len]Id = undefined;
@@ -372,7 +376,7 @@ pub const Set = struct {
         return null;
     }
 
-    fn scopes(id: Id) u8 {
+    fn scopes(id: Id) u16 {
         const s = catalog.get(id).scope;
         return if (s & wild != 0 and id != .slot_3 and id != .slot_4) s | pack else s;
     }
@@ -478,6 +482,12 @@ test "independent pressed and held controls have no hidden physical defaults" {
     try t.expectEqual('g', b.codeFor(.reserve, 'i', false));
     try t.expectEqual('e', b.codeFor(.walking, 'e', false));
     try t.expectEqual(0, b.codeFor(.reserve, 'e', false));
+    // An animal's keys are its own: E inspects wherever the pack key went.
+    try t.expectEqual('e', b.codeFor(.animal, 'e', false));
+    try t.expectEqual(0, b.codeFor(.animal, 'n', false));
+    try b.bind(.inspect, 'k');
+    try t.expectEqual('e', b.codeFor(.animal, 'k', false));
+    try t.expectEqual(0, b.codeFor(.animal, 'e', false));
     const right_control = struct {
         fn down(k: u32) bool {
             return k == ctrl + 4;

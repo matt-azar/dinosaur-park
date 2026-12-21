@@ -118,7 +118,7 @@ pub fn stockReach(b: *const Batch, a: *const an.Stock) f64 {
     return 1 + 0.5 * std.math.lerp(b.kernel.tune.Stock_YOUNG_SIZE, 1.0, a.growth);
 }
 
-fn bodyRadius(b: *const Batch, stock: bool, other: *const an.Dino, row: usize) f64 {
+pub fn bodyRadius(b: *const Batch, stock: bool, other: *const an.Dino, row: usize) f64 {
     if (stock) return other.girth;
     const bulk = b.ecology.species[b.plans[row].wild.species].bulk * (0.4 + 0.6 * other.growth);
     return 1.2 + 1.5 * bulk;
@@ -141,22 +141,36 @@ pub const arc = 0.26;
 /// `vicinity` of the body and inside the `arc` of the aim (`fx`, `fz`: the
 /// body's heading for a tail swing), with
 /// a clear line, the one nearest the aim, distance weighed against angle.
-/// The HUD marks the same animal before the blow (`presentation/attack_mark`).
+/// The HUD marks the same animal before the blow (`presentation/animal_ring`).
 /// The index can be a tick old when livestock strike (`AnimalControl.needs`
 /// runs before it is rebuilt), so each entry's row is checked as it is now.
 pub fn aimed(b: *const Batch, row: usize, stock: bool, fx: f64, fz: f64, x: f64, z: f64) ?sp.Entry {
+    return nearest(b, row, stock, fx, fz, x, z, !stock and weapon(b, row).behind(), false);
+}
+
+/// The animal a played animal looks at, as far off as its blow carries: the
+/// one it would inspect (`player/played_sense.zig`). A tail swinger looks
+/// ahead too. `dead`: a carcass instead of a living animal.
+pub fn faced(b: *const Batch, row: usize, stock: bool, yaw: f64, dead: bool) ?sp.Entry {
+    const k = b.kernel;
+    const x = if (stock) k.stockRow(row).x else k.dinoRow(row).x;
+    const z = if (stock) k.stockRow(row).z else k.dinoRow(row).z;
+    return nearest(b, row, stock, @sin(yaw), @cos(yaw), x, z, false, dead);
+}
+
+fn nearest(b: *const Batch, row: usize, stock: bool, fx: f64, fz: f64, x: f64, z: f64, around: bool, dead: bool) ?sp.Entry {
     const g = an.Ground.now();
     const k = b.kernel;
     const length = vicinity(b, row, stock);
-    const around = !stock and weapon(b, row).behind();
     var near = k.index.near(x, z, length + 8);
     var best = std.math.inf(f64);
     var victim: ?sp.Entry = null;
     while (near.next()) |entry| {
-        if (entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
         const dinosaur = entry.kind() == sp.DINO;
         if (dinosaur == !stock and entry.row() == row) continue;
-        if (!fresh(k, entry)) continue;
+        if (dead) {
+            if (!fallen(k, entry)) continue;
+        } else if (entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or !fresh(k, entry)) continue;
         if (dinosaur and b.plans[entry.row()].wild.airborne) continue;
         const dx = entry.x - x;
         const dz = entry.z - z;
@@ -203,6 +217,13 @@ fn fresh(k: *an.Animals, entry: sp.Entry) bool {
     const i = entry.row();
     if (entry.kind() == sp.DINO) return i < k.d_live.len and k.d_live[i] != 0 and !k.dinoRow(i).has(sp.DEAD | sp.CARRIED | sp.GONE);
     return i < k.s_live.len and k.s_live[i] != 0 and !k.stockRow(i).has(SF.SF_DEAD | SF.SF_GONE);
+}
+
+/// An entry whose row is a carcass on the ground.
+fn fallen(k: *an.Animals, entry: sp.Entry) bool {
+    const i = entry.row();
+    if (entry.kind() == sp.DINO) return i < k.d_live.len and k.d_live[i] != 0 and k.dinoRow(i).has(sp.DEAD) and !k.dinoRow(i).has(sp.CARRIED | sp.GONE);
+    return i < k.s_live.len and k.s_live[i] != 0 and k.stockRow(i).has(SF.SF_DEAD) and !k.stockRow(i).has(SF.SF_GONE);
 }
 
 /// An AI blow is defense. It lands on the carnivore the animal faces

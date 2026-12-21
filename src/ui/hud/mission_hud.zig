@@ -153,7 +153,7 @@ fn map(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void 
 }
 
 fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
-    const box = clay.anchor(c.bounds().inset(12, 12), 240, 109, .start, .end);
+    const box = animalPlate(c);
     try field.plate(c, box.x, box.y, box.w, box.h);
     var rows: [4]Rect = undefined;
     clay.column(box.inset(10, 8), 3, &.{ 20, 0, 0, 0 }, &rows);
@@ -198,22 +198,30 @@ fn egg(c: Canvas, s: *const Simulation, nest: u32, rows: []const Rect) !void {
     try c.text(rows[1].x, rows[1].y + 2, "Move or click to rock the egg", 12, warm);
 }
 
+const sense = @import("sense_card.zig").draw;
+
+fn animalPlate(c: Canvas) Rect {
+    return clay.anchor(c.bounds().inset(12, 12), 240, 109, .start, .end);
+}
+
+/// What the inspect key does, over the plate. Returns the room it took.
+fn inspectLine(c: Canvas, s: *const Simulation, box: Rect) !f32 {
+    var buf: [128]u8 = undefined;
+    const ask = @import("sense_card.zig").prompt(c, s, &buf) orelse return 0;
+    try c.text(box.x + 2, box.y - 18, ask, 12, warm);
+    return 18;
+}
+
 /// A park or reserve takeover: the animal's plate and crosshair.
 pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
     const d = played.body(s) orelse return;
     try animal(c, s, d);
-    const box = clay.anchor(c.bounds().inset(12, 12), 240, 109, .start, .end);
+    const box = animalPlate(c);
     // The key that hands the player back shows only on the brief key-hint
     // card (Matt, 2026-12-21: no standing Tab line).
-    var row: f32 = 18;
-    // A grown, fertile male beside a female ready to mate.
-    if (played.partner(s)) |mate| {
-        var name: [96]u8 = undefined;
-        var line: [128]u8 = undefined;
-        const ask = print(&line, "E: mate with {s}", .{played.partnerName(s, mate, &name)}) catch "E: mate";
-        try c.text(box.x + 2, box.y - row, ask, 12, warm);
-        row += 18;
-    }
+    var row: f32 = 18 + try inspectLine(c, s, box);
+    // Above every prompt a flyer on the ground can have.
+    try sense(c, s, box, row);
     if (!played.canFly(s) and !played.flying(s)) return;
     var keys: [64]u8 = undefined;
     const up = c.ui.settings.label(.climb);
@@ -259,7 +267,11 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
     try clock(c, s, d, mark);
     try compass(c, s, d, mark);
     if (c.ui.settings.minimap) try map(c, s, d, mark);
-    if (s.scenario.playingAnimal()) return animal(c, s, d);
+    if (s.scenario.playingAnimal()) {
+        try animal(c, s, d);
+        const box = animalPlate(c);
+        return sense(c, s, box, try inspectLine(c, s, box));
+    }
     const ui = @import("../../presentation/survival.zig");
     try ui.status(c, s);
     if (c.ui.panel == .inventory) return @import("../management/camp_inventory.zig").draw(c, s);
