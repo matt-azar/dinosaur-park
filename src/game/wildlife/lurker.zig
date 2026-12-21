@@ -70,7 +70,7 @@ fn ride(b: *const Batch, i: usize) f64 {
 fn low(b: *const Batch, i: usize) bool {
     const d = b.kernel.dinoRow(i);
     const p = &b.plans[i];
-    if (isPlayed(d)) return b.ecology.submerge and p.wild.manual.action != .lunge;
+    if (isPlayed(d)) return b.ecology.submerge and p.wild.manual.action != .lunge and p.wild.manual.action != .grip;
     return ai.state(d) == .swim and p.route.empty() and p.wild.water.rest <= 0 and p.wild.manual.action != .grip;
 }
 
@@ -111,6 +111,14 @@ pub fn sunk(b: *const Batch, i: usize) f64 {
     if (!ambusher(b, i) or !inWater(d)) return 0;
     const full = dip * water.size(&b.plans[i], d);
     return std.math.clamp((park.world.get().map.water_level - d.y - ride(b, i)) / full, 0, 1);
+}
+
+/// Whether the water here is too shallow to go right under in, even lying
+/// on the bottom.
+pub fn shallow(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    const m = &park.world.get().map;
+    return ride(b, i) + (dip - belly) * water.size(&b.plans[i], d) > m.water_level - m.roadY(d.x, d.z) + 0.02;
 }
 
 /// Swimming at this pace or slower raises no wake, meters a second.
@@ -359,7 +367,7 @@ pub fn fits(b: *const Batch, i: usize) bool {
 pub fn grasp(b: *const Batch, i: usize) f64 {
     const d = b.kernel.dinoRow(i);
     const q = quarry(b, d) orelse return d.head_front;
-    return d.head_front + (if (q.stock) 0.4 else b.kernel.dinoRow(q.row).girth * 0.8);
+    return d.head_front + (if (q.stock) 0.2 else b.kernel.dinoRow(q.row).girth * 0.35);
 }
 
 /// The jaws close. The first strike wounds and leaves the kill to the water.
@@ -427,7 +435,9 @@ pub fn hold(turn: *ai.Turn, i: usize, dx: f64, dz: f64, dt: f64) !bool {
         }
     }
     // Under, it drowns: three seconds for a goat, nine for its own weight.
-    const share = if (now.wet()) dt / (3 + 6 * ratio) else 0.04 * dt;
+    // Dragging it along takes longer than holding still to roll with it.
+    const rolls = @as(f64, if (@abs(d.speed) < 1) 1 else 0.6);
+    const share = if (now.wet()) rolls * dt / (3 + 6 * ratio) else 0.04 * dt;
     if (!drown(b, i, now, share)) return true;
     p.wild.manual = .{};
     return false;
@@ -546,7 +556,9 @@ fn follow(b: *Batch, i: usize, q: Prey, dt: f64) ?Prey {
     } else {
         const o = b.kernel.dinoRow(q.row);
         o.x, o.z = .{ out.x, out.z };
-        o.y = if (out.wet()) @max(y, m.water_level - 0.75 * water.head(&b.plans[q.row], o)) else y;
+        // Weakening, it goes over on its side as a dead one floats.
+        const spent = std.math.clamp(1 - o.health / 0.25, 0, 1);
+        o.y = if (out.wet()) @max(y, m.water_level - std.math.lerp(0.75 * water.head(&b.plans[q.row], o), 0.75 * o.girth, spent)) else y;
         o.speed = 0;
         o.lease = 0;
         o.route_n = 0;

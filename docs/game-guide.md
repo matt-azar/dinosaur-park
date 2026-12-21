@@ -299,6 +299,8 @@ In missions and survival, the short bar under the ammunition count shows progres
 
 Choose a mission at the title and read its objectives before starting the clock. Human missions use the same equipment as survival. In **Bring Home the Stray**, **4** selects the four darts. Wait for the chamber to cycle and keep clear of Jessica while the dart takes effect. As the rex or pig, click or press **G** to attack, stop and hold **X** to eat, and drink with **T**. **F** calls (below). **V** changes view.
 
+A Deinosuchus hunts from the water. **C** or **Shift** sinks it until only its eyes and snout show, and brings it up again. Hidden and slow, it goes unnoticed. A fast swimmer raises a wake. **Left click** lunges onto the bank at the animal under the ring. Hold a direction to drag the catch into the water, then hold still to roll with it until it drowns. Click again to let go. Prey heavier than the Deinosuchus breaks free. **X** eats, or catches a fish when no carcass is near. In a reserve it is slow, weak and soon out of breath on land, and prey runs from it.
+
 Whenever you play as an animal, in a mission, a park or a reserve, **F** makes it call or roar:
 
 - A herbivore's call is answered by its herd, one after another, and small arrows point toward each voice. Some of the herd walks over. With a carnivore close by the call is an alarm: guards and well-armed animals turn on it and the rest run or gather. A young animal's call brings its mother.

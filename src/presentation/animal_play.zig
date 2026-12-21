@@ -28,6 +28,7 @@ pub const View = struct {
     /// It hunts from the water, and whether it is told to lie low there.
     lurks: bool = false,
     low: bool = false,
+    shallow: bool = false,
     drags: bool = false,
     roots: bool = false,
     fruit: bool = false,
@@ -48,10 +49,10 @@ pub const View = struct {
             .eat => if (v.roots) "Rooting" else if (v.fruit) "Picking fruit" else if (v.scavenging) "Scavenging" else "Eating",
             .rest => if (v.asleep) "Asleep" else "Getting up",
             .lunge => "Lunging",
-            .grip => if (v.drags) "Dragging it under" else "Holding on",
+            .grip => if (v.drags) "Dragging" else "Holding on",
             .held => "Caught",
             .fish => "Fishing",
-            .none => if (v.calling) "Calling" else if (v.sunk) |deep| (if (v.hidden) "Hidden" else if (deep > 0.6) "Making waves" else if (v.low) "Too shallow to hide" else "Swimming") else if (v.water) "Swimming" else if (v.weary) (if (v.aloft) "Tiring, glide or land" else "Weary") else "",
+            .none => if (v.calling) "Calling" else if (v.sunk) |deep| (if (v.hidden) "Hidden" else if (deep > 0.95) "Making waves" else if (v.low) (if (v.shallow) "Too shallow" else "Sinking") else "Swimming") else if (v.water) "Swimming" else if (v.weary) (if (v.aloft) "Tiring, glide or land" else "Weary") else "",
         };
     }
 
@@ -139,6 +140,7 @@ pub fn current(s: *const Sim) ?View {
         .water = lurker.ambusher(b, h.index) and lurker.inWater(d),
         .lurks = lurker.ambusher(b, h.index),
         .low = b.ecology.submerge,
+        .shallow = lurker.shallow(b, h.index),
         .sunk = if (lurker.ambusher(b, h.index) and lurker.inWater(d)) lurker.sunk(b, h.index) else null,
         .hidden = lurker.hidden(b, h.index),
         .drags = lurker.inWater(d),

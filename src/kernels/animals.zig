@@ -892,6 +892,16 @@ pub const Route = struct {
 
 const Hunt = struct { row: u32, d2: f64, seen: f64, x: f64, z: f64 };
 
+/// The drawn height of a body lying dead at (x, z): over deep water it
+/// floats, `draft` meters of it under.
+pub fn afloatDead(x: f64, y: f64, z: f64, draft: f64) f64 {
+    const m = &world.get().map;
+    if (m.n <= 0) return y;
+    const c = m.cellOf(x, z);
+    if (!m.inBounds(c.x, c.z) or !m.isWater(c.x, c.z) or m.isBridge(c.x, c.z)) return y;
+    return @max(y, m.water_level - draft);
+}
+
 /// What a hunter shows and how loud it treads. `seen` is its share of the
 /// open-ground sight radius.
 pub fn hunterOf(d: *const Dino, seen: f64) senses.Hunter {
@@ -2870,7 +2880,7 @@ pub const Animals = struct {
         var y = lerp(a.py, a.y, alpha);
         if (dead) {
             // Lies on its side.
-            y += 0.16 * s;
+            y = afloatDead(a.x, y, a.z, 0.3 * s) + 0.16 * s;
             o[0] = 0.0;
             o[1] = @floatCast(-c);
             o[2] = @floatCast(sn);

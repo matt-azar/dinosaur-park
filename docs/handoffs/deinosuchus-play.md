@@ -6,11 +6,21 @@ Matt (2026-12-21): "I want it to take some skill for the player to survive as a 
 
 Matt (2026-12-21): "Along the way, improve animations around the new behaviors, and look for any necessary model improvements."
 
+Matt (2026-12-21): "Note: arbitrary past decisions, like making animals only hunt/drink when they're below 50% for hunger/thirst don't have to be kept. Just do whatever is best to meet my intent"
+
 Plan for every species: <https://claude.ai/artifact/Qh2H7TacfqKjBakYsBw1Sq>. Matt picked **Deinosuchus first** on 2026-12-21. No other species changes until he has played this and given his verdict.
 
 ## Done
 
-Planning and the baseline only. No game code has changed.
+Everything under What to build, in `src/game/wildlife/lurker.zig` (first pushed in `3bc88239`). The AI's Deinosuchus and the played one use the same sinking, lunge, grip and drowning.
+
+- **Sink.** C or Shift. Sunk and slower than 2 m/s, it shows at 12% of a watcher's sight radius, afloat at 55%, on land at 100%. In shallows it lies on the bottom, so banks from about 1.6 m of water hide it. `Hunter.seen` of the shared senses takes the figure. In the water it has no footfalls and its scent shrinks with what shows of it.
+- **Lunge.** Left click or G in the water, 18 m at most. A miss costs 5 s of breath.
+- **Grip.** Prey up to 1.1 times its own mass is held, wounded to a quarter of its health at most, and dragged the way the player steers. It drowns in 3 s (a goat) to 9 s (its own mass), slower while dragged along. On land it fights back and tears loose. A second press lets go. A held animal is `Manual.held` on its own row, renewed every step, so it comes loose by itself if its hunter is shot, sold or put to sleep.
+- **Fishing.** Eat in the water with no carcass in reach. Fish fill it to 40%.
+- **Land.** In a reserve a played one runs at 62%, for 12 s (`rest.exert`), bites at a quarter strength and burns food up to six times as fast. In the water it burns twice what the AI's does.
+- **Prey.** `herd.alert` and livestock run from a played one they notice, from the water too.
+- **Drawing.** `src/presentation/animation/dino_grapple.zig`: hidden with only the eyes and snout out, lunge, clamped jaws, death roll when it holds still in deep enough water, the struggle of the held animal, a snap at fish, gulping. Bodies float. Jaw, neck and belly were checked on film at full gape, hidden and gripping. No model change was needed after item-218's new mouth.
 
 ## What to build
 
@@ -55,6 +65,16 @@ Dev d9a94cb, 256-cell reserves, seeds 1 to 12, four game days (48 minutes). A ca
 
 The script and logs are in project files, `animal-survival/`. To run it, copy `probe_play.zig` to `src/` and add a `probe` branch beside `new` in `src/main.zig`'s `run`. Do not commit it. Then `park probe SEED SPECIES DAYS run`, or `park probe SEED water DAYS x` for the drinkers. All 288 runs take about 90 seconds on 4 cores.
 
+After, same seeds and days, on dev with items 215, 216 and 219 in:
+
+- Careless script alive: 1 of 12. Hide-and-lunge script alive: 12 of 12, with 34 kills.
+- First kill of the hide-and-lunge script: median 225 s from the start, travel to the first bank included, 92 to 632 s. More than half of its waits passed 3 minutes with no chance, because it picks a bank by the animals near it at one moment and never reads the herd.
+- Prey without a player: Edmontosaurus -15%, livestock -7%, Stegosaurus -7%, Triceratops -4%, Thescelosaurus +3%. All within the 25% limit. Part of that comes from the other items. Kills by the AI's Deinosuchus went from 35 to 47.
+
+## Choices made (not confirmed by Matt)
+
+All the figures under Done, that a second press lets go, that parks keep the ordinary hunger, land speed and unafraid prey, and that the AI's Deinosuchus never grips a played animal.
+
 ## The test
 
 - The careless script on land survives four days in at most 3 of 12 reserves (now 10).
@@ -69,8 +89,12 @@ The main risk is that harder is not more fun. Every death needs a clue the playe
 
 ## Tests
 
-None yet. Use focused Zig tests beside each owner, then `tests/run_all.sh -q`. Run the full suite once at the end. Get an independent simulation review and a short video in the Godot frontend.
+- `zig build test`: `src/game/wildlife/lurker_test.zig` (every step is also saved), `ambush_test.zig`.
+- `tests/run_all.sh -q`, `zig build test-uidiff`, `zig build test-inputdiff`.
+- The `lurk` script is `probe_play_lurk.zig` in project files, `animal-survival/`: `park probe SEED deinosuchus 4 lurk`.
 
 ## Left
 
-Everything under What to build. After Matt's verdict comes Thescelosaurus with its herd, then Deinonychus with its pack.
+- Matt plays it for 15 minutes and gives his verdict. Nothing for another species before that.
+- Then Thescelosaurus with its herd, then Deinonychus with its pack. For those: old thresholds and figures, such as animals hunting or drinking only below 50%, may change where that serves Matt's intent (his note above). Record what changed and compare before and after on the same seeds.
+- Not seen on a GPU.

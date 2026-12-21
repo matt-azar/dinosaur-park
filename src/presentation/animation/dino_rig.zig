@@ -77,6 +77,8 @@ pub const Input = struct {
     near: bool = false,
     distant: bool = false, // beyond the full pose range (160 m)
     afloat: bool = false,
+    /// How far it lies hidden in the water, 0 to 1 (`lurker.sunk`).
+    sunk: f64 = 0,
     swim_seconds: ?f64 = null, // interpolated frame or fixed-step end for the shot mesh
     focus: ?Vec = null, // world-space point of interest, never kept across frames
     sniff: bool = false, // a played animal inspecting `focus` (animal_sniff.zig)

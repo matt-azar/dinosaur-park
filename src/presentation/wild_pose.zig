@@ -2,6 +2,7 @@
 //! clock. Keep a small working set around the player's view. Other animals
 //! still use their full geometry, settled in their current activity.
 const std = @import("std");
+const lurker = @import("../game/wildlife/lurker.zig");
 const park = @import("park");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 const target = @import("../game/wildlife/wild_target.zig");
@@ -234,6 +235,7 @@ pub fn inputs(s: *const Sim, i: usize, base: art.Vec, yaw: f32, elapsed: f64, ne
         .tick = s.time.tick,
         .map = map,
         .afloat = afloat(d, p.wild.water.wading, map.water_level - base[1]),
+        .sunk = lurker.sunk(b, i),
         // The render path substitutes the fractional time between poses.
         .swim_seconds = (@as(f64, @floatFromInt(s.time.tick)) + 1) * dt,
         .near = near,

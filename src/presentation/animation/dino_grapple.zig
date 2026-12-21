@@ -41,8 +41,20 @@ pub fn of(p: *const @import("../../game/dinosaurs/dinos.zig").Plan, d: *const pa
     };
 }
 
+/// Hidden, its back and tail go under and only the raised eyes and
+/// nostrils stay out.
+fn hide(sunk: f64, p: *pose.Pose) void {
+    const low = sunk * sunk * (3 - 2 * sunk);
+    p.body_y -= 0.34 * low;
+    p.body[0] -= 0.055 * low;
+    p.neck1[0] -= 0.1 * low;
+    p.head[0] += 0.06 * low;
+    p.tail[0][0] += 0.05 * low;
+}
+
 /// Adds the move to the pose.
 pub fn apply(state: *dino.State, in: dino.Input, action: Action, p: *pose.Pose, dt: f64) void {
+    if (in.afloat and in.sunk > 0) hide(in.sunk * (1 - if (covers(state.strike)) state.strike_w else 0), p);
     if (covers(action)) {
         if (state.strike != action) {
             state.strike = action;
@@ -84,9 +96,11 @@ pub fn apply(state: *dino.State, in: dino.Input, action: Action, p: *pose.Pose, 
         },
         .held => {
             const kick = @sin(t * 9.1) * (0.6 + 0.4 * @sin(t * 2.1));
-            const over: f64 = if (in.afloat) 0.95 else 0.16;
+            // In the water it is pulled over on its side.
+            const wet = in.afloat or if (in.map) |m| m.water_level - in.position[1] > 0.4 * in.size else false;
+            const over: f64 = if (wet) 1.15 else 0.16;
             p.body[2] += w * side * (over * ease(0, 0.8, t) + 0.09 * kick);
-            p.body[0] += w * @as(f32, if (in.afloat) 0.05 else -0.09) * ease(0, 0.4, t);
+            p.body[0] += w * @as(f32, if (wet) 0.05 else -0.09) * ease(0, 0.4, t);
             p.body[1] += w * 0.07 * kick;
             p.neck1[0] -= w * 0.22;
             p.neck1[1] += w * 0.26 * @sin(t * 6.3);
@@ -120,12 +134,12 @@ pub fn apply(state: *dino.State, in: dino.Input, action: Action, p: *pose.Pose, 
 }
 
 /// The death roll: how far a hunter with prey under water is turned about
-/// its own length, radians. It needs water deeper than its body is thick.
+/// its own length, radians. It needs water about as deep as it stands.
 pub fn roll(state: *const dino.State, in: dino.Input, hip: f64) f64 {
     if (state.strike != .grip or state.strike_w <= 0 or !in.afloat) return 0;
     const m = in.map orelse return state.strike_side * tau * ease(0, spin, @mod(state.strike_t, spin + rest) - rest);
     const depth = m.water_level - in.floor(in.position[0], in.position[2]);
-    if (depth < 1.5 * hip * in.size) return 0;
+    if (depth < 0.95 * hip * in.size) return 0;
     if (in.dino) |d| if (d.speed > 1.2) return 0;
     return state.strike_side * tau * ease(0, spin, @mod(state.strike_t, spin + rest) - rest);
 }

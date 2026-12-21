@@ -301,8 +301,9 @@ fn dorsal(p: Pose, form: Form, body: Shape, height: f32, front: f32, back: f32, 
 /// The follow camera and the skeleton share this drawing position.
 pub fn dinosaurPosition(d: anytype, nose: f64, alpha: f64) Vec {
     const base = geo.between(.{ d.px, d.py, d.pz }, .{ d.x, d.y, d.z }, alpha);
-    if (d.state != park.animals.DS.DS_RETURN_BANK) return base;
     const map = &park.world.get().map;
+    if (d.has(park.spatial.DEAD)) return .{ base[0], @floatCast(park.animals.afloatDead(base[0], base[1], base[2], 0.75 * d.girth)), base[2] };
+    if (d.state != park.animals.DS.DS_RETURN_BANK) return base;
     const form = Form.of(nose, false);
     // Resolve each endpoint before interpolation at a switch between a
     // navigation height and a recorded depth, avoiding a one-frame jump.
