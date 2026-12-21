@@ -8,13 +8,13 @@
   "handoff": "docs/handoffs/economy-tuning.md",
   "risk": "simulation",
   "checkpoint": {
-    "revision": "42fbefa5913eafa92532233a7fb65dac6dd0797c",
+    "revision": "6346c4178a9404ce41562f540f5c7521d9dd4f3b",
     "checks": "All steps of tests/run_all.sh passed on the final code before the last rebase (three unrelated played-animal commits); engine and importer rebuilt and run after it"
   },
   "review": {
     "by": "Claude subagents (independent read-only review and recheck)",
     "summary": "Nothing serious. Old billboards' upkeep and text, lodger cash text, guest limit note, reputation test and importer opened list fixed and rechecked. Truck and bus docking standoff is older and recorded in the handoff",
-    "revision": "42fbefa5913eafa92532233a7fb65dac6dd0797c"
+    "revision": "6346c4178a9404ce41562f540f5c7521d9dd4f3b"
   },
   "completed_by": "Claude@cloud-economy"
 }

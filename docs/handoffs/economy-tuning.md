@@ -59,7 +59,7 @@ Not yet confirmed by Matt.
 ## Tests
 
 - `tests/run_all.sh -q` (stage 1 passed at ef019cf, stage 2 at a1281da).
-- Stage 3 and billboards: every step of `tests/run_all.sh` passed at the final code (d8dbc571 plus the review fixes, before the last rebase). After the rebase the engine and importer were rebuilt, and importing `assets/parks/showcase.json` gives 159 lots without billboards. No screen was looked at.
+- Stage 3 and billboards: every step of `tests/run_all.sh` passed at the final code (1c6c08f plus aad8d63, before the last rebase). After the rebase the engine and importer were rebuilt, and importing `assets/parks/showcase.json` gives 159 lots without billboards. No screen was looked at.
 - Harness: `tools/economy/README.md`. `python3 tools/economy/fresh.py` (12 strategies on a fresh park) and `python3 tools/economy/variants.py` (one-change variants on the Showcase and starter).
 
 ## Left
