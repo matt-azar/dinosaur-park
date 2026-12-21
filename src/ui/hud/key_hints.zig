@@ -63,13 +63,13 @@ const animal_rows = [_]Row{
     one(.use, "Drink"),
     one(.run, "Run"),
     one(.view, "Change view"),
-    one(.walk_mode, "Leave the animal"),
+    one(.walk_mode, "Return to overview"),
 };
 // A click rocks the egg too.
 const egg_rows = [_]Row{
     .{ .keys = move, .text = "Rock or hatch" },
     one(.view, "Change view"),
-    one(.walk_mode, "Leave the egg"),
+    one(.walk_mode, "Return to overview"),
 };
 // Park walk mode's welcome lines already name the use, drive and walk
 // keys, so its card lists the others.
