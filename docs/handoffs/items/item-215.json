@@ -3,18 +3,18 @@
   "goal": "Every dinosaur tires, slows when worn out and must rest, played or not, from one energy need",
   "accept": "Tired AI and played dinosaurs cannot run, collapse at zero, sleep to recover, show it in the inspector and HUD, and reserve balance is measured before and after",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/dinosaur-rest.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-rest",
-  "paths": [
-    "docs/handoffs/dinosaur-rest.md"
-  ],
   "risk": "simulation",
   "review": {
     "by": "read-only review subagent",
     "summary": "Reviewed 08e16560 by reading, no critical or high findings. Six of seven findings fixed in bcf61047 with a test for the two sleep and hunt ones, checked by the parent and not re-reviewed. Left: release and retake gets a dropped animal up early.",
-    "revision": "bcf6104750bc7414005c4a4809d0348d2093f6a1"
-  }
+    "revision": "af279be8fc3597cc535faf184b3d9d227bcd18a9"
+  },
+  "checkpoint": {
+    "revision": "af279be8fc3597cc535faf184b3d9d227bcd18a9",
+    "checks": "run_all.sh passed at bcf61047 (1416 Zig tests, ENGINE PASS). 254 focused tests and the Godot build passed after the rebase. 6-seed 30-day reserve balance in the handoff. Played in Godot under software GL, not on a GPU."
+  },
+  "completed_by": "Claude@cloud-rest"
 }
