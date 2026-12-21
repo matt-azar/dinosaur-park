@@ -68,7 +68,11 @@ const Pond = struct {
         try self.p.s.submit(.{ .animal = .{ .input = .{ .yaw = std.math.pi / 2.0, .forward = forward, .running = false, .stance = if (down) .crouch else .stand, .ticks = 900 } } });
     }
     fn steps(self: *Pond, n: usize) !void {
-        for (0..n) |_| try self.p.s.step();
+        for (0..n) |_| {
+            try self.p.s.step();
+            // Every moment of it can be saved.
+            t.allocator.free(try self.p.s.checkpoint(t.allocator));
+        }
     }
 };
 
@@ -156,6 +160,8 @@ test "lurker: prey heavier than itself is bitten, not held, and lighter prey tea
         try w.play(41);
         const o = b.kernel.dinoRow(prey.index);
         if (trial.held) o.growth = 0.9;
+        // Caught on its way somewhere, which it forgets.
+        o.route_n, o.wn = .{ 2, 2 };
         b.kernel.buildIndex();
         try w.p.s.submit(.{ .animal = .interact });
         var held = false;

@@ -550,6 +550,7 @@ fn follow(b: *Batch, i: usize, q: Prey, dt: f64) ?Prey {
         o.speed = 0;
         o.lease = 0;
         o.route_n = 0;
+        o.wn = 0;
         // Its body swings to trail across the jaws.
         const across = park.map.wrapPi(d.heading + 1.3 - o.heading);
         const other = park.map.wrapPi(d.heading - 1.3 - o.heading);
