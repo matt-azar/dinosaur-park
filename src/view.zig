@@ -713,7 +713,7 @@ pub const Scene = struct {
         const m = &park.world.get().map;
         var clock = LoadClock.start();
         // The desktop park keeps its static buffers between rebuilds.
-        const kept: ?*terrain.Cache = if (@import("builtin").cpu.arch.isWasm()) null else if (self.models) |lib| &lib.batch.terrain else null;
+        const kept: ?*terrain.Cache = if (@import("presentation/rendering/host.zig").page) null else if (self.models) |lib| &lib.batch.terrain else null;
         var land = if (kept) |c| c.borrow(0) else Mesh.init(self.mesh.allocator);
         defer if (kept) |c| c.keep(0, &land) else land.deinit();
         const n: usize = @intCast(m.n);

@@ -160,7 +160,7 @@ var last: usize = 0;
 var clipboard: [4096:0]u8 = @splat(0);
 
 // The page's functions, or the same five from the Godot host (src/godot.zig).
-const godot_host = !@import("builtin").cpu.arch.isWasm() and @hasDecl(@import("root"), "godot_host");
+const godot_host = @hasDecl(@import("root"), "godot_host");
 const host = if (godot_host) @import("root").sdl_host else struct {
     extern "browser" fn clock() f64;
     extern "browser" fn focused() bool;

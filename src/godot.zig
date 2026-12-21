@@ -57,7 +57,18 @@ pub const sdl_host = struct {
     }
 };
 
-const alloc = std.heap.smp_allocator;
+/// The browser's Godot loads this library as a WebAssembly side module that
+/// shares the engine's memory, so every allocation goes through the engine's
+/// malloc (docs/handoffs/godot-web.md). Growing memory directly would collide
+/// with it.
+const browser = @import("builtin").cpu.arch.isWasm();
+const alloc = if (browser) std.heap.c_allocator else std.heap.smp_allocator;
+/// Read by std.heap.page_allocator: the engine's malloc in the browser.
+pub const os = if (browser) struct {
+    pub const heap = struct {
+        pub const page_allocator = std.heap.c_allocator;
+    };
+} else struct {};
 const exit_warning = "Save failed. Choose again to leave unsaved.";
 
 var pointer_captured = false;
@@ -107,16 +118,94 @@ var last_cache_count: usize = 0;
 
 var failure: [128]u8 = undefined;
 var failure_len: usize = 0;
+/// The step of `boot` under way, named in `error_text()` when it fails.
+var boot_stage: []const u8 = "";
 var root_path: [1024:0]u8 = @splat(0);
 
 fn io() std.Io {
-    return std.Io.Threaded.global_single_threaded.io();
+    const base = std.Io.Threaded.global_single_threaded.io();
+    if (!browser) return base;
+    return web_io.wrap(base);
 }
+
+/// Zig's std.Io has no directory reading for Emscripten, the browser's C
+/// library. Its getdents fills Linux's dirent64 layout, so this reads
+/// directories the way std reads them on Linux. The rest is std's.
+const web_io = if (!browser) struct {} else struct {
+    var vtable: std.Io.VTable = undefined;
+    var ready = false;
+    extern fn getdents(fd: c_int, buf: [*]u8, len: usize) c_int;
+    extern fn lseek(fd: c_int, offset: i64, whence: c_int) i64;
+
+    fn wrap(base: std.Io) std.Io {
+        if (!ready) {
+            vtable = base.vtable.*;
+            vtable.dirRead = dirRead;
+            ready = true;
+        }
+        return .{ .userdata = base.userdata, .vtable = &vtable };
+    }
+
+    const Dirent = extern struct { ino: u64 align(1), off: i64 align(1), reclen: u16 align(1), kind: u8, name: [1]u8 };
+
+    fn dirRead(_: ?*anyopaque, dr: *std.Io.Dir.Reader, buffer: []std.Io.Dir.Entry) std.Io.Dir.Reader.Error!usize {
+        var count: usize = 0;
+        while (count < buffer.len) {
+            if (dr.end == dr.index) {
+                // Refill only before handing out names that point into it.
+                if (count != 0) break;
+                if (dr.state == .reset) {
+                    if (lseek(dr.dir.handle, 0, 0) < 0) return error.Unexpected;
+                    dr.state = .reading;
+                }
+                const n = getdents(dr.dir.handle, dr.buffer.ptr, dr.buffer.len);
+                if (n < 0) return switch (std.c._errno().*) {
+                    @backingInt(std.c.E.NOENT) => blk: {
+                        dr.state = .finished;
+                        break :blk 0;
+                    },
+                    @backingInt(std.c.E.ACCES) => error.AccessDenied,
+                    else => error.Unexpected,
+                };
+                if (n == 0) {
+                    dr.state = .finished;
+                    return 0;
+                }
+                dr.index = 0;
+                dr.end = @intCast(n);
+            }
+            const entry: *align(1) const Dirent = @ptrCast(&dr.buffer[dr.index]);
+            dr.index += entry.reclen;
+            const name_ptr: [*]u8 = @ptrCast(@constCast(&entry.name));
+            const padded = name_ptr[0 .. entry.reclen - @offsetOf(Dirent, "name")];
+            const len = std.mem.findScalar(u8, padded, 0) orelse padded.len;
+            const name = name_ptr[0..len :0];
+            if (std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) continue;
+            buffer[count] = .{
+                .name = name,
+                .kind = switch (entry.kind) {
+                    4 => .directory,
+                    8 => .file,
+                    10 => .sym_link,
+                    else => .unknown,
+                },
+                .inode = @intCast(entry.ino),
+            };
+            count += 1;
+        }
+        return count;
+    }
+};
 
 fn fail(err: anyerror) i64 {
     const name = @errorName(err);
-    failure_len = @min(name.len, failure.len);
-    @memcpy(failure[0..failure_len], name[0..failure_len]);
+    const text = if (boot_stage.len > 0)
+        std.fmt.bufPrint(&failure, "{s} ({s})", .{ name, boot_stage }) catch name
+    else
+        name;
+    failure_len = @min(text.len, failure.len);
+    if (text.ptr != &failure) @memcpy(failure[0..failure_len], text[0..failure_len]);
+    boot_stage = "";
     return 1;
 }
 
@@ -174,6 +263,7 @@ const Config = struct {
 
 fn boot(text: []const u8) !void {
     trace.startup();
+    boot_stage = "starting";
     const c = try Config.parse(text);
     if (c.root.len >= root_path.len) return error.NameTooLong;
     @memcpy(root_path[0..c.root.len], c.root);
@@ -199,13 +289,16 @@ fn boot(text: []const u8) !void {
     const save_slice = try copyBuf(&save_buf, c.save);
     save_len = save_slice.len;
 
+    boot_stage = "reading staff stories";
     const io_ = io();
     var staff = try std.Io.Dir.cwd().openDir(io_, "assets/staff", .{});
     defer staff.close(io_);
     try @import("game/missions/story.zig").load(alloc, io_, staff);
+    boot_stage = "reading the advisers";
     var advice = try std.Io.Dir.cwd().openDir(io_, "assets/dave", .{});
     defer advice.close(io_);
     try @import("game/advisers/advisers.zig").load(alloc, io_, advice);
+    boot_stage = "opening the profile";
     const profile = try std.Io.Dir.cwd().createDirPathOpen(io_, c.profile, .{ .open_options = .{ .iterate = true } });
     scene = .{
         .world = &session.world,
@@ -227,8 +320,18 @@ fn boot(text: []const u8) !void {
     scene.console.enabled = if (std.c.getenv("PARK_CONSOLE")) |v| !std.mem.eql(u8, std.mem.span(v), "0") else true;
     if (c.showcase.len > 0) scene.lobby.showcase = try copyBuf(&showcase_buf, c.showcase);
     if (c.starter.len > 0) scene.lobby.starter = try copyBuf(&starter_buf, c.starter);
+    boot_stage = "reading settings";
     scene.ui.settings = @import("ui/management/preferences.zig").Preferences.load(io_, profile) catch .{};
     if (c.quality) |q| scene.ui.settings.preset(q);
+    if (browser) {
+        // The browser edition: Small and Medium islands, conversations as
+        // text without recorded voices (src/web.zig does the same).
+        const edition = @import("web/edition.zig");
+        scene.ui.settings.island_size = edition.selected(scene.ui.settings.island_size);
+        scene.ui.settings.audio.vol_speech = 0;
+        scene.ui.settings.audio.manager_voice = false;
+        scene.ui.settings.audio.guest_remarks = false;
+    }
     scene.records_active = true;
     scene.ui.awards = @import("game/progression/achievements.zig").State.load(alloc, io_, profile) catch |err| blk: {
         scene.records_active = false;
@@ -236,11 +339,15 @@ fn boot(text: []const u8) !void {
         scene.ui.message("Achievement file unavailable. Records are read only.");
         break :blk .{};
     };
+    boot_stage = "loading sounds";
     if (c.mute == 1) scene.audio.initText(alloc, io_, "assets") else scene.audio.init(alloc, io_, "assets");
+    boot_stage = "preparing the interface";
     try gpu.uploadAtlas();
     try title.stage(&renderer, &scene.mesh);
+    boot_stage = "opening the model pack";
     if (c.models.len > 0) scene.models = try models.Library.open(alloc, io_, c.models, &renderer);
 
+    boot_stage = "opening the title";
     if (save_len == 0) {
         try scene.lobby.refresh(.{ .dir = profile, .alloc = alloc, .io = io_ });
         var seed: u64 = undefined;
@@ -264,6 +371,7 @@ fn boot(text: []const u8) !void {
         loading_pending = true;
         try title.loading(&scene, 0.08, "Painting textures");
     }
+    boot_stage = "";
     booted = true;
 }
 

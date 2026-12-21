@@ -201,15 +201,37 @@ var edit_bench_count := 0
 var autosave_next_us := 0
 var autosave_count := 0
 var take_terrain_us := 0
+## The browser edition (docs/handoffs/godot-web.md): the game's files are
+## copied to WEB_ROOT, and the profile in user:// is written by the Zig game
+## through the C library, which Godot does not see. Closing a file of
+## Godot's own in user:// stores the whole profile in the browser's
+## database, so one is written every WEB_SYNC_S seconds.
+const WEB_ROOT := "/dinopark"
+const WEB_SYNC_S := 3.0
+var web_sync_left := WEB_SYNC_S
 
 
 func _viewport() -> Viewport:
 	return fixed_vp if fixed_vp != null else get_viewport()
 
 
+func _web_sync(delta: float) -> void:
+	web_sync_left -= delta
+	if web_sync_left > 0.0:
+		return
+	web_sync_left = WEB_SYNC_S
+	var stamp := FileAccess.open("user://.profile-sync", FileAccess.WRITE)
+	if stamp != null:
+		stamp.store_64(Time.get_ticks_msec())
+		stamp.close()
+
+
 func _resolve_base_dir() -> String:
 	if args.has("root"):
 		return String(args.root)
+	if OS.has_feature("web"):
+		# web/shell.html copies the game's files here before the engine starts.
+		return WEB_ROOT
 	if OS.has_feature("template"):
 		var exe_dir := OS.get_executable_path().get_base_dir()
 		for cand: String in [exe_dir, exe_dir.path_join("../Resources"), exe_dir.path_join("../../..")]:
@@ -274,7 +296,7 @@ func _ready() -> void:
 		models_path,
 		int(size.x),
 		int(size.y),
-		int(args.get("threads", OS.get_processor_count())),
+		int(args.get("threads", 1 if OS.has_feature("web") else OS.get_processor_count())),
 		mute,
 		immediate,
 		utc_offset]
@@ -539,6 +561,8 @@ func _process(delta: float) -> void:
 	if diag != null:
 		diag.frame_start(_viewport())
 	_step(delta)
+	if OS.has_feature("web"):
+		_web_sync(delta)
 	if gpu_cost != null and host != null:
 		var cam_c: PackedFloat32Array = host.camera()
 		gpu_cost.step(delta, cam_c.size() > 60 and cam_c[60] > 0.5)

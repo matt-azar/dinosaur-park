@@ -22,7 +22,7 @@ const Vertex = device_api.Vertex;
 const types = @import("../core/assets/model_data.zig");
 const palette = @import("../presentation/rendering/skin_palette.zig");
 const sun = @import("../presentation/sun.zig");
-const alloc = std.heap.smp_allocator;
+const alloc = if (@import("builtin").cpu.arch.isWasm()) std.heap.c_allocator else std.heap.smp_allocator;
 
 /// A draw as GDScript reads it: ten 32-bit lanes (PackedInt32Array).
 pub const Draw = extern struct {

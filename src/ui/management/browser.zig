@@ -142,7 +142,7 @@ const Dates = struct {
     pub fn init(io: std.Io) Dates {
         const now = std.Io.Timestamp.now(io, .real);
         var result = Dates{ .now = now.toSeconds() };
-        if (edition.browser) {
+        if (edition.page) {
             result.bias = utcOffset();
         } else if (!@import("builtin").is_test) {
             var local: Local = undefined;

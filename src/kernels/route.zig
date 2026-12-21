@@ -102,7 +102,8 @@ comptime {
 const ROW_SHIFT = 40;
 comptime {
     const side_most = 1 << (CELL_BITS / 2);
-    if (CELLS_MOST * side_most > (1 << ROW_SHIFT) or CELLS_MOST * ((1 << ROW_SHIFT) + side_most) > std.math.maxInt(u64))
+    const cells: u128 = CELLS_MOST;
+    if (cells * side_most > (1 << ROW_SHIFT) or cells * ((1 << ROW_SHIFT) + side_most) > std.math.maxInt(u64))
         @compileError("a search's row of a cell may be wrong");
 }
 
@@ -209,7 +210,7 @@ const Queue = struct {
         }
     }
     inline fn slotOf(self: *const Queue, key: u64) usize {
-        return @intCast((key *% 0x9E3779B97F4A7C15) >> @intCast(64 - @ctz(self.table.len)));
+        return @intCast((key *% 0x9E3779B97F4A7C15) >> @intCast(64 - @as(u32, @ctz(self.table.len))));
     }
     /// The group of `key`, made if this search has none.
     fn group(self: *Queue, key: u64) u32 {

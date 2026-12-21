@@ -3,7 +3,7 @@
 //! The WebGL texture ABI continues to take the original four columns.
 const std = @import("std");
 const Mat4 = @import("../../core/assets/model_data.zig").Mat4;
-const web = @import("builtin").cpu.arch.isWasm();
+const web = @import("host.zig").page;
 pub const Joint = if (web) Mat4 else [3][4]f32;
 
 pub fn pack(m: Mat4) Joint {

@@ -9,7 +9,7 @@ const sdl = @import("sdl");
 const stage = @import("../integration/inputdiff_states.zig");
 const Scene = @import("../view.zig").Scene;
 const Snap = stage.Snap;
-const alloc = std.heap.smp_allocator;
+const alloc = if (@import("builtin").cpu.arch.isWasm()) std.heap.c_allocator else std.heap.smp_allocator;
 
 /// Every state, in the order host_checks.gd presses them.
 pub const states = stage.states;

@@ -2,7 +2,7 @@
 //! draw per surface. Only placement and joint matrices change every frame.
 const std = @import("std");
 const sdl = @import("sdl");
-const web = @import("builtin").cpu.arch.isWasm();
+const web = @import("host.zig").page;
 const host = @import("host.zig");
 const platform = @import("../platform/platform.zig");
 const buffer = @import("gpu_buffer.zig");

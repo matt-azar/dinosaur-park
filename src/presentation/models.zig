@@ -520,7 +520,7 @@ pub const Library = struct {
         }
         if (tree) |b| {
             try b.near.build(raw);
-            if (!@import("builtin").cpu.arch.isWasm()) b.cluster = try trees.cluster(b.near.arena, b.reduced, raw);
+            if (!@import("rendering/host.zig").page) b.cluster = try trees.cluster(b.near.arena, b.reduced, raw);
         }
         const tex = try self.batch.texture(raw.width, raw.height, raw.pixels);
         try self.textures.put(self.a, entry.name, tex);
@@ -613,7 +613,7 @@ pub const Library = struct {
             };
         }
         const level = try self.sceneryLevel(upload.allocator(), key, blob, &model);
-        const rigid_far = !@import("builtin").cpu.arch.isWasm() and
+        const rigid_far = !@import("rendering/host.zig").page and
             (std.mem.startsWith(u8, key, "buildings/") or std.mem.startsWith(u8, key, "environment/"));
         const smallest = if (rigid_far or (rig != null and level != null))
             try self.sceneryLevel(upload.allocator(), try std.fmt.bufPrint(&buf, "far/{s}", .{key}), blob, &model)
@@ -808,7 +808,7 @@ pub const Library = struct {
     /// Rebuild only placements when the world changes. Return true when the
     /// terrain mesh needs to provide fallback fence sections and gates.
     pub fn rebuild(self: *Library, mesh: *geo.Mesh, sim: *const Simulation) !bool {
-        if (!@import("builtin").cpu.arch.isWasm()) {
+        if (!@import("rendering/host.zig").page) {
             self.batch.terrain.pending = false;
             mesh.terrain_cache = &self.batch.terrain;
         }

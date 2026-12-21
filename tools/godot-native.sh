@@ -10,6 +10,8 @@
 #   windows    dinopark_host.windows.x86_64.dll      (x86_64-windows-gnu)
 #   macos      libdinopark_host.macos.x86_64.dylib   (x86_64-macos.11.0)
 #              libdinopark_host.macos.arm64.dylib    (aarch64-macos.11.0)
+#   web        libdinopark_host.web.wasm32.wasm      (wasm32-emscripten side module,
+#              single-threaded, see docs/handoffs/godot-web.md)
 #   desktop    linux, linux-arm, windows, macos
 #
 # x86-64 libraries are built for x86_64_v2 (SSE4.2, POPCNT), not baseline.
@@ -75,7 +77,7 @@ targets=("${ARGS[@]}")
 want=()
 for t in "${targets[@]}"; do
 	case "$t" in
-		linux|linux-arm|windows|macos) want+=("$t") ;;
+		linux|linux-arm|windows|macos|web) want+=("$t") ;;
 		desktop|all) want+=(linux linux-arm windows macos) ;;
 		*) echo "tools/godot-native.sh: unknown target $t" >&2; exit 64 ;;
 	esac
@@ -93,6 +95,12 @@ SDL_COMPACT="$stage/sdl_compact.zig"
 cp "$ROOT/src/web/sdl.zig" "$SDL_COMPACT"
 printf '\npub const park_compact_audio = true;\n' >> "$SDL_COMPACT"
 
+VORBIS_ARGS=()
+desktop_wanted=0
+for t in "${want[@]}"; do [ "$t" = web ] || desktop_wanted=1; done
+# The browser reads prepared WAV sound effects and music (no voices), so
+# only desktop libraries link the Xiph decoder.
+if [ $desktop_wanted -eq 1 ]; then
 VORBIS_DIR="$stage/vorbis"
 mkdir -p "$VORBIS_DIR"
 python3 - "$ROOT/tools/desktop" "$VORBIS_DIR" "$stage/vorbis_licenses.txt" "$stage/vorbis_args.nul" <<'PY'
@@ -106,6 +114,7 @@ with open(sys.argv[4], "wb") as out:
         out.write(str(a).encode("utf-8") + b"\0")
 PY
 readarray -d '' VORBIS_ARGS < "$stage/vorbis_args.nul"
+fi
 
 build_lib() {
 	local triple="$1" out="$2" work="$ROOT"
@@ -117,18 +126,32 @@ build_lib() {
 	# x86-64 builds need SSE4.2 and POPCNT (x86_64_v2: Intel since 2009,
 	# AMD since 2011). Matt, 2026-12-20: ticks 1.18x (park) to 1.35x
 	# (reserve) faster than baseline x86-64, same digests.
-	local cpu=()
+	local cpu=() extra=() sdl_mod="$SDL_COMPACT" c_args=("${VORBIS_ARGS[@]}")
 	case "$triple" in x86_64-*) cpu=(-mcpu x86_64_v2) ;; esac
+	if [ "$triple" = wasm32-emscripten ]; then
+		# A side module of Godot's web export: libc is the engine's own
+		# (imports resolved when the engine loads the library), so Zig gets a
+		# paths file with C headers and no libraries to link. Keep
+		# libdinopark_host off the engine's worker threads: one thread.
+		extra=(--libc "$stage/emscripten-libc.txt" -fsingle-threaded)
+		sdl_mod="$ROOT/src/web/sdl.zig"
+		c_args=()
+		local zlib
+		zlib="$("$ZIG" env | sed -n 's/^ *\.lib_dir = "\(.*\)",$/\1/p')"
+		mkdir -p "$stage/emscripten-crt"
+		printf 'include_dir=%s\nsys_include_dir=%s\ncrt_dir=%s\nmsvc_lib_dir=\nkernel32_lib_dir=\ngcc_dir=\ndarwin_sdk_dir=\n' \
+			"$zlib/libc/include/wasm-wasi-musl" "$zlib/libc/include/wasm-wasi-musl" "$stage/emscripten-crt" > "$stage/emscripten-libc.txt"
+	fi
 	echo "godot-native: building $out ($triple${cpu[*]:+, ${cpu[*]}})..."
 	(
 		cd "$work" && "$ZIG" build-lib -dynamic -fPIC "${OPT[@]}" -target "$triple" "${cpu[@]}" \
-			"$ROOT/src/ui/clay/layout.c" "${VORBIS_ARGS[@]}" \
+			"$ROOT/src/ui/clay/layout.c" ${c_args[@]+"${c_args[@]}"} \
 			--dep content --dep park --dep sdl \
 			-Mroot="$ROOT/src/godot.zig" \
 			-Mcontent="$ROOT/data/root.zig" \
 			-Mpark="$ROOT/src/kernels/standalone.zig" \
-			-Msdl="$SDL_COMPACT" \
-			-lc \
+			-Msdl="$sdl_mod" \
+			-lc ${extra[@]+"${extra[@]}"} \
 			-femit-bin="$stage/$out"
 	)
 	[ -s "$stage/$out" ] || { echo "tools/godot-native.sh: $out was not built" >&2; exit 1; }
@@ -138,6 +161,9 @@ for t in "${want[@]}"; do
 	case "$t" in
 		linux)
 			build_lib x86_64-linux-gnu.2.31 libdinopark_host.linux.x86_64.so
+			;;
+		web)
+			build_lib wasm32-emscripten libdinopark_host.web.wasm32.wasm
 			;;
 		linux-arm)
 			build_lib aarch64-linux-gnu.2.31 libdinopark_host.linux.arm64.so
@@ -164,7 +190,8 @@ for out in \
 	libdinopark_host.linux.arm64.so \
 	dinopark_host.windows.x86_64.dll \
 	libdinopark_host.macos.x86_64.dylib \
-	libdinopark_host.macos.arm64.dylib; do
+	libdinopark_host.macos.arm64.dylib \
+	libdinopark_host.web.wasm32.wasm; do
 	if [ -s "$stage/$out" ]; then
 		mv -f "$stage/$out" "$DEST/$out"
 		printf 'godot-native: %-40s %8d bytes\n' "$DEST/$out" "$(stat -c %s "$DEST/$out" 2>/dev/null || stat -f %z "$DEST/$out")"
