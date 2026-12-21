@@ -1,0 +1,16 @@
+{
+  "title": "Model draw slots decided in Zig",
+  "goal": "Only changed model draw slots reach GDScript each frame, the look unchanged (optimization sweep item 13)",
+  "accept": "Busy Showcase view: _draw_models under 1 ms where it was 2.3-4.3 ms in cloud; shots identical; godot_host gates pass",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-212.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-drawslots",
+  "paths": [
+    "src/godot/model_slots.zig",
+    "godot/scripts/gpu_cost.gd"
+  ],
+  "risk": "graphics"
+}
