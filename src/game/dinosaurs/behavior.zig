@@ -147,6 +147,19 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
             try @import("animal_control.zig").dinoTick(batch, id, dt);
             continue;
         }
+        // One in another's jaws takes no step of its own, nor does the one
+        // holding it until it lets go or its prey is dead.
+        switch (batch.plans[id].wild.manual.action) {
+            .held => {
+                @import("../wildlife/lurker.zig").heldTick(batch, id, false, due[i + 1]);
+                continue;
+            },
+            .grip => {
+                try @import("../wildlife/lurker.zig").holdOn(&turn, id, due[i + 1]);
+                continue;
+            },
+            else => {},
+        }
         // A defending or bitten animal lands its blow beside its routine.
         if (batch.plans[id].wild.manual.action == .strike) try @import("strike.zig").dinoTick(&turn, id, due[i + 1]);
         var routine = Routine.init(&turn, id, kernel.dino_region.items[id], tick);
@@ -913,4 +926,5 @@ test {
     _ = tired;
     _ = @import("hunting.zig");
     _ = @import("strike.zig");
+    _ = @import("../wildlife/lurker.zig");
 }

@@ -377,7 +377,7 @@ pub fn hold(s: *Simulation) !void {
     const i = inputOf(s);
     if (i.ticks == 0) return;
     i.ticks -= 1;
-    if (i.ticks == 0) try steer(s, .{ .yaw = i.yaw, .pitch = i.pitch, .ticks = 0 });
+    if (i.ticks == 0) try steer(s, .{ .yaw = i.yaw, .pitch = i.pitch, .stance = i.stance, .ticks = 0 });
 }
 
 /// Park and reserve takeovers. A mission's animal is its own.

@@ -1509,8 +1509,13 @@ pub const Library = struct {
         const sphere = bounds.Sphere{ .center = .{ o[3], o[7], o[11] }, .radius = 2 };
         if (!self.view.sees(sphere)) return true;
         const scale = std.math.hypot(o[0], o[2]);
-        const fall: f32 = @floatCast(prev.fall);
-        const swim = @import("residents.zig").stockSwim(row, sphere.center);
+        // Caught by a Deinosuchus it hangs on its side in the jaws and kicks.
+        const held = !dead and action.action == .held;
+        const kick: f32 = @floatCast(@sin(self.seconds * 9 + row.number));
+        const fall: f32 = if (held) 0.62 + 0.1 * kick else @floatCast(prev.fall);
+        if (held) o[16] = @floatCast(@mod(self.seconds * 1.7, 1));
+        if (held) o[17] = @max(o[17], 0.7);
+        const swim = @import("residents.zig").stockSwim(row, sphere.center, held);
         if (scale > 0 and swim < 1) try self.groundContact(sphere.center, (0.5 + 0.16 * fall) * scale, (0.39 + 0.25 * fall) * (1 - swim));
         // Convert Godot's row-major Transform3D to a column-major mat4.
         var transform: Mat = .{ o[0], o[4], o[8], 0, o[1], o[5], o[9], 0, o[2], o[6], o[10], 0, o[3], o[7], o[11], 1 };

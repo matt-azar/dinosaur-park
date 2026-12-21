@@ -68,6 +68,8 @@ pub fn prepare(s: *Simulation) void {
     b.ecology.survey.update(s.input.graph_version, b.kernel.env.reserve);
     b.ecology.storm = if (s.forecast) |f| f.stormy() else false;
     b.ecology.severe = if (s.forecast) |f| f.severe and f.stormy() else false;
+    const played = @import("../player/played_animal.zig");
+    b.ecology.submerge = if (played.target(s)) |who| who == .dinosaur and played.input(s).stance == .crouch else false;
     @import("../survival/survival.zig").prepare(s);
 }
 

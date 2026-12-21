@@ -31,6 +31,10 @@ pub const nap_from = 0.25;
 pub const rise_s = tired.rise_s;
 pub const impact = strike_move.impact;
 const strike_move = @import("strike.zig");
+const lurker = @import("../wildlife/lurker.zig");
+const fishery = @import("../wildlife/fishery.zig");
+/// One try for a fish, as long as the AI's (`wild_water.clock`).
+pub const fishing: f64 = 2.2;
 
 pub fn controllable(s: *const Sim, h: Handle) bool {
     if (s.population == null or h.kind != .dinosaur) return false;
@@ -114,6 +118,7 @@ pub fn releaseControl(s: *Sim, h: Handle) void {
     const d = b.kernel.dinoRow(h.index);
     if (bits(d) & controlled == 0) return;
     const p = &b.plans[h.index];
+    // What it holds comes loose on the next step (`lurker.heldTick`).
     p.wild.manual = .{};
     p.wild.food = .none;
     p.wild.food_cell = -1;
@@ -157,7 +162,12 @@ fn check(dx: f64, dz: f64) !void {
 fn direction(action: *Manual, dx: f64, dz: f64, run: bool) void {
     const length = an.hyp(dx, dz);
     action.run = run;
-    if (action.action == .strike) return;
+    if (action.action == .strike or action.action == .lunge) return;
+    // It pulls what it holds the way the player steers.
+    if (action.action == .grip) {
+        action.dx, action.dz = if (length < 1e-7) .{ 0, 0 } else .{ dx / length, dz / length };
+        return;
+    }
     if (length < 1e-7) {
         action.dx = 0;
         action.dz = 0;
@@ -289,7 +299,7 @@ fn fresh(x: f64, z: f64) bool {
     return forage.water(x, z) == .fresh;
 }
 fn beginDrink(a: *Manual, x: f64, z: f64) bool {
-    if (!fresh(x, z) or a.action == .strike or a.action == .drink or a.dx != 0 or a.dz != 0) return false;
+    if (!fresh(x, z) or (a.action != .none and a.action != .eat and a.action != .fish) or a.dx != 0 or a.dz != 0) return false;
     a.* = .{ .action = .drink, .remaining = drink_time };
     return true;
 }
@@ -324,10 +334,10 @@ pub fn feed(s: *Sim, h: Handle) !bool {
     const d = k.dinoRow(h.index);
     const p = &b.plans[h.index];
     const w = &p.wild;
-    if (w.manual.action == .strike or w.manual.action == .rest or w.manual.action == .eat or w.manual.dx != 0 or w.manual.dz != 0 or d.hunger < 0.001) return false;
+    if ((w.manual.action != .none and w.manual.action != .drink) or w.manual.dx != 0 or w.manual.dz != 0 or d.hunger < 0.001) return false;
     const g = an.Ground.now();
-    const r = g.regionOf(d.x, d.z);
-    if (r < 0) return false;
+    const r = mealRegion(b, h.index);
+    if (r == -1) return false;
     if (d.has(sp.CARNIVORE)) {
         k.buildIndex();
         const food = hunting.nearest(b, d, p, r);
@@ -335,14 +345,13 @@ pub fn feed(s: *Sim, h: Handle) !bool {
             food.?.choose(d, p);
             w.food = .none;
             w.food_cell = -1;
-        } else {
+        } else if (herd.eggsInReach(b, h.index)) |nest| {
             // With no carcass in reach it raids a nest, as its species does.
-            const nest = herd.eggsInReach(b, h.index) orelse return false;
             hunting.forget(d);
             w.food = .eggs;
             w.food_cell = @intCast(nest.cell);
             w.raid = nest.id;
-        }
+        } else return fishFrom(b, h.index);
     } else {
         const cx = g.cellOf(d.x);
         const cz = g.cellOf(d.z);
@@ -361,12 +370,47 @@ pub fn feed(s: *Sim, h: Handle) !bool {
     d.state = if (yaw == null or behavior.facing(d.heading, yaw.?)) DS.DS_EAT else DS.DS_IDLE;
     return true;
 }
+
+/// Where it can eat: the ground it stands on, or for an ambusher its water
+/// and both banks as well.
+fn mealRegion(b: *const Batch, i: usize) i32 {
+    const d = b.kernel.dinoRow(i);
+    return if (lurker.ambusher(b, i)) hunting.any else an.Ground.now().regionOf(d.x, d.z);
+}
+
+/// Whether there is fish to snap at where the played animal swims. Fish
+/// only take the edge off its hunger.
+fn fishFrom(b: *Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    const w = &b.plans[i].wild;
+    if (!lurker.ambusher(b, i) or !lurker.inWater(d) or d.hunger <= lurker.fish_fills) return false;
+    w.manual = .{ .action = .fish, .remaining = fishing };
+    d.state = DS.DS_IDLE;
+    return true;
+}
+
+fn landFish(b: *Batch, i: usize) !void {
+    const p = &b.plans[i];
+    const d = b.kernel.dinoRow(i);
+    if (!lurker.inWater(d)) return;
+    const m = &park.world.get().map;
+    const at = m.cellOf(d.x, d.z);
+    const tick = park.world.get().tick;
+    var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), tick, 0x66697368);
+    const daily = p.food_kg * (0.25 + 0.75 * d.growth);
+    const got = try fishery.take(b, @intCast(m.index(at.x, at.z)), daily * 0.3, &rng);
+    if (got <= 0) return;
+    d.hunger = @max(@min(d.hunger, lurker.fish_fills), d.hunger - got / (daily * d.meal));
+    p.wild.water.catch_tick = tick;
+    p.wild.water.catch_kg = got;
+}
+
 pub fn feedStock(s: *Sim, n: u32) !bool {
     const i = try takeStock(s, n);
     const b = &s.population.?.herd;
     const a = b.kernel.stockRow(i);
     const action = &b.stock.social[i].manual;
-    if (action.action == .strike or action.action == .eat or action.dx != 0 or action.dz != 0 or a.hunger < 0.001) return false;
+    if (action.action != .none and action.action != .drink or action.dx != 0 or action.dz != 0 or a.hunger < 0.001) return false;
     const g = an.Ground.now();
     const cx = g.cellOf(a.x);
     const cz = g.cellOf(a.z);
@@ -397,6 +441,14 @@ pub fn strike(s: *Sim, h: Handle, dx: f64, dz: f64) !bool {
     const d = b.kernel.dinoRow(h.index);
     const p = &b.plans[h.index];
     if (p.wild.manual.action == .rest) return false;
+    // From the water it lunges. A second press lets go of what it holds.
+    if (p.wild.manual.action == .grip) {
+        var turn = behavior.Turn{ .batch = b };
+        try lurker.letGo(&turn, h.index);
+        lurker.finish(b, h.index);
+        return true;
+    }
+    if (lurker.inWater(d) and lurker.ambusher(b, h.index)) return lurker.spring(b, h.index, dx, dz);
     if (!strike_move.start(&p.wild.manual, dx, dz, d.heading, strike_move.period(b, h.index))) return false;
     p.route.clear();
     hunting.forget(d);
@@ -502,10 +554,10 @@ fn actionHeading(b: *Batch, i: usize, action: @FieldType(Manual, "action")) ?f64
                 const at = m.cellCenter(@rem(cell, m.n), @divTrunc(cell, m.n));
                 return if (an.hyp(at.x - d.x, at.z - d.z) > 0.1) std.math.atan2(at.x - d.x, at.z - d.z) else null;
             }
-            const meal = hunting.current(b, d, an.Ground.now().regionOf(d.x, d.z)) orelse return null;
+            const meal = hunting.current(b, d, mealRegion(b, i)) orelse return null;
             return if (meal.distance(d) > 0.1) std.math.atan2(meal.x - d.x, meal.z - d.z) else null;
         },
-        .none, .strike, .rest => return null,
+        .none, .strike, .rest, .lunge, .grip, .held, .fish => return null,
     }
 }
 
@@ -540,6 +592,14 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
         d.lease = 0;
         return;
     }
+    lurker.playedTick(b, i, dt);
+    switch (a.action) {
+        .lunge, .grip => {
+            d.lease = 0;
+            return if (a.action == .lunge) lurker.lunge(b, i, dt) else lurker.playedHold(b, i, dt);
+        },
+        else => {},
+    }
     if (p.fatigue >= 1 and a.action == .none and tired.canLie(d, p)) lieDown(d, p);
     const near = approach(b, i, a.action, dt);
     if (a.action == .drink or a.action == .eat) {
@@ -573,11 +633,13 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
                     if (a.remaining <= 1e-8) herd.swallowEgg(b, i, nest);
                 } else a.remaining = 0;
             } else if (d.has(sp.CARNIVORE)) {
-                if (hunting.current(b, d, g.regionOf(d.x, d.z))) |meal| {
+                if (hunting.current(b, d, mealRegion(b, i))) |meal| {
                     if (meal.mealGap(b, d) == null or meal.eat(b, d, p, dt)) a.remaining = 0;
                 } else a.remaining = 0;
             } else if (!try plants.eat(b, d, p, dt)) a.remaining = 0;
         },
+        .fish => if (a.remaining <= 1e-8) try landFish(b, i),
+        .lunge, .grip, .held => {},
         .strike => {
             // A tail swings beside and behind. The body does not turn to the aim.
             if (!strike_move.weapon(b, i).behind()) {
@@ -632,7 +694,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
     const before = manual.remaining;
     manual.remaining = tm.down(before, dt);
     const head: f64 = switch (manual.action) {
-        .none => 0,
+        .none, .lunge, .grip, .held, .fish => 0,
         .drink => 0.88 + 0.05 * @sin(manual.remaining * 14),
         .eat => 0.82 + 0.13 * @sin(manual.remaining * 11),
         .strike => if (a.kind == sp.PIG) @max(0, goreHead(manual.remaining)) else 0,
@@ -640,7 +702,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
     };
     a.head += std.math.clamp(head - a.head, -3 * dt, 3 * dt);
     switch (manual.action) {
-        .none => {},
+        .none, .lunge, .grip, .held, .fish => {},
         .rest => unreachable,
         .drink => if (manual.remaining <= 1e-8 and fresh(a.x, a.z)) {
             a.thirst = 0;
@@ -673,7 +735,7 @@ pub fn needs(b: *Batch, dt: f64) !void {
         if (live == 0) continue;
         const d = k.dinoRow(i);
         if (bits(d) & controlled == 0 or d.has(sp.DEAD)) continue;
-        d.hunger = @min(1, d.hunger + days / @max(0.01, d.meal));
+        d.hunger = @min(1, d.hunger + days / @max(0.01, d.meal) * lurker.appetite(b, i));
         d.thirst = @min(1, d.thirst + dt * d.thirst_rate);
         if (d.hunger >= 1) d.health -= dt / d.starve;
         if (d.thirst >= 1) d.health -= dt / 90;

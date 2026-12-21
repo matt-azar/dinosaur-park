@@ -165,7 +165,10 @@ pub const StockWeapon = struct {
 };
 
 pub const Manual = struct {
-    action: enum(u8) { none, eat, drink, strike, rest } = .none,
+    /// `lunge`, `grip`, `held` and `fish`: the ambush from the water
+    /// (`wildlife/lurker.zig`). A gripped animal of either kind is `held`.
+    /// Saves store the index, so new actions go at the end.
+    action: enum(u8) { none, eat, drink, strike, rest, lunge, grip, held, fish } = .none,
     remaining: f64 = 0,
     dx: f64 = 0,
     dz: f64 = 0,
@@ -430,6 +433,9 @@ pub const State = struct {
     traveler: @import("hunting_owner.zig").Traveler = .{},
     tracks: ?*@import("animal_tracks.zig").State = null,
     lightning: bool = false,
+    /// The player's animal is told to lie low in the water. Set from the
+    /// saved input before each step (`wildlife.prepare`).
+    submerge: bool = false,
     day: u64 = 1,
     day_fraction: f64 = 0,
     storm: bool = false,

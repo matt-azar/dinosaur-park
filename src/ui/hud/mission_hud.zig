@@ -258,6 +258,11 @@ pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
     };
     // Above every prompt a flyer on the ground can have.
     try sense(c, s, box, row);
+    if (@import("../../presentation/animal_play.zig").current(s)) |view| if (view.input.action == .grip) {
+        const line: Text = if (view.drags) "Hold it under until it drowns" else "Back into the water with it";
+        try c.text(box.x + 2, box.y - row, line, 12, warm);
+        return;
+    };
     if (!played.canFly(s) and !played.flying(s)) return;
     var keys: [64]u8 = undefined;
     const up = c.ui.settings.label(.climb);

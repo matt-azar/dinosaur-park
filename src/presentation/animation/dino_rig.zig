@@ -14,6 +14,7 @@ const geo = @import("../rendering/mesh.zig");
 const math = @import("dino_math.zig");
 const motion = @import("dino_motion.zig");
 const Lie = @import("dino_rest.zig").Lie;
+const grapple = @import("dino_grapple.zig");
 const Vec = data.Vec;
 const Joint = math.Joint;
 const Quat = shared.Quat;
@@ -61,7 +62,7 @@ pub fn sizeOf(d: *const Dino, growth: @import("../../game/dinosaurs/dinos.zig").
 
 // First six values in DinoModel.Hunt order, as required by pose.Input.
 // The last three are the herbivores' strikes (Weapon), drawn by pose.layer.
-pub const Action = enum(u8) { idle, stalk, rush, bite, kill, feed, eat, drink, watch, investigate, sleep, swim, dead, kick, gore, tail_swing, sniff };
+pub const Action = enum(u8) { idle, stalk, rush, bite, kill, feed, eat, drink, watch, investigate, sleep, swim, dead, kick, gore, tail_swing, sniff, lunge, grip, held, snap, gulp };
 
 pub const Input = struct {
     dt: f64 = 0, // game seconds since the previous drawn pose
@@ -112,7 +113,7 @@ pub const Input = struct {
         return .{ a.power, a.side };
     }
 
-    fn floor(self: Input, x: f64, z: f64) f32 {
+    pub fn floor(self: Input, x: f64, z: f64) f32 {
         return if (self.map) |m| @floatCast(m.roadY(x, z)) else self.position[1];
     }
 
@@ -160,6 +161,8 @@ pub const Input = struct {
         if (d.has(park.spatial.DEAD)) return .dead;
         if (d.has(park.spatial.CARRIED)) return .sleep;
         const action: Behavior = @fromBackingInt(@intFromFloat(d.state));
+        // The ambush from the water, the hunter's side and the prey's.
+        if (self.plan) |p| if (grapple.of(p, d, self.afloat)) |move| return move;
         // Swimming across deep water on its way, whatever it is about.
         if (self.afloat) switch (action) {
             .fish, .swim, .return_bank, .ambush, .sleep, .doze, .bask, .wallow => {},
@@ -182,7 +185,7 @@ pub const Input = struct {
             .fish => if (self.afloat) .swim else .drink,
             // The route and the lunge both include a stretch on the bank.
             .swim, .return_bank => if (self.afloat) .swim else .idle,
-            .ambush => if (self.afloat) .swim else .rush,
+            .ambush => .lunge,
             .spar => .stalk,
             .watch => .watch,
             .investigate => .investigate,
@@ -742,7 +745,7 @@ pub const Rig = struct {
             .grazing = if (fishing or locked or (action == .eat and !browse) or action == .drink or action == .feed) 1 else 0,
             .look_yaw = look[0],
             .sleeping = if (sleep) 1 else 0,
-            .attention = switch (action) {
+            .attention = if (in.afloat and grapple.covers(action)) 4 else switch (action) {
                 .watch, .stalk => 1,
                 .investigate => 2,
                 .eat => if (browse) 3 else 0,
@@ -782,7 +785,7 @@ pub const Rig = struct {
             .wary = if (action == .watch) in.wary() else 0,
         });
         var swim: motion.Swim = .{};
-        if (action == .swim) {
+        if (action == .swim or (in.afloat and grapple.covers(action))) {
             const depth = if (in.map) |m| (m.water_level - in.position[1]) / (in.size * self.hip) else 1;
             // The distance clock continues through the shallows. Its
             // filtered pace smooths the last short step at each waypoint.
@@ -823,6 +826,7 @@ pub const Rig = struct {
         }
         p.jaw_open -= self.profile.ajar;
         const reach = self.strikePose(state, in, action, &p, dt);
+        grapple.apply(state, in, action, &p, dt + settle);
         bend(state, in, &p, dt + settle);
 
         @memcpy(joints, self.local);
@@ -932,7 +936,7 @@ pub const Rig = struct {
             }
             state.strike_t = at;
             state.strike_w = 1;
-        } else state.strike_w = @max(0, state.strike_w - dt * 6);
+        } else if (!grapple.covers(state.strike)) state.strike_w = @max(0, state.strike_w - dt * 6);
         if (state.strike_w <= 0) return .{};
         const move = moveOf(state.strike) orelse return .{};
         return pose.layer(p, move, state.strike_t, state.strike_w, state.strike_side, self.hip, self.legs.len == 2);
@@ -968,7 +972,16 @@ pub const Rig = struct {
     fn finish(self: *const Rig, state: *State, in: Input, joints: []const Joint, out: []data.Mat4) void {
         const jaw = joints[@intCast(self.tracks.bones[4])].point(self.profile.bill);
         state.jaw = geo.local(in.position, @floatCast(in.heading), geo.mul(jaw, @floatCast(in.size)));
-        for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = j.skin(bone.inverse_bind);
+        const angle: f32 = @floatCast(grapple.roll(state, in, self.hip));
+        if (angle == 0) {
+            for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = j.skin(bone.inverse_bind);
+            return;
+        }
+        // Turned over whole, about the line of its back.
+        const axis = joints[0].position;
+        const pivot = Joint{ .position = axis, .rotation = .{ 0, 0, @sin(angle * 0.5), @cos(angle * 0.5) } };
+        for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m|
+            m.* = pivot.child(.{ .position = geo.sub(j.position, axis), .rotation = j.rotation }).skin(bone.inverse_bind);
     }
 
     fn bend(state: *State, in: Input, p: *const pose.Pose, dt: f64) void {
@@ -1336,8 +1349,8 @@ test "dinosaur rigs take signed speed and hunting stages from the live row" {
     try t.expectEqual(Action.idle, input.activity(&state, 1));
     try t.expectEqual(Action.swim, wet.activity(&state, 1));
     d.state = @backingInt(Behavior.ambush);
-    try t.expectEqual(Action.rush, input.activity(&state, 1));
-    try t.expectEqual(Action.swim, wet.activity(&state, 1));
+    try t.expectEqual(Action.lunge, input.activity(&state, 1));
+    try t.expectEqual(Action.lunge, wet.activity(&state, 1));
 }
 
 test "dinosaur rigs match the catalog and hunter roster" {

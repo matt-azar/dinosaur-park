@@ -106,6 +106,7 @@ pub const Id = enum(u8) {
     pack_lookout,
     pack_snare,
     inspect,
+    sink,
 };
 pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .pause = .{ .title = "Pause", .scope = park, .defaults = .{ ' ', 0, 0 } },
@@ -189,6 +190,7 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .pack_lookout = .{ .title = "Pack lookout", .scope = pack, .defaults = .{ '7', 0, 0 } },
     .pack_snare = .{ .title = "Pack snare", .scope = pack, .defaults = .{ '8', 0, 0 } },
     .inspect = .{ .title = "Inspect or mate (as an animal)", .scope = beast, .defaults = .{ 'e', 0, 0 } },
+    .sink = .{ .title = "Sink or rise (as a Deinosuchus)", .scope = beast, .defaults = .{ 'c', shift, 0 } },
 });
 
 /// Shared by the settings page, shortcut hints and input validation.
@@ -241,7 +243,7 @@ pub const Section = enum {
             .helicopter => scope & fly != 0,
             .reserve => scope & (wild | aim | pack) != 0 and id != .slot_4 and id != .bite,
             .missions => switch (id) {
-                .slot_4, .bite, .inspect, .eat, .use, .sip, .run, .view => true,
+                .slot_4, .bite, .inspect, .sink, .eat, .use, .sip, .run, .view => true,
                 else => false,
             },
         };

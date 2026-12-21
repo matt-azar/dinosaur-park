@@ -597,7 +597,7 @@ pub const Ground = struct {
     pub inline fn standY(self: Ground, x: f64, z: f64) f64 {
         const y = self.m.roadY(x, z);
         if (!self.wet.swims or !self.m.isWater(self.cellOf(x), self.cellOf(z))) return y;
-        return @max(y, self.m.water_level - self.wet.float);
+        return @max(y - self.wet.sag, self.m.water_level - self.wet.float);
     }
 
     pub inline fn now() Ground {
@@ -1230,7 +1230,7 @@ pub const Animals = struct {
 
     // --- Livestock: what each does every tick ---
 
-    fn alarm(a: *Stock, x: f64, z: f64, time: f64, hops: f64) void {
+    pub fn alarm(a: *Stock, x: f64, z: f64, time: f64, hops: f64) void {
         a.threat_x = x;
         a.threat_z = z;
         a.put(SF.SF_THREAT, true);
@@ -2654,7 +2654,8 @@ pub const Animals = struct {
             } else {
                 // A dinosaur the player runs is a little faster than its
                 // own top speed (Matt, 2026-12-20).
-                const top = if (bits(d.dflags) & DF.DF_CONTROLLED != 0) d.run * PLAYED_RUN else d.run;
+                const top = (if (bits(d.dflags) & DF.DF_CONTROLLED != 0) d.run * PLAYED_RUN else d.run) *
+                    (if (g.wet.ashore < 1 and !g.m.isWater(g.cellOf(d.x), g.cellOf(d.z))) g.wet.ashore else 1);
                 want = if (run and bits(d.dflags) & DF.DF_WINDED == 0) top else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
                 want *= lerp(0.6, 1.0, d.growth) * (if (bits(d.dflags) & DF.DF_SICK != 0) @as(f64, 0.6) else 1.0) * self.vigorOf(d);
                 if (d.stagger > 0.0) want *= 1.0 - t.Dinosaur_STAGGER_SLOW * clamp(d.stagger / 0.4, 0.0, 1.0);

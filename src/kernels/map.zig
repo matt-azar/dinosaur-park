@@ -344,10 +344,14 @@ pub const Wet = struct {
     swims: bool = false,
     /// How far below the surface a swimmer's body rides, meters.
     float: f64 = 0,
+    /// How far a swimmer lying on the bottom is below the bed's level.
+    sag: f64 = 0,
     /// The only region whose dry cells a route may step on (-1: any). An
     /// animal that crosses water stays in its own exhibit: water joins no
     /// two regions.
     region: i32 = -1,
+    /// The share of its run it keeps on dry land.
+    ashore: f64 = 1,
 
     pub inline fn any(w: Wet) bool {
         return w.wade > 0 or w.swims;

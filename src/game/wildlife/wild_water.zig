@@ -14,9 +14,9 @@ const an = park.animals;
 const DS = an.DS;
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Plan = @import("../dinosaurs/dinos.zig").Plan;
-const Water = @import("../dinosaurs/ecology.zig").Water;
+const lurker = @import("lurker.zig");
 
-fn size(p: *const Plan, d: *const an.Dino) f64 {
+pub fn size(p: *const Plan, d: *const an.Dino) f64 {
     return p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
 }
 // Rest heights of the head joint in the twelve shipped models. The depth
@@ -58,7 +58,9 @@ pub fn crossing(b: *const Batch, id: usize) park.map.Wet {
     return .{
         .wade = 0.8 * head(p, d),
         .swims = def.aquatic,
-        .float = def.float * size(p, d),
+        .float = lurker.depth(b, id),
+        .sag = lurker.sag(b, id),
+        .ashore = lurker.ashore(b, id),
         .region = region: {
             const m = &park.world.get().map;
             const c = m.cellOf(d.x, d.z);
@@ -506,7 +508,7 @@ pub fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrive
     const made = sweep(self, tx, tz, step, dt);
     d.speed = step * made / @max(dt, 0.0001);
     const species = self.turn.batch.ecology.species;
-    const under = if (p.wild.water.wading) 0.8 * head(p, d) else if (species.len > 0) species[p.wild.species].float * size(p, d) else 0;
+    const under = if (p.wild.water.wading) 0.8 * head(p, d) else if (species.len > 0) lurker.depth(self.turn.batch, self.id) else 0;
     d.y = @max(g.roadY(d.x, d.z), m.water_level - under);
     if (made < 1) return .blocked;
     return if (step >= dist) .arrived else .progress;
@@ -528,7 +530,9 @@ pub fn clearStrike(d: *const an.Dino, x: f64, z: f64) bool {
     return true;
 }
 
-fn lunge(self: *Routine, dt: f64) void {
+/// The surge at prey on the bank, one step at a time. Prey it can hold it
+/// follows until its jaws reach (`lurker.seize`). It bites the rest.
+pub fn lunge(self: *Routine, dt: f64) !void {
     const p = self.plan;
     const d = self.d;
     const b = self.turn.batch;
@@ -542,14 +546,22 @@ fn lunge(self: *Routine, dt: f64) void {
             const speed = 1.6 * d.run * (0.6 + 0.4 * d.growth);
             const moved = stride(self, prey.x, prey.z, speed, dt);
             const landed = g.regionOf(d.x, d.z) == region;
-            if (!landed and moved == .progress) return;
+            const grips = lurker.fits(b, self.id);
+            if (grips) {
+                const gap = prey.distance(d) - lurker.grasp(b, self.id);
+                if (gap > 0.5 and moved != .blocked and p.timer < 3.3) return;
+                if (gap < 2.5 and clearStrike(d, prey.x, prey.z) and lurker.seize(b, self.id, p.attack * (0.4 + 0.6 * d.growth) * 0.6)) {
+                    if (landed) w.cooldown = 16;
+                    return;
+                }
+            } else if (!landed and moved == .progress) return;
             const touch = prey.distance(d) < 3.4 * size(p, d) + 4 + 1.5 * prey.bulk and clearStrike(d, prey.x, prey.z);
             const killed = if (!touch) false else if (prey.kind == .quarry)
                 @import("../dinosaurs/dino_damage.zig").hurt(b, prey.row, p.attack * (0.4 + 0.6 * d.growth) * 2.5, self.id)
             else
                 prey.bite(b, d, p, 2.5);
             if (killed and prey.kind != .quarry) {
-                self.turn.stats.kills += 1;
+                b.ecology.kills += 1;
                 p.wild.kills +|= 1;
             }
             if (landed) {
@@ -618,7 +630,7 @@ pub fn live(self: *Routine, dt: f64) !bool {
         return true;
     }
     if (state(d) == .ambush) {
-        lunge(self, dt);
+        try lunge(self, dt);
         return true;
     }
     if (state(d) == .to_swim) {
@@ -640,11 +652,23 @@ pub fn live(self: *Routine, dt: f64) !bool {
         return true;
     }
     d.speed = 0;
+    // Waiting still, it sinks out of sight.
+    if (m.isWater(here.x, here.z)) d.y = if (b.ecology.species.len > 0 and !w.wading)
+        lurker.rest(b, self.id)
+    else
+        @max(self.g.roadY(d.x, d.z), m.water_level - (if (w.wading) 0.8 * head(p, d) else 0));
     if (state(d) == .return_bank or !m.isWater(here.x, here.z)) {
         stop(self);
         return true;
     }
     if (state(d) == .fish) {
+        // Prey it pulled under comes before any fish.
+        if (hunting.current(b, d, hunting.any)) |carcass| {
+            if (carcass.mealGap(b, d) != null and !carcass.eat(b, d, p, dt)) return true;
+            hunting.forget(d);
+            try leave(self);
+            return true;
+        }
         if (!try clock(self, dt, @intCast(m.index(here.x, here.z)), true)) try leave(self);
         return true;
     }

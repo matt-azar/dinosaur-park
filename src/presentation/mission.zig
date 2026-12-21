@@ -62,7 +62,13 @@ pub const Controls = struct {
                 return;
             },
             error.MissionRestricted => return,
-            error.AnimalBusy, error.AnimalUnavailable, error.PlayableAnimalRequired, error.NoMate, error.NotReadyToMate => return,
+            error.AnimalUnavailable, error.PlayableAnimalRequired, error.NoMate, error.NotReadyToMate => return,
+            error.AnimalBusy => {
+                if (action != .interact or !animal.breathless(s)) return;
+                ui.message("Catching its breath");
+                ui.remaining = 1.6;
+                return;
+            },
             error.TooHighToSwoop, error.NothingToSwoopOn => {
                 ui.message(if (err == error.TooHighToSwoop) "Fly lower to swoop" else "Nothing to grab ahead");
                 ui.remaining = 1.6;
@@ -109,11 +115,29 @@ pub const Controls = struct {
             const p = &s.population.?.herd;
             const i = t.dinosaur.index;
             if (@import("../game/dinosaurs/herd.zig").eatsEggs(p, i)) return "Move closer to a carcass or another species' nest";
+            if (v.sunk != null) return "Fish won't fill it. Lunge at prey on the bank.";
             return if (p.kernel.dinoRow(i).has(park.spatial.CARNIVORE)) "Move closer to a carcass" else "Nothing to eat here. Find grass or trees.";
         }
         return if (v.water) "Go ashore to eat" else "Bare ground. Find fresh grass.";
     }
 };
+
+/// Sinks a played Deinosuchus out of sight, or brings it up. The key writes
+/// the role's stance as the mouse writes its look, and every steering
+/// command carries it on.
+pub fn sink(s: *Simulation, ui: *Ui) void {
+    const v = animal.current(s) orelse return;
+    if (!v.lurks) return;
+    const view = played.inputOf(s);
+    if (view.stance == .crouch) {
+        view.stance = .stand;
+        return;
+    }
+    view.stance = .crouch;
+    if (v.sunk != null) return;
+    ui.message("Swim into deep water to sink");
+    ui.remaining = 1.6;
+}
 
 /// A mission keeps its own commands. A park or reserve takeover sends the
 /// same acts through the owner's animal.

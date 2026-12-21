@@ -344,9 +344,10 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
     const last = w.water.catch_tick;
     const caught = w.water.catch_kg > 0 and last <= s.time.tick and s.time.tick - last < 18;
     if (!mesh.effects and !caught) return;
-    if (!caught and state != .drink and state != .spar and state != .wallow and !@import("../game/wildlife/wild_water.zig").moving(d)) return;
     if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) return;
     const m = &park.world.get().map;
+    const swims = @import("wild_pose.zig").afloat(d, w.water.wading, m.water_level - base[1]);
+    if (!caught and !swims and state != .drink and state != .spar and state != .wallow and !@import("../game/wildlife/wild_water.zig").moving(d)) return;
     const species = &s.catalog.?.data().species[w.species];
     const ratio = f(p.growth.build * (0.4 + 0.6 * d.growth));
     const size = f(p.growth.scale) * ratio;
@@ -367,6 +368,13 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
         return;
     }
     const offset = @mod(d.number * 0.378, 0.55);
+    if (wet and (w.manual.action == .grip or w.manual.action == .lunge or w.manual.action == .held or state == .ambush)) {
+        // The rush out of the water, or the thrashing of the two of them.
+        const beat: f64 = if (w.manual.action == .lunge or state == .ambush) 0.3 else 0.44;
+        const spot = if (w.manual.action == .grip) geo.mul(geo.add(base, jaw), 0.5) else base;
+        for ([_]f64{ 0, 0.5 }) |half| try spray(mesh, spot, f(@mod(seconds + offset + half * beat, 0.8)), bulk * 1.25, false);
+        return;
+    }
     if (state == .wallow) {
         const age = f(@mod(seconds + offset, 1.31));
         const splash = p.routine.focus;
@@ -394,9 +402,11 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
     } else if (wet and @abs(d.speed) > 0.3) {
         const age = f(@mod(seconds + offset, 0.55));
         const pos = geo.local(base, yaw, .{ 0, 0, -age * @min(3.5, f(d.speed)) });
-        if (@import("wild_pose.zig").afloat(d, w.water.wading, m.water_level - base[1])) {
+        if (swims) {
             const along = f(d.x - d.px) * @sin(yaw) + f(d.z - d.pz) * @cos(yaw);
-            try bowWake(mesh, base, yaw, bulk, if (along < 0) -f(@abs(d.speed)) else f(@abs(d.speed)), seconds + offset);
+            // One that lies low leaves less of one.
+            const calm: f32 = 1 - 0.55 * f(@import("../game/wildlife/lurker.zig").sunk(b, i));
+            try bowWake(mesh, base, yaw, bulk * calm, if (along < 0) -f(@abs(d.speed)) else f(@abs(d.speed)), seconds + offset);
         } else {
             try spray(mesh, pos, age, bulk * 0.6, false);
         }

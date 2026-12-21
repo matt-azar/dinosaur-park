@@ -17,6 +17,7 @@ const Batch = @import("dinos.zig").DinoBatch;
 const ai = @import("behavior.zig");
 const hunting = @import("hunting.zig");
 const damage = @import("dino_damage.zig");
+const lurker = @import("../wildlife/lurker.zig");
 const stock_food = @import("../wildlife/stock_routine.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -64,7 +65,7 @@ pub fn afloat(d: *const an.Dino) bool {
     if (m.n <= 0) return false;
     const c = m.cellOf(d.x, d.z);
     if (!m.inBounds(c.x, c.z) or !m.isWater(c.x, c.z) or m.isBridge(c.x, c.z)) return false;
-    return d.y > m.roadY(d.x, d.z) + 0.05;
+    return @abs(d.y - m.roadY(d.x, d.z)) > 0.05;
 }
 
 pub fn stockWeapon(a: *const an.Stock) Weapon {
@@ -92,7 +93,7 @@ pub fn strength(b: *const Batch, i: usize) f64 {
 }
 
 pub fn start(a: *Manual, dx: f64, dz: f64, heading: f64, length: f64) bool {
-    if (a.action == .strike) return false;
+    if (a.action == .strike or a.action == .lunge or a.action == .grip or a.action == .held) return false;
     const l = an.hyp(dx, dz);
     a.* = .{ .action = .strike, .remaining = length, .dx = if (l > 1e-7) dx / l else @sin(heading), .dz = if (l > 1e-7) dz / l else @cos(heading) };
     return true;
@@ -205,6 +206,8 @@ pub fn aim(b: *const Batch, row: usize, stock: bool, dx: f64, dz: f64, heading: 
 /// A blow already under way keeps the aim it started with.
 pub fn marked(b: *const Batch, row: usize, stock: bool, manual: Manual, yaw: f64) ?sp.Entry {
     const k = b.kernel;
+    // From the water it is the animal a lunge would take.
+    if (!stock and lurker.poised(b, row)) return if (manual.action == .none) lurker.aimed(b, row, @sin(yaw), @cos(yaw)) else null;
     const x = if (stock) k.stockRow(row).x else k.dinoRow(row).x;
     const z = if (stock) k.stockRow(row).z else k.dinoRow(row).z;
     const heading = if (stock) k.stockRow(row).heading else k.dinoRow(row).heading;
@@ -213,7 +216,7 @@ pub fn marked(b: *const Batch, row: usize, stock: bool, manual: Manual, yaw: f64
 }
 
 /// An entry whose row is still the live animal the index saw.
-fn fresh(k: *an.Animals, entry: sp.Entry) bool {
+pub fn fresh(k: *an.Animals, entry: sp.Entry) bool {
     const i = entry.row();
     if (entry.kind() == sp.DINO) return i < k.d_live.len and k.d_live[i] != 0 and !k.dinoRow(i).has(sp.DEAD | sp.CARRIED | sp.GONE);
     return i < k.s_live.len and k.s_live[i] != 0 and !k.stockRow(i).has(SF.SF_DEAD | SF.SF_GONE);
@@ -286,14 +289,15 @@ pub fn played(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64
     const d = k.dinoRow(row);
     if (!weapon(b, row).behind() and an.hyp(hit.x - x, hit.z - z) > 0.1) ai.orient(g, d, std.math.atan2(hit.x - x, hit.z - z));
     const carnivore = d.has(sp.CARNIVORE);
-    const blow = strength(b, row) * (0.4 + 0.6 * d.growth) * length * 0.6;
+    const hold = length * 0.6 * lurker.footing(b, row);
+    const blow = strength(b, row) * (0.4 + 0.6 * d.growth) * hold;
     if (hit.kind() == sp.DINO) {
-        const killed = if (carnivore) damage.bite(b, row, i, length * 0.6) else damage.hurt(b, i, blow, row);
+        const killed = if (carnivore) damage.bite(b, row, i, hold) else damage.hurt(b, i, blow, row);
         if (!killed) try struck(b, hit, row, false, x, z);
         return;
     }
     const target = hunting.Target{ .row = i, .x = hit.x, .z = hit.z, .cell = 0, .kind = .alive, .fleeing = false };
-    const killed = if (carnivore) target.bite(b, d, &b.plans[row], length * 0.6) else hunting.harm(b, i, blow, null);
+    const killed = if (carnivore) target.bite(b, d, &b.plans[row], hold) else hunting.harm(b, i, blow, null);
     if (killed and carnivore) {
         b.ecology.kills += 1;
         b.plans[row].wild.kills +|= 1;
@@ -312,10 +316,15 @@ pub const stand_up = 0.5;
 /// played dinosaur (`herd.contest` keeps it up while the attacker stays
 /// near, up to 14 s), a blow of its own weapon against livestock. Any
 /// other dinosaur flees. A grown goat rears back. Other livestock bolt.
-pub fn struck(b: *Batch, hit: sp.Entry, attacker: usize, stock: bool, x: f64, z: f64) !void {
+fn struck(b: *Batch, hit: sp.Entry, attacker: usize, stock: bool, x: f64, z: f64) !void {
+    return answer(b, hit.row(), hit.kind() != sp.DINO, attacker, stock, x, z);
+}
+
+/// The same answer for the animal in row `i`, `prey_stock` for livestock.
+/// Prey an AI Deinosuchus had in its jaws only runs.
+pub fn answer(b: *Batch, i: usize, prey_stock: bool, attacker: usize, stock: bool, x: f64, z: f64) !void {
     const k = b.kernel;
-    const i = hit.row();
-    if (hit.kind() != sp.DINO) {
+    if (prey_stock) {
         const a = k.stockRow(i);
         if (a.has(SF.SF_CONTROLLED | SF.SF_DEAD | SF.SF_GONE)) return;
         if (a.kind == sp.GOAT and a.growth >= 1 and a.health >= 0.4) return provokeStock(b, i, x, z);
@@ -327,7 +336,8 @@ pub fn struck(b: *Batch, hit: sp.Entry, attacker: usize, stock: bool, x: f64, z:
     const p = &b.plans[i];
     if (@as(u32, @intFromFloat(d.dflags)) & controlled != 0 or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne) return;
     const mass = damage.bodyMass(b, i);
-    const fights = d.health >= 0.4 and !afloat(d) and (stock or mass >= stand_up * damage.bodyMass(b, attacker));
+    const human = stock or @as(u32, @intFromFloat(k.dinoRow(attacker).dflags)) & controlled != 0;
+    const fights = human and d.health >= 0.4 and !afloat(d) and (stock or mass >= stand_up * damage.bodyMass(b, attacker));
     if (fights and stock) {
         _ = start(&p.wild.manual, x - d.x, z - d.z, d.heading, period(b, i));
         return;
@@ -420,6 +430,7 @@ pub fn dinoTick(turn: *ai.Turn, row: usize, dt: f64) !void {
 pub fn stockTick(b: *Batch, row: usize, dt: f64) !void {
     const a = b.kernel.stockRow(row);
     const manual = &b.stock.social[row].manual;
+    if (manual.action == .held) return lurker.heldTick(b, row, true, dt);
     if (manual.action != .strike) return;
     if (a.has(SF.SF_DEAD | SF.SF_GONE) or @import("../wildlife/wild_flight.zig").aloft(b, row)) {
         manual.* = .{};

@@ -7,6 +7,7 @@ const clock = @import("../integration/clock.zig");
 const controls = @import("../game/dinosaurs/animal_control.zig");
 const eco = @import("../game/dinosaurs/ecology.zig");
 const strike = @import("../game/dinosaurs/strike.zig");
+const lurker = @import("../game/wildlife/lurker.zig");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 
 pub const View = struct {
@@ -21,6 +22,13 @@ pub const View = struct {
     weary: bool = false,
     asleep: bool = false,
     aloft: bool = false,
+    /// For an ambusher in the water: 0 floating high, 1 with only its eyes out.
+    sunk: ?f64 = null,
+    hidden: bool = false,
+    /// It hunts from the water, and whether it is told to lie low there.
+    lurks: bool = false,
+    low: bool = false,
+    drags: bool = false,
     roots: bool = false,
     fruit: bool = false,
     scavenging: bool = false,
@@ -39,7 +47,11 @@ pub const View = struct {
             .drink => "Drinking",
             .eat => if (v.roots) "Rooting" else if (v.fruit) "Picking fruit" else if (v.scavenging) "Scavenging" else "Eating",
             .rest => if (v.asleep) "Asleep" else "Getting up",
-            .none => if (v.calling) "Calling" else if (v.water) "Swimming" else if (v.weary) (if (v.aloft) "Tiring, glide or land" else "Weary") else "",
+            .lunge => "Lunging",
+            .grip => if (v.drags) "Dragging it under" else "Holding on",
+            .held => "Caught",
+            .fish => "Fishing",
+            .none => if (v.calling) "Calling" else if (v.sunk) |deep| (if (v.hidden) "Hidden" else if (deep > 0.6) "Making waves" else if (v.low) "Too shallow to hide" else "Swimming") else if (v.water) "Swimming" else if (v.weary) (if (v.aloft) "Tiring, glide or land" else "Weary") else "",
         };
     }
 
@@ -64,7 +76,7 @@ pub const View = struct {
                 const t = smooth(0, 1, 1 - (v.input.remaining - alpha * clock.TICK) / controls.rise_s);
                 height *= if (v.asleep) 1 - 0.6 * t else 0.4 + 0.6 * t;
             },
-            .none => {},
+            .none, .lunge, .grip, .held, .fish => {},
         };
         return geo.local(base, @floatCast(yaw), .{ 0, @floatCast(height), @floatCast(advance) });
     }
@@ -73,6 +85,14 @@ pub const View = struct {
 fn smooth(start: f64, end: f64, t: f64) f64 {
     const p = std.math.clamp((t - start) / (end - start), 0, 1);
     return p * p * (3 - 2 * p);
+}
+
+/// Whether a played lunger still recovers from its last lunge.
+pub fn breathless(s: *const Sim) bool {
+    const t = @import("../game/player/played_animal.zig").target(s) orelse return false;
+    if (t != .dinosaur) return false;
+    const w = &s.population.?.herd.plans[t.dinosaur.index].wild;
+    return w.water.rest > 0 and w.manual.action == .none;
 }
 
 pub fn current(s: *const Sim) ?View {
@@ -116,6 +136,12 @@ pub fn current(s: *const Sim) ?View {
         .aloft = p.wild.airborne,
         .weary = @import("../game/dinosaurs/rest.zig").isWinded(d),
         .calling = calling(s),
+        .water = lurker.ambusher(b, h.index) and lurker.inWater(d),
+        .lurks = lurker.ambusher(b, h.index),
+        .low = b.ecology.submerge,
+        .sunk = if (lurker.ambusher(b, h.index) and lurker.inWater(d)) lurker.sunk(b, h.index) else null,
+        .hidden = lurker.hidden(b, h.index),
+        .drags = lurker.inWater(d),
     };
 }
 

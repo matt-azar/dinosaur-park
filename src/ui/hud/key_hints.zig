@@ -9,9 +9,10 @@ const hud = @import("hud.zig");
 const Canvas = hud.Canvas;
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const played = @import("../../game/player/played_animal.zig");
+const lurker = @import("../../game/wildlife/lurker.zig");
 const Text = []const u8;
 
-pub const Role = enum { none, animal, livestock, egg, walk, reserve, drive, fly };
+pub const Role = enum { none, animal, lurker, livestock, egg, walk, reserve, drive, fly };
 
 /// How long a card stays, and how long it takes to slide in and out.
 pub const shown: f32 = 8;
@@ -41,7 +42,7 @@ pub const State = struct {
 pub fn role(w: *const Simulation) Role {
     if (played.target(w)) |t| return switch (t) {
         .egg => .egg,
-        .dinosaur => .animal,
+        .dinosaur => |h| if (lurker.ambusher(&w.population.?.herd, h.index)) .lurker else .animal,
         .stock => .livestock,
     };
     if (w.scenario.mission()) return .none;
@@ -73,6 +74,17 @@ const stock_rows = [_]Row{
 };
 // Livestock does not tire, and a mission leaves no time to sleep.
 const dinosaur_rows = stock_rows[0..4].* ++ [_]Row{one(.sleep, "Sleep")} ++ stock_rows[4..].*;
+// One that hunts from the water (`wildlife/lurker.zig`).
+const lurker_rows = [_]Row{
+    one(.sink, "Sink or rise"),
+    .{ .keys = &.{.bite}, .text = "Lunge, bite or let go", .click = true },
+    one(.eat, "Eat or fish"),
+    one(.inspect, "Inspect"),
+    one(.run, "Swim fast or run"),
+    one(.sleep, "Sleep"),
+    one(.view, "Change view"),
+    one(.walk_mode, "Return to overview"),
+};
 // A click rocks the egg too.
 const egg_rows = [_]Row{
     .{ .keys = move, .text = "Rock or hatch" },
@@ -118,6 +130,7 @@ pub fn rows(r: Role, mission: bool) []const Row {
     return switch (r) {
         .none => &.{},
         .animal, .livestock => if (mission) stock_rows[0 .. stock_rows.len - 1] else if (r == .animal) &dinosaur_rows else &stock_rows,
+        .lurker => if (mission) lurker_rows[0 .. lurker_rows.len - 1] else &lurker_rows,
         .egg => &egg_rows,
         .walk => &walk_rows,
         .reserve => &reserve_rows,

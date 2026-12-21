@@ -459,7 +459,10 @@ pub const Scene = struct {
                 if (!played.active(w)) return self.ownerKey(code);
                 self.walk.run = !self.walk.run;
             },
-            sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE => if (!played.active(w)) return self.ownerKey(code),
+            sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE => {
+                if (!played.active(w)) return self.ownerKey(code);
+                if (code == sdl.SDLK_C and !self.freePointer()) mission.sink(w, &self.ui);
+            },
             else => if (!self.freePointer()) try self.animal_keys.key(w, &self.ui, code),
         }
         return true;
@@ -3504,6 +3507,7 @@ pub const Scene = struct {
                 .pitch = view.pitch,
                 .ticks = 8,
                 .running = self.walk.run,
+                .stance = view.stance,
             }) catch |err| switch (err) {
                 // Asleep, sold or carried off: the next step hands it back.
                 error.AnimalUnavailable, error.PlayableAnimalRequired => return true,

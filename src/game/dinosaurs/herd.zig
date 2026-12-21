@@ -4,6 +4,7 @@ const std = @import("std");
 const park = @import("park");
 const tm = park.timers;
 const ai = @import("behavior.zig");
+const lurker = @import("../wildlife/lurker.zig");
 const Routine = ai.Routine;
 const companions = @import("companions.zig");
 const rivalry = @import("rivalry.zig");
@@ -141,21 +142,29 @@ pub fn fireGuards(b: *const @import("dinos.zig").DinoBatch, i: usize, lit: bool)
     return lit and b.kernel.dinoRow(i).hunger < 0.9 and !(b.kernel.env.dark and b.plans[i].wild.kind == .deinonychus);
 }
 
+/// How well an animal looks about, less with its head down. One on the
+/// watch already looks farther (`alert`).
+fn attention(r: *const Routine) f64 {
+    return switch (state(r.d)) {
+        .eat, .drink, .doze, .wallow, .bask, .spar => 0.7,
+        else => 1,
+    };
+}
+
 /// How clearly this animal notices a hunter (`senses.exposure`). `sight` is
 /// its sight radius now, `nose` the one its scent keeps at night.
-fn notice(r: *Routine, fi: usize, prowl: bool, sight: f64, nose: f64) f64 {
+/// `lurking` is what a played ambusher shows of itself (`lurker.seen`).
+fn notice(r: *Routine, fi: usize, prowl: bool, lurking: ?f64, sight: f64, nose: f64) f64 {
     const m = r.g.m;
     const hunter = r.turn.batch.kernel.dinoRow(fi);
     var seen: f64 = 1;
-    if (prowl) {
+    if (lurking) |share| {
+        seen = share * attention(r);
+    } else if (prowl) {
         seen = 0.6;
     } else if (hunter.has(sp.STALKING)) {
         seen = r.turn.batch.kernel.tune.Dinosaur_STALK_SEEN;
-        // One on the watch already looks farther (`alert`).
-        switch (state(r.d)) {
-            .eat, .drink, .doze, .wallow, .bask, .spar => seen *= 0.7,
-            else => {},
-        }
+        seen *= attention(r);
         if (r.turn.batch.plans[fi].wild.kind.profile().stalks) seen *= @import("stalking.zig").low_seen;
         if (hunter.speed < 0.05) seen *= still_seen;
         const c = m.cellOf(hunter.x, hunter.z);
@@ -167,7 +176,7 @@ fn notice(r: *Routine, fi: usize, prowl: bool, sight: f64, nose: f64) f64 {
         .eye = d.y + @import("../wildlife/wild_water.zig").head(r.plan, d),
         .z = d.z,
         .heading = d.heading,
-    }, an.hunterOf(hunter, @min(1, seen)), sight, nose);
+    }, lurker.shown(hunter, @min(1, seen)), sight, if (lurking) |share| nose * share else nose);
 }
 /// A stalker that freezes shows at this share of its creeping distance.
 const still_seen = 0.6;
@@ -267,10 +276,14 @@ fn alert(self: *Routine) !bool {
         // Godot 0.3.1 still flees a nearby patrol when thirsty. Nerve only
         // shortens the sight radius. A chase or nest raid stays a threat.
         const prowl = reserve and state(f) == .patrol and f.growth > 0.5;
-        const threat = raiding or prowl or state(f) == .hunt;
-        if (f.has(sp.DEAD | sp.CARRIED | sp.GONE) or other.wild.airborne or self.g.regionOf(f.x, f.z) != self.region) continue;
+        // A played Deinosuchus is a threat whenever it can be seen, from
+        // the water too (Matt, 2026-12-21).
+        const seen = lurker.seen(b, fi);
+        const afloat = seen != null and lurker.inWater(f);
+        const threat = raiding or prowl or state(f) == .hunt or seen != null;
+        if (f.has(sp.DEAD | sp.CARRIED | sp.GONE) or other.wild.airborne or (!afloat and self.g.regionOf(f.x, f.z) != self.region)) continue;
         const gap = distance(d, f);
-        if (ready and w.species != other.wild.species and state(f) != .sleep and gap < rush_gap) {
+        if (!afloat and ready and w.species != other.wild.species and state(f) != .sleep and gap < rush_gap) {
             const small = undersized(b, self.id, fi);
             if (brood.intruded(self, f.x, f.z, 0)) {
                 if (!brood.daunting(b, fi, self.id)) {
@@ -306,7 +319,7 @@ fn alert(self: *Routine) !bool {
             continue;
         }
         if (gap >= best) continue;
-        const level = notice(self, fi, prowl, radius, reach * nerve);
+        const level = notice(self, fi, prowl, seen, radius, reach * nerve);
         if (level < 1) {
             if (level >= hint_level) {
                 hint = fi;

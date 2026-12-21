@@ -196,7 +196,8 @@ fn swimming(d: *const park.animals.Dino) bool {
     if (m.n <= 0) return false;
     const c = m.cellOf(d.x, d.z);
     if (!m.inBounds(c.x, c.z) or !m.isWater(c.x, c.z) or m.isBridge(c.x, c.z)) return false;
-    return d.y > m.roadY(d.x, d.z) + 0.05;
+    // Or it lies on the bottom, lower than it stands (`lurker.sag`).
+    return @abs(d.y - m.roadY(d.x, d.z)) > 0.05;
 }
 
 test "a return stroke survives losing the fishing bank and stops on land" {

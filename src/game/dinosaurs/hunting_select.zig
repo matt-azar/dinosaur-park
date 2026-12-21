@@ -235,7 +235,7 @@ pub fn ambush(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, home: i32) ?Ta
 }
 
 pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target {
-    if (r < 0) return null;
+    if (r < 0 and r != hunting.any) return null;
     const k = b.kernel;
     const reserve = k.env.reserve;
     const desperate = d.hunger >= 0.85;

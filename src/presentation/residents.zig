@@ -479,9 +479,10 @@ fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, wh
 
 // Only played stock can enter open water. Keep the ground animation
 // at the edge and blend into a paddle over the 0.4 m flotation depth.
-pub fn stockSwim(a: *const park.animals.Stock, at: Vec) f32 {
+/// `held`: in a Deinosuchus's jaws, the only way one the AI keeps gets there.
+pub fn stockSwim(a: *const park.animals.Stock, at: Vec, held: bool) f32 {
     const sf = park.animals.SF;
-    if (!a.has(sf.SF_CONTROLLED) or a.has(sf.SF_DEAD | sf.SF_GONE)) return 0;
+    if ((!a.has(sf.SF_CONTROLLED) and !held) or a.has(sf.SF_DEAD | sf.SF_GONE)) return 0;
     const m = &park.world.get().map;
     const cell = m.cellOf(at[0], at[2]);
     if (!m.inBounds(cell.x, cell.z) or !m.isWater(cell.x, cell.z) or m.isBridge(cell.x, cell.z)) return 0;
@@ -500,16 +501,16 @@ test "a controlled pig paddles at swimming depth and lands before the dry bank" 
     m.water_level = 0;
     var a = park.animals.defaultStock();
     const at: Vec = .{ 0.5, -0.4, 0.5 };
-    try t.expectEqual(0, stockSwim(&a, at));
+    try t.expectEqual(0, stockSwim(&a, at, false));
     a.put(park.animals.SF.SF_CONTROLLED, true);
-    try t.expectEqual(1, stockSwim(&a, at));
-    try t.expectApproxEqAbs(0.5, stockSwim(&a, .{ 0.5, -0.23, 0.5 }), 1e-5);
-    try t.expectEqual(0, stockSwim(&a, .{ 0.5, 0, 0.5 }));
+    try t.expectEqual(1, stockSwim(&a, at, false));
+    try t.expectApproxEqAbs(0.5, stockSwim(&a, .{ 0.5, -0.23, 0.5 }, false), 1e-5);
+    try t.expectEqual(0, stockSwim(&a, .{ 0.5, 0, 0.5 }, false));
     a.put(park.animals.SF.SF_DEAD, true);
-    try t.expectEqual(0, stockSwim(&a, at));
+    try t.expectEqual(0, stockSwim(&a, at, false));
     a.put(park.animals.SF.SF_DEAD, false);
     m.bridge[0] = park.map.BRIDGE_FOOT;
-    try t.expectEqual(0, stockSwim(&a, at));
+    try t.expectEqual(0, stockSwim(&a, at, false));
 }
 
 fn livestock(mesh: *Mesh, frame: Frame, a: *const park.animals.Stock, young: f64) !void {
@@ -521,7 +522,7 @@ fn livestock(mesh: *Mesh, frame: Frame, a: *const park.animals.Stock, young: f64
     const p = frame.animal(mesh, a, base, mix(std.math.clamp(f(young), 0.25, 1), 1, unit(f(a.growth))));
     const low = resting or a.has(sf.SF_HEAD_DOWN);
     const color: u32 = if (goat) (if (@mod(a.number, 3) == 1) 0x9b7955 else 0xd2c098) else 0x925f4d;
-    const swim = stockSwim(a, base);
+    const swim = stockSwim(a, base, false);
     const beat = frame.phase(6.48, a.number) + f(a.phase) * pi;
     const y = mix(if (resting) 0.22 else if (goat) 0.58 else 0.41, 0.39 + 0.018 * @cos(beat * 2), swim);
     const h = mix(if (low) 0.23 else if (goat) 0.84 else 0.43, 0.59, swim);

@@ -13,6 +13,8 @@ const SF = an.SF;
 const ST = an.ST;
 const RF = an.RF;
 const ACT = an.ACT;
+const water = @import("../wildlife/wild_water.zig");
+const lurker = @import("../wildlife/lurker.zig");
 const gone = 0.05; // Carcass.GONE, kg
 // Keep searches local on large maps. This covers a park exhibit and
 // matches the distance livestock will travel for water.
@@ -31,6 +33,7 @@ pub fn fallen(d: *an.Dino, p: *dinos.Plan) void {
     p.dead_s = 0;
     @import("../wildlife/wild_flight.zig").comeDown(d, p, true);
     p.impact.charge = 0;
+    p.wild.manual = .{};
     p.wild.foray = -1;
     if (!p.wild.airborne) p.wild.air = .{};
     p.wild.water.bank = -1;
@@ -74,7 +77,10 @@ pub const Target = struct {
         if (self.living()) return null;
         const width = if (self.kind == .dinosaur) b.kernel.dinoRow(self.row).girth else 0;
         const gap = @max(0, self.distance(d) - width);
-        if (gap >= 3 + d.girth or !Ground.now().clear(d.x, d.z, self.x, self.z)) return null;
+        // In the water a swimmer eats at the end of its snout.
+        const wet = lurker.inWater(d) or lurker.wetAt(self.x, self.z);
+        if (gap >= if (wet) @max(3 + d.girth, d.head_front + 2) else 3 + d.girth) return null;
+        if (if (wet) !water.clearStrike(d, self.x, self.z) else !Ground.now().clear(d.x, d.z, self.x, self.z)) return null;
         return gap;
     }
 
@@ -179,6 +185,10 @@ pub const Target = struct {
     }
 };
 
+/// For `lookup`: prey or carrion on any ground, in the water too. The
+/// caller checks that it can be reached.
+pub const any: i32 = -2;
+
 pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
     const k = batch.kernel;
     const g = Ground.now();
@@ -210,7 +220,9 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
         z = other.z;
     }
     const at = g.m.cellOf(x, z);
-    if (region < 0 or g.m.regionOf(at.x, at.z) != region) return null;
+    if (region == any) {
+        if (!g.m.inBounds(at.x, at.z)) return null;
+    } else if (region < 0 or g.m.regionOf(at.x, at.z) != region) return null;
     return .{ .row = row, .kind = kind, .x = x, .z = z, .cell = @intCast(g.m.index(at.x, at.z)), .fleeing = fleeing, .bulk = bulk };
 }
 
@@ -397,6 +409,7 @@ pub const Herd = struct {
         const dt = rec[@backingInt(an.Rec.R_T)];
         const k = self.batch.kernel;
         const a = k.stockRow(id);
+        if (self.batch.stock.social[id].manual.action == .held) return;
         if (flags & RF.RF_OFF_MAP != 0) {
             // The land herd cannot navigate water. A played pig can swim.
             if (a.has(SF.SF_CONTROLLED) and @import("animal_control.zig").swimming(a)) return;
