@@ -204,9 +204,11 @@ pub const Day = struct {
     }
 };
 
+/// Daily interest on the credit line: 0.1% a day (about 44% a year), so a
+/// loan for a second exhibit can pay. It was 1%, which no project repaid.
+/// Round a fractional dollar up once at close.
 pub fn interest(debt: u32) u32 {
-    // Optional standalone bank. Round a fractional dollar up once at close.
-    return (debt + 99) / 100;
+    return (debt + 999) / 1000;
 }
 
 pub const History = struct {
@@ -286,7 +288,8 @@ test "operating income excludes construction, borrowing, sales and refunds" {
     try t.expectError(error.AccountLimit, totals.check(.{ .category = .food, .amount = std.math.maxInt(u64) }));
     try t.expectEqual(0, interest(0));
     try t.expectEqual(1, interest(1));
-    try t.expectEqual(2, interest(101));
+    try t.expectEqual(1, interest(101));
+    try t.expectEqual(2, interest(1001));
 }
 
 test "a rolling history reconciles all 60 days with the current and lifetime books" {

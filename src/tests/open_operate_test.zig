@@ -2,6 +2,7 @@
 const std = @import("std");
 const t = std.testing;
 const park = @import("park");
+const rules = @import("content").rules;
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 const visits = @import("../game/visitors/visitor_records.zig");
 const books = @import("../game/visitors/visitor_books.zig");
@@ -649,7 +650,7 @@ test "open-operate soft guest cap and increasing billboard draw use the referenc
     const s = &p.sim;
     const data = s.catalog.?.data();
     for ([_]f64{ 199, 200, 201, 600, 1200 }, [_]f64{ 199, 200, 200.998005317384, 438.877861256859, 602.359478108525 }) |plain, eased| {
-        const d = arrival.scale(data, &s.economy.?.prices, 1, null, 1, .{ .attraction = (plain - 1.5) / 1.4 });
+        const d = arrival.scale(data, &s.economy.?.prices, 1, null, 1, .{ .attraction = (plain - rules.base_cap) / rules.cap_per_wow });
         try t.expectApproxEqAbs(eased, d.ease * d.plain, 0.0001);
     }
     var prior: f64 = 1;

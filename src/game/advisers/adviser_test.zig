@@ -237,10 +237,10 @@ test "research-story Dave recovers abbreviated prices and totals mixed purchases
     try t.expect(towers.target.kind == .none);
     const dinosaurs = try p.ask("How much for two trikes and three raptors?");
     try t.expectEqual(.paula, dinosaurs.role);
-    try contains(dinosaurs.answer.text(), "$44000");
+    try contains(dinosaurs.answer.text(), "$30000");
     try contains(dinosaurs.answer.text(), "$27000");
-    try contains(dinosaurs.answer.text(), "$71000");
-    try contains(dinosaurs.answer.text(), "$42877 short");
+    try contains(dinosaurs.answer.text(), "$57000");
+    try contains(dinosaurs.answer.text(), "$28877 short");
     try t.expect(dinosaurs.target.kind == .none);
     try t.expectEqual(28123, s.economy.?.cash);
     try contains((try p.ask("How much does it cost to move the maintenance workshop?")).answer.text(), "$1250");
@@ -280,7 +280,7 @@ test "research-story Dave distinguishes company, security, guest closure and eme
     var p = try Park.init();
     defer p.deinit();
     for ([_][2]Text{
-        .{ "How much does it cost to spay a triceratops?", "$1100" },
+        .{ "How much does it cost to spay a triceratops?", "$750" },
         .{ "How much food for 2 raptors?", "6 kg" },
         .{ "How much food is needed for 5 trikes?", "950 kg" },
         .{ "Can I keep trikes and raptors together?", "Keep them apart" },

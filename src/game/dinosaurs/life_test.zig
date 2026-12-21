@@ -538,7 +538,7 @@ test "herd life: a sold parent leaves permanent ancestry but no stale target, es
     const species = try hatch.speciesIndex(s.catalog.?.data(), "triceratops");
     s.buildings.waiting[species] = 1;
     try s.submit(.{ .sell_hatchling = .{ .species = "triceratops" } });
-    try equal(cash + 3400, s.economy.?.cash);
+    try equal(cash + 1200 + 1500, s.economy.?.cash);
     try equal(0, s.buildings.waiting[species]);
 }
 

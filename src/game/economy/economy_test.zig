@@ -30,7 +30,7 @@ test "check borrowing, repayments, compulsory bills, overdraft and reconciliatio
     try t.expectEqual(250000, e.debt);
     try t.expectError(error.CreditLimit, e.check(.{ .category = .borrowed, .amount = 1 }));
     try e.close(.{ .upkeep = 500001, .salaries = 250, .transport = 150, .rent = 20 }, 0, &events, 7200);
-    try t.expectEqual(-2881, e.cash);
+    try t.expectEqual(-631, e.cash);
     try t.expectEqual(-500381, e.lastProfit());
     try t.expectError(error.InsufficientFunds, e.check(.{ .category = .repaid, .amount = 1 }));
     try t.expectError(error.InsufficientFunds, e.check(.{ .category = .construction, .amount = 1 }));
@@ -41,7 +41,7 @@ test "check borrowing, repayments, compulsory bills, overdraft and reconciliatio
     try e.close(.{}, 100, &events, 14400);
     try t.expectEqual(300000, e.lastProfit());
     try t.expectEqual(0, e.debt);
-    try t.expectEqual(47119, e.cash);
+    try t.expectEqual(49369, e.cash);
     for (3..64) |day| try e.close(.{ .upkeep = 10 }, 5, &events, day * 7200);
     try t.expectEqual(60, e.history.len);
     try t.expectEqual(4, e.history.entries[0].day);
@@ -52,7 +52,7 @@ test "check borrowing, repayments, compulsory bills, overdraft and reconciliatio
     const bytes = out.written();
     const again = try Economy.restore(data, now, bytes);
     try t.expectEqualSlices(book.Day, e.history.rows(), again.history.rows());
-    try t.expectEqual(46509, again.cash);
+    try t.expectEqual(48759, again.cash);
     try t.expectError(error.InvalidParkBooks, Economy.restore(data, now - 1, bytes));
     bytes[0] ^= 1;
     try t.expectError(error.UnbalancedLedger, Economy.restore(data, now, bytes));
@@ -138,7 +138,7 @@ test "one price schedule, refunds for interrupted incubation and a day boundary"
     try t.expectEqual(1, e.history.len);
     try t.expectEqual(360, e.history.rows()[0].fee);
     try t.expect(e.today.empty());
-    try t.expectEqual(-2320 - 500 - 150 + 240, e.lastProfit());
+    try t.expectEqual(-1820 - 500 - 150 + 240, e.lastProfit());
     try t.expectEqual(@as(i64, c.data().settings.start_money) + e.lifetime.net(), e.cash);
 }
 

@@ -1,1 +1,2 @@
 scenario	metric	stat	engine_changes_ref	note
+staff/payroll_and_fleet	staff.bill_upkeep	exact	item-211	Per-species dinosaur upkeep and lower hatchery and lab upkeep (economy stage 1)

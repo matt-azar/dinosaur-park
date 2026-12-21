@@ -1,4 +1,5 @@
 //! Visitors, services and guest observations across complete party changes.
+const rules = @import("content").rules;
 const std = @import("std");
 const t = std.testing;
 const park = @import("park");
@@ -592,15 +593,15 @@ test "open-operate company splits and variety change comfort advice and marginal
     try checkWelfare(s, 0.8, 0);
     const animal = try placeAdult(s, "stegosaurus", 56, 49);
     try checkPen(try measurePen(s, true), 29, 1, 1, 0.925, 8.5, .showing);
-    try t.expectApproxEqAbs(13.7928125, people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(11.99375 * (1 + rules.variety_bonus), people.report(s).attraction, 0.0001);
     const d = herd.kernel.dinoRow(animal);
     d.growth = 0.1;
     _ = try measurePen(s, true);
-    try t.expectApproxEqAbs(13.0890125, people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(11.38175 * (1 + rules.variety_bonus), people.report(s).attraction, 0.0001);
     d.growth = 1;
     d.dflags = @floatFromInt(park.animals.DF.DF_SICK);
     _ = try measurePen(s, true);
-    try t.expectApproxEqAbs(12.8153125, people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(11.14375 * (1 + rules.variety_bonus), people.report(s).attraction, 0.0001);
 }
 
 test "open-operate all visitor compositions keep their family names speech appearance and leader after reload" {

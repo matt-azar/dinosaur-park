@@ -10,6 +10,9 @@ pub const Species = struct {
     diet: Diet,
     model: Text,
     cost: u32,
+    /// Keep a day for one living animal: food, care and handling. Saves
+    /// from before per-species keep paid the flat 240 of 0.3.1.
+    upkeep: u32 = 240,
     wow: f32,
     scale: f32,
     bulk: f32,
@@ -40,7 +43,7 @@ pub const Species = struct {
     security: u8 = 0,
 
     pub fn validate(s: *const Species) !void {
-        if (!validId(s.model) or s.name.len == 0 or s.name.len > 128 or s.desc.len == 0 or s.cost > 100_000_000 or
+        if (!validId(s.model) or s.name.len == 0 or s.name.len > 128 or s.desc.len == 0 or s.cost > 100_000_000 or s.upkeep > 100_000_000 or
             s.fossils == 0 or s.social[0] == 0 or s.social[0] > s.social[1] or s.security > 1 or
             s.space == 0 or s.space > 1_000_000 or s.run_speed < s.walk_speed or
             s.run_speed > 100 or s.scale > 100 or s.bulk > 100) return error.InvalidSpecies;

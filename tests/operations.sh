@@ -39,9 +39,9 @@ with open(sys.argv[1]) as log:
     events = [json.loads(line) for line in log]
 def pickup(*names):
     return next(e["tick"] for e in events
-                if e["kind"] == "boarded" and e["detail"] in names and e["tick"] > 2060)
+                if e["kind"] == "boarded" and e["detail"] in names and e["tick"] > 2000)
 print(pickup("medic"), pickup("passengers", "commuter"),
-      next(e["tick"] + 1 for e in events if e["kind"] == "tour_started" and e["tick"] >= 2060))
+      next(e["tick"] + 1 for e in events if e["kind"] == "tour_started" and e["tick"] >= 2000))
 PYTHON
 )
 last=1350

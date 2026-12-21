@@ -44,8 +44,8 @@ grep -F '"kind":"rejected"' "$tmp/events" | grep -F 'InvalidRepayment'
 grep -F '"kind":"statement"' "$tmp/events" | grep -F '"value":-810'
 "$exe" verify "$tmp/later" >/dev/null
 "$exe" finance "$tmp/later" >"$tmp/report"
-grep -F 'day=2 cash=244100 debt=0 available=250000 fee=325 last_profit=-810' "$tmp/report"
-grep -F 'DAY day=1 cash=253100 debt=9000' "$tmp/report" | grep -F 'interest=-90'
+grep -F 'day=2 cash=244181 debt=0 available=250000 fee=325 last_profit=-810' "$tmp/report"
+grep -F 'DAY day=1 cash=253181 debt=9000' "$tmp/report" | grep -F 'interest=-9'
 "$exe" prices "$tmp/later" >"$tmp/prices"
 grep -F 'fee=325 child=81 senior=244' "$tmp/prices"
 grep -F 'key=souvenir_shop/plush value=45 fair=50 changed=1' "$tmp/prices"

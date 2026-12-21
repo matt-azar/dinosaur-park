@@ -163,7 +163,7 @@ fn card(c: anytype, x: f32, y: f32, world: anytype, tools: ?*const Tools, info: 
         const d = data.?;
         if (choice.kind == .egg) {
             const s = d.species[i];
-            price = if (world.buildings.waiting[i] > 0) "Ready for release" else try print(&row, "${d}   •   ${d} daily upkeep", .{ s.cost, d.settings.dino_upkeep });
+            price = if (world.buildings.waiting[i] > 0) "Ready for release" else try print(&row, "${d}   •   ${d} daily upkeep", .{ s.cost, s.upkeep });
             detail = try print(&hint, "{s}   •   Group of {d}–{d}", .{ if (s.diet == .herbivore) @as(Text, "Herbivore") else "Carnivore", s.social[0], s.social[1] });
         } else {
             const b = &d.buildings[t.choices[i]];

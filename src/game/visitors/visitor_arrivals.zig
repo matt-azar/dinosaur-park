@@ -656,7 +656,7 @@ test "exhibit demand counts visible residents, variety, newborns, prices, review
     _ = try hatch.spawn(&p, data, .{ .species = "deinonychus", .x = 10, .z = 10 });
     const both = demand(data, &prices, herd, 1, null);
     try t.expectEqual(2, both.species);
-    try t.expectApproxEqAbs((1.0 + 1.5 * 1.5) * 1.15, both.attraction, 1e-10);
+    try t.expectApproxEqAbs((1.0 + 1.5 * 1.5) * (1 + rules.variety_bonus), both.attraction, 1e-10);
     try t.expectEqual(0, demand(data, &prices, herd, 0, 1).cap);
     try t.expectEqual(0, demand(data, &prices, herd, 0, 1).rate);
     try t.expectEqual(2 * both.rate, demand(data, &prices, herd, 2, null).rate);

@@ -15,11 +15,11 @@ pub const max_expeditions = 2;
 pub const study_lab_gain = 0.25;
 pub const study_labs_max = 5;
 
-pub const base_cap = 1.5;
+pub const base_cap = 8.0;
 pub const cap_per_wow = 1.4;
-pub const base_rate = 0.004;
+pub const base_rate = 0.012;
 pub const rate_per_wow = 0.005;
-pub const variety_bonus = 0.15;
+pub const variety_bonus = 0.1;
 pub const extra_draw = 0.7;
 pub const ease_from = 200.0;
 pub const ease_span = 250.0;

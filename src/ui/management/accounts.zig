@@ -85,7 +85,7 @@ fn overview(c: hud.Canvas, x: f32, y: f32, r: finance.Report, bill: Bill, has_pr
     try row(c, x, y + 316, 376, "Salaries", -@as(i64, @intCast(bill.salaries)));
     try row(c, x, y + 340, 376, "Staff transport", -@as(i64, @intCast(bill.transport)));
     try row(c, x, y + 364, 376, "Staff rent", @intCast(bill.rent));
-    try row(c, x, y + 388, 376, "Loan interest  •  1% daily", -@as(i64, interest));
+    try row(c, x, y + 388, 376, "Loan interest  •  0.1% daily", -@as(i64, interest));
     try c.centered(x, y + 424, 376, if (closing < 0) "Shortfall before any further sales." else "Estimate assumes no further sales or changes.", 12, if (closing < 0) rust else ink);
     try c.rect(x + 400, y + 152, 1, 289, sand);
     try controls(c, x + 424, y, r, credit);
@@ -620,7 +620,7 @@ fn bankSection(c: Canvas, b: *dev.Sheet, s: *const Simulation, r: finance.Report
         if (credit or r.debt > 0) try c.control(slots[2], repay, .{ .key = 'p' }, false);
     }
     if (b.take(22)) |y| {
-        if (r.feedback == .rejected) try c.text(24, kit.capTop(y, 13), rejection(r.feedback.rejected), kit.small, kit.bad) else if (!credit) try c.text(24, kit.capTop(y, 13), fixed_budget, kit.small, kit.dim) else try c.text(24, kit.capTop(y, 13), try print(&buf, "Available credit {s}. The bank charges 1% interest daily.", .{hud.dollars(&money, book.credit_limit -| r.debt)}), kit.small, kit.dim);
+        if (r.feedback == .rejected) try c.text(24, kit.capTop(y, 13), rejection(r.feedback.rejected), kit.small, kit.bad) else if (!credit) try c.text(24, kit.capTop(y, 13), fixed_budget, kit.small, kit.dim) else try c.text(24, kit.capTop(y, 13), try print(&buf, "Available credit {s}. The bank charges 0.1% interest daily.", .{hud.dollars(&money, book.credit_limit -| r.debt)}), kit.small, kit.dim);
     }
 }
 

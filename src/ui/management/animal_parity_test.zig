@@ -309,7 +309,7 @@ test "herd UI: cancel, leave and confirm exhibit, loose and waiting hatchling sa
     try hatchery(scene, sale);
     try hatchery(scene, sale);
     try equal(0, s.buildings.waiting[idx]);
-    try equal(cash + 2800, s.economy.?.cash);
+    try equal(cash + 600 + 1500, s.economy.?.cash);
 }
 
 test "herd UI: decline an airlift, cancel a second attempt, decline water and wake under a new enclosure camera" {

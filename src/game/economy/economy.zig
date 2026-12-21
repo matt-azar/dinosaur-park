@@ -9,6 +9,7 @@ const Stream = @import("../simulation/events.zig").Stream;
 const Prices = @import("prices.zig").Prices;
 const book = @import("finance.zig");
 const payroll = @import("economy_payroll.zig");
+const arrivals = @import("../visitors/visitor_arrivals.zig");
 const Writer = std.Io.Writer;
 pub const Line = book.Line;
 pub const Category = book.Category;
@@ -154,7 +155,7 @@ pub fn sale(s: *const Simulation, h: @import("../simulation/entities.zig").Handl
     const growth = s.population.?.herd.plans[h.index].growth;
     _ = @import("../dinosaurs/hatch.zig").modelOf(growth) orelse return error.UnknownDinoModel;
     const data = s.catalog.?.data();
-    const index = @import("../visitors/visitor_arrivals.zig").speciesIndex(data, growth) orelse return error.UnknownSpecies;
+    const index = arrivals.speciesIndex(data, growth) orelse return error.UnknownSpecies;
     return salePrice(data, data.species[index].cost);
 }
 
@@ -164,12 +165,16 @@ pub fn salePrice(data: *const Data, cost: u32) u64 {
 }
 
 pub fn projected(s: *const Simulation) payroll.Bill {
-    var live: usize = 0;
-    const k = s.population.?.herd.kernel;
+    const data = s.catalog.?.data();
+    const herd = &s.population.?.herd;
+    const k = herd.kernel;
+    var keep: u64 = 0;
     for (k.d_live, 0..) |active, i| {
-        if (active != 0 and !k.dinoRow(i).has(park.spatial.DEAD)) live += 1;
+        if (active == 0 or k.dinoRow(i).has(park.spatial.DEAD)) continue;
+        const species = arrivals.speciesIndex(data, herd.plans[i].growth) orelse continue;
+        keep += data.species[species].upkeep;
     }
-    var bill = payroll.estimateWith(s.catalog.?.data(), s.buildings.rows.items, s.time.tick, live, s.visits.rooms(), s.ops.vacancies);
+    var bill = payroll.estimateWith(data, s.buildings.rows.items, s.time.tick, keep, s.visits.rooms(), s.ops.vacancies);
     bill.upkeep -= @import("../visitors/visitor_books.zig").kitchen(s, 0).rebate;
     // Today's stock, room nights and livestock so far.
     bill.upkeep += s.visits.supplies.total();

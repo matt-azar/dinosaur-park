@@ -80,15 +80,17 @@ pub const Bill = struct {
     commuters: u32 = 0,
 };
 
-pub fn estimate(data: *const Data, rows: []const records.Entry, tick: u64, alive_dinos: usize, occupied_rooms: usize) Bill {
-    return estimateWith(data, rows, tick, alive_dinos, occupied_rooms, .initFill(0));
+pub fn estimate(data: *const Data, rows: []const records.Entry, tick: u64, animal_upkeep: u64, occupied_rooms: usize) Bill {
+    return estimateWith(data, rows, tick, animal_upkeep, occupied_rooms, .initFill(0));
 }
 
 /// Unfilled posts persist across changes in capacity. When a building is
 /// removed, the number of vacancies may exceed the newly available posts.
-pub fn estimateWith(data: *const Data, rows: []const records.Entry, tick: u64, alive_dinos: usize, occupied_rooms: usize, unfilled: Counts) Bill {
-    std.debug.assert(rows.len <= records.limit and alive_dinos <= std.math.maxInt(u32));
-    var bill = Bill{ .upkeep = @as(u64, data.settings.dino_upkeep) * alive_dinos };
+/// `animal_upkeep` is the day's keep of the living dinosaurs, each at its
+/// species' `upkeep`.
+pub fn estimateWith(data: *const Data, rows: []const records.Entry, tick: u64, animal_upkeep: u64, occupied_rooms: usize, unfilled: Counts) Bill {
+    std.debug.assert(rows.len <= records.limit);
+    var bill = Bill{ .upkeep = animal_upkeep };
     var entrance = false;
     var rooms: u32 = 0;
     for (rows) |row| {
@@ -150,13 +152,13 @@ test "completion, second gate, live dinosaurs, and fixed salaries" {
         try lot(d, "entrance", 5, 30),
     };
     try t.expectEqualDeep(Bill{}, estimate(d, &lots, 14, 0, 0));
-    const first = estimate(d, &lots, 15, 2, 0);
+    const first = estimate(d, &lots, 15, 2 * 240, 0);
     try t.expectEqual(200 + 500 + 220 + 2 * 240, first.upkeep);
     try t.expectEqual(350 + 400 + 500, first.salaries);
     try t.expectEqual(first.fixed_salaries, first.salaries);
     try t.expectEqual(0, first.employees);
     try t.expectEqual(0, first.transport);
-    const second = estimate(d, &lots, 30, 1, 0);
+    const second = estimate(d, &lots, 30, 240, 0);
     try t.expectEqual(first.upkeep - 240 + 2000, second.upkeep);
     try t.expectEqual(first.salaries, second.salaries);
 }
@@ -234,7 +236,6 @@ test "maximum lot count and high custom costs use whole dollars beyond 32 bits" 
     station.salaries = 99_999_999;
     station.upkeep = 100_000_000;
     d.buildings = &.{station};
-    d.settings.dino_upkeep = 100_000_000;
     const rows = try t.allocator.alloc(records.Entry, records.limit);
     defer t.allocator.free(rows);
     const first = try lot(&d, "ranger_station", 1, 30);
@@ -242,7 +243,7 @@ test "maximum lot count and high custom costs use whole dollars beyond 32 bits" 
         row.* = first;
         row.id = @intCast(i + 1);
     }
-    const full = estimate(&d, rows, 30, 8192, 0);
+    const full = estimate(&d, rows, 30, 8192 * 100_000_000, 0);
     try t.expectEqual(records.limit * 2, full.employees);
     try t.expectEqual((records.limit + 8192) * 100_000_000, full.upkeep);
     try t.expectEqual(records.limit * 2 * 50_000_000, full.salaries);
