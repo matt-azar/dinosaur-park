@@ -3,23 +3,11 @@
   "goal": "Making a profitable park is a challenge with real trade-offs: no fresh-park cliff, no late-game snowball, no single dominant setting, no dead buildings",
   "accept": "tools/economy harness: lean fresh park breaks even within ~8 days of opening; built park keeps 15-25% margin; no single setting moves profit >~15% from a sensible default; every building/species pays somewhere",
   "rank": 20,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/economy-tuning.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-economy",
-  "paths": [
-    "data/source.json",
-    "data/game.json",
-    "data/species.zig",
-    "data/rules.zig",
-    "data/building.zig",
-    "src/integration/settings.zig",
-    "tools/economy/",
-    "docs/handoffs/economy-tuning.md"
-  ],
   "risk": "simulation",
-  "next": "Stage 3 amenities, then independent review and full suite",
+  "next": "Stage 3 amenities from docs/handoffs/economy-tuning.md (fresh thread), then review and full suite",
   "checkpoint": {
     "revision": "a1281daafce2f81a822cb626e4595677d505477c",
     "checks": "tests/run_all.sh -q passed on stage 1 (ef019cf) and stage 2 (a1281da); harness measurements in the handoff"

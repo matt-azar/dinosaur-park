@@ -46,4 +46,5 @@ Not yet confirmed by Matt.
 ## Left
 
 1. Stage 3, amenities: wider exhibit draw, decks and decorations with real effects, hotel lodgers who spend. Measure each with the harness against the stage 2 figures above.
+   Starting points: the exhibit mark scales an exhibit's draw by about 0.7-1.25 (search the exhibit card and `countExhibits` in `src/game/visitors/visitor_arrivals.zig`); the plan widens it to about 0.5-1.5 so a well-made exhibit beats a bare one with the same animals. Viewing decks and decorations currently add nothing to draw or spending (`visitor_viewing.zig`, `visitor_mood.zig`). The resort is nearly empty and its lodgers spend little (`lodging` in `visitor_sales.zig`). Rebuild the harness saves after any `data/source.json` change (saves embed their catalog).
 2. Independent review (`work.py brief item-211`), full suite once, `work.py finish`.
