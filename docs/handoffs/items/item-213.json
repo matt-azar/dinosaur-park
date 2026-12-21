@@ -1,0 +1,17 @@
+{
+  "title": "Fixed performance benchmark: frozen parks, fixed route, two-commit compare",
+  "goal": "Measure engine performance changes against a fixed game state instead of a moving target",
+  "accept": "One command builds two commits and runs both on the same frozen Small, Medium and Huge parks with a fixed camera route and time step, printing a side-by-side table",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-213.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-bench",
+  "paths": [
+    "tools/bench/",
+    "tests/bench/",
+    "godot/scripts/benchmark.gd",
+    "docs/profiling.md"
+  ]
+}
