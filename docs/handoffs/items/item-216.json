@@ -12,14 +12,14 @@
     "docs/handoffs/stalking-senses.md"
   ],
   "risk": "simulation",
-  "next": "Matt's verdict on the video and numbers",
+  "next": "Finish",
   "checkpoint": {
-    "revision": "471d147cdf40b54ea665aef5f8ed98eab63fb19e",
-    "checks": "zig build test, tests/run_all.sh, 24 paired reserves"
+    "revision": "81fac45cefe763f66cc9f4c29a02c13599723681",
+    "checks": "Full suite passed before the last rebase and 304 area tests after it. This item changed only its handoff since 471d147c, link and command review"
   },
   "review": {
     "by": "independent review subagent",
-    "summary": "Reviewed 51c0c65c, three hunting bugs found and fixed in this commit with tests, two limits recorded under Left",
-    "revision": "471d147cdf40b54ea665aef5f8ed98eab63fb19e"
+    "summary": "Reviewed 51c0c65c. Three hunting bugs found and fixed in 471d147c with tests, fixes checked by the author. Only the handoff changed since",
+    "revision": "81fac45cefe763f66cc9f4c29a02c13599723681"
   }
 }
