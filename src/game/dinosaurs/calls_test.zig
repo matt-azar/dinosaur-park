@@ -304,3 +304,27 @@ test "animal calls: a hatchling hunter scares nobody, and a calf's call about a 
     try t.expect(try reaches(&p, mother, .follow));
     try t.expect(dino(&p, mother).fight_cool <= 0);
 }
+
+test "animal calls: a hunted young hunter still brings its mother" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const me = try p.founder("allosaurus", 50, 60, false);
+    const mother = try p.founder("allosaurus", 64, 60, false);
+    const raptor = try p.founder("deinonychus", 40, 60, true);
+    try p.census();
+    const b = &p.s.population.?.herd;
+    dino(&p, me).growth = 0.45;
+    b.plans[me.index].wild.mother = @intFromFloat(dino(&p, mother).number);
+    calm(&p, mother);
+    const d = dino(&p, raptor);
+    ai.pause(&b.plans[raptor.index], d, .hunt, 0);
+    d.skip = @floatFromInt(me.index);
+    d.hunger = 0.7;
+    d.thirst = 0;
+    b.plans[raptor.index].think = 60;
+    try play(&p, me);
+    try call(&p);
+    try p.s.step();
+    try t.expect(p.s.owner.call.meaning == .distress and p.s.owner.call.foe != 0);
+    try t.expect(try reaches(&p, mother, .defend));
+}

@@ -1,6 +1,6 @@
 # Animal calls and roars with real effects (item-219)
 
-Status: open
+Status: done
 
 Matt (2026-12-21): "Make the F key activate an animal's call/roar, and give it realistic effects. For example, calling out as an herbivore can cause other members of the herd to call out to help you find them; calling out as a carnivore can scare away smaller carnivores from a carcass or intimidate a weaker member of its own species at the risk of scaring away potential prey. These are just examples, use your own judgement." And: "Along the way, improve animations around the new behaviors, and look for any necessary model improvements."
 
@@ -26,7 +26,8 @@ Overlap: item-142 claims `src/game/`, `src/presentation/`, `src/ui/` and `src/ke
 
 - `zig test --dep content --dep park -Mroot=src/main.zig -Mcontent=data/root.zig -Mpark=src/kernels/standalone.zig --test-filter "animal calls" --cache-dir .zig-cache`
 - `zig build test -Doptimize=ReleaseSafe` runs the same tests in about 5 minutes in the cloud, most of it compiling. The Debug run took over 10.
-- Looked at in the Godot frontend (cloud, software OpenGL, Low, 960x540, Showcase): T. rex, Triceratops, Brachiosaurus and pig calling, answers and arrows, the key card.
+- Looked at in the Godot frontend (cloud, software OpenGL, Low, 960x540, Showcase): T. rex, Triceratops, Brachiosaurus and pig calling, answers and arrows, the key card. Pictures: `/mnt/project-files/agent-shots/2026-12-21-animal-calls/`.
+- Two independent reviews found eight points in all, each fixed: reactions through fences, a mother that stood down at once, hatchlings that scared prey, a starving rival driven off its meal, a charge at a flyer, an answer from a dozing animal, a comment, and a hunted young carnivore that no longer brought its mother.
 
 ## Left
 

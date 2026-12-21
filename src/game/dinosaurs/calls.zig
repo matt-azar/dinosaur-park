@@ -207,8 +207,8 @@ fn sound(b: *Batch, c: *Call, from: Caller) void {
     const full: f64 = if (from.stock) stock_carries else carries(b.plans[from.row].wild.kind);
     c.reach = full * (0.5 + 0.5 * from.growth);
     c.meaning = if (roars(&from)) .roar else .contact;
-    if (c.meaning == .roar) return;
     if (from.growth < 0.5 and from.mother != 0 and rowOf(b, from.mother) != null) c.meaning = .distress;
+    if (c.meaning == .roar) return;
     if (threat(b, &from)) |foe| {
         c.foe = number(b.kernel.dinoRow(foe));
         if (c.meaning != .distress) c.meaning = .alarm;
