@@ -77,7 +77,6 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
             d.blocked_since = s.time.tick;
         } else if (held >= 2 * clock.HZ and held < 12 * clock.HZ and held % clock.HZ == 0 and yield.resolve(s, a)) {
             if (a.yield.stage != .none) return yield.step(s, a);
-            d.blocked_since = s.time.tick;
         }
     }
     if (status != .blocked and s.time.tick - d.blocked_since == (3 + d.person.index % 2) * clock.HZ and

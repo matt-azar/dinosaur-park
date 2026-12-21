@@ -41,18 +41,28 @@ pub const Yield = struct {
     // The last tick with progress while backing, or the tick the
     // vehicle reached its spot.
     since: u64 = 0,
+    // When this vehicle was first held. A reverse that fails hands the
+    // original wait back, so the usual 12 s limit still ends the episode.
+    held: u64 = 0,
 
     pub fn valid(self: *const Yield, s: *Simulation, a: *const Actor) bool {
         if (self.stage == .none) return std.meta.eql(self.*, Yield{});
         if (!backs(a.duty.post.role) or a.garage.stage != .none) return false;
         const other = self.other orelse return false;
-        if (other.kind != .vehicle or other.eql(a.duty.person) or self.since > s.time.tick) return false;
-        if (self.count == 0 or self.count > most or self.at > self.count) return false;
-        if (self.stage == .waiting and self.at != self.count) return false;
+        if (other.kind != .vehicle or other.eql(a.duty.person) or self.since > s.time.tick or self.held > self.since) return false;
+        if (self.count == 0 or self.count > most or !a.duty.motor.oriented) return false;
+        if (if (self.stage == .waiting) self.at != self.count else self.at >= self.count) return false;
         const m = &park.world.get().map;
         for (self.cells, 0..) |id, i| {
             if (i < self.count) {
                 if (id < 0 or id >= m.n * m.n) return false;
+                // Each cell is a side neighbor of the one before it.
+                if (i > 0) {
+                    const prev = self.cells[i - 1];
+                    const dx = @abs(@mod(id, m.n) - @mod(prev, m.n));
+                    const dz = @abs(@divTrunc(id, m.n) - @divTrunc(prev, m.n));
+                    if (dx + dz != 1) return false;
+                }
             } else if (id != -1) return false;
         }
         return true;
@@ -99,10 +109,12 @@ fn segment(p: V, a: V, b: V) f64 {
     return p.sub(.{ .x = a.x + ab.x * t, .z = a.z + ab.z * t }).len();
 }
 
-/// Someone is backing up so this vehicle can pass.
+/// Someone is backing up so this vehicle can pass, and getting on with
+/// it. A reverse held up for long does not stop the other from giving up.
 pub fn awaited(s: *const Simulation, h: Handle) bool {
     for (s.ops.actors.items) |*a| {
-        if (a.yield.stage != .none and a.yield.other != null and a.yield.other.?.eql(h)) return true;
+        const y = &a.yield;
+        if (y.stage == .backing and y.other != null and y.other.?.eql(h) and s.time.tick - y.since < 2 * clock.HZ) return true;
     }
     return false;
 }
@@ -113,7 +125,7 @@ fn manual(s: *Simulation, h: Handle) bool {
 
 fn driving(a: *const Actor) bool {
     return switch (a.duty.phase) {
-        .outbound, .returning, .delivering => true,
+        .outbound, .returning, .delivering, .driving => true,
         else => false,
     };
 }
@@ -132,15 +144,44 @@ fn opposite(s: *Simulation, a: *Actor, e: *const Entity) ?*Actor {
         if (!o.visible or o.vehicle != null or @abs(o.y - e.y) > 2.5 or o.vx * o.vx + o.vz * o.vz > 0.01) continue;
         const d = V.of(o).sub(V.of(e));
         const ahead = d.dot(ours);
-        const reach = (motion.bodyLength(e.role) + motion.bodyLength(o.role)) * 0.5 + 3;
+        // Bumper to bumper. Anything farther apart is held by something else.
+        const reach = (motion.bodyLength(e.role) + motion.bodyLength(o.role)) * 0.5 + 1.5;
         if (ahead <= 0 or ahead > reach or ahead >= nearest) continue;
         if (@abs(d.z * ours.x - d.x * ours.z) > motion.halfWidth(e.role) + motion.halfWidth(o.role) + 0.3) continue;
         const theirs = V.heading(b.duty.motor.travelHeading(m, o, b.path.cells.items));
-        if (theirs.dot(ours) > -0.5) continue;
+        if (theirs.dot(ours) > -0.5 or !b.duty.motor.oriented) continue;
+        if (between(reg, e, o, ours, ahead)) continue;
         nearest = ahead;
         best = b;
     }
     return best;
+}
+
+// A guest, worker or animal stands between the two bumpers. The crowd
+// rule lets the drivers creep through it, so no one needs to back up.
+fn between(reg: *const entities.Registry, e: *const Entity, o: *const Entity, dir: V, ahead: f64) bool {
+    const wide = @max(motion.halfWidth(e.role), motion.halfWidth(o.role)) + 0.4;
+    for ([_]entities.Kind{ .guest, .staff, .dinosaur }) |kind| {
+        for (0..reg.slots(kind)) |i| {
+            const p = reg.read(reg.handle(kind, i) orelse continue) orelse continue;
+            if (!p.visible or p.vehicle != null or @abs(p.y - e.y) > 2.5) continue;
+            const d = V.of(p).sub(V.of(e));
+            const along = d.dot(dir);
+            if (along > 0 and along < ahead and @abs(d.z * dir.x - d.x * dir.z) < wide) return true;
+        }
+    }
+    return false;
+}
+
+// Another vehicle stands on this cell of the way back.
+fn parked(reg: *const entities.Registry, us: Handle, o: *const Entity, at: V, role: Role) bool {
+    for (0..reg.slots(.vehicle)) |i| {
+        if (i == us.index) continue;
+        const v = reg.read(reg.handle(.vehicle, i) orelse continue) orelse continue;
+        if (v == o or !v.visible or v.role == .helicopter or v.vehicle != null) continue;
+        if (at.sub(V.of(v)).len() < (motion.bodyLength(role) + motion.bodyLength(v.role)) * 0.5 + 0.3) return true;
+    }
+    return false;
 }
 
 const Back = struct { cells: [most]i32 = @splat(-1), count: u8 = 0 };
@@ -148,7 +189,7 @@ const Back = struct { cells: [most]i32 = @splat(-1), count: u8 = 0 };
 // Breadth first from the vehicle's cell, straight back for the first two
 // cells, to the nearest cell whose center keeps the whole body clear of
 // the other's remaining route. Null if there is none within reach.
-fn wayBack(a: *const Actor, e: *const Entity, b: *const Actor, o: *const Entity) ?Back {
+fn wayBack(reg: *const entities.Registry, a: *const Actor, e: *const Entity, b: *const Actor, o: *const Entity) ?Back {
     const m = &park.world.get().map;
     const role = a.duty.post.role;
     const nose = V.heading(a.duty.motor.yaw);
@@ -161,6 +202,10 @@ fn wayBack(a: *const Actor, e: *const Entity, b: *const Actor, o: *const Entity)
     var queue: [budget]Node = undefined;
     const start = m.cellOf(e.x, e.z);
     if (!m.inBounds(start.x, start.z)) return null;
+    // Every cell within reach of the start, most cells each way.
+    const span = 2 * most + 1;
+    var seen = std.StaticBitSet(span * span).empty;
+    seen.set(most * span + most);
     queue[0] = .{ .id = @intCast(m.index(start.x, start.z)), .parent = 0, .depth = 0 };
     var n: usize = 1;
     var head: usize = 0;
@@ -173,16 +218,15 @@ fn wayBack(a: *const Actor, e: *const Entity, b: *const Actor, o: *const Entity)
             const to = Cell{ .x = from.x + dir[0], .z = from.z + dir[1] };
             if (!m.inBounds(to.x, to.z) or !motion.canStep(m, from, to, role)) continue;
             const id: i32 = @intCast(m.index(to.x, to.z));
-            const seen = for (queue[0..n]) |q| {
-                if (q.id == id) break true;
-            } else false;
-            if (seen) continue;
+            const slot: usize = @intCast((to.z - start.z + most) * span + (to.x - start.x + most));
+            if (seen.isSet(slot)) continue;
             const at = middle(m, id);
             const move = at.sub(here);
             // Reverse in a straight line until the body has room to turn.
             if (node.depth < 2 and move.dot(nose) > -0.5 * move.len()) continue;
-            if (at.sub(V.of(o)).len() < apart) continue;
+            if (at.sub(V.of(o)).len() < apart or parked(reg, a.duty.person, o, at, role)) continue;
             if (n == budget) return null;
+            seen.set(slot);
             queue[n] = .{ .id = id, .parent = @intCast(head), .depth = node.depth + 1 };
             n += 1;
             // Facing the cell we backed out of, the body must fit here.
@@ -215,11 +259,11 @@ fn wayBack(a: *const Actor, e: *const Entity, b: *const Actor, o: *const Entity)
 pub fn resolve(s: *Simulation, a: *Actor) bool {
     const reg = &s.population.?.registry;
     const e = reg.read(a.duty.person) orelse return false;
-    if (a.duty.person.kind != .vehicle or a.garage.stage != .none or a.yield.stage != .none) return false;
+    if (a.duty.person.kind != .vehicle or a.garage.stage != .none or a.yield.stage != .none or !a.duty.motor.oriented) return false;
     const b = opposite(s, a, e) orelse return false;
     const o = reg.read(b.duty.person).?;
-    const ours: ?Back = if (backs(a.duty.post.role) and !manual(s, a.duty.person)) wayBack(a, e, b, o) else null;
-    const theirs: ?Back = if (backs(b.duty.post.role) and !manual(s, b.duty.person)) wayBack(b, o, a, e) else null;
+    const ours: ?Back = if (backs(a.duty.post.role) and !manual(s, a.duty.person)) wayBack(reg, a, e, b, o) else null;
+    const theirs: ?Back = if (backs(b.duty.post.role) and !manual(s, b.duty.person)) wayBack(reg, b, o, a, e) else null;
     const mine = if (ours) |w| w.count else most + 1;
     const other = if (theirs) |w| w.count else most + 1;
     if (mine > most and other > most) return false;
@@ -227,7 +271,8 @@ pub fn resolve(s: *Simulation, a: *Actor) bool {
     const us = mine < other or (mine == other and a.duty.person.index < b.duty.person.index);
     const who = if (us) a else b;
     const way = (if (us) ours else theirs).?;
-    who.yield = .{ .stage = .backing, .other = (if (us) b else a).duty.person, .cells = way.cells, .count = way.count, .since = s.time.tick };
+    const held = if (who.duty.blocked_since != 0) who.duty.blocked_since else s.time.tick;
+    who.yield = .{ .stage = .backing, .other = (if (us) b else a).duty.person, .cells = way.cells, .count = way.count, .since = s.time.tick, .held = held };
     who.duty.motor.speed = 0;
     s.ops.stats.reroutes += 1;
     return true;
@@ -240,12 +285,18 @@ pub fn step(s: *Simulation, a: *Actor) motion.Outcome {
     const reg = &s.population.?.registry;
     const e = reg.get(d.person).?;
     const m = &park.world.get().map;
+    if (!d.motor.oriented) {
+        // Dispatch planned a new leg. It starts from here.
+        a.yield = .{};
+        return .waiting;
+    }
     if (y.stage == .waiting) {
-        if (s.time.tick - y.since >= wait_limit or gone(s, a, e)) return carryOn(s, a);
+        if (gone(s, a, e)) return carryOn(s, a, 0);
+        if (s.time.tick - y.since >= wait_limit) return carryOn(s, a, y.held);
         walk.halt(e);
         return .waiting;
     }
-    if (s.time.tick - y.since >= stuck_limit) return carryOn(s, a);
+    if (s.time.tick - y.since >= stuck_limit) return carryOn(s, a, y.held);
     const dt = @import("../staff/staff_effort.zig").tick(s, d.person);
     var target = middle(m, y.cells[y.at]);
     var delta = target.sub(V.of(e));
@@ -300,8 +351,8 @@ pub fn step(s: *Simulation, a: *Actor) motion.Outcome {
     return .moving;
 }
 
-// The other vehicle is out of the way: it has left, it is moving away,
-// or it has stopped somewhere clear of this one.
+// The other vehicle is out of the way: it has left, or its body is
+// clear of this one and this one is behind it.
 fn gone(s: *Simulation, a: *const Actor, e: *const Entity) bool {
     const reg = &s.population.?.registry;
     const h = a.yield.other.?;
@@ -311,21 +362,23 @@ fn gone(s: *Simulation, a: *const Actor, e: *const Entity) bool {
     const d = V.of(o).sub(V.of(e));
     const room = (motion.bodyLength(e.role) + motion.bodyLength(o.role)) * 0.5 + 2;
     if (d.len() < room) return false;
-    return d.dot(.{ .x = o.vx, .z = o.vz }) > 0;
+    return d.dot(V.heading(b.duty.motor.yaw)) > 0;
 }
 
-fn carryOn(s: *Simulation, a: *Actor) motion.Outcome {
+fn carryOn(s: *Simulation, a: *Actor, held: u64) motion.Outcome {
     const d = &a.duty;
     const e = s.population.?.registry.get(d.person).?;
     a.yield = .{};
     d.motor = .{};
-    d.blocked_since = 0;
     walk.halt(e);
     const target = if (d.phase == .returning) d.base else d.job.cell;
     const pen = if (d.job.task == .care) @import("../staff/dispatch_ranger.zig").exhibit(target) else null;
     const planned = @import("vehicle_route.zig").planFrom(s, a, e, target, pen) catch false;
     if (!planned) return .blocked;
     s.ops.stats.reroutes += 1;
+    // A failed reverse keeps the first wait, so the crew gives up soon
+    // instead of meeting the other again and again.
+    d.blocked_since = held;
     return .waiting;
 }
 

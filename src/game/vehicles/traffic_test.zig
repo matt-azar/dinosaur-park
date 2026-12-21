@@ -82,7 +82,7 @@ fn causeway(m: *park.map.Map, deck: f32) void {
 
 // Pin only the approaches, so the two assigned mechanics meet on the
 // same path. Keep the regular drivers, route fallback, guests and events.
-const Lane = enum { crowd, pinch, severed, standoff };
+const Lane = enum { crowd, pinch, severed, standoff, jammed };
 fn encounter(lane: Lane) !void {
     // The reloaded park reads its map from the saved bytes.
     var saved: []u8 = &.{};
@@ -138,7 +138,7 @@ fn encounter(lane: Lane) !void {
             for ([_]i32{ -128, 128 }) |off| _ = m.setCell(middle + off, park.map.WATER, 0, 0, 0, false);
         }
     }
-    if (lane == .standoff) {
+    if (lane == .standoff or lane == .jammed) {
         // A one-lane causeway with a dead-end spur three cells from the
         // east-bound truck's start. No other way round exists.
         causeway(m, @floatCast(east.y));
@@ -181,7 +181,11 @@ fn encounter(lane: Lane) !void {
     var farthest = east.x;
     var backed = false;
     var reloaded = false;
-    for (0..@as(usize, if (lane == .standoff) 1200 else 510)) |_| {
+    var stopper: ?@TypeOf(a.duty.person) = null;
+    const ticks: usize = if (lane == .standoff or lane == .jammed) 1200 else 510;
+    var used: usize = 0;
+    for (0..ticks) |_| {
+        used += 1;
         _ = try s.time.step();
         for (drivers, 0..) |driver, i| {
             if (done[i]) continue;
@@ -198,6 +202,11 @@ fn encounter(lane: Lane) !void {
         try s.population.?.traffic(people);
         people.step(@import("../../integration/clock.zig").TICK);
         try s.population.?.sync(people);
+        if (lane == .jammed and stopper == null and a.yield.stage == .backing) {
+            // A broken-down truck now stands behind the one backing up.
+            const p = walk.center(m, line + 95);
+            stopper = try s.population.?.registry.create(.vehicle, .{ .x = p.x, .y = east.y, .z = p.z, .role = .maintenance, .half_width = car.halfWidth(.maintenance) });
+        }
         if (lane == .standoff and !reloaded and a.yield.stage == .backing and a.yield.at > 0) {
             // Save and reload halfway back. The reverse leg carries on.
             reloaded = true;
@@ -221,7 +230,7 @@ fn encounter(lane: Lane) !void {
         };
         farthest = @max(farthest, east.x);
         if (farthest - east.x > 4) backed = true;
-        if (lane == .standoff) {
+        if (lane == .standoff or lane == .jammed) {
             // The spur turns one body crosswise. Compare boxes round each
             // body at its own heading.
             var reach: [2][2]f64 = undefined;
@@ -242,6 +251,12 @@ fn encounter(lane: Lane) !void {
     }
     if (lane == .severed) {
         try t.expect(blocked and alerts == 1);
+        return;
+    }
+    if (lane == .jammed) {
+        // Nobody can make room. The crews give up as they did before
+        // backing up existed, instead of trying again and again.
+        try t.expect(stopper != null and blocked and used < 20 * 15 + 200);
         return;
     }
     try t.expect(done[0] and done[1] and crossed);
@@ -270,4 +285,7 @@ test "drive parity opposing maintenance calls report a severed route" {
 }
 test "drive parity opposing maintenance calls meet head on and one backs up" {
     try encounter(.standoff);
+}
+test "drive parity a reverse blocked from behind ends the standoff as before" {
+    try encounter(.jammed);
 }

@@ -119,6 +119,7 @@ fn route(s: *Simulation, a: *Actor, to: i32, treatment: bool) !bool {
     const e = s.population.?.registry.get(d.person).?;
     if (!try @import("../vehicles/vehicle_route.zig").planFrom(s, a, e, to, pen)) return false;
     d.motor = .{};
+    a.yield = .{};
     d.blocked_since = 0;
     d.version = s.input.graph_version;
     e.visible = true;
