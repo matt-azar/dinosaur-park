@@ -519,6 +519,13 @@ test "win-retry Ridge Lift passes markers in order and wins on the beach" {
     try t.expectEqual(try layout.marker(course, 0), st.goal);
     try t.expectEqual(budget, st.flap);
     const m = &park.world.get().map;
+    // The HUD and compass follow the flyer, and it starts facing the
+    // first marker.
+    const flyer = s.population.?.herd.kernel.dinoRow(h.index);
+    try t.expectEqual(flyer.x, mission.body(s).?.x);
+    const first = scenario.marker(s).?;
+    const toward = std.math.atan2(first.x - flyer.x, first.z - flyer.z);
+    try t.expect(@abs(park.map.wrapPi(flyer.heading - toward)) < 0.01);
 
     // The south wind lifts air up the south face of the first marker's
     // peak and sinks it on the north face.
@@ -537,7 +544,7 @@ test "win-retry Ridge Lift passes markers in order and wins on the beach" {
     // Climbing spends wing time only while it flaps in the air.
     try ridgeClimb(s, 45);
     try t.expect(flight.flying(s, h));
-    try t.expect(st.flap < budget and st.flap > budget - 45);
+    try t.expect(st.flap <= budget - 40 and st.flap > budget - 46);
 
     // The second marker does not count before the first.
     const d = s.population.?.herd.kernel.dinoRow(h.index);

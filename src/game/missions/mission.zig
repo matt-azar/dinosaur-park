@@ -196,11 +196,14 @@ fn ridge(s: *Simulation) !void {
     const h = st.subject.?;
     const d = subject(s, h) orelse return finish(s, .animal_died);
     const flight = @import("../player/played_flight.zig");
+    const motor = @import("../player/owner_motor.zig");
     try played.hold(s);
     const course = st.definition().course;
     const radius: f64 = @floatFromInt(st.rules().radius);
-    const was = flight.flying(s, h);
-    if (was and st.input.lift > 0) st.flap -|= 1;
+    // Wing time goes on every beat: Climb in the air or to take off, and
+    // the beats that keep it off water or ground it cannot stand on.
+    const low = d.y <= motor.floorAt(s, d.x, d.z).y + 0.3 and !motor.floorAt(s, d.x, d.z).landing;
+    if (st.input.lift > 0 or (flight.flying(s, h) and low)) st.flap -|= 1;
     st.input.yaw = @mod(st.input.yaw + try flight.stepWith(s, h, st.input, st.flap > 0), std.math.tau);
     const flying = flight.flying(s, h);
     const target = center(st.goal);
@@ -214,7 +217,7 @@ fn ridge(s: *Simulation) !void {
     } else if (!flying and near) return finish(s, .none);
     // Out of wing time it can still glide on, and touch down by the beach.
     if (st.flap != 0 or (near and st.gate + 1 == course.len)) return;
-    const floor = @import("../player/owner_motor.zig").floorAt(s, d.x, d.z);
+    const floor = motor.floorAt(s, d.x, d.z);
     if (!flying or d.y <= floor.y + 0.3) finish(s, .grounded);
 }
 
@@ -256,7 +259,8 @@ fn threat(s: *const Simulation, rex: *const park.animals.Dino) *const park.anima
     while (near.next()) |e| {
         if (e.kind() != sp.DINO or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or e.flags & sp.CARNIVORE == 0) continue;
         const d = k.dinoRow(e.row());
-        if (d == rex or d.growth < 0.4 or s.population.?.herd.plans[e.row()].wild.airborne) continue;
+        // Asleep it is no danger and not worth a round.
+        if (d == rex or d.growth < 0.4 or d.state == DS.DS_SLEEP or s.population.?.herd.plans[e.row()].wild.airborne) continue;
         const gap = distance(r, d);
         if (gap >= closest) continue;
         best = d;
@@ -331,7 +335,7 @@ pub const Body = played.Body;
 pub fn body(s: *const Simulation) ?Body {
     const st = &s.scenario;
     if (st.id == .pig) return played.bodyOf(s, .{ .stock = st.stock });
-    if (st.id == .rex) return played.bodyOf(s, .{ .dinosaur = st.subject orelse return null });
+    if (st.id == .rex or st.id == .ridge) return played.bodyOf(s, .{ .dinosaur = st.subject orelse return null });
     const p = &s.owner;
     return .{ .x = p.x, .y = p.y, .z = p.z, .px = p.px, .py = p.py, .pz = p.pz, .heading = p.yaw, .health = p.health, .hunger = p.hunger, .thirst = p.thirst, .speed = p.speed, .energy = p.energy };
 }
@@ -355,6 +359,8 @@ pub fn respawn(s: *Simulation, cell: i32) !void {
     const st = &s.scenario;
     if (st.id == .rex) {
         st.runner = try @import("mission_layout.zig").hide(s, cell);
+        try moveSubject(s, cell);
+    } else if (st.id == .ridge) {
         try moveSubject(s, cell);
     } else if (st.id == .pig) {
         const d = wildlife.stockAt(s, st.stock) orelse return error.MissingMissionAnimal;
