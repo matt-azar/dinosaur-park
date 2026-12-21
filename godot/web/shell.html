@@ -231,7 +231,13 @@ let engine = null;
 			return Promise.all([loading, engine.preloadFile(pack, `/${pack}`)].concat(
 				list.files.map((f) => engine.preloadFile(f.url, `/dinopark/${f.path}`)),
 			)).then(() => `/${pack}`);
-		}).then((pack) => engine.start({ 'args': ['--main-pack', pack].concat(GODOT_CONFIG['args'] || []) })).then(() => {
+		}).then((pack) => {
+			// Tests and benchmarks pass the game's own flags in the address:
+			// index.html?args=--save%20/dinopark/showcase.save%20--benchmark%201
+			const extra = (new URLSearchParams(window.location.search).get('args') || '').split(' ').filter((a) => a.length);
+			const args = ['--main-pack', pack].concat(GODOT_CONFIG['args'] || []);
+			return engine.start({ 'args': extra.length ? args.concat(['--'], extra) : args });
+		}).then(() => {
 			setStatusMode('hidden');
 		}, displayFailureNotice);
 	}
