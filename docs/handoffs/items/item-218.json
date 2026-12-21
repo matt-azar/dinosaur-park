@@ -1,0 +1,17 @@
+{
+  "title": "Dinosaur jaws open cleanly",
+  "goal": "Roaring, biting and calling dinosaurs open a real mouth instead of stretching the head",
+  "accept": "All twelve models open their mouths by the roar angle with a rigid skull, a rigid lower jaw and a mouth inside",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/dinosaur-jaws.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-jaws",
+  "paths": [
+    "tools/rigging/",
+    "assets/models/",
+    "data/scenery.dpz"
+  ],
+  "risk": "graphics"
+}
