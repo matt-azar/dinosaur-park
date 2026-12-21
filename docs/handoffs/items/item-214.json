@@ -1,0 +1,16 @@
+{
+  "title": "Terrain chunk visibility and overlay rebuild only on change",
+  "goal": "Godot frontend touches terrain chunks and the overlay mesh only when they change; Zig is the one copy of the night curve, clutter distances and view range",
+  "accept": "Huge reserve: terrain chunks lap well under 0.8 ms; overlay rebuild skipped when unchanged; shots identical; bench compare no slower",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/godot-feed-followups.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-feedfollow",
+  "paths": [
+    "src/godot/terrain_vis.zig",
+    "docs/handoffs/godot-feed-followups.md"
+  ],
+  "risk": "graphics"
+}
