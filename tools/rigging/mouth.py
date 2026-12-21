@@ -8,8 +8,8 @@ they roar"). rig.py runs this step last. To run it on installed models alone:
 
     python tools/rigging/mouth.py assets/models [names...]
 
-It may run again on its own result: the mesh is cut once (the GLB's `mouth`
-extra records where the added geometry starts) and the weights are redone.
+The mesh is cut once. The GLB's `mouth` extra records where the added
+geometry starts, so rig.py --rerig can bind it afresh.
 """
 
 import argparse
@@ -414,7 +414,11 @@ def install(folder, model):
         joints[nodes[i]["name"]] = np.array(nodes[i]["translation"]) + (joints[nodes[parent[i]]["name"]] if i in parent else 0)
     textures = {s: Image.open(folder / f"{model}_{s}.png").convert("RGB") for s in ("albedo", "normal", "orm")}
     marks = doc["asset"].setdefault("extras", {})
-    fresh = "mouth" not in marks and MOUTHS[model].get("closed")
+    if "mouth" in marks:
+        # Binding its own result again would move ever more neck to the skull.
+        print(f"{model}: has its mouth already. Restore the earlier GLB and maps to change it, or use rig.py --rerig")
+        return
+    fresh = MOUTHS[model].get("closed")
     result = open_mouth(
         model, names, joints, *(arrays[at[k]] for k in ("POSITION", "NORMAL", "TEXCOORD_0")),
         arrays[prim["indices"]].reshape(-1, 3), arrays[at["JOINTS_0"]], arrays[at["WEIGHTS_0"]], textures, marks,

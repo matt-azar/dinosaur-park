@@ -82,7 +82,7 @@ pub const Rest = struct {
         pose[@intCast(b[1])].rotation = math.pitch(0.22);
         pose[@intCast(b[2])].rotation = math.pitch(0.19);
         pose[@intCast(b[3])].rotation = math.euler(.{ -0.16, 0, -0.24 }, 0);
-        pose[@intCast(b[4])].rotation = math.pitch(0.14);
+        pose[@intCast(b[4])].rotation = math.pitch(@floatCast(0.14 - rig.profile.ajar));
         for (b[5..], [_]f64{ 0.12, 0.04, -0.14, -0.19 }) |id, curl|
             pose[@intCast(id)].rotation = math.pitch(curl);
         for (rig.tracks.arms) |arm| {

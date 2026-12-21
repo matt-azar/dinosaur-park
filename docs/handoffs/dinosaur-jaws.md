@@ -13,6 +13,8 @@ Overlap: item-142 claims `src/presentation/` and `src/game/`. This item edits `d
 - **New Allosaurus and Deinonychus** (Matt picked "Replace both" on the card). `SPINES` and `FEET` in `rig.py` follow the new meshes. Hip heights in `data/rules.zig` and head heights in `visitor_viewing.zig` too.
 - **Pale torn skin patches** (reported by the animal inspection thread on Triceratops and Edmontosaurus): the detail-level bake merged vertices across texture seams, on every setting. `simplify.py` has `keep_seams` and `uv_weight`, `scenery_lods.py` uses them.
 - `data/models.py` keeps the roof height of retired buildings (`RETIRED`). A plain rebuild dropped the billboard's after item-211, and then every save with a billboard failed to load.
+- Build menu pictures of both new models, rendered from the GLBs at the old angle and written only into their two cells of `src/viewer/atlas.rgba` (a full `hud.py` run in the cloud changes unrelated pixels).
+- `bill` in `dino_rig.zig` places the fish and the drinking splash at the mouth now that the jaw joint sits at the hinge. A dead animal's jaw counts from closed too.
 - `scenario_test.placeForShot` steps up to the animal before it aims. An animal bends its head toward a person that close, so the dart only hit by luck.
 
 ## Measured
@@ -20,6 +22,7 @@ Overlap: item-142 claims `src/presentation/` and `src/game/`. This item edits `d
 - Triangles that cross a texture seam, by area, near / far level: Triceratops 2.8% / 6.7% before, 0 after. Edmontosaurus 1.9% / 5.8% before, 0 after. Deinonychus 8.1% / 18.6% before, 0 after. Third level 25.2%, 18.6%, 43.5% before, about 1.9%, 2.3%, 15.2% after. Counts at the near level are unchanged except the Quetzalcoatlus (10,674 against 8,000).
 - All twelve models in eleven poses (idle, roar, stalk, rush, bite, feed, drink, eat, sleep, swim, dead): no other mesh breakage.
 - fal: about $0.91.
+- Independent review of 7730951c (subagent): weights, indices, heights and levels fine. Its findings (old menu pictures, repeated `mouth.py` runs, dead gape, fish position) are fixed. Known and harmless today: `ajar` comes off before `strikePose`, which only matters if an animal with an open-mouthed mesh ever gores.
 
 ## Choices made (not confirmed by Matt)
 
