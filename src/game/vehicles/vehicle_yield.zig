@@ -157,7 +157,7 @@ fn opposite(s: *Simulation, a: *Actor, e: *const Entity) ?*Actor {
     return best;
 }
 
-// A guest, worker or animal stands between the two bumpers. The crowd
+// A guest, worker or animal stands in the gap between the two bumpers. The crowd
 // rule lets the drivers creep through it, so no one needs to back up.
 fn between(reg: *const entities.Registry, e: *const Entity, o: *const Entity, dir: V, ahead: f64) bool {
     const wide = @max(motion.halfWidth(e.role), motion.halfWidth(o.role)) + 0.4;
@@ -167,7 +167,7 @@ fn between(reg: *const entities.Registry, e: *const Entity, o: *const Entity, di
             if (!p.visible or p.vehicle != null or @abs(p.y - e.y) > 2.5) continue;
             const d = V.of(p).sub(V.of(e));
             const along = d.dot(dir);
-            if (along > 0 and along < ahead and @abs(d.z * dir.x - d.x * dir.z) < wide) return true;
+            if (along > motion.bodyLength(e.role) * 0.5 and along < ahead - motion.bodyLength(o.role) * 0.5 and @abs(d.z * dir.x - d.x * dir.z) < wide) return true;
         }
     }
     return false;
