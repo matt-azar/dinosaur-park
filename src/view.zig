@@ -1011,7 +1011,7 @@ pub const Scene = struct {
                 try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15, following);
             }
             if (actors and indoors == null)
-                try models.shoals.draw(self.world, &models.view, &models.batch);
+                try models.shoals.draw(self.world, &models.view, &models.batch, models);
         }
         const actors_zone = park.trace.zone(@src(), "Actors and previews");
         if (actors) {
@@ -1021,7 +1021,7 @@ pub const Scene = struct {
             if (indoors == null) try @import("presentation/litter.zig").draw(&self.mesh, self.models, camera, self.world.visits.litter.items);
             if (indoors == null and settings.effects) {
                 const clock = if (self.capture != null) @as(f64, @floatFromInt(sim_time.tick)) / 15 else self.flock_time;
-                try @import("presentation/seabirds.zig").draw(&self.mesh, camera, self.world.input.seed, self.orbit.extent, clock);
+                try @import("presentation/seabirds.zig").draw(&self.mesh, self.models, camera, self.world.input.seed, self.orbit.extent, clock);
             }
             if (self.world.scenario.mission() or @import("game/player/played_animal.zig").active(self.world)) try mission.world(&self.mesh, self.world, self.models, camera.environment[2]);
             if (indoors == null and self.world.catalog != null) try @import("presentation/animal.zig").world(&self.mesh, self.models, self.world, camera, self.eggView());

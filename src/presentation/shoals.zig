@@ -94,7 +94,10 @@ const Swimmer = struct {
 pub const Shoals = struct {
     group: ?*gpu.Group = null,
 
-    pub fn draw(self: *Shoals, sim: *const Simulation, view: *const bounds.View, batch: *gpu.Batch) !void {
+    /// `lib` (the model Library, or null) gives the Blender fish
+    /// `camp/fishery_fish`, in the code fish's frame; the code fish stands
+    /// in when it is missing.
+    pub fn draw(self: *Shoals, sim: *const Simulation, view: *const bounds.View, batch: *gpu.Batch, lib: anytype) !void {
         const population = if (sim.population) |*p| p else return;
         const m = &park.world.get().map;
         const level: f32 = @floatCast(m.water_level);
@@ -127,7 +130,7 @@ pub const Shoals = struct {
                     const leap: f32 = if (f.gait[3] > 0) 1.6 else 0;
                     const sphere: bounds.Sphere = .{ .center = pos, .radius = f.radius + (0.6 + leap) * f.scale };
                     if (view.distance2(pos) > reach * reach or !view.sees(sphere)) continue;
-                    if (self.group == null) self.group = try batch.model(&fish, &.{.{}});
+                    if (self.group == null) self.group = try modeledFish(lib) orelse try batch.model(&fish, &.{.{}});
                     try batch.place(self.group.?, .{
                         .kind = .fish,
                         .world = bounds.world(pos, 0, @splat(f.scale)),
@@ -140,6 +143,18 @@ pub const Shoals = struct {
         }
     }
 };
+
+pub const fish_key = "camp/fishery_fish";
+
+/// The fish model's GPU group from the Library, loaded on first use. The
+/// Library has no public lookup, so the load goes through `furnishing` with
+/// an empty transform far out of sight, which places nothing.
+fn modeledFish(lib: anytype) !?*gpu.Group {
+    if (@TypeOf(lib) == @TypeOf(null)) return null;
+    if (lib.cache.get(fish_key) == null) _ = try lib.furnishing(fish_key, bounds.world(.{ 0, -1e7, 0 }, 0, @splat(0)));
+    const asset = lib.cache.get(fish_key) orelse return null;
+    return if (asset) |a| a.group else null;
+}
 
 // The shipping Fishery's painted cross sections, in meters, snout to tail.
 // Each is z, midline height, half width, half height. The shader bends

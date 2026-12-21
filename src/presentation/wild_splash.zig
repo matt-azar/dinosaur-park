@@ -234,10 +234,54 @@ pub fn outdoor(mesh: *Mesh, s: *const Sim, eye: Vec) !void {
     }
 }
 
-/// One wriggling fish. The center is a joint from the current skin palette.
+/// A fish held in a jaw this frame. `animal` runs inside the Library's
+/// dinosaur draw, which cannot hand it the Library, so the fish wait here
+/// until `heldFish` draws them after the herd.
+const Held = struct { center: Vec, yaw: f32, growth: f32, age: f32 };
+var held: [16]Held = undefined;
+var held_count: usize = 0;
+
 fn fish(mesh: *Mesh, center: Vec, yaw: f32, growth: f32, age: f32) !void {
+    if (held_count < held.len) {
+        held[held_count] = .{ .center = center, .yaw = yaw, .growth = growth, .age = age };
+        held_count += 1;
+    } else try codeFish(mesh, center, yaw, growth, age);
+}
+
+/// Draws the fish held this frame: the fishery's Blender fish when `lib`
+/// (the model Library, or null) has it, the code fish otherwise.
+pub fn heldFish(mesh: *Mesh, lib: anytype) !void {
+    defer held_count = 0;
+    for (held[0..held_count]) |h| {
+        if (try modeledFish(lib, h)) continue;
+        try codeFish(mesh, h.center, h.yaw, h.growth, h.age);
+    }
+}
+
+fn shrink(growth: f32, age: f32) f32 {
+    return growth * (1 - 0.9 * std.math.clamp((age - 0.92) / 0.18, 0, 1));
+}
+
+/// The model (snout +z, about 1.04 m) laid along the code fish's line from
+/// tail to head, which swings with the wriggle.
+fn modeledFish(lib: anytype, h: Held) !bool {
+    if (@TypeOf(lib) == @TypeOf(null)) return false;
+    const l = lib orelse return false;
+    const wiggle = @sin((1.1 - h.age) * 24);
+    const along = geo.unit(geo.local(@splat(0), h.yaw, .{ 0.91, 0.23 * wiggle, -0.08 * wiggle }));
+    const side = geo.unit(geo.cross(.{ 0, 1, 0 }, along));
+    const up = geo.cross(along, side);
+    const k = 0.88 * shrink(h.growth, h.age);
+    var m: @import("../core/assets/model_data.zig").Mat4 = undefined;
+    for ([_]Vec{ geo.mul(side, k), geo.mul(up, k), geo.mul(along, k), h.center }, 0..) |v, i|
+        m[i * 4 ..][0..4].* = .{ v[0], v[1], v[2], if (i == 3) 1 else 0 };
+    return l.furnishing("camp/fishery_fish", m);
+}
+
+/// One wriggling fish. The center is a joint from the current skin palette.
+fn codeFish(mesh: *Mesh, center: Vec, yaw: f32, growth: f32, age: f32) !void {
     const wiggle = @sin((1.1 - age) * 24);
-    const size = growth * (1 - 0.9 * std.math.clamp((age - 0.92) / 0.18, 0, 1));
+    const size = shrink(growth, age);
     const tail = geo.local(center, yaw, geo.mul(.{ -0.47, -0.13 * wiggle, 0.05 * wiggle }, size));
     const head = geo.local(center, yaw, geo.mul(.{ 0.44, 0.1 * wiggle, -0.03 * wiggle }, size));
     try mesh.tube(tail, center, 0.032 * size, 0.14 * size, 6, 0x709998);

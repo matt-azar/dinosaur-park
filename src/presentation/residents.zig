@@ -976,6 +976,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
         try dinosaur(p, frame, d, nose, false, if (wet) depth else 0);
         if (sim.catalog != null) try @import("wild_splash.zig").animal(mesh, sim, i, p.base, p.yaw, null, frame.seconds);
     }
+    try @import("wild_splash.zig").heldFish(mesh, models);
     for (animals.s_live, 0..) |live, i| {
         if (live == 0) continue;
         const shown = animals.stockRow(i);
