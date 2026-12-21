@@ -6,7 +6,7 @@ Claude@cloud-standoff, December 21, 2026. Item-210. Matt said "Yes add" to this 
 
 ## Done
 
-- `d2afd3f`, `acb92ba`, `3990058`:
+- `7d336a2`, `81022e7`, `7d1b47f`:
   - **`src/game/vehicles/vehicle_yield.zig`** (new) holds the logic.
   - **Hooks:**
     - `vehicle_travel.zig` `drive` starts a standoff and runs the reverse.
@@ -60,17 +60,17 @@ These are my own choices. Matt has not confirmed them.
   - "drive parity opposing maintenance calls meet head on and one backs up": no overlap, both arrive, and a save and reload halfway back resumes the reverse unchanged.
   - "drive parity a reverse blocked from behind ends the standoff as before".
   - The vehicle tests are not reached by `zig build test`. To run them, temporarily add `_ = @import("game/vehicles/vehicle_route.zig"); _ = @import("game/vehicles/traffic_test.zig"); _ = @import("game/vehicles/vehicle_motion.zig");` to the test block in `src/unit.zig`, plus a `test-veh` step in `build.zig` with `.filters = &.{"vehicles"}`. Then run `zig build test-veh`. See [vehicle-long-detours](vehicle-long-detours.md).
-- **Quick tier:** `tests/run_all.sh -q` gave ENGINE PASS at `d2afd3f` and at `acb92ba`. `3990058` only narrows the bystander test in `between()`.
+- **Quick tier:** `tests/run_all.sh -q` gave ENGINE PASS at `7d336a2` and at `81022e7`. `7d1b47f` only narrows the bystander test in `between()`.
 - **Independent reviews** (Claude subagents, read only):
-  - **First review, `d2afd3f`: changes needed.** It reproduced a livelock in which a reverse blocked from behind repeated forever. It also found:
+  - **First review, `7d336a2`: changes needed.** It reproduced a livelock in which a reverse blocked from behind repeated forever. It also found:
     - a dispatch replan left a stale reverse;
     - buses were treated as not driving;
     - the wait ended late;
     - validation had gaps;
     - a crowd between two carts could start a reverse;
     - the search was quadratic.
-    - All of these are fixed in `acb92ba`.
-  - **Second review, `acb92ba`: ok with notes.** It confirmed all seven fixes, found no livelock in a further probe, found the replay and reload positions bit-identical in the first review's run, and found no determinism issue. `3990058` applies its note about bystanders beside the cab.
+    - All of these are fixed in `81022e7`.
+  - **Second review, `81022e7`: ok with notes.** It confirmed all seven fixes, found no livelock in a further probe, found the replay and reload positions bit-identical in the first review's run, and found no determinism issue. `7d1b47f` applies its note about bystanders beside the cab.
 
 ## Left
 
