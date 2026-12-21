@@ -67,8 +67,13 @@ def load(stage, name, budget, pixels):
     image = Image.open(io.BytesIO(images[doc["textures"][texture]["source"]])).convert("RGB")
     pos, norm, uv, tri, image = rebake(pos, norm, uv, indices, image, budget, pixels)
     groups = cKDTree(pos).query_ball_point(pos, 1e-5)
-    norm = np.array([norm[g].sum(0) for g in groups])
-    norm /= np.maximum(np.linalg.norm(norm, axis=1, keepdims=True), 1e-9)
+    merged = np.array([norm[g].sum(0) for g in groups])
+    length = np.linalg.norm(merged, axis=1, keepdims=True)
+    # Opposite faces sharing a point (a twig, a thin shell) cancel: keep the
+    # vertex's own normal there, as the game refuses a model with a zero one.
+    own = norm / np.maximum(np.linalg.norm(norm, axis=1, keepdims=True), 1e-9)
+    own[np.linalg.norm(own, axis=1) < 0.5] = (0, 1, 0)
+    norm = np.where(length > 1e-4, merged / np.maximum(length, 1e-9), own)
     return pos, norm, uv, tri, image
 
 

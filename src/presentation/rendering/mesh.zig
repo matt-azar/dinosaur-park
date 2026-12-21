@@ -98,6 +98,9 @@ pub const Mesh = struct {
     // Optional outdoor details on the dynamic mesh. Keep gameplay markers.
     effects: bool = true,
     terrain_cache: ?*@import("../terrain.zig").Cache = null,
+    /// Bridge posts, piles and piers are placed as models (`terrain.bridgeParts`):
+    /// the terrain leaves them out.
+    bridge_models: bool = false,
     vertices: std.ArrayList(Vertex) = .empty,
     dust: std.ArrayList(Puff) = .empty,
     allocator: std.mem.Allocator,

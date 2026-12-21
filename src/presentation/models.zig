@@ -388,6 +388,8 @@ pub const Library = struct {
     snag: ?*draw.Group = null,
     dead_tree: ?*draw.Group = null,
     bridges: @import("terrain.zig").BridgeShadows = .{},
+    /// Whether every bridge part model loaded (`bridgeModels`).
+    bridge_models: bool = false,
     beam: ?*draw.Group = null,
     foot_shadow: ?*draw.Group = null,
     sliding: std.ArrayList(Leaf) = .empty,
@@ -730,6 +732,20 @@ pub const Library = struct {
         return true;
     }
 
+    /// The Blender bridge parts (terrain.BridgePart), all or none: false
+    /// leaves the terrain drawing them in code.
+    fn bridgeModels(self: *Library, m: anytype) !bool {
+        const terrain = @import("terrain.zig");
+        for (std.enums.values(terrain.BridgePart)) |part| {
+            if (try self.get(part.key()) == null) return false;
+        }
+        var parts: std.ArrayList(terrain.BridgePlaced) = .empty;
+        defer parts.deinit(self.a);
+        try terrain.bridgeParts(self.a, m, &parts);
+        for (parts.items) |p| _ = try self.placeFixed(p.part.key(), p.world);
+        return true;
+    }
+
     pub fn previewLot(self: *Library, row: scenery.Row) !void {
         const key = places.key(&self.index, row) orelse return;
         const asset = try self.get(key) orelse return;
@@ -836,6 +852,8 @@ pub const Library = struct {
         if (@import("rendering/host.zig").godot) {
             for (rigged_types) |type_id| _ = try self.riggedModel(type_id);
         }
+        self.bridge_models = try self.bridgeModels(&park.world.get().map);
+        mesh.bridge_models = self.bridge_models;
         for (places.fence_keys) |key| {
             if (try self.get(key) == null) return true;
         }
@@ -1201,7 +1219,7 @@ pub const Library = struct {
     // paused. Low, indoor views and night skip all geometry and GPU work.
     fn castBridges(self: *Library) !void {
         if (self.batch.light.bias == 0) return;
-        if (!self.bridges.ready) try self.bridges.rebuild(self.a, &park.world.get().map);
+        if (!self.bridges.ready) try self.bridges.rebuild(self.a, &park.world.get().map, self.bridge_models);
         for (self.bridges.shapes.items) |shape| {
             if (!self.batch.light.covers(shape.sphere)) continue;
             if (self.beam == null) self.beam = try beamMesh(&self.batch);

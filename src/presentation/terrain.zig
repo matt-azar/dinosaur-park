@@ -84,6 +84,9 @@ pub const Cache = struct {
     tiles: []Tile = &.{},
     tint: []const f32 = &.{},
     pending: bool = false,
+    /// Whether the tiles were built with the bridge parts left to the
+    /// models (`Mesh.bridge_models`). A change rebuilds every tile.
+    bridge_models: bool = false,
     land_start: u32 = 0,
     /// The meadow's patches (meadow.zig), kept the same way.
     cover: ?@import("meadow.zig").Cache = null,
@@ -591,22 +594,100 @@ pub const BridgeShadows = struct {
     shapes: std.ArrayList(Shape) = .empty,
     ready: bool = false,
 
-    pub fn rebuild(self: *BridgeShadows, a: std.mem.Allocator, m: *const Map) !void {
+    /// With `modeled` the Blender parts cast their own shadows.
+    pub fn rebuild(self: *BridgeShadows, a: std.mem.Allocator, m: *const Map, modeled: bool) !void {
         self.ready = false;
         self.shapes.clearRetainingCapacity();
         const draw = BridgeDraw{ .shade = .{ .a = a, .out = &self.shapes } };
         const n: usize = @intCast(m.n);
         for (m.bridge, 0..) |code, i| {
             if (code == 0) continue;
-            try bridge(draw, m, @intCast(i % n), @intCast(i / n), code);
+            try bridge(draw, m, @intCast(i % n), @intCast(i / n), code, modeled);
         }
         self.ready = true;
     }
 };
 
+/// The bridge parts modeled in Blender (tools/blender/props, `camp/`).
+/// Deck, beam, rail and curb strips, the drain and the abutments stay in
+/// the terrain mesh: they are sheared to meet the banks.
+pub const BridgePart = enum {
+    post,
+    pile,
+    pile_weed,
+    crossbeam,
+    brace,
+    tread,
+    riser,
+    highway_post,
+    pier_cap,
+    pier_column,
+    pier_weed,
+
+    pub fn key(self: BridgePart) []const u8 {
+        return switch (self) {
+            .post => "camp/bridge_post",
+            .pile => "camp/bridge_pile",
+            .pile_weed => "camp/bridge_pile_weed",
+            .crossbeam => "camp/bridge_crossbeam",
+            .brace => "camp/bridge_brace",
+            .tread => "camp/stair_tread",
+            .riser => "camp/stair_riser",
+            .highway_post => "camp/highway_post",
+            .pier_cap => "camp/pier_cap",
+            .pier_column => "camp/pier_column",
+            .pier_weed => "camp/pier_weed",
+        };
+    }
+
+    /// The modeled size of a box part, centered on its origin. A rod part
+    /// (pile, its weed, brace) runs `size[1]` up +Y from its origin.
+    pub fn size(self: BridgePart) Vec {
+        return switch (self) {
+            .post => .{ 0.1, 0.96, 0.1 },
+            .pile => .{ 0.32, 1, 0.32 },
+            .pile_weed => .{ 0.35, 0.3, 0.35 },
+            .crossbeam => .{ 1.86, 0.18, 0.12 },
+            .brace => .{ 0.14, 1, 0.14 },
+            .tread => .{ 1.5, 0.06, 0.28 },
+            .riser => .{ 1.5, 0.2, 0.03 },
+            .highway_post => .{ 0.1, 0.84, 0.1 },
+            .pier_cap => .{ 1.8, 0.4, 0.6 },
+            .pier_column => .{ 1, 1, 0.5 },
+            .pier_weed => .{ 1.04, 0.3, 0.54 },
+        };
+    }
+};
+
+pub const BridgePlaced = struct { part: BridgePart, world: matrix };
+
+/// Every modeled part of every bridge, for the model library.
+pub fn bridgeParts(a: std.mem.Allocator, m: *const Map, out: *std.ArrayList(BridgePlaced)) !void {
+    const draw = BridgeDraw{ .place = .{ .a = a, .out = out } };
+    const n: usize = @intCast(m.n);
+    for (m.bridge, 0..) |code, i| {
+        if (code == 0) continue;
+        try bridge(draw, m, @intCast(i % n), @intCast(i / n), code, true);
+    }
+}
+
+/// A rod part's frame: its +Y from `a` to `b`, stretched from the model's
+/// length.
+fn along(a: Vec, b: Vec, length: f32) matrix {
+    const d = geo.sub(b, a);
+    const u = geo.unit(d);
+    const ref: Vec = if (@abs(u[1]) < 0.9) .{ 0, 1, 0 } else .{ 1, 0, 0 };
+    const x = geo.unit(geo.cross(ref, u));
+    const z = geo.cross(x, u);
+    const y = geo.mul(d, 1 / length);
+    return .{ x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, a[0], a[1], a[2], 1 };
+}
+
 const BridgeDraw = union(enum) {
     paint: *Mesh,
     shade: struct { a: std.mem.Allocator, out: *std.ArrayList(BridgeShadows.Shape) },
+    /// Records only the modeled parts (`bridgeParts`).
+    place: struct { a: std.mem.Allocator, out: *std.ArrayList(BridgePlaced) },
 
     fn cast(self: BridgeDraw, world: matrix) !void {
         const shape = bounds.Sphere.transformed(.{ .min = @splat(-0.5), .max = @splat(0.5) }, world);
@@ -617,6 +698,7 @@ const BridgeDraw = union(enum) {
         switch (self) {
             .paint => |mesh| try mesh.box(center, size, yaw, rgb),
             .shade => if (@min(size[0], size[1], size[2]) > 0) try self.cast(bounds.world(center, yaw, size)),
+            .place => {},
         }
     }
 
@@ -635,6 +717,18 @@ const Span = struct {
     centers: [3]Vec,
     banks: [3]bool,
     half: f32,
+    /// The parts in `BridgePart` are models: only `.place` draws them.
+    modeled: bool = false,
+
+    fn part(self: Span, which: BridgePart, center: Vec, size: Vec, turn: f32, rgb: u32) !void {
+        if (!self.modeled) return self.draw.box(center, size, turn, rgb);
+        if (self.draw == .place) try self.draw.place.out.append(self.draw.place.a, .{ .part = which, .world = bounds.world(center, turn, .{ size[0] / which.size()[0], size[1] / which.size()[1], size[2] / which.size()[2] }) });
+    }
+
+    fn rod(self: Span, which: BridgePart, a: Vec, b: Vec, ra: f32, rb: f32, sides: usize, rgb: u32) !void {
+        if (!self.modeled) return self.draw.tube(a, b, ra, rb, sides, rgb);
+        if (self.draw == .place) try self.draw.place.out.append(self.draw.place.a, .{ .part = which, .world = along(a, b, which.size()[1]) });
+    }
 
     fn side(self: Span, x: f32) Vec {
         return if (self.along_z) .{ x, 0, 0 } else .{ 0, 0, -x };
@@ -660,6 +754,7 @@ const Span = struct {
     }
 
     fn strip(self: Span, lo: f32, hi: f32, top: f32, depth: f32, color: u32, material: f32) !void {
+        if (self.draw == .place) return;
         const drop = Vec{ 0, depth, 0 };
         for (0..2) |k| {
             const a = self.at(k, lo, top);
@@ -703,10 +798,10 @@ const Span = struct {
         for (0..8) |i| {
             const t = (@as(f32, @floatFromInt(i)) + 0.5) / 8;
             const p = geo.add(geo.add(a, side_shift), geo.mul(diff, t));
-            try self.draw.box(geo.sub(p, .{ 0, 0.03, 0 }), .{ hi - lo, 0.06, tread + 0.03 }, self.yaw(), wood);
+            try self.part(.tread, geo.sub(p, .{ 0, 0.03, 0 }), .{ hi - lo, 0.06, tread + 0.03 }, self.yaw(), wood);
             if (rise == 0) continue;
             const edge = geo.add(p, self.forward(if (diff[1] > 0) -tread * 0.5 else tread * 0.5));
-            try self.draw.box(geo.sub(edge, .{ 0, 0.06 + rise * 0.5, 0 }), .{ hi - lo, rise, 0.03 }, self.yaw(), 0x60402c);
+            try self.part(.riser, geo.sub(edge, .{ 0, 0.06 + rise * 0.5, 0 }), .{ hi - lo, rise, 0.03 }, self.yaw(), 0x60402c);
         }
     }
 
@@ -739,19 +834,19 @@ const Span = struct {
             const rail = edge - sign * 0.05;
             try self.strip(rail - 0.06, rail + 0.06, 1.03, 0.06, 0x835a3c, 1);
             try self.strip(rail - 0.025, rail + 0.025, 0.54, 0.08, 0x734e33, 1);
-            for (0..2) |k| try self.draw.box(self.at(k, rail, 0.48), .{ 0.1, 0.96, 0.1 }, 0, 0x65452d);
-            if (self.banks[2]) try self.draw.box(self.at(2, rail, 0.48), .{ 0.1, 0.96, 0.1 }, 0, 0x65452d);
+            for (0..2) |k| try self.part(.post, self.at(k, rail, 0.48), .{ 0.1, 0.96, 0.1 }, 0, 0x65452d);
+            if (self.banks[2]) try self.part(.post, self.at(2, rail, 0.48), .{ 0.1, 0.96, 0.1 }, 0, 0x65452d);
             if (piles) {
                 const p = self.at(1, beam, 0);
-                try self.draw.tube(.{ p[0], bed, p[2] }, .{ p[0], top, p[2] }, 0.16, 0.14, 6, 0x563b26);
-                if (!over and bed < water - 0.25) try self.draw.tube(.{ p[0], water - 0.25, p[2] }, .{ p[0], water + 0.05, p[2] }, 0.175, 0.175, 6, weed);
+                try self.rod(.pile, .{ p[0], bed, p[2] }, .{ p[0], top, p[2] }, 0.16, 0.14, 6, 0x563b26);
+                if (!over and bed < water - 0.25) try self.rod(.pile_weed, .{ p[0], water - 0.25, p[2] }, .{ p[0], water + 0.05, p[2] }, 0.175, 0.175, 6, weed);
             }
         }
         if (piles and !joins[0] and !joins[1]) {
             const a = self.at(1, edges[0] + 0.07, 0);
             const b = self.at(1, edges[1] - 0.07, 0);
-            try self.draw.box(.{ self.centers[1][0], top - 0.05, self.centers[1][2] }, .{ edges[1] - edges[0] - 0.14, 0.18, 0.12 }, self.yaw(), 0x604431);
-            if (top - bed > 1.2) try self.draw.tube(.{ a[0], bed + 0.4, a[2] }, .{ b[0], top - 0.2, b[2] }, 0.07, 0.07, 4, 0x503824);
+            try self.part(.crossbeam, .{ self.centers[1][0], top - 0.05, self.centers[1][2] }, .{ edges[1] - edges[0] - 0.14, 0.18, 0.12 }, self.yaw(), 0x604431);
+            if (top - bed > 1.2) try self.rod(.brace, .{ a[0], bed + 0.4, a[2] }, .{ b[0], top - 0.2, b[2] }, 0.07, 0.07, 4, 0x503824);
         }
     }
 
@@ -770,8 +865,8 @@ const Span = struct {
             try self.strip(rail - 0.025, rail + 0.025, 0.70, 0.3, 0xadb3b8, 1);
             try self.strip(rail - 0.035, rail + 0.035, 0.935, 0.07, 0x999ea3, 1);
             const post = rail - sign * 0.05;
-            try self.draw.box(self.at(0, post, 0.5), .{ 0.1, 0.84, 0.1 }, 0, steel);
-            if (self.banks[2]) try self.draw.box(self.at(2, post, 0.5), .{ 0.1, 0.84, 0.1 }, 0, steel);
+            try self.part(.highway_post, self.at(0, post, 0.5), .{ 0.1, 0.84, 0.1 }, 0, steel);
+            if (self.banks[2]) try self.part(.highway_post, self.at(2, post, 0.5), .{ 0.1, 0.84, 0.1 }, 0, steel);
         }
         for ([_]usize{ 0, 2 }) |k| {
             if (!self.banks[k]) continue;
@@ -782,10 +877,10 @@ const Span = struct {
 
         const under = mid[1] - 0.48;
         if (under <= bed + 0.4) return;
-        try self.draw.box(.{ mid[0], under - 0.2, mid[2] }, .{ 2 * self.half - 0.2, 0.4, 0.6 }, self.yaw(), 0x969182);
-        try self.draw.box(.{ mid[0], (under - 0.4 + bed) * 0.5, mid[2] }, .{ 1, under - 0.4 - bed, 0.5 }, self.yaw(), 0x8b8678);
+        try self.part(.pier_cap, .{ mid[0], under - 0.2, mid[2] }, .{ 2 * self.half - 0.2, 0.4, 0.6 }, self.yaw(), 0x969182);
+        try self.part(.pier_column, .{ mid[0], (under - 0.4 + bed) * 0.5, mid[2] }, .{ 1, under - 0.4 - bed, 0.5 }, self.yaw(), 0x8b8678);
         const water: f32 = @floatCast(self.map.water_level);
-        if (bed < water - 0.25) try self.draw.box(.{ mid[0], water - 0.1, mid[2] }, .{ 1.04, 0.3, 0.54 }, self.yaw(), weed);
+        if (bed < water - 0.25) try self.part(.pier_weed, .{ mid[0], water - 0.1, mid[2] }, .{ 1.04, 0.3, 0.54 }, self.yaw(), weed);
     }
 };
 
@@ -807,7 +902,7 @@ fn roadMark(m: *const Map, x: i64, z: i64, along_z: bool) u32 {
     return joined_edges | (mark << 4);
 }
 
-fn bridge(draw: BridgeDraw, m: *const Map, x: i64, z: i64, bits: u8) !void {
+fn bridge(draw: BridgeDraw, m: *const Map, x: i64, z: i64, bits: u8, modeled: bool) !void {
     const along_z = bits & cells.BRIDGE_ALONG_Z != 0;
     const road = bits & 3 == cells.BRIDGE_ROAD;
     const foot = bits & 3 == cells.BRIDGE_FOOT;
@@ -815,7 +910,7 @@ fn bridge(draw: BridgeDraw, m: *const Map, x: i64, z: i64, bits: u8) !void {
     const half: f32 = @floatCast(m.cellSize() * 0.5);
     const a = point(m, x, z);
     const mid: Vec = .{ a[0] + half, m.deck[m.index(x, z)] + 0.025, a[2] + half };
-    var span = Span{ .draw = draw, .map = m, .along_z = along_z, .centers = .{ mid, mid, mid }, .banks = @splat(false), .half = half };
+    var span = Span{ .draw = draw, .map = m, .along_z = along_z, .centers = .{ mid, mid, mid }, .banks = @splat(false), .half = half, .modeled = modeled };
     var joins: [2]bool = undefined;
     var edges: [2]f32 = undefined;
     for ([_]i64{ -1, 1 }, 0..) |sign, j| {
@@ -937,7 +1032,7 @@ fn buildTile(mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, tint: []co
         if (m.flags[i] & cells.TRACK != 0) counts.tracks += 1;
         if (m.bridge[i] != 0) {
             counts.bridges += 1;
-            try bridge(.{ .paint = mesh }, m, x, z, m.bridge[i]);
+            try bridge(.{ .paint = mesh }, m, x, z, m.bridge[i], mesh.bridge_models);
         }
     }
     return counts;
@@ -946,7 +1041,7 @@ fn buildTile(mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, tint: []co
 fn cachedTile(cache: *Cache, tile: *Tile, mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, x0: i64, z0: i64) !Counts {
     // tileKey reads 8 cells around the tile (one more for corner heights).
     const far = tile.key != null and !cache.near(@intCast(x0), @intCast(z0), tile_size, 9);
-    const key = if (far) tile.key.? else tileKey(m, @intCast(x0), @intCast(z0));
+    const key = if (far) tile.key.? else tileKey(m, @intCast(x0), @intCast(z0)) ^ @as(u64, if (cache.bridge_models) 0x9e3779b97f4a7c15 else 0);
     if (tile.key == key) {
         if (!cache.segmented) {
             try mesh.vertices.appendSlice(mesh.allocator, tile.land.vertices);
@@ -979,6 +1074,11 @@ pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !C
     if (m.field.n != n) return error.TerrainBuild;
     const cache = if (mesh != lakes) mesh.terrain_cache else null;
     if (cache) |c| try c.prepare(@intCast(n), mesh.vertices.items.len);
+    if (cache) |c| if (c.bridge_models != mesh.bridge_models) {
+        c.bridge_models = mesh.bridge_models;
+        c.changed = null;
+        c.touched = null;
+    };
     const tint = if (cache) |c| c.tint else try makeTint(mesh.allocator, @intCast(n));
     defer if (cache == null) mesh.allocator.free(tint);
     const size: i64 = if (cache != null) tile_size else ground.CHUNK;

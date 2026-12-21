@@ -1456,3 +1456,268 @@ PROPS.update({
     "fence_pier": {"build": fence_pier, "tris": 120, "size": 256, "sharp": 50, "ray": 0.006, "ao": 0.2, "ground": False, "view": (0.6, 15)},
     "fence_pier_collar": {"build": fence_pier_collar, "tris": 360, "size": 256, "sharp": 50, "ray": 0.006, "ao": 0.4, "ground": False, "roughness": 0.5, "view": (0.9, 20)},
 })
+
+
+# ---------------------------------------------------------------- bridges
+# The posts, piles, braces, stair boards and piers of terrain.zig's bridges
+# (`BridgePart`). Box parts are modeled at the code box's size, centered on
+# the origin, and stretched by the game to each cell's size. Rods (pile, its
+# weed and the brace) run up +Y from the origin and are stretched along it.
+# The deck, beams, rails and curbs stay in the terrain mesh, so the wood here
+# keeps close to their colors (posts 0x65452d, rails 0x835a3c).
+
+def _bridge_wood(nodes, links, co, grain_axis):
+    """Tarred timber, darker than fresh lumber: grain along one axis, dark
+    checks, a little gray weathering."""
+    scale = [10.0, 10.0, 10.0]
+    scale[grain_axis] = 1.2
+    grain = _scaled(nodes, links, co, tuple(scale))
+    n = noise(nodes, links, grain, 6.0, 6.0, 0.6)
+    col = ramp(nodes, links, n, [(0.3, 0x4c3322), (0.5, 0x66472f), (0.72, 0x7c5839)])
+    check = noise(nodes, links, _scaled(nodes, links, co, tuple(s * 3 for s in scale)), 6.0, 2.0)
+    col = mix(nodes, links, col, ramp(nodes, links, n, [(0.0, 0x2a1d14)]), math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "LESS_THAN", check, 0.28), 0.75))
+    gray = noise(nodes, links, co, 7.0, 3.0)
+    return mix(nodes, links, col, ramp(nodes, links, gray, [(0.0, 0x77705f)]), math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "GREATER_THAN", gray, 0.62), 0.35))
+
+
+def _wood_along(axis_index):
+    def paint(nodes, links, co):
+        return _bridge_wood(nodes, links, co, axis_index)
+    return paint
+
+
+def _iron(nodes, links, co):
+    n = noise(nodes, links, co, 60.0, 3.0)
+    return ramp(nodes, links, n, [(0.3, 0x2c2a27), (0.7, 0x4a3a2c)])
+
+
+def _bolts(parts, mat, at, normal, spacing, n=2, r=0.016, h=0.012):
+    """Hex bolt heads on a face: `at` the center, `normal` the face's game
+    direction, `spacing` the offset between heads (a game vector)."""
+    for i in range(n):
+        k = i - (n - 1) / 2
+        c = tuple(at[j] + spacing[j] * k for j in range(3))
+        e = tuple(c[j] + normal[j] * h for j in range(3))
+        parts.append(kit.tube(f"bolt{len(parts)}", mat, c, e, r, r * 0.9, sides=6))
+
+
+def bridge_post():
+    """A timber rail post, 10 cm square and 96 cm tall, centered: the rails
+    (code strips) cross it at 54 cm and at the top."""
+    wood = kit.material("post", _wood_along(2), 0.85)
+    iron = kit.material("iron", _iron, 0.5)
+    body = kit.rounded_box("post", wood, (0, 0, 0), (0.1, 0.96, 0.1), radius=0.008, segments=1)
+    kit.settle(body)
+    kit.displace(body, 0.0015, 0.015, levels=1)
+    parts = [body]
+    for y in (0.06, -0.42):
+        _bolts(parts, iron, (0, y, 0.05), (0, 0, 1), (0, 0.04, 0))
+        _bolts(parts, iron, (0, y, -0.05), (0, 0, -1), (0, 0.04, 0))
+    return parts
+
+
+def _round_timber(name, mat, length, r0, r1, sides=10):
+    ob = kit.tube(name, mat, (0, 0, 0), (0, length, 0), r0, r1, sides=sides, rings=4,
+                  bend=lambda t: (0.006 * math.sin(t * 5.1), 0, 0.005 * math.cos(t * 3.7)))
+    kit.settle(ob)
+    return ob
+
+
+def bridge_pile():
+    """A round tarred pile, 1 m up +Y from its foot (the game stretches it
+    from the bed to under the beam), 32 cm across at the foot."""
+    body = _round_timber("pile", kit.material("pile", _wood_along(2), 0.9), 1.0, 0.16, 0.14)
+    kit.displace(body, 0.004, 0.03, levels=1)
+    return [body]
+
+
+def _slime(nodes, links, co):
+    """Green weed and slime at the water line, a darker wet band low."""
+    n = noise(nodes, links, co, 22.0, 5.0, 0.6)
+    col = ramp(nodes, links, n, [(0.3, 0x2c4430), (0.55, 0x3f5f42), (0.78, 0x5d7a4a)])
+    up = axis(nodes, links, co, 2)
+    dry = math_node(nodes, links, "MULTIPLY_ADD", up, 6.0, -1.0, clamp=True)
+    return mix(nodes, links, col, ramp(nodes, links, n, [(0.0, 0x6b6a4a)]), math_node(nodes, links, "MULTIPLY", dry, math_node(nodes, links, "GREATER_THAN", n, 0.5)))
+
+
+def bridge_pile_weed():
+    """The weed collar round a pile at the water line, 30 cm up +Y from 25
+    cm under the surface: a ragged ring of slime over the pile."""
+    mat = kit.material("weed", _slime, 0.6)
+    ring = kit.tube("weed", mat, (0, 0, 0), (0, 0.3, 0), 0.178, 0.17, sides=12, rings=3,
+                    bend=lambda t: (0, 0, 0))
+    kit.settle(ring)
+    kit.displace(ring, 0.012, 0.04, levels=2)
+    parts = [ring]
+    for i in range(5):
+        a = i * 2 * math.pi / 5 + 0.4
+        c, s = math.cos(a), math.sin(a)
+        parts.append(kit.blob(f"clump{i}", mat, (c * 0.17, 0.08 + 0.04 * (i % 2), s * 0.17), (0.07, 0.1, 0.07), rough=0.3, subdiv=2, seed=i))
+    return parts
+
+
+def bridge_crossbeam():
+    """The cap beam across a pile bent, 1.86 m long (the game stretches it
+    to the bridge's width), with a bolt plate at each pile."""
+    wood = kit.material("beam", _wood_along(0), 0.85)
+    iron = kit.material("iron", _iron, 0.5)
+    body = kit.rounded_box("beam", wood, (0, 0, 0), (1.86, 0.18, 0.12), radius=0.01, segments=1)
+    kit.settle(body)
+    kit.displace(body, 0.0015, 0.02, levels=1)
+    parts = [body]
+    for x in (-0.86, 0.86):
+        parts.append(kit.rounded_box(f"plate{x}", iron, (x, 0, 0.062), (0.12, 0.14, 0.006), radius=0.002, segments=1))
+        _bolts(parts, iron, (x, 0, 0.065), (0, 0, 1), (0, 0.07, 0))
+    return parts
+
+
+def bridge_brace():
+    """A round sway brace, 1 m up +Y, 14 cm across; the game runs it
+    diagonally between the piles."""
+    body = _round_timber("brace", kit.material("brace", _wood_along(2), 0.9), 1.0, 0.07, 0.07, sides=8)
+    kit.displace(body, 0.002, 0.03, levels=1)
+    return [body]
+
+
+def _plank_wood(nodes, links, co):
+    """Worn tread boards: lighter where feet go, grain along X."""
+    col = _bridge_wood(nodes, links, co, 0)
+    wear = noise(nodes, links, _scaled(nodes, links, co, (1.0, 6.0, 1.0)), 3.0, 3.0)
+    return mix(nodes, links, col, ramp(nodes, links, wear, [(0.0, 0x8c6a4a)]), math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "GREATER_THAN", wear, 0.55), 0.4))
+
+
+def stair_tread():
+    """A stair tread, 1.5 m by 28 cm by 6 cm: two boards with a gap, nail
+    heads at the ends (the game stretches the width)."""
+    wood = kit.material("tread", _plank_wood, 0.85)
+    iron = kit.material("iron", _iron, 0.5)
+    parts = []
+    for z in (-0.071, 0.071):
+        b = kit.rounded_box(f"board{z}", wood, (0, 0, z), (1.5, 0.06, 0.134), radius=0.006, segments=1)
+        parts.append(b)
+        for x in (-0.7, 0.7):
+            for dz in (-0.03, 0.03):
+                parts.append(kit.tube(f"nail{z}{x}{dz}", iron, (x, 0.03, z + dz), (x, 0.034, z + dz), 0.007, 0.006, sides=5))
+    return parts
+
+
+def stair_riser():
+    """A riser board, 1.5 m by 20 cm by 3 cm (stretched to each rise)."""
+    body = kit.rounded_box("riser", kit.material("riser", _wood_along(0), 0.85), (0, 0, 0), (1.5, 0.2, 0.03), radius=0.005, segments=1)
+    kit.settle(body)
+    kit.displace(body, 0.001, 0.02, levels=1)
+    return [body]
+
+
+def _galvanized(nodes, links, co):
+    n = noise(nodes, links, co, 30.0, 5.0, 0.6)
+    col = ramp(nodes, links, n, [(0.3, 0x5f6466), (0.55, 0x777c7e), (0.8, 0x8d9193)])
+    spang = noise(nodes, links, co, 140.0, 2.0)
+    col = mix(nodes, links, col, ramp(nodes, links, spang, [(0.0, 0x9da1a2)]), math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "GREATER_THAN", spang, 0.6), 0.4))
+    low = math_node(nodes, links, "MULTIPLY_ADD", axis(nodes, links, co, 2), -5.0, -1.2, clamp=True)
+    return mix(nodes, links, col, ramp(nodes, links, n, [(0.0, 0x5a4634)]), math_node(nodes, links, "MULTIPLY", low, 0.6))
+
+
+def highway_post():
+    """A galvanized guardrail post, 10 cm by 84 cm, centered: a square
+    tube with a base plate and a cap, the rails (code) bolted on."""
+    steel = kit.material("steel", _galvanized, 0.45)
+    parts = [
+        kit.rounded_box("post", steel, (0, 0, 0), (0.086, 0.8, 0.086), radius=0.006, segments=1),
+        kit.rounded_box("plate", steel, (0, -0.41, 0), (0.1, 0.02, 0.1), radius=0.002, segments=1),
+        kit.rounded_box("cap", steel, (0, 0.41, 0), (0.1, 0.02, 0.1), radius=0.003, segments=1),
+    ]
+    for p in parts:
+        kit.settle(p)
+    _bolts(parts, steel, (0, 0.2, -0.043), (0, 0, -1), (0, 0, 0), n=1, r=0.012)
+    _bolts(parts, steel, (0, 0.36, -0.043), (0, 0, -1), (0, 0, 0), n=1, r=0.012)
+    for x in (-0.03, 0.03):
+        for z in (-0.03, 0.03):
+            parts.append(kit.tube(f"anchor{x}{z}", steel, (x, -0.4, z), (x, -0.385, z), 0.008, 0.007, sides=6))
+    return parts
+
+
+def _pier_cast(nodes, links, co):
+    """The highway pier's concrete: board-form lines and rain streaks. No
+    moss: the game stretches these parts, and the weed band is its own."""
+    n = noise(nodes, links, co, 18.0, 6.0, 0.6)
+    col = ramp(nodes, links, n, [(0.3, 0x86837a), (0.55, 0x99968a), (0.8, 0xaaa699)])
+    streak = noise(nodes, links, _scaled(nodes, links, co, (40.0, 40.0, 2.0)), 1.0, 3.0)
+    col = mix(nodes, links, col, ramp(nodes, links, streak, [(0.0, 0x6c6a60)]), math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "GREATER_THAN", streak, 0.6), 0.4))
+    pits = math_node(nodes, links, "GREATER_THAN", noise(nodes, links, co, 160.0, 1.0), 0.7)
+    col = mix(nodes, links, col, ramp(nodes, links, n, [(0.0, 0x5f5c53)]), math_node(nodes, links, "MULTIPLY", pits, 0.5))
+    lines = noise(nodes, links, _scaled(nodes, links, co, (0.4, 0.4, 14.0)), 1.0, 1.0)
+    return mix(nodes, links, col, ramp(nodes, links, lines, [(0.0, 0x77746a)]), math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "GREATER_THAN", lines, 0.62), 0.3))
+
+
+def _stadium(name, mat, w, h, d, sides=8, rings=1):
+    """One solid with half-round ends on its short sides (x long), centered
+    on the origin, y from -h/2 to h/2."""
+    import bmesh
+    outline = []
+    for k, sx in ((0, 1), (1, -1)):
+        for i in range(sides + 1):
+            a = -math.pi / 2 + math.pi * i / sides + k * math.pi
+            outline.append((sx * 0 + (w - d) / 2 * (1 if k == 0 else -1) + math.cos(a) * d / 2, math.sin(a) * d / 2))
+    bm = bmesh.new()
+    loops = []
+    for r in range(rings + 1):
+        y = -h / 2 + h * r / rings
+        loops.append([bm.verts.new(kit.G(x, y, z)) for x, z in outline])
+    n = len(outline)
+    for r in range(rings):
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((loops[r][i], loops[r][j], loops[r + 1][j], loops[r + 1][i]))
+    bm.faces.new(loops[0])
+    bm.faces.new(list(reversed(loops[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return [kit._object(name, bm, mat)]
+
+
+def pier_cap():
+    """The highway pier's cap, 1.8 m by 40 cm by 60 cm, centered, with
+    chamfered lower edges and bearing pads under the deck."""
+    conc = kit.material("cap", _pier_cast, 0.95)
+    body = kit.rounded_box("cap", conc, (0, 0, 0), (1.8, 0.4, 0.6), radius=0.04, segments=2)
+    kit.settle(body)
+    kit.displace(body, 0.002, 0.03, levels=1)
+    parts = [body]
+    pad = kit.material("pad", kit.flat(0x2a2826), 0.8)
+    for x in (-0.6, 0.6):
+        parts.append(kit.rounded_box(f"pad{x}", pad, (x, 0.205, 0), (0.22, 0.012, 0.3), radius=0.003, segments=1))
+    return parts
+
+
+def pier_column():
+    """The highway pier's wall, 1 m by 50 cm with half-round ends and 1 m
+    tall, centered: the game stretches it from the bed to the cap."""
+    parts = _stadium("col", kit.material("col", _pier_cast, 0.95), 1.0, 1.0, 0.5)
+    return parts
+
+
+def pier_weed():
+    """Weed and slime round the pier at the water line, 1.04 m by 30 cm by
+    54 cm, centered, the same rounded shape as the column."""
+    mat = kit.material("weed", _slime, 0.6)
+    parts = _stadium("weed", mat, 1.04, 0.3, 0.54, sides=10, rings=3)
+    for i in range(6):
+        x = -0.25 + i * 0.1
+        z = 0.27 if i % 2 == 0 else -0.27
+        parts.append(kit.blob(f"clump{i}", mat, (x, -0.04 + 0.05 * (i % 3), z), (0.1, 0.12, 0.06), rough=0.3, subdiv=2, seed=i))
+    return parts
+
+
+PROPS.update({
+    "bridge_post": {"build": bridge_post, "tris": 120, "size": 128, "sharp": 50, "ray": 0.006, "ao": 0.3, "ground": False, "view": (0.6, 15)},
+    "bridge_pile": {"build": bridge_pile, "tris": 100, "size": 128, "sharp": 70, "ray": 0.008, "ao": 0.2, "ground": False, "view": (0.8, 15)},
+    "bridge_pile_weed": {"build": bridge_pile_weed, "tris": 160, "size": 128, "sharp": 70, "ray": 0.02, "ao": 0.35, "ground": False, "roughness": 0.5, "view": (0.6, 25)},
+    "bridge_crossbeam": {"build": bridge_crossbeam, "tris": 140, "size": 256, "sharp": 50, "ray": 0.006, "ao": 0.3, "ground": False, "view": (1.0, 25)},
+    "bridge_brace": {"build": bridge_brace, "tris": 60, "size": 128, "sharp": 70, "ray": 0.006, "ao": 0.2, "ground": False, "view": (0.8, 15)},
+    "stair_tread": {"build": stair_tread, "tris": 180, "size": 256, "sharp": 50, "ray": 0.006, "ao": 0.35, "ground": False, "view": (0.9, 40)},
+    "stair_riser": {"build": stair_riser, "tris": 24, "size": 128, "sharp": 50, "ray": 0.004, "ao": 0.2, "ground": False, "view": (0.9, 20)},
+    "highway_post": {"build": highway_post, "tris": 160, "size": 128, "sharp": 50, "ray": 0.006, "ao": 0.12, "ground": False, "roughness": 0.45, "view": (0.6, 20)},
+    "pier_cap": {"build": pier_cap, "tris": 150, "size": 256, "sharp": 50, "ray": 0.008, "ao": 0.3, "ground": False, "view": (1.0, 25)},
+    "pier_column": {"build": pier_column, "tris": 120, "size": 256, "sharp": 50, "ray": 0.008, "ao": 0.2, "ground": False, "view": (1.0, 20)},
+    "pier_weed": {"build": pier_weed, "tris": 220, "size": 256, "sharp": 70, "ray": 0.02, "ao": 0.35, "ground": False, "roughness": 0.5, "view": (1.0, 25)},
+})
