@@ -5,6 +5,7 @@ const Routine = @import("behavior.zig").Routine;
 const tired = @import("rest.zig");
 const sp = park.spatial;
 const Cell = park.map.Cell;
+const niche = @import("../wildlife/niche.zig");
 
 pub fn localTime(r: *Routine) f64 {
     const d = r.d;
@@ -101,7 +102,7 @@ fn score(r: *Routine, c: Cell, kin: []const Cell, swimmer: bool) f64 {
         if (dist == 0) return -1;
         if (dist <= 16) beside = true;
     }
-    var value = m.treeFraction(c.x, c.z, 2);
+    var value = 0.5 * niche.suit(m, .{ .dinosaur = r.plan.wild.kind }, c.x, c.z);
     if (beside) value += 0.35;
     if (swimmer) {
         var z = c.z - 2;

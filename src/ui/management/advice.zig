@@ -970,6 +970,16 @@ test "a changed adviser quote cannot charge the park" {
     try t.expectEqual(balance - original.cost, s.economy.?.cash);
 }
 
+fn inColumn(s: *Sim, x: i64) bool {
+    const p = &s.population.?;
+    for (0..p.registry.slots(.dinosaur)) |i| {
+        const h = p.registry.handle(.dinosaur, i) orelse continue;
+        const e = p.registry.get(h).?;
+        if (park.world.get().map.cellOf(e.x, e.z).x == x) return true;
+    }
+    return false;
+}
+
 test "rangers enter a wooded exhibit and handle illness without a page or a second call from Dave" {
     const t = std.testing;
     const wildlife = @import("../../game/wildlife/wildlife.zig");
@@ -986,6 +996,8 @@ test "rangers enter a wooded exhibit and handle illness without a page or a seco
     try @import("../../game/simulation/command.zig").load(&s, @import("content").file("examples/operations.json"));
     while (s.time.tick < 1100) try s.step();
     const m = &park.world.get().map;
+    // Planting under an animal would hold up every edit after it.
+    while (s.time.tick < 1600 and inColumn(&s, 74)) try s.step();
     const trees = try t.allocator.dupe(u8, m.tree);
     defer t.allocator.free(trees);
     for (30..48) |z| trees[z * 128 + 74] = park.map.TREE_GIANT;

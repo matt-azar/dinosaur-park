@@ -222,10 +222,15 @@ test "played flight: it swoops on a guest only while the player flies it, and th
     try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
     try fly(s, 1, 300);
     try t.expect(played.flying(s));
+    // Until the guest walks to where one side has no building or tree in
+    // the way of the dive.
+    for (0..600) |_| {
+        if (clearSide(r[g.SX], r[g.SZ], 24) != null) break;
+        try fly(s, 1, 1);
+    }
     // A party's leader is not taken: the follower is the prey here.
     // Every other guest is held still, out of the way.
     for (s.visits.parties.items) |*other| for (other.people()) |member| s.visitors.kernel.setFlag(@intCast(member.handle.index), g.FROZEN, if (member.handle.eql(guest)) 0 else 1);
-    // From a side with no building or tree in the way of the dive.
     const from = clearSide(r[g.SX], r[g.SZ], 24) orelse return error.NoClearApproach;
     const d0 = s.population.?.herd.kernel.dinoRow(h.index);
     d0.x = r[g.SX] + @sin(from) * 30;

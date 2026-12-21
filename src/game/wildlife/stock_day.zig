@@ -9,6 +9,7 @@ const SF = an.SF;
 const ST = an.ST;
 const RF = an.RF;
 const Herd = @import("../dinosaurs/hunting.zig").Herd;
+const niche = @import("niche.zig");
 const Hz = @import("../../integration/clock.zig").HZ;
 
 fn daylight(k: *const an.Animals, tick: u64) f64 {
@@ -57,11 +58,13 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64) !boo
 }
 
 // A random sample of six cells, as for a herd split. Goats prefer a
-// slope uphill and pigs favor low ground. Grass outweighs either.
+// slope uphill and pigs favor low ground, each within its niche. A hungry
+// one looks for grass before anything else.
 pub fn fresh(k: *an.Animals, a: *an.Stock, cx: f64, cz: f64, reach: i32, rng: *park.rng.Rng, bed: bool) ?park.map.Point {
     const g = an.Ground.now();
     const grass = k.grass();
     const width: u64 = @intCast(reach * 2 + 1);
+    const liking: f64 = if (a.hunger > 0.4) 2 else 10;
     var best: f64 = -std.math.inf(f64);
     var at: ?park.map.Point = null;
     for (0..@as(usize, if (bed) 8 else 6)) |_| {
@@ -72,7 +75,7 @@ pub fn fresh(k: *an.Animals, a: *an.Stock, cx: f64, cz: f64, reach: i32, rng: *p
         const score = if (bed)
             rng.float() + grass.at(g, x, z) * 2 + (if (a.kind == sp.GOAT) candidate.y * 0.6 else g.m.treeFraction(x, z, 2) * 12)
         else
-            candidate.y * @as(f64, if (a.kind == sp.GOAT) 0.4 else -0.4) + grass.at(g, x, z) * 8 + rng.range(0, 2);
+            liking * niche.suit(g.m, if (a.kind == sp.GOAT) .goat else .pig, x, z) + candidate.y * @as(f64, if (a.kind == sp.GOAT) 0.4 else -0.4) + grass.at(g, x, z) * 8 + rng.range(0, 2);
         if (score <= best) continue;
         best = score;
         at = candidate;

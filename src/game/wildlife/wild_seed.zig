@@ -7,6 +7,7 @@ const hatch = @import("../dinosaurs/hatch.zig");
 const stock = @import("stock_birth.zig");
 const Wildlife = @import("wildlife.zig");
 const Kind = @import("../dinosaurs/ecology.zig").SpeciesId;
+const niche = @import("niche.zig");
 const rules = @import("content").rules;
 
 pub const Stocking = struct {
@@ -48,7 +49,13 @@ const Land = struct {
         return park.animals.hyp(@floatFromInt(@rem(a, self.n) - @rem(b, self.n)), @floatFromInt(@divTrunc(a, self.n) - @divTrunc(b, self.n)));
     }
 
-    fn spot(self: *Land, swimmer: bool) i32 {
+    /// What ideal ground is worth, in cells of room from the next group.
+    const ground = 60;
+    /// Cells of room that come before ground, so a group is never drawn in
+    /// close to another one or to a mission's start.
+    const room = 30;
+
+    fn spot(self: *Land, swimmer: bool, animal: niche.Animal) i32 {
         const m = &park.world.get().map;
         const candidates = if (swimmer and self.shore.len != 0) self.shore else self.fields;
         var best: i32 = candidates[0];
@@ -68,6 +75,7 @@ const Land = struct {
                     if (self.distance(c, shore) <= 40) break;
                 } else nearest -= 60;
             }
+            nearest += niche.suit(m, animal, x, z) * std.math.clamp(nearest - room, 0, ground);
             if (nearest > score) {
                 score = nearest;
                 best = c;
@@ -129,7 +137,7 @@ fn release(s: *Simulation, opts: Stocking, limit: u16) !u32 {
     var added: u32 = 0;
     for (groups) |group| {
         const def = data.speciesById(@tagName(group.kind)) orelse continue;
-        const center = land.spot(def.aquatic);
+        const center = land.spot(def.aquatic, .{ .dinosaur = group.kind });
         for (0..group.count) |i| {
             if (added >= budget) return added;
             for (0..48) |attempt| {
@@ -147,7 +155,7 @@ fn release(s: *Simulation, opts: Stocking, limit: u16) !u32 {
     }
     for (0..4) |i| {
         const kind: usize = if (i % 2 == 0) park.spatial.GOAT else park.spatial.PIG;
-        const center = land.spot(false);
+        const center = land.spot(false, if (kind == park.spatial.GOAT) .goat else .pig);
         for (0..if (kind == park.spatial.GOAT) opts.goats else opts.pigs) |_| {
             if (added >= budget) return added;
             for (0..48) |attempt| {

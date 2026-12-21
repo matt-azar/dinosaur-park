@@ -15,6 +15,7 @@ const tired = @import("rest.zig");
 const Registry = @import("../simulation/entities.zig").Registry;
 const leisure = @import("leisure.zig");
 const social = @import("herd.zig");
+const niche = @import("../wildlife/niche.zig");
 const plants = @import("../wildlife/wild_plants.zig");
 const animal = park.animals;
 const Animals = animal.Animals;
@@ -399,9 +400,22 @@ pub const Routine = struct {
         var candidate: ?i32 = null;
         const action: State = if ((!reserve and curious) or d.has(sp.CARNIVORE)) .patrol else .wander;
         for (0..10) |_| {
-            const cx = range.x + @as(i32, @intCast(self.rng.below(side))) - reach;
-            const cz = range.z + @as(i32, @intCast(self.rng.below(side))) - reach;
-            if ((cx == here.x and cz == here.z) or self.g.m.regionOf(cx, cz) != self.region) continue;
+            // The better suited of a few places. Chance still sends it
+            // everywhere it can go now and then.
+            var cx: i64 = here.x;
+            var cz: i64 = here.z;
+            var best: f64 = -1;
+            for (0..3) |_| {
+                const x = range.x + @as(i32, @intCast(self.rng.below(side))) - reach;
+                const z = range.z + @as(i32, @intCast(self.rng.below(side))) - reach;
+                if ((x == here.x and z == here.z) or self.g.m.regionOf(x, z) != self.region) continue;
+                const suited = niche.suit(self.g.m, .{ .dinosaur = self.plan.wild.kind }, x, z) + self.rng.range(0, 0.3);
+                if (suited <= best) continue;
+                best = suited;
+                cx = x;
+                cz = z;
+            }
+            if (best < 0) continue;
             const goal: i32 = @intCast(self.g.m.index(cx, cz));
             if (self.refuses(goal)) continue;
             switch (self.stance(goal)) {

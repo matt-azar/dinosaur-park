@@ -9,6 +9,7 @@ const Batch = @import("dinos.zig").DinoBatch;
 const Band = @import("ecology.zig").Band;
 const Rng = park.rng.Rng;
 const Routine = @import("behavior.zig").Routine;
+const niche = @import("../wildlife/niche.zig");
 const hz = @import("../../integration/clock.zig").HZ;
 
 pub const Range = struct { x: i64, z: i64, reach: i32 };
@@ -89,6 +90,17 @@ fn spacing(b: *Batch, g: an.Ground, lead: usize, x: i32, z: i32, hunter: bool) f
     return score;
 }
 
+/// What ideal ground is worth to a hunter, in cells from the next hunters
+/// of its kind, and to a herd, where the lushest grass is worth 8.
+const hunter_ground = 20;
+const herd_ground = 6;
+/// Below this the band looks farther afield for ground that suits it.
+const poor = 0.5;
+
+fn suits(b: *const Batch, g: an.Ground, lead: usize, x: i32, z: i32) f64 {
+    return niche.suit(g.m, .{ .dinosaur = b.plans[lead].wild.kind }, x, z);
+}
+
 fn choose(b: *Batch, g: an.Ground, band: *const Band, from: i32, hunter: bool, reach: i32, rng: *Rng) i32 {
     const region = g.m.regionInfo(band.region) orelse return from;
     var best = from;
@@ -101,11 +113,13 @@ fn choose(b: *Batch, g: an.Ground, band: *const Band, from: i32, hunter: bool, r
         const z = @divTrunc(from, g.n()) + dz;
         if (g.m.regionOf(x, z) != band.region or !g.m.isWalkable(x, z)) continue;
         var score = spacing(b, g, band.lead.?, x, z, hunter);
+        const suited = suits(b, g, band.lead.?, x, z);
         if (hunter) {
-            score -= 0.15 * @sqrt(@as(f64, @floatFromInt(dx * dx + dz * dz)));
+            score += suited * hunter_ground - 0.15 * @sqrt(@as(f64, @floatFromInt(dx * dx + dz * dz)));
         } else {
+            score += suited * herd_ground;
             score += b.kernel.grass().at(g, x, z) * 8 + rng.float() * 2;
-            if (!watered(region.fresh, g.n(), x, z)) score -= 5;
+            if (!watered(region.fresh, g.n(), x, z)) score -= 8;
         }
         if (score > best_score) {
             best_score = score;
@@ -139,13 +153,19 @@ pub fn refresh(b: *Batch, band: *const Band, tick: u64) void {
         var schedule = park.rng.at(park.world.get().seed, p.wild.band, 0, 0x6d6f7665);
         const period: u64 = if (territory == 0) 90 + schedule.below(61) else 120;
         const phase = (tick / hz + schedule.below(period)) % period;
+        const suited = if (phase == 0) suits(b, g, lead, @rem(anchor, g.n()), @divTrunc(anchor, g.n())) else 1;
         if (territory != 0) {
             if (hunger > 0.8 and phase == 0) {
                 if (@import("hunting_select.zig").scent(b, lead, band.region)) |meal| anchor = meal;
+            } else if (hunger < 0.6 and phase == 0 and suited < poor) {
+                // Fed again after following prey, it goes back to ground
+                // where its way of hunting works.
+                const better = choose(b, g, band, anchor, true, territory * 2, &rng);
+                if (suits(b, g, lead, @rem(better, g.n()), @divTrunc(better, g.n())) > suited + 0.15) anchor = better;
             }
         } else if (phase == 0 or (phase == period - 59 and hunger > 0.45)) {
             const bare = b.kernel.grass().at(g, @rem(anchor, g.n()), @divTrunc(anchor, g.n())) < 0.3;
-            if (phase == 0 or bare) anchor = choose(b, g, band, anchor, false, if (bare) 30 else 12, &rng);
+            if (phase == 0 or bare) anchor = choose(b, g, band, anchor, false, if (bare or suited < poor) 30 else 12, &rng);
         }
     }
     i = band.first;

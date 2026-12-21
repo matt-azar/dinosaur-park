@@ -55,6 +55,9 @@ test "win-retry a darted Jessica starts the pickup clock in flight, stays asleep
     const s = &game.s;
     try s.submit(.{ .scenario = .begin });
     const st = &s.scenario;
+    // Hunters are never stocked beside the start, so the owner waits there.
+    const start = .{ .x = s.owner.x, .z = s.owner.z };
+    try t.expect(mission.hunters(s).meters > 48);
     const i = st.subject.?.index;
     const herd = &s.population.?.herd;
     const d = herd.kernel.dinoRow(i);
@@ -78,7 +81,7 @@ test "win-retry a darted Jessica starts the pickup clock in flight, stays asleep
     try t.expectEqual(.drop, p.impact.fall);
     try t.expectEqual(.waiting, st.phase);
     try t.expectEqual(120 * HZ, st.remaining);
-    try owner.place(s, 125, 187, 0);
+    try owner.place(s, start.x, start.z, 0);
     var descent: usize = 0;
     while (p.wild.airborne and descent < 5 * HZ) : (descent += 1) {
         try t.expectEqual(120 * HZ - descent, st.remaining);
@@ -114,7 +117,7 @@ test "win-retry a darted Jessica starts the pickup clock in flight, stays asleep
     gear.advance(s);
     try t.expectEqual(2, st.attempts);
     try t.expectEqual(.settling, st.phase);
-    try owner.place(s, 125, 187, 0);
+    try owner.place(s, start.x, start.z, 0);
     for (0..6 * HZ) |_| try s.step();
     try t.expectEqual(.waiting, st.phase);
     try t.expectEqual(120 * HZ, st.remaining);
