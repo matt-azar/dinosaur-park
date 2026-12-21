@@ -198,17 +198,14 @@ fn egg(c: Canvas, s: *const Simulation, nest: u32, rows: []const Rect) !void {
     try c.text(rows[1].x, rows[1].y + 2, "Move or click to rock the egg", 12, warm);
 }
 
-/// A park or reserve takeover: the animal's plate and crosshair, with the
-/// key that hands the player back to the park.
+/// A park or reserve takeover: the animal's plate and crosshair.
 pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
     const d = played.body(s) orelse return;
     try animal(c, s, d);
     const box = clay.anchor(c.bounds().inset(12, 12), 240, 109, .start, .end);
-    var hint: [48]u8 = undefined;
-    const egg_now = if (played.target(s)) |t| t == .egg else false;
-    const text = print(&hint, "{s}: leave the {s}", .{ c.ui.settings.label(.walk_mode), if (egg_now) "egg" else "animal" }) catch "Tab: leave the animal";
-    try c.text(box.x + 2, box.y - 18, text, 12, warm);
-    var row: f32 = 36;
+    // The key that hands the player back shows only on the brief key-hint
+    // card (Matt, 2026-12-21: no standing Tab line).
+    var row: f32 = 18;
     // A grown, fertile male beside a female ready to mate.
     if (played.partner(s)) |mate| {
         var name: [96]u8 = undefined;

@@ -1488,8 +1488,6 @@ pub const Scene = struct {
         self.walk.run = true;
         self.played_leaving = false;
         self.animal_keys = .{};
-        var buf: [64]u8 = undefined;
-        self.ui.message(std.fmt.bufPrint(&buf, "You are the animal now. {s} to leave.", .{self.ui.settings.label(.walk_mode)}) catch "You are the animal now.");
     }
 
     /// The Play button of the animal the player has selected, if any: a
