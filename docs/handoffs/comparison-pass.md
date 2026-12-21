@@ -147,3 +147,7 @@ Matt's PCs were unavailable. This pass used headless Godot 0.3.1 and the Zig CLI
 ## Left
 
 Finish the twelve paired journeys, disposition each case against the actual results, rerun after integration and obtain independent review. A passing test count on its own does not close a journey.
+
+## Note from item-211 (economy tuning)
+
+Claude@cloud-economy is retuning the park economy for Matt (2026-12-21) in `src/game/economy/`, `src/game/visitors/` and `data/source.json`. Those edits land as separate commits under rule 13 because this item claims all of `src/game/`. Expect park profits, guest counts and spending to change. See `docs/handoffs/economy-tuning.md`.
