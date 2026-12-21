@@ -19,6 +19,13 @@ const clearance = @import("vehicle_clearance.zig");
 // exhaustive search of every heading on a large island. Failed calls leave
 // the actor untouched. The dispatcher backs off and can try a different crew.
 const max_expansions = 4096;
+// Once the guide has measured the way (see `Guide`), a long detour gets
+// this many expansions for each of its steps on top of those already
+// spent. A guided search follows the guide closely, so this is generous.
+// Never more than `guided_most` in all: a way the guide found that the body
+// cannot fit through must still fail in bounded time.
+const guided_expansions = 6;
+const guided_most = 4 * max_expansions;
 const start_dir = clearance.start_dir;
 const headings = clearance.headings;
 
@@ -165,7 +172,9 @@ fn clearOfGaps(m: *const Map, p: Point, radius: f64, gaps: []const u32) bool {
 const Guide = struct {
     storage: []u32 = &.{},
     const unknown = std.math.maxInt(u32);
-    const limit = 65536;
+    // What a cell the guide never reached adds to its priority, in steps:
+    // more than any way across the largest map (`park.route.CELLS_MOST`).
+    const limit = 1 << 20;
     // Favor progress even if the next cell costs a diagonal off-road
     // step (21) and the other option is a cheap, dead-end road.
     const weight = 28;
@@ -173,7 +182,21 @@ const Guide = struct {
     fn build(a: Allocator, m: *const Map, from: i32, to: i32) !Guide {
         const n: usize = @intCast(m.n);
         const count = n * n;
-        const storage = try a.alloc(u32, count + @min(limit, count));
+        // Vehicle zones (`park.route.zoneOf`) already flooded for this map
+        // can say there is no way at all. Then the flood below would only
+        // cover all the island to find nothing.
+        // A goal off the drivable ground has no zone but can still be left
+        // by a step, so only a start with none, or another zone, rules it out.
+        // Either way the flood could not reach the start: the answer is the
+        // same whether or not the zones are flooded yet.
+        if (m.zone_rev == m.rev and m.zone.len == count) {
+            const zone = m.zone[@intCast(from)];
+            const there = m.zone[@intCast(to)];
+            if (zone < 0 or (there >= 0 and there != zone)) return .{};
+        }
+        // The queue holds every cell, so a long detour across a Huge
+        // island is measured as well as a short one.
+        const storage = try a.alloc(u32, count * 2);
         const dist = storage[0..count];
         @memset(dist, unknown);
         const queue = storage[count..];
@@ -181,24 +204,38 @@ const Guide = struct {
         var tail: usize = 1;
         queue[0] = @intCast(to);
         dist[@intCast(to)] = 0;
-        search: while (head < tail) : (head += 1) {
+        const goal: usize = @intCast(from);
+        while (head < tail) : (head += 1) {
             const at: usize = queue[head];
-            const steps = park.route.vehicleSteps(m, at % n, at / n);
-            for (0..4) |k| {
-                if (steps & (@as(u8, 1) << @intCast(k)) == 0) continue;
-                const j: usize = @intCast(@as(i64, @intCast(at)) + park.route.STEP_X[k] + m.n * park.route.STEP_Z[k]);
-                if (dist[j] != unknown) continue;
-                const c = cell(m, @intCast(j));
-                if (j != from and (m.isBuilt(c.x - 1, c.z) or m.isBuilt(c.x + 1, c.z) or m.isBuilt(c.x, c.z - 1) or m.isBuilt(c.x, c.z + 1))) continue;
-                dist[j] = dist[at] + 1;
-                if (j == from) return .{ .storage = storage };
-                if (tail == queue.len) break :search;
-                queue[tail] = @intCast(j);
-                tail += 1;
+            const z = at / n;
+            const x = at - z * n;
+            const steps = park.route.vehicleSteps(m, x, z);
+            inline for (0..4) |k| {
+                if (steps & (1 << k) != 0) step: {
+                    // The four cardinal steps stay on the map (vehicleSteps).
+                    const jx: usize = @intCast(@as(i64, @intCast(x)) + park.route.STEP_X[k]);
+                    const jz: usize = @intCast(@as(i64, @intCast(z)) + park.route.STEP_Z[k]);
+                    const j = jz * n + jx;
+                    if (dist[j] != unknown) break :step;
+                    if (j != goal and builtBeside(m, n, j, jx, jz)) break :step;
+                    dist[j] = dist[at] + 1;
+                    if (j == goal) return .{ .storage = storage };
+                    queue[tail] = @intCast(j);
+                    tail += 1;
+                }
             }
         }
         a.free(storage);
         return .{};
+    }
+
+    // `Map.isBuilt` on the four sides of cell j at (x, z), without its
+    // division back to coordinates.
+    inline fn builtBeside(m: *const Map, n: usize, j: usize, x: usize, z: usize) bool {
+        const f = m.flags;
+        const built = park.map.BUILT;
+        return (x > 0 and f[j - 1] & built != 0) or (x + 1 < n and f[j + 1] & built != 0) or
+            (z > 0 and f[j - n] & built != 0) or (z + 1 < n and f[j + n] & built != 0);
     }
 
     fn priority(self: Guide, id: i32, next: Cell, goal: Cell) u32 {
@@ -289,6 +326,7 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
     var walls: std.ArrayList(u32) = .empty;
     defer walls.deinit(a);
     var expanded: usize = 0;
+    var budget = leg.budget;
     var rejected: ?i32 = null;
     var turnout: ?u32 = null;
     var guide = Guide{};
@@ -296,7 +334,7 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
     while (frontier.pop()) |here| {
         const entry = seen.getPtr(here.id).?;
         if (entry.closed or entry.cost != here.cost) continue;
-        if (expanded >= leg.budget) break;
+        if (expanded >= budget) break;
         expanded += 1;
         entry.closed = true;
         // Leave the first half to the body-aware search. On tight
@@ -305,6 +343,8 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
         if (!leg.roads and expanded == max_expansions / 2 and expanded < leg.budget) {
             guide = try Guide.build(a, m, from, to);
             if (guide.storage.len != 0) {
+                // The guide knows how far the way is: let a long one finish.
+                budget = @max(budget, @min(guided_most, expanded + guided_expansions * @as(usize, guide.storage[@intCast(from)])));
                 // Reorder in place. A push can only sift toward an earlier
                 // slot and the queue already has room for all these entries.
                 const pending = frontier.items;
