@@ -3,21 +3,18 @@
   "goal": "0.3 parks and reserves in the old saves folder can be imported from the Load park window and opened in 0.5.0, with one converter shared by the game and the command line",
   "accept": "A 0.3 save in the user data saves folder shows in Load park, imports into a slot, loads and advances; the converter lives only in Zig",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/legacy-import.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-legacy",
-  "paths": [
-    "src/import_park.zig",
-    "tools/import_park.py",
-    "docs/import-saves.md",
-    "docs/handoffs/legacy-import.md"
-  ],
   "risk": "saves",
   "review": {
-    "by": "Claude subagent (independent read-only review)",
-    "summary": "No writes to the 0.3 folder, no overwrite, title only; fixed: failed writes hid saves, record written per file, dinosaur number range, UTF-8 name cut",
-    "revision": "034be85f8dadd29320a597a33c79e759bcbdb041"
-  }
+    "by": "Claude subagent (independent read-only review of 034be85f; its fixes verified by tests)",
+    "summary": "No writes to the 0.3 folder, no overwrite, title only; fixed in feca8386: failed writes hid saves, record per file, dinosaur number range, UTF-8 name cut",
+    "revision": "feca838646e62a1bb9a09d17fee75d15f0b1b672"
+  },
+  "checkpoint": {
+    "revision": "feca838646e62a1bb9a09d17fee75d15f0b1b672",
+    "checks": "zig build test pass; run_all -q ENGINE PASS; godot flow-check PASS; Matt's six 0.3 saves convert, verify and run 900 ticks"
+  },
+  "completed_by": "Claude@cloud-legacy"
 }
