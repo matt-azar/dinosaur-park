@@ -11,7 +11,7 @@ Overlap: item-142 (Grok Build, comparison pass) claims all of `src/game/`. Under
 ## Done
 
 - ef019cf, stage 1 (data): each species has its own upkeep (`upkeep` in `data/source.json`, default 240 for old saves, $120 Edmontosaurus to $1,000 Tyrannosaurus) summed in `economy.projected` and `economy_payroll.estimate`. Loan interest 0.1% a day (`finance.interest`). Hatchery upkeep $300, Fossil Lab $450. Billboard $6,000 + $120 a day. Triceratops egg $15,000, Deinosuchus $16,000. Visitor `base_cap` 8, `base_rate` 0.012, `variety_bonus` 0.1. The harness in `tools/economy/`. `tests/operations.sh` and `data/examples/dispatch.json`: the medical call moved from tick 2060 to 2000 because the couple now arrives earlier and is on the bus at 2060.
-- (next commit), stage 2 (formulas): `visitor_arrivals.fairFee` and `priceFactor` (fair ticket from draw and reviews, price factor also scales the cap), `afterTicket` (purse includes a ticket at the anchor price), `visitor_sales.dearer` (soft refusals above a fair service price), `marketing.price`/`reach` (campaigns scale with yesterday's ticket sales above $20k), fade within a day, flop launch x1. Report texts show the park's current fair ticket.
+- a1281da, stage 2 (formulas): `visitor_arrivals.fairFee` and `priceFactor` (fair ticket from draw and reviews, price factor also scales the cap), `afterTicket` (purse includes a ticket at the anchor price), `visitor_sales.dearer` (soft refusals above a fair service price), `marketing.price`/`reach` (campaigns scale with yesterday's ticket sales above $20k), fade within a day, flop launch x1. Report texts show the park's current fair ticket.
 
 ## Measured
 
@@ -40,7 +40,7 @@ Not yet confirmed by Matt.
 
 ## Tests
 
-- `tests/run_all.sh -q` (stage 1 passed at ef019cf).
+- `tests/run_all.sh -q` (stage 1 passed at ef019cf, stage 2 at a1281da).
 - Harness: `tools/economy/README.md`. `python3 tools/economy/fresh.py` (12 strategies on a fresh park) and `python3 tools/economy/variants.py` (one-change variants on the Showcase and starter).
 
 ## Left
