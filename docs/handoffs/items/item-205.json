@@ -1,0 +1,20 @@
+{
+  "title": "Poly Haven rock and fallen log trial",
+  "goal": "Let Matt try a Poly Haven scanned rock and fallen log from the Terrain menu",
+  "accept": "Both place from Terrain, draw textured in the Godot frontend on Low and High, quick tier passes",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/polyhaven-trial.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-polyhaven",
+  "paths": [
+    "tools/polyhaven/",
+    "assets/standalone/environment/rock_scan.glb",
+    "assets/standalone/environment/rock_scan.png",
+    "assets/standalone/environment/rock_scan_n.png",
+    "assets/standalone/environment/fallen_log.glb",
+    "assets/standalone/environment/fallen_log.png",
+    "assets/standalone/environment/fallen_log_n.png"
+  ]
+}
