@@ -27,7 +27,6 @@ fn terrain(i: usize) Brush {
         .pond => return .{ .name = "Dig Pond", .icon = "g_pond", .hint = "Drag to dig below water level." },
         .grass => return .{ .name = "Grass", .icon = "g_grass", .hint = "Lay fresh turf on grazed patches." },
         .bulldoze => return .{ .name = "Bulldoze", .icon = "g_bulldoze", .hint = "Right-click to remove one lot. Drags protect buildings.", .remove = true },
-        .scan_rock => return .{ .name = "Scanned Rock", .icon = "rock", .hint = "Trial: a scanned rock. Wheel changes size." },
         .log => return .{ .name = "Fallen Log", .icon = "rock", .hint = "Trial: a fallen log. Wheel changes size." },
         else => {},
     }
@@ -440,7 +439,6 @@ pub const List = struct {
                 const choice = Choice{ .kind = .land, .index = i };
                 if (choice.group(null, null) == group) self.append(choice);
                 if (group == .terrain and tool == .rock) {
-                    self.append(extraChoice(.scan_rock));
                     self.append(extraChoice(.log));
                 }
                 break;

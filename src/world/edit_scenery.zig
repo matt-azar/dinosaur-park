@@ -21,13 +21,37 @@ pub const Change = struct {
 };
 
 pub const Rock = struct {
-    /// The last two are Poly Haven scans on trial (docs/handoffs/polyhaven-trial.md),
-    /// placed by their own Terrain brushes and never picked by "mixed".
-    pub const names = [_][]const u8{ "Boulder", "Slab", "Standing stone", "Outcrop", "Crag", "Scanned rock", "Fallen log" };
+    /// Shapes 0-4 are the code-built rocks. The build menu no longer offers
+    /// them, but saves and island generation still place them. The rest are
+    /// Poly Haven scans (CC0, docs/handoffs/polyhaven-rocks.md). Append new
+    /// shapes: saves store the number.
+    pub const names = [_][]const u8{
+        "Boulder",       "Slab",        "Standing stone",  "Outcrop",       "Crag",
+        "Scanned rock",  "Fallen log",  "Scanned boulder", "Dark rock",     "Granite boulder",
+        "Granite block", "Red stone",   "Mossy rock",      "Mossy outcrop", "Mossy stone",
+        "Mossy boulder", "Mossy block",
+    };
     pub const scan = 5;
     pub const log = 6;
+    /// What the Rocks brush offers, in R order, before "mixed".
+    pub const menu = [_]u8{ 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
     pub const mixed = names.len;
     pub const sizes = 8;
+
+    comptime {
+        std.debug.assert(names.len == forest.rock_shapes);
+        for (menu) |shape| std.debug.assert(shape < names.len and shape != log);
+    }
+
+    /// The Rocks brush's R key: step through `menu`, then "mixed".
+    pub fn cycle(selected: u8, by: i8) u8 {
+        var at: i16 = menu.len;
+        for (menu, 0..) |shape, i| {
+            if (shape == selected) at = @intCast(i);
+        }
+        const next = @mod(at + by, @as(i16, menu.len + 1));
+        return if (next == menu.len) mixed else menu[@intCast(next)];
+    }
 
     pub fn cost(size: u8) u64 {
         return 20 * (@as(u64, size) + 1);
@@ -46,7 +70,7 @@ pub const Rock = struct {
         const h = ((x * 11 + 5) *% 73856093) ^ ((z * 17 + 3) *% 19349663);
         const bits = (h ^ (h >> 13)) *% 1274126177;
         const fraction = @as(f64, @floatFromInt(bits & 0xffff)) / 65535;
-        return @intFromFloat(fraction * 4.999);
+        return menu[@intFromFloat(fraction * (@as(f64, menu.len) - 0.001))];
     }
 };
 

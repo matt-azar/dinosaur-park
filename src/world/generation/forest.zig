@@ -67,9 +67,18 @@ comptime {
 }
 const stones = [_][3]f32{
     .{ 1, 0.6, 0.88 },  .{ 1.22, 0.2, 0.82 }, .{ 0.43, 1.27, 0.36 }, .{ 1.08, 0.52, 0.8 }, .{ 0.81, 0.87, 0.65 },
-    // Poly Haven trial: rock_07 and dead_tree_trunk as cut by tools/polyhaven.
-    .{ 0.52, 0.44, 1 }, .{ 2.2, 0.21, 0.2 },
+    // Poly Haven scans as cut by tools/polyhaven (docs/handoffs/polyhaven-rocks.md):
+    // rock_07, dead_tree_trunk, boulder_01, rock_09, namaqualand_boulder_04
+    // and _06, stone_01, three of rock_moss_set_01 and two of rock_moss_set_02.
+    .{ 0.52, 0.44, 1 }, .{ 2.2, 0.21, 0.2 },  .{ 0.71, 0.56, 1 },    .{ 0.51, 0.23, 1 },   .{ 1, 0.75, 0.98 },
+    .{ 0.55, 0.53, 1 }, .{ 1, 0.49, 0.61 },   .{ 0.67, 0.43, 1 },    .{ 1, 0.83, 0.92 },   .{ 0.6, 0.4, 1 },
+    .{ 1, 0.46, 0.91 }, .{ 1, 0.67, 0.79 },
 };
+pub const rock_shapes = stones.len;
+/// New islands pick among the first seven shapes, as 0.5.0 did: the five
+/// code-built rocks, the scanned rock_07 and the fallen log. Shapes added
+/// later stay out so every seed keeps its island.
+const generated_shapes = 7;
 
 /// The nominal width of a rock before its silhouette stretches the mesh.
 pub fn rockWidth(row: Row) f64 {
@@ -213,7 +222,7 @@ pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, cell: f
         if (tree.* == rock) {
             tree.* = 0;
             var rng = random(seed, x, z, .shape);
-            const shape: u8 = @intCast(rng.below(stones.len));
+            const shape: u8 = @intCast(rng.below(generated_shapes));
             const size: u8 = @intFromFloat(8 * rng.float() * rng.float());
             rows[used] = rockRow(seed, n, cell, corners, i, shape, size);
         } else {

@@ -71,7 +71,7 @@ fn sameRocks(grid: *const Grid, rows: []const Row, changes: []const decor.Change
         if (x >= n or z >= n) continue;
         const i = z * n + x;
         const change = changes[i];
-        if (change.op != .rock or change.shape != row.variant or change.size >= 8 or change.shape >= 5) continue;
+        if (change.op != .rock or change.shape != row.variant or change.size >= 8 or change.shape >= decor.Rock.names.len) continue;
         // Width and depth use the fixed size ladder, independent of seed.
         const rock = forest.rockRow(0, n, cell, grid.heights, i, change.shape, change.size);
         if (row.width == rock.width and row.depth == rock.depth) matched.set(i);

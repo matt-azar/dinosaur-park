@@ -1,0 +1,55 @@
+# Poly Haven rocks in the Rocks brush
+
+Status: open
+
+Matt (2026-12-21, after the [rock trial](polyhaven-trial.md)): "Add the rest of the poly haven rocks. Remove the old rocks from the menu." Item `item-208`, owner `Claude@cloud-phrocks`.
+
+## Done
+
+- Ten more CC0 Poly Haven scans cut by `tools/polyhaven/convert.py` into `assets/standalone/environment/` and `assets/standalone/models.json`. They are rock shapes 7-16, after the trial's rock_07 (5) and fallen log (6):
+
+| Shape | Model | Source | Triangles |
+|---|---|---|---|
+| 7 | `rock_boulder` | [boulder_01](https://polyhaven.com/a/boulder_01) | 66,122 -> 600 (`--permissive`, UV seams would not let it go below 54,000) |
+| 8 | `rock_dark` | [rock_09](https://polyhaven.com/a/rock_09) | 12,416 -> 400 |
+| 9 | `rock_granite_a` | [namaqualand_boulder_04](https://polyhaven.com/a/namaqualand_boulder_04) | 59,066 -> 500 |
+| 10 | `rock_granite_b` | [namaqualand_boulder_06](https://polyhaven.com/a/namaqualand_boulder_06) | 109,114 -> 500 |
+| 11 | `rock_red` | [stone_01](https://polyhaven.com/a/stone_01) | 53,520 -> 400 |
+| 12-14 | `rock_moss_a`-`c` | [rock_moss_set_01](https://polyhaven.com/a/rock_moss_set_01) meshes 0, 3, 4 | ~11,000 -> 400 each |
+| 15-16 | `rock_moss_d`-`e` | [rock_moss_set_02](https://polyhaven.com/a/rock_moss_set_02) meshes 2, 5 | 8,000 -> 400 each |
+
+- `convert.py` gained `--mesh N` (one rock of a set) and `--texture NAME` (the rocks of one set share one color and normal map, `rock_moss_set_01.png` and `rock_moss_set_02.png`). Sets that ship a plain roughness map instead of an ARM map get no occlusion bake and take roughness from its red channel.
+- The Rocks brush (G) offers only the scanned rocks. R steps through `Rock.menu` (shapes 5 and 7-16) and then Mixed, the default. Mixed picks among the same list (`Rock.shapeAt`). The separate Scanned Rock brush is gone because rock_07 is now one of the Rocks shapes. Fallen Log keeps its own brush.
+- The five code-built rocks (shapes 0-4) keep their models, names and sizes, so saves and imported 0.3 parks still draw them.
+- `economy_land.sameRocks` matched only shapes 0-4, so an already-placed trial rock or log could be charged again. It now accepts every shape.
+
+## Choices made (unconfirmed by Matt)
+
+- rock_face_01 and rock_face_02 are left out. Both are open shells (a cliff skin with no back or base, 66-71 open edges after the cut), so a free-standing one shows a hole from behind. They only work pressed into a slope.
+- Moon rocks, the coast sets (1-3 million triangles, whole shorelines) and the namaqualand cliffs and pebble sets are left out.
+- Photo textures are kept as in the trial. 1024 color, 512 normal. The new files add about 15 MB to `assets/`.
+- Island generation is unchanged: `forest.zig` picks among the first seven shapes as 0.5.0 did (`generated_shapes`). 0.5.0 already scattered rock_07 and fallen logs on new islands, because the trial lengthened the shape table that generation drew from. Asked Matt whether islands should switch to the scanned rocks.
+
+## Workarounds
+
+- `src/presentation/`, `src/world/` and `src/ui/` edits are small and independent (rule 13, inside item-142's broad claim). `tools/polyhaven/` is item-205's path, `assets/standalone/models.json` item-195's: the edits only add lines.
+
+## Measured
+
+See Tests.
+
+## Tests
+
+    MESHOPT_LIBRARY=... uv run --with numpy --with pillow python tools/polyhaven/convert.py boulder_01_2k.gltf assets/standalone/environment/rock_boulder.glb --triangles 600 --extent 1.0 --sink 0.08 --permissive
+    ... rock_09 -> rock_dark --triangles 400 --sink 0.08
+    ... namaqualand_boulder_04 -> rock_granite_a --triangles 500 --sink 0.08
+    ... namaqualand_boulder_06 -> rock_granite_b --triangles 500 --sink 0.08
+    ... stone_01 -> rock_red --triangles 400 --sink 0.08
+    ... rock_moss_set_01 --mesh 0/3/4 -> rock_moss_a/b/c --texture rock_moss_set_01 --triangles 400 --sink 0.12
+    ... rock_moss_set_02 --mesh 2/5 -> rock_moss_d/e --texture rock_moss_set_02 --triangles 400 --sink 0.12
+    zig build test
+    tests/run_all.sh -q
+
+## Left
+
+Matt's look in game, and his call on island generation.

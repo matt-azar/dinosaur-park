@@ -656,7 +656,7 @@ fn mixedRockSave() ![]u8 {
     });
     const cash = s.economy.?.cash;
     const widths = [_]f32{ 0.6, 0.84, 1.176, 1.6464, 2.30496, 3.226944, 4.5177216, 6.32481024 };
-    const kinds = [_]u8{ 4, 4, 3, 2, 0, 2, 0, 0 };
+    const kinds = [_]u8{ 15, 15, 14, 11, 7, 12, 8, 7 };
     var moves: [8]edit.Action = undefined;
     for (&moves, kinds, widths, 0..) |*move, kind, width, i| {
         const size: u8 = @intCast(i);

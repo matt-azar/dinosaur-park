@@ -1,7 +1,7 @@
 """Cut a Poly Haven glTF scan down to a game prop and write it as a GLB.
 
     MESHOPT_LIBRARY=... uv run --with numpy --with pillow python tools/polyhaven/convert.py \
-        SRC.gltf OUT.glb --triangles 500 --extent 1.0 [--axis x] [--sink 0.1] [--color 1024] [--normal 512]
+        SRC.gltf OUT.glb --triangles 500 --extent 1.0 [--axis x] [--sink 0.1] [--color 1024] [--normal 512] [--mesh 0]
 
 Poly Haven models are CC0 (https://polyhaven.com/license). The source is a
 model's "gltf" download at 2k. The tool keeps the scan's UVs, bakes the
@@ -44,11 +44,11 @@ def accessor(gltf, buffers, index):
     return out.astype(np.float32) if a["componentType"] == 5126 or a.get("normalized") else out
 
 
-def load(path):
+def load(path, mesh=0):
     gltf = json.load(open(path))
     base = os.path.dirname(path)
     buffers = [open(os.path.join(base, b["uri"]), "rb").read() for b in gltf["buffers"]]
-    prim = gltf["meshes"][0]["primitives"][0]
+    prim = gltf["meshes"][mesh]["primitives"][0]
     attr = prim["attributes"]
     pos = accessor(gltf, buffers, attr["POSITION"])
     nrm = accessor(gltf, buffers, attr["NORMAL"])
@@ -124,9 +124,16 @@ def main():
     ap.add_argument("--normal", type=int, default=512)
     ap.add_argument("--permissive", action="store_true", help="let edges collapse across UV seams to reach the target")
     ap.add_argument("--ao", type=float, default=0.6, help="how much of the scan's occlusion goes into the color")
+    ap.add_argument("--mesh", type=int, default=0, help="which mesh of a set (rock_moss_set_01 has six rocks)")
+    ap.add_argument("--texture", help="name of the color and normal PNGs, so the rocks of one set share them (default: the GLB's name)")
     args = ap.parse_args()
 
-    pos, nrm, uv, idx, color, normal, arm = load(args.src)
+    pos, nrm, uv, idx, color, normal, arm = load(args.src, args.mesh)
+    # Some sets ship a plain roughness map in place of the ARM map: no
+    # occlusion to bake, and its red channel is the roughness.
+    plain = "_arm" not in os.path.basename(arm)
+    if plain:
+        args.ao = 0
     before = len(idx) // 3
     reached = []
     idx = np.asarray(simplify(pos, nrm, uv, idx, args.triangles, preserve_parts=not args.permissive, reached=reached), np.uint32).ravel()
@@ -142,13 +149,14 @@ def main():
 
     name = os.path.splitext(os.path.basename(args.out))[0]
     folder = os.path.dirname(args.out)
+    maps = args.texture or name
     col = Image.open(color).convert("RGB")
     occ = Image.open(arm).convert("RGB").split()[0]
     c = np.asarray(col, np.float32) * (1 - args.ao + args.ao * np.asarray(occ.resize(col.size), np.float32)[..., None] / 255)
-    Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)).resize((args.color, args.color), Image.LANCZOS).save(os.path.join(folder, name + ".png"))
-    Image.open(normal).convert("RGB").resize((args.normal, args.normal), Image.LANCZOS).save(os.path.join(folder, name + "_n.png"))
-    rough = max(0.8, float(np.asarray(Image.open(arm).convert("RGB").split()[1], np.float32).mean() / 255))
-    write_glb(args.out, name, pos, nrm, uv, idx, name + ".png", name + "_n.png", round(rough, 2))
+    Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)).resize((args.color, args.color), Image.LANCZOS).save(os.path.join(folder, maps + ".png"))
+    Image.open(normal).convert("RGB").resize((args.normal, args.normal), Image.LANCZOS).save(os.path.join(folder, maps + "_n.png"))
+    rough = max(0.8, float(np.asarray(Image.open(arm).convert("RGB").split()[0 if plain else 1], np.float32).mean() / 255))
+    write_glb(args.out, name, pos, nrm, uv, idx, maps + ".png", maps + "_n.png", round(rough, 2))
     dims = (pos.max(0) - pos.min(0)).round(3).tolist()
     print(f"{name}: {before} -> {len(idx) // 3} triangles, error {reached[0]:.4f}, {len(pos)} vertices, size {dims} m, roughness {rough:.2f}")
 
