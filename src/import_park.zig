@@ -703,7 +703,9 @@ pub fn normalize(a: std.mem.Allocator, source: Value) !Value {
     }
     var numbers: std.AutoHashMapUnmanaged(i64, u32) = .empty;
     for (live.items, 1..) |d, i| {
-        const key: i64 = @intFromFloat(try number(try field(d, "number")));
+        const id = try number(try field(d, "number"));
+        try require(@round(id) == id and @abs(id) < 9e15, error.InvalidDinosaur);
+        const key: i64 = @intFromFloat(id);
         const slot = try numbers.getOrPut(a, key);
         try require(!slot.found_existing, error.DuplicateDinosaur);
         slot.value_ptr.* = @intCast(i);

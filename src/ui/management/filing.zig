@@ -410,17 +410,35 @@ fn importOld(scene: anytype) !void {
     try record.appendSlice(alloc, before);
     var brought: usize = 0;
     var refused: usize = 0;
-    for (found) |file| {
-        if (bringOver(store, folder, file.name)) brought += 1 else |err| {
-            std.log.warn("0.3 save {s} not brought over: {s}", .{ file.name, @errorName(err) });
-            refused += 1;
-        }
-        try record.print(alloc, "{s}\t{d}\n", .{ file.name, file.size });
-    }
-    try store.dir.writeFile(store.io, .{ .sub_path = old_record, .data = record.items });
-    try refresh(scene);
-    scene.ui.browser.first = 0;
     var note: [96]u8 = undefined;
+    defer {
+        // Refresh even after a failure part way, so the saves already
+        // written are listed and not offered again.
+        refresh(scene) catch {};
+        scene.ui.browser.first = 0;
+    }
+    for (found) |file| {
+        const json = try folder.readFileAlloc(store.io, file.name, alloc, .limited(64 * 1024 * 1024));
+        defer alloc.free(json);
+        if (legacy.convert(alloc, json)) |result| {
+            defer alloc.free(result.bytes);
+            defer alloc.free(result.name);
+            // A failure to write (a full drive) stops here and keeps the
+            // save on offer. Only a save that came over or that the
+            // converter refuses is recorded.
+            _ = try store.put(store.newId(), 0, .manual, null, try oldName(&note, result.name, file.name), result.summary, result.bytes);
+            brought += 1;
+        } else |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => {
+                std.log.warn("0.3 save {s} not brought over: {s}", .{ file.name, @errorName(err) });
+                refused += 1;
+            },
+        }
+        // Record each one at once: a later failure must not bring it over twice.
+        try record.print(alloc, "{s}\t{d}\n", .{ file.name, file.size });
+        try store.dir.writeFile(store.io, .{ .sub_path = old_record, .data = record.items });
+    }
     const plural: []const u8 = if (brought == 1) "" else "s";
     scene.ui.message(if (refused == 0)
         try std.fmt.bufPrint(&note, "Brought over {d} save{s} from 0.3.", .{ brought, plural })
@@ -428,16 +446,19 @@ fn importOld(scene: anytype) !void {
         try std.fmt.bufPrint(&note, "Brought over {d} save{s} from 0.3. {d} could not be read.", .{ brought, plural, refused }));
 }
 
-fn bringOver(store: slots.Store, folder: std.Io.Dir, file: []const u8) !void {
-    const json = try folder.readFileAlloc(store.io, file, store.alloc, .limited(64 * 1024 * 1024));
-    defer store.alloc.free(json);
-    const result = try legacy.convert(store.alloc, json);
-    defer store.alloc.free(result.bytes);
-    defer store.alloc.free(result.name);
-    var buf: [slots.name_limit + 8]u8 = undefined;
-    const base = if (result.name.len > 0) result.name else file[0 .. file.len - 5];
-    const name = try std.fmt.bufPrint(&buf, "{s} (0.3)", .{base[0..@min(base.len, slots.name_limit - 6)]});
-    _ = try store.put(store.newId(), 0, .manual, null, name, result.summary, result.bytes);
+/// "<0.3 name> (0.3)", the name cut on a character so the suffix fits the
+/// save list's title length.
+fn oldName(buf: []u8, saved: []const u8, file: []const u8) ![]const u8 {
+    const base = if (saved.len > 0) saved else file[0 .. file.len - 5];
+    var view = (std.unicode.Utf8View.init(base) catch return std.fmt.bufPrint(buf, "{s} (0.3)", .{file[0..@min(file.len - 5, slots.title_chars - 6)]})).iterator();
+    var end: usize = 0;
+    var chars: usize = 0;
+    while (view.nextCodepointSlice()) |part| {
+        if (chars == slots.title_chars - 6 or end + part.len > buf.len - 6) break;
+        end += part.len;
+        chars += 1;
+    }
+    return std.fmt.bufPrint(buf, "{s} (0.3)", .{base[0..end]});
 }
 
 pub fn report(scene: anytype, err: anyerror) void {
