@@ -251,6 +251,9 @@ fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?sp.Entry {
         if (!dinosaur) {
             if (!k.stockRow(i).has(SF.SF_CONTROLLED)) continue;
         } else if (entry.flags & sp.CARNIVORE == 0 and @as(u32, @intFromFloat(k.dinoRow(i).dflags)) & controlled == 0 or b.plans[i].wild.airborne) continue;
+        // Its mate, pack and young are no foes, unless one attacked.
+        if (dinosaur and !stock and b.plans[i].wild.species == b.plans[row].wild.species and
+            @as(u32, @intFromFloat(k.dinoRow(i).dflags)) & controlled == 0 and named != @as(f64, @floatFromInt(i))) continue;
         const dist = an.hyp(entry.x - x, entry.z - z);
         // Herd.contest's contact rule or the strike's own reach.
         const touching = if (dinosaur)

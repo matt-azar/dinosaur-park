@@ -654,6 +654,7 @@ pub fn eatEgg(self: *Routine, dt: f64) void {
     }
     p.timer = tm.sub(p.timer, dt);
     if (p.timer > 0) return;
+    // A raider already under way when the species turns rare takes this one.
     const last = b.ecology.nests.items[at].count == 1 or rare(b, b.ecology.nests.items[at].species);
     swallowEgg(b, self.id, at);
     self.turn.stats.meals += 1;

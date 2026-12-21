@@ -318,6 +318,7 @@ test "played animal: a pig eats eggs in a park and a reserve, a goat does not, a
         const b = &s.population.?.herd;
         // A herbivore mother, and a carnivore with no defense of its own.
         const hen = try p.founder(if (reserve) "tyrannosaurus" else "edmontosaurus", 90, 90, false);
+        const mate = try p.founder(if (reserve) "tyrannosaurus" else "edmontosaurus", 95, 90, false);
         const pig = try stock.grown(b, sp.PIG, 60, 60);
         const goat = try stock.grown(b, sp.GOAT, 60, 61);
         try settle(&p, reserve);
@@ -344,6 +345,9 @@ test "played animal: a pig eats eggs in a park and a reserve, a goat does not, a
         // With the mother standing over it, eating costs a blow.
         d.x, d.z = .{ a.x + d.girth, a.z };
         d.y = a.y;
+        // Her mate is nearer to her than the pig. The blow is not for it.
+        const other = b.kernel.dinoRow(mate.index);
+        other.x, other.y, other.z = .{ d.x, d.y, d.z + 0.5 };
         b.kernel.buildIndex();
         a.hunger = 0.9;
         const health = a.health;

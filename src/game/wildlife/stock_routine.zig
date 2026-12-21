@@ -161,6 +161,7 @@ fn raid(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
         if (a.state == ST.ST_SCAVENGE) {
             k.giveUp(i, a);
             a.state = ST.ST_GRAZE;
+            data.rest = 0;
         }
         return false;
     };
