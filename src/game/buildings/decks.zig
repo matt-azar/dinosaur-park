@@ -139,7 +139,7 @@ pub const Way = struct {
         }
     }
 
-    fn passage(w: *Way, hut: Frame) void {
+    pub fn passage(w: *Way, hut: Frame) void {
         const near = hut.world(.{ 0, -2.60, -2.08 });
         const far = w.frame.world(.{ 0, -2.60, -2.68 });
         const lead = hut.world(.{ 0, -2.60, -3.68 });

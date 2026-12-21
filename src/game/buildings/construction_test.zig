@@ -425,3 +425,66 @@ test "pond passage follows the measured grade and carries guests in both directi
         }
     };
 }
+
+test "the owner walks a dome's tunnel freely, turns about and walks back out" {
+    const decks = @import("decks.zig");
+    const walk = @import("../player/owner_deck.zig");
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    try open(s);
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 52, .z = 25 }} });
+    const id = s.buildings.next_id;
+    try s.submit(.{ .build = .{ .type = "viewing_dome", .x = 51, .z = 47, .door = .{ .x = 52, .z = 26, .rotation = 2 } } });
+    const hut = id + 1;
+    try reach(s, @max(s.buildings.get(id).?.ready, s.buildings.get(hut).?.ready));
+    const w = decks.route(s, hut).?;
+    var p = @import("../player/owner.zig").State{};
+    const start = w.points[0];
+    p.x = start[0];
+    p.y = start[1];
+    p.z = start[2];
+    // Down the stair, along the tunnel and up into the dome, drifting from
+    // side to side: the walls take the drift off and he never gets stuck.
+    var i: usize = 0;
+    var steps: usize = 0;
+    while (i + 1 < w.size and steps < 6000) : (steps += 1) {
+        const goal = w.points[i + 1];
+        const dx = goal[0] - p.x;
+        const dz = goal[2] - p.z;
+        const d = std.math.hypot(dx, dz);
+        if (d < 0.1) {
+            i += 1;
+            continue;
+        }
+        const sway: f64 = if (steps / 6 % 2 == 0) 0.05 else -0.05;
+        try t.expect(walk.move(&p, &w, dx / d * 0.08 + sway * dz / d, dz / d * 0.08 - sway * dx / d));
+    }
+    try t.expectEqual(w.size, i + 1);
+    try t.expectApproxEqAbs(w.points[w.size - 1][1], p.y, 0.05);
+    try t.expect(p.deck_dist > w.total - 0.5);
+    // Halfway along, a sideways walk stops at the tunnel's wall.
+    const mid = w.points[w.size / 2];
+    p.x = mid[0];
+    p.y = mid[1];
+    p.z = mid[2];
+    p.deck_dist = w.lengths[w.size / 2];
+    const a = w.points[w.size / 2 - 1];
+    const along = std.math.hypot(mid[0] - a[0], mid[2] - a[2]);
+    for (0..60) |_| try t.expect(walk.move(&p, &w, -(mid[2] - a[2]) / along * 0.08, (mid[0] - a[0]) / along * 0.08));
+    try t.expect(std.math.hypot(p.x - mid[0], p.z - mid[2]) < 0.9);
+    // Back at the door, walking out leaves the way.
+    p.x = w.points[1][0];
+    p.y = w.points[1][1];
+    p.z = w.points[1][2];
+    p.deck_dist = w.lengths[1];
+    const ox = start[0] - w.points[1][0];
+    const oz = start[2] - w.points[1][2];
+    const on = std.math.hypot(ox, oz);
+    var out = false;
+    for (0..60) |_| if (!walk.move(&p, &w, ox / on * 0.08, oz / on * 0.08)) {
+        out = true;
+        break;
+    };
+    try t.expect(out);
+}

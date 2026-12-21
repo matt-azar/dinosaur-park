@@ -365,8 +365,9 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
         var buf: [180]u8 = undefined;
         const text: ?[]const u8 = if (p.until_morning != 0)
             try std.fmt.bufPrint(&buf, "Sleeping until morning    •    {s} to wake", .{key(c, .use)})
-        else if (p.mode == .deck)
-            try std.fmt.bufPrint(&buf, "{s} to climb    •    {s} to descend    •    {s} to leave", .{ key(c, .forward), key(c, .back), key(c, .use) })
+        else if (p.mode == .deck and (target == null or target.?.kind == .back))
+            // He walks the stairs and the tunnel freely, so they need no keys.
+            null
         else if (p.mode == .balloon)
             "Balloon ride    •    Returning after the circuit"
         else if (target) |action|

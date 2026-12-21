@@ -9,6 +9,7 @@ const Camera = @import("rendering/types.zig").Camera;
 const lamp = @import("lamps.zig").lamp;
 const decks = @import("../game/buildings/decks.zig");
 const Way = decks.Way;
+const Simulation = @import("../game/simulation/simulation.zig").Simulation;
 const add = geo.add;
 const mul = geo.mul;
 const sub = geo.sub;
@@ -307,6 +308,31 @@ fn stairwell(mesh: *Mesh, camera: *Camera, top: Vec, foot: Vec, hut: bool) !void
             try quad(mesh, up(a0, c0 - a[1]), up(a1, c0 - a[1]), up(b1, c1 - b[1]), up(b0, c1 - b[1]), .{ 0, -1, 0 }, 0x897762);
     }
 }
+
+/// The hut's floor, its stair and the tunnel are built here, so the
+/// ground under the hut is open: draw every tunnel near the eye, not only
+/// the one the owner walks (Matt, 2026-12-20: the hut's doorway showed the
+/// sky color from outside). Only the owner's own tunnel takes on its light.
+pub fn nearby(mesh: *Mesh, camera: *Camera, s: *const Simulation, models: bool) !void {
+    const data = (s.catalog orelse return).data();
+    const m = &@import("park").world.get().map;
+    const cell = m.cellSize();
+    const p = &s.owner;
+    const own: u32 = if (p.mode == .deck) p.lot else 0;
+    const eye = camera.eye;
+    for (s.buildings.rows.items) |e| {
+        if (e.definition(data).kind != .dome_entrance) continue;
+        const x = cell * @as(f32, @floatFromInt(e.site.x));
+        const z = cell * @as(f32, @floatFromInt(e.site.z));
+        const mine = own != 0 and (own == e.id or own == e.pair);
+        if (!mine and (eye[0] - x) * (eye[0] - x) + (eye[2] - z) * (eye[2] - z) > reach * reach) continue;
+        const w = decks.route(s, e.id) orelse continue;
+        try draw(mesh, camera, &w, if (mine) p.deck_dist else -1, models);
+    }
+}
+
+/// Past this the hut's door is too small to show its stair.
+const reach = 40;
 
 pub fn draw(mesh: *Mesh, camera: *Camera, w: *const Way, dist: f64, models: bool) !void {
     if (w.kind != .dome) return;

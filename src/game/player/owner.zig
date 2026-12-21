@@ -448,11 +448,47 @@ pub fn enterDeck(s: *Simulation, id: u32) !void {
     p.stop();
 }
 
-fn deck(s: *Simulation, forward: f64, dx: f64, dz: f64) void {
+fn deck(s: *Simulation, dx: f64, dz: f64) void {
     const p = &s.owner;
     const way = decks.route(s, p.lot) orelse return leaveLot(s);
-    if (!@import("owner_deck.zig").move(p, &way, forward, dx, dz)) return leaveLot(s);
+    if (!@import("owner_deck.zig").move(p, &way, dx, dz)) {
+        // Walked back out of the door: stand where he stepped off.
+        const pos = startSpot(p.x, p.z, false) orelse return leaveLot(s);
+        p.mode = .foot;
+        p.lot = 0;
+        p.x = pos[0];
+        p.y = pos[1];
+        p.z = pos[2];
+        p.under_deck = false;
+    }
     stride(p, std.math.hypot(p.x - p.px, p.z - p.pz));
+}
+
+/// Walking into a deck's or tunnel's way from the open ground steps onto
+/// it, as 0.3.1's Walkway did. The use key still enters from nearby.
+fn walkIn(s: *Simulation, dx: f64, dz: f64) bool {
+    const p = &s.owner;
+    if (p.swimming or p.jump > 0 or p.stance == .prone or (dx == 0 and dz == 0)) return false;
+    const m = &park.world.get().map;
+    const cell = m.cellSize();
+    const data = s.catalog.?.data();
+    for (s.buildings.rows.items) |e| {
+        if (e.ready > s.time.tick or e.broken) continue;
+        const kind = e.definition(data).kind;
+        if (kind != .dome_entrance and decks.level(kind) == null) continue;
+        if (kind == .dome) continue;
+        const width, const depth = e.size(data);
+        const x0 = cell * @as(f64, @floatFromInt(e.site.x));
+        const z0 = cell * @as(f64, @floatFromInt(e.site.z));
+        const x1 = x0 + cell * @as(f64, @floatFromInt(width));
+        const z1 = z0 + cell * @as(f64, @floatFromInt(depth));
+        if (p.x < x0 - 4 or p.z < z0 - 4 or p.x > x1 + 4 or p.z > z1 + 4) continue;
+        const way = decks.route(s, e.id) orelse continue;
+        if (!@import("owner_deck.zig").entering(&way, p.x, p.z, dx, dz)) continue;
+        enterDeck(s, e.id) catch continue;
+        return true;
+    }
+    return false;
 }
 
 pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
@@ -582,13 +618,13 @@ pub fn advance(s: *Simulation, drive_rate: u8) !void {
     const dx = (@sin(p.yaw) * f - @cos(p.yaw) * side) * delta;
     const dz = (@cos(p.yaw) * f + @sin(p.yaw) * side) * delta;
     switch (p.mode) {
-        .foot => foot(s, dx, dz),
+        .foot => if (!walkIn(s, dx, dz)) foot(s, dx, dz),
         .room => {
             @import("../buildings/rooms.zig").move(s, dx, dz);
             stride(p, std.math.hypot(p.x - p.px, p.z - p.pz));
         },
         .balloon => @import("interaction.zig").float(s),
-        .deck => deck(s, f * delta, dx, dz),
+        .deck => deck(s, dx, dz),
         else => {},
     }
     if (p.mode == .room or p.mode == .deck) s.clothing.update(p, 0);

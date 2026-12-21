@@ -268,9 +268,9 @@ test "field parity lookout climb protects the owner, permits a shot at the rail 
     try owner.enterDeck(&s, top.id);
     try t.expect(!gear.lookout(&s) and !p.exposed());
     try t.expectError(error.FindDryGround, s.submit(.{ .survival = .{ .fire = .sights } }));
-    try owner.steer(&s, .{ .forward = 1, .ticks = 500 });
     for (0..500) |_| {
         if (gear.lookout(&s)) break;
+        try owner.steer(&s, .{ .forward = 1, .yaw = @import("../player/owner_deck.zig").aim(&way, p, false) });
         try owner.advance(&s, 1);
     }
     try t.expect(gear.lookout(&s) and !p.exposed());
@@ -284,9 +284,9 @@ test "field parity lookout climb protects the owner, permits a shot at the rail 
     try s.playerFrame(3_000_000_000);
     try t.expectEqual(5, s.survival.gear.loaded);
     try t.expectEqual(9, s.survival.gear.spare);
-    try owner.steer(&s, .{ .forward = -1, .ticks = 500 });
     for (0..500) |_| {
         if (p.mode == .foot) break;
+        try owner.steer(&s, .{ .forward = 1, .yaw = @import("../player/owner_deck.zig").aim(&way, p, true) });
         try owner.advance(&s, 1);
     }
     try t.expect(p.exposed() and p.mode == .foot and !gear.lookout(&s));

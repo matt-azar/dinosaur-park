@@ -186,6 +186,7 @@ test "field parity public venues allow walking inside and back out, including th
 const deck = @import("../buildings/decks.zig");
 const fixture = @import("../staff/operation_test.zig");
 const interaction = @import("../player/interaction.zig");
+const walkway = @import("../player/owner_deck.zig");
 
 fn climb(s: *Sim, lot: u32) !deck.Way {
     const way = deck.route(s, lot) orelse return error.NoDeck;
@@ -193,9 +194,9 @@ fn climb(s: *Sim, lot: u32) !deck.Way {
     const start = way.sample(0, false);
     try owner.place(s, start.pos[0], start.pos[2], start.yaw);
     try owner.enterDeck(s, lot);
-    try owner.steer(s, .{ .running = false, .forward = 1, .ticks = 600 });
     var height = start.pos[1];
     for (0..600) |_| {
+        try owner.steer(s, .{ .running = false, .forward = 1, .yaw = walkway.aim(&way, p, false) });
         try owner.advance(s, 1);
         try t.expect(p.mode == .deck and @abs(p.y - height) < 0.11);
         height = p.y;
@@ -223,11 +224,18 @@ test "field parity platform and tower rails let the owner back up without skippi
         for (0..40) |_| try owner.advance(s, 1);
         try t.expect(way.canStand(.{ p.x, p.y, p.z }));
         try t.expect(std.math.hypot(p.x - landing[0], p.z - landing[2]) > 0.55);
-        try owner.steer(s, .{ .running = false, .forward = -1, .yaw = yaw, .ticks = 600 });
-        for (0..600) |i| {
+        // Backing up walks back across the floor, never to the stairhead.
+        try owner.steer(s, .{ .running = false, .forward = -1, .yaw = yaw, .ticks = 20 });
+        for (0..20) |_| {
+            try owner.advance(s, 1);
+            try t.expectEqual(way.total, p.deck_dist);
+            try t.expect(std.math.hypot(p.x - p.px, p.z - p.pz) <= 0.11);
+        }
+        // Then he walks down the stairs and off onto the ground.
+        for (0..600) |_| {
+            try owner.steer(s, .{ .running = false, .forward = 1, .yaw = walkway.aim(&way, p, true) });
             try owner.advance(s, 1);
             if (p.mode == .foot) break;
-            if (i == 0) try t.expectEqual(way.total, p.deck_dist);
             try t.expect(std.math.hypot(p.x - p.px, p.z - p.pz) <= 0.11);
         }
         try t.expect(p.mode == .foot);
@@ -241,6 +249,10 @@ test "field parity the deck prompt and greeting follow a named visitor at the ra
     const h = try fixture.firstCouple(s);
     const way = try climb(s, 4);
     const p = &s.owner;
+    // Stand at the stairhead, just over half a meter from the first seat.
+    const head = way.points[way.size - 1];
+    p.x = head[0];
+    p.z = head[2];
     const party = &s.visits.parties.items[0];
     party.phase = .serving;
     party.goal = .{ .lot = 4, .service = .view };
@@ -341,7 +353,7 @@ test "field parity tunnel holds the enclosed eye on both stairs before restoring
         var inside: usize = 0;
         for (0..900) |_| {
             if (p.mode == .foot or (!back and p.deck_dist >= way.total)) break;
-            try owner.steer(&s, .{ .running = false, .yaw = way.sample(p.deck_dist, back).yaw, .forward = if (back) -1 else 1 });
+            try owner.steer(&s, .{ .running = false, .yaw = walkway.aim(&way, p, back), .forward = 1 });
             try owner.advance(&s, 1);
             control.orient(&s, &camera);
             try t.expect(!p.first);

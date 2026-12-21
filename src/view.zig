@@ -991,12 +991,7 @@ pub const Scene = struct {
             camera.fog_end = 44;
         }
         @import("presentation/lamps.zig").collect(&camera, self.world, indoors);
-        if (actors and self.world.owner.mode == .deck) {
-            const player = &self.world.owner;
-            if (@import("game/buildings/decks.zig").route(self.world, player.lot)) |way| {
-                try @import("presentation/passage.zig").draw(&self.mesh, &camera, &way, player.deck_dist, self.models != null);
-            }
-        }
+        if (actors) try @import("presentation/passage.zig").nearby(&self.mesh, &camera, self.world, self.models != null);
         const range = [_]f32{ 0.70, 1, 1.24, 1.55 };
         camera.fog_end = camera.fog_start + (camera.fog_end - camera.fog_start) * range[settings.view_range];
         const graze = try self.renderer.pasture.refresh(self.world);

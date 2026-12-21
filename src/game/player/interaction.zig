@@ -28,6 +28,8 @@ pub const Target = struct {
     order: ?Text = null,
     wheel: ?Wheel = null,
     distance: f64 = 3.01,
+    /// A deck reached down a stair and a tunnel, not up one.
+    tunnel: bool = false,
 
     pub fn prompt(t: Target, buf: []u8) Text {
         return t.promptKeys(buf, "F", "E");
@@ -57,7 +59,7 @@ pub const Target = struct {
         const verb: Text = switch (t.kind) {
             .room => if (t.action == .speak) "Talk to " else "",
             .enter => "Enter ",
-            .deck => "Climb onto ",
+            .deck => if (t.tunnel) "Walk into " else "Climb onto ",
             .balloon => "Board ",
             .guest => "Greet the guest",
             .worker => "Encourage ",
@@ -165,7 +167,7 @@ fn pick(s: *const Sim) ?Target {
         if (decks.route(s, e.id)) |path| {
             const at = path.points[0];
             const d = std.math.hypot(at[0] - p.x, at[2] - p.z);
-            if (d < t.distance) t = .{ .kind = .deck, .lot = e.id, .label = b.name, .distance = d };
+            if (d < t.distance) t = .{ .kind = .deck, .lot = e.id, .label = b.name, .distance = d, .tunnel = b.kind == .dome_entrance };
             continue;
         }
         const d = distance(p, std.math.clamp(p.x, x0, x1), std.math.clamp(p.z, z0, z1));
