@@ -1,6 +1,6 @@
 # Layered vegetation placement
 
-Status: open (queued, nothing built)
+Status: open (built, waiting for Matt to judge the look)
 
 Matt (2026-12-21): "Backlog it", in answer to the summary of what O3DE's vegetation system does and the offer to grow our forests that way. Item `item-207`, no owner yet.
 
@@ -16,7 +16,7 @@ Borrow the techniques of O3DE's vegetation system, not the engine. Our island an
 - **Blockers with priorities**: paths, roads, buildings, fences and water keep plants off, and a higher layer keeps a lower one from overlapping it (no fern inside a trunk, no two crowns in one spot).
 - **Determinism per seed and area**: the same island always grows the same way, and regrowing one area does not change any other.
 
-## What exists today (dev 49409c5a)
+## What existed before this work (dev 49409c5a)
 
 `src/world/generation/forest.zig` already does part of this for trees and rocks only: woodland stands from two smoothed lattice noise fields (`patch` at 17 and 6 cells), gaps inside stands, no trees on cells steeper than 2.5 m, a tree line at 30 to 42 m above sea level, rocks more likely on exposed or steep ground, a random yaw, a grown scale, per-cell random streams (`park.rng.at`), and the feathered clearing at the landing on leveled layouts. There is one tree per cell at most and no understory, fern or moisture layer. Grass tufts are drawn near the camera by the clutter pass and thinned by the clutter setting. They are not part of this placement.
 
@@ -35,12 +35,41 @@ Before building the whole system: regrow one showcase woodland with layers, clus
 
 ## Done
 
-Nothing yet.
+Built 2026-12-21 in the commits titled "(item-207)" on `dev`. Matt asked for varied tree heights and realistic spacing, forests, savannas, better beaches and mountains, and later that what counts as a biome must depend on the live land, so a mountain the player raises counts.
+
+- `src/world/generation/climate.zig`: a dampness survey every 4 cells, made once for a generated island and stored as the optional last section `CLM1`. The driest 30% of samples are savanna and the dampest 45% forest, by rank, so every island gets both.
+- `src/world/generation/forest.zig`: canopy, understory, meadow, savanna and coastal layers propose trees, then the tallest claim room first and crowded ones make way.
+- `src/world/generation/terrain.zig`: beaches up to 7.5 cells wide with shallows. `keepWaterline` keeps every cell as wet or dry as it was.
+- `src/presentation/soil.zig`, `terrain.zig`, `meadow.zig`: ground color, rock, leaf litter and tufts read the live heights and trees. Planting greens a savanna, felling dries it, raising a mountain bares its rock.
+- Imported 0.3 parks, old saves, built-in parks and frozen test islands have no `CLM1` and keep their ground and trees.
+
+## Measured
+
+Medium islands (256), before to after:
+
+| Seed | Trees | Share of land |
+| --- | --- | --- |
+| 7 | 4,059 to 2,634 | 11% to 7% |
+| 42 | 3,808 to about 2,760 | 10% to 7% |
+| 2024 | 2,622 to about 2,630 | little change |
+
+Tree heights at the 5th, 50th and 95th percentile and the tallest: 4.0, 6.2, 8.1 and 20.9 m before, 2.0, 5.6, 9.9 and 23.7 m after. Making an island in a Debug build took 0.52 s before and 0.56 s after at 256, and 4.3 s and 5.5 s at 768 (timed before `keepWaterline`, which adds two smoothing passes). Not measured on a real GPU.
+
+Pictures: project files `agent-shots/2026-12-21-biomes/`.
+
+## Choices made (not confirmed by Matt)
+
+- Shares of savanna and forest, beach width, tree heights, a tree line of about 15 to 37 m, rock from 10 m up and full at 27 m.
+- Ferns and grass are not saved rows. Grass stays with the clutter pass.
+- Very dry high ground on old islands is drawn slightly paler, because the ground shader has no climate flag.
 
 ## Tests
 
-`zig build test` (forest tests), `tests/run_all.sh -q`, before and after shots in the Godot frontend on Low and High.
+`zig build test` ("beaches move no waterline", "woods hold trees of every height...", "a raised mountain turns to rock and a planted wood greens the savanna on the next build", the climate and soil tests) and `tests/run_all.sh -q`.
 
 ## Left
 
-Everything, starting with the cheapest test above.
+- Matt's verdict on the look.
+- Frame time on `dellpc` (High) and the standalone SDL viewer's look, which shares the meshes but not the paler savanna shading.
+- Use the shared live tree cover from item-220 (`src/world/land.zig`) in `soil.zig` once it is on `dev`.
+- Reserve balance with fewer trees. Prey now hide from hunters behind trees (item-216).
