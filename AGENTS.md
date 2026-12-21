@@ -32,6 +32,19 @@ Matt can assign an outcome directly to a parent agent. That agent owns the resul
 3. Commit and push working stages regularly. Preserve everyone else's edits. End each commit message with `Agent: <kind>@<machine>`, for example `Agent: Codex@dellpc`. Claude threads retain their attribution lines.
 4. **Handoff file.** For work beyond one commit keep `docs/handoffs/<topic>.md` current. Below its title write `Status: open` or `Status: done`. Include Done with commits, Measured, Choices made, Workarounds if any, Tests with commands, and Left. Record verified milestones with `work.py progress`. Flag consequential simulation, save, architecture or graphics work with `--risk` and obtain a focused independent review of the verified commit. Record it with `work.py review`. Use `work.py finish` or `work.py pause` and push with the handoff. For an interruption, fetch and run `tools/agents/work.py recover <id>` before touching local edits.
 
+## Skills
+
+Each [skill](.claude/skills/) is a short procedure for a recurring job. It gives the order of steps and the reasons, and links to the guide that owns the details. Read the one that fits before starting. Claude Code loads them by name. Other agents open the file. When a procedure changes, update its guide and the skill in the same push.
+
+| Skill | Read it when |
+| --- | --- |
+| [park-assignment](.claude/skills/park-assignment/SKILL.md) | Claiming, resuming, reviewing, pausing or finishing work, and writing its handoff |
+| [park-verify](.claude/skills/park-verify/SKILL.md) | Choosing the smallest check for a change, or proving a simulation or save change is deterministic |
+| [park-playtest](.claude/skills/park-playtest/SKILL.md) | Running the game to look at a change: isolated profile, GPU lock, scripted play, repeatable pictures |
+| [park-benchmark](.claude/skills/park-benchmark/SKILL.md) | Measuring frame rate, hitches or tick cost, and recording figures others can repeat |
+| [park-reference](.claude/skills/park-reference/SKILL.md) | Checking 0.3.1 before changing a feature, price, layout or key, and logging a deliberate difference |
+| [park-content](.claude/skills/park-content/SKILL.md) | Editing catalog data, models, player text or spoken lines |
+
 ## Setting up and running
 
 On Linux run `tools/setup.sh`, ensure `~/.local/bin` is on PATH and check `zig version`. Use `zig build godot` to build the Godot 0.5.0 host library into `godot/bin/`, `./play` (`dinopark`, which runs `tools/godot.sh`) to build and open the Godot frontend (Godot 4.7 on PATH as `godot`), `./view` (`dinopark-view`) for the standalone SDL3 viewer, `tools/run.sh --help` for the simulator and `tools/standalone.sh version` for the revision. Follow the [isolated profile instructions](docs/testing-flags.md) during development. See [orientation](docs/orientation.md) for the source tree and build guides.
