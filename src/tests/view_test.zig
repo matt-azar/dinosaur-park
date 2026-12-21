@@ -18,6 +18,8 @@ test {
     _ = @import("../saves/slot_test.zig");
     _ = @import("save_comparison_test.zig");
     _ = @import("save_progress_test.zig");
+    _ = @import("old_saves_test.zig");
+    _ = @import("../import_park.zig");
     _ = @import("interiors_test.zig");
     _ = @import("construct_comparison_test.zig");
     _ = @import("open_operate_test.zig");

@@ -7,6 +7,7 @@ const Action = browser.Action;
 const Session = @import("../../presentation/platform/session.zig").Session;
 const sdl = @import("../../presentation/rendering/gpu.zig").sdl;
 const Orbit = @import("../../presentation/rendering/camera.zig").Orbit;
+const legacy = @import("../../import_park.zig");
 
 fn getStore(scene: anytype) !slots.Store {
     // Every other use of the saves waits for an autosave still writing.
@@ -120,6 +121,11 @@ fn refresh(scene: anytype) !void {
         b.suggestion = try slots.suggest(store.alloc, rows, b.parentName(rows));
     }
     b.dates = .init(store.io);
+    b.old_parks = if (scene.ui.at_title and b.mode == .open) blk: {
+        const found = oldParks(scene, store) catch break :blk 0;
+        defer freeOld(store.alloc, found);
+        break :blk @intCast(@min(found.len, std.math.maxInt(u16)));
+    } else 0;
     store.alloc.free(b.rows);
     b.rows = rows;
     b.first = @min(b.first, ((rows.len -| 1) / browser.page_size) * browser.page_size);
@@ -290,6 +296,7 @@ pub fn act(scene: anytype, action: Action) !void {
                 else => unreachable,
             }
         },
+        .import_old => try importOld(scene),
         .import_save => sdl.SDL_ShowOpenFileDialog(chosen, null, scene.window, &filters, 1, null, false),
     }
 }
@@ -333,6 +340,104 @@ pub fn importSave(scene: anytype, path: []const u8) !void {
     var note: [slots.name_limit + 48]u8 = undefined;
     const hint: []const u8 = if (scene.ui.browser.mode == .open) " Choose Load to visit." else "";
     scene.ui.message(try std.fmt.bufPrint(&note, "Imported as \"{s}\".{s}", .{ imported.name(), hint }));
+}
+
+/// Which of 0.3's saves this profile has already been offered: one line
+/// a file, its name and size, so a save 0.3 wrote again is offered again.
+const old_record = "imported-0.3.txt";
+const OldSave = struct { name: []u8, size: u64 };
+
+fn freeOld(alloc: std.mem.Allocator, found: []OldSave) void {
+    for (found) |f| alloc.free(f.name);
+    alloc.free(found);
+}
+
+/// 0.3 parks and reserves in the old saves folder not yet brought over.
+fn oldParks(scene: anytype, store: slots.Store) ![]OldSave {
+    if (comptime @import("../../web/edition.zig").browser) return &.{};
+    const folder = scene.legacy orelse return &.{};
+    const done = store.dir.readFileAlloc(store.io, old_record, store.alloc, .limited(1 << 20)) catch |err| switch (err) {
+        error.FileNotFound => try store.alloc.dupe(u8, ""),
+        else => return err,
+    };
+    defer store.alloc.free(done);
+    var dir = try folder.openDir(store.io, ".", .{ .iterate = true });
+    defer dir.close(store.io);
+    var found: std.ArrayList(OldSave) = .empty;
+    errdefer {
+        for (found.items) |f| store.alloc.free(f.name);
+        found.deinit(store.alloc);
+    }
+    var it = dir.iterate();
+    while (try it.next(store.io)) |entry| {
+        if (entry.kind != .file or !legacy.offered(entry.name)) continue;
+        const stat = dir.statFile(store.io, entry.name, .{}) catch continue;
+        var key: [std.Io.Dir.max_name_bytes + 24]u8 = undefined;
+        const line = std.fmt.bufPrint(&key, "{s}\t{d}", .{ entry.name, stat.size }) catch continue;
+        var lines = std.mem.splitScalar(u8, done, '\n');
+        const seen = while (lines.next()) |l| {
+            if (std.mem.eql(u8, l, line)) break true;
+        } else false;
+        if (seen) continue;
+        const name = try store.alloc.dupe(u8, entry.name);
+        found.append(store.alloc, .{ .name = name, .size = stat.size }) catch |err| {
+            store.alloc.free(name);
+            return err;
+        };
+    }
+    const list = try found.toOwnedSlice(store.alloc);
+    std.mem.sort(OldSave, list, {}, struct {
+        fn less(_: void, x: OldSave, y: OldSave) bool {
+            return std.mem.order(u8, x.name, y.name) == .lt;
+        }
+    }.less);
+    return list;
+}
+
+/// Convert each 0.3 save not yet brought over into a named save of its own.
+/// Only at the title: the conversion builds the park in the native world.
+fn importOld(scene: anytype) !void {
+    if (!scene.ui.at_title) return;
+    const store = try getStore(scene);
+    const alloc = store.alloc;
+    const folder = scene.legacy orelse return;
+    const found = try oldParks(scene, store);
+    defer freeOld(alloc, found);
+    var record: std.ArrayList(u8) = .empty;
+    defer record.deinit(alloc);
+    const before = store.dir.readFileAlloc(store.io, old_record, alloc, .limited(1 << 20)) catch try alloc.dupe(u8, "");
+    defer alloc.free(before);
+    try record.appendSlice(alloc, before);
+    var brought: usize = 0;
+    var refused: usize = 0;
+    for (found) |file| {
+        if (bringOver(store, folder, file.name)) brought += 1 else |err| {
+            std.log.warn("0.3 save {s} not brought over: {s}", .{ file.name, @errorName(err) });
+            refused += 1;
+        }
+        try record.print(alloc, "{s}\t{d}\n", .{ file.name, file.size });
+    }
+    try store.dir.writeFile(store.io, .{ .sub_path = old_record, .data = record.items });
+    try refresh(scene);
+    scene.ui.browser.first = 0;
+    var note: [96]u8 = undefined;
+    const plural: []const u8 = if (brought == 1) "" else "s";
+    scene.ui.message(if (refused == 0)
+        try std.fmt.bufPrint(&note, "Brought over {d} save{s} from 0.3.", .{ brought, plural })
+    else
+        try std.fmt.bufPrint(&note, "Brought over {d} save{s} from 0.3. {d} could not be read.", .{ brought, plural, refused }));
+}
+
+fn bringOver(store: slots.Store, folder: std.Io.Dir, file: []const u8) !void {
+    const json = try folder.readFileAlloc(store.io, file, store.alloc, .limited(64 * 1024 * 1024));
+    defer store.alloc.free(json);
+    const result = try legacy.convert(store.alloc, json);
+    defer store.alloc.free(result.bytes);
+    defer store.alloc.free(result.name);
+    var buf: [slots.name_limit + 8]u8 = undefined;
+    const base = if (result.name.len > 0) result.name else file[0 .. file.len - 5];
+    const name = try std.fmt.bufPrint(&buf, "{s} (0.3)", .{base[0..@min(base.len, slots.name_limit - 6)]});
+    _ = try store.put(store.newId(), 0, .manual, null, name, result.summary, result.bytes);
 }
 
 pub fn report(scene: anytype, err: anyerror) void {

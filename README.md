@@ -35,7 +35,7 @@ The script builds the GDExtension into `godot/bin/` with `zig build godot`, prep
 
 This needs a Vulkan-capable desktop. The first launch prepares the viewer SDK, compiles the game and builds the local art pack and two starter parks. See the [play guide](docs/game-guide.md#start-at-the-title) for controls, graphics, saving and missions.
 
-For an older JSON park, use the [offline save converter](docs/import-saves.md) on a copy.
+Parks saved by 0.3 are offered under **Load park** on the title screen (see [importing 0.3 saves](docs/import-saves.md)).
 
 ## Run a park without a window
 

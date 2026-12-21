@@ -224,6 +224,8 @@ fn resetFps() void {
 const Config = struct {
     root: []const u8 = ".",
     profile: []const u8 = "godot-profile",
+    /// 0.3's saves folder, offered for import in Load park.
+    old_saves: []const u8 = "",
     save: []const u8 = "",
     showcase: []const u8 = "",
     starter: []const u8 = "",
@@ -245,6 +247,7 @@ const Config = struct {
             const value = line[eq + 1 ..];
             if (std.mem.eql(u8, key, "root")) c.root = value;
             if (std.mem.eql(u8, key, "profile")) c.profile = value;
+            if (std.mem.eql(u8, key, "old_saves")) c.old_saves = value;
             if (std.mem.eql(u8, key, "save")) c.save = value;
             if (std.mem.eql(u8, key, "showcase")) c.showcase = value;
             if (std.mem.eql(u8, key, "starter")) c.starter = value;
@@ -306,6 +309,7 @@ fn boot(text: []const u8) !void {
         .window = &sdl.window,
         .io = io_,
         .profile = profile,
+        .legacy = @import("import_park.zig").oldSaves(io_, c.old_saves),
         .width = @max(1, c.width),
         .height = @max(1, c.height),
         .mesh = @import("presentation/rendering/mesh.zig").Mesh.init(alloc),

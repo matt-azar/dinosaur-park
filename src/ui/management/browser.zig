@@ -19,6 +19,7 @@ pub const Action = union(enum) {
     delete: usize,
     export_save: usize,
     import_save,
+    import_old,
     next,
     previous,
 };
@@ -29,6 +30,8 @@ pub const Browser = struct {
     first: usize = 0,
     synced: ?usize = null,
     unsupported: bool = false,
+    /// 0.3 saves in the old saves folder not yet brought over (title only).
+    old_parks: u16 = 0,
     dates: Dates = .{},
     current: slots.Id = 0,
     known: slots.Generations = .{},
@@ -266,6 +269,12 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
     }
 }
 
+fn oldButton(c: hud.Canvas, b: *const Browser, rect: clay.Rect) !void {
+    var buf: [48]u8 = undefined;
+    const label = try std.fmt.bufPrint(&buf, "Bring over 0.3 saves ({d})", .{b.old_parks});
+    try c.control(rect, label, .{ .file = .import_old }, false);
+}
+
 pub fn draw(c: hud.Canvas) !void {
     const b = &c.ui.browser;
     const save = b.mode == .save;
@@ -284,12 +293,17 @@ pub fn draw(c: hud.Canvas) !void {
             const btn_y = list.y + 30;
             try c.control(.{ .x = body.x, .y = btn_y, .w = 139, .h = 30 }, "Import a save file...", .{ .file = .import_save }, false);
             try c.text(body.x + 149, btn_y + (30 - em15) * 0.5, "Or drop a .save file here.", em15, frame.dim);
+            if (b.old_parks > 0) try oldButton(c, b, .{ .x = body.x, .y = btn_y + 40, .w = 200, .h = 30 });
             return;
         }
-        var footer: [2]clay.Rect = undefined;
-        clay.row(bands[2], 10, &.{ 139, 0 }, &footer);
+        var footer: [3]clay.Rect = undefined;
+        const old = b.old_parks > 0;
+        const widths: []const f32 = if (old) &.{ 139, 200, 0 } else &.{ 139, 0 };
+        clay.row(bands[2], 10, widths, footer[0..widths.len]);
         try c.control(footer[0], "Import a save file...", .{ .file = .import_save }, false);
-        try c.text(footer[1].x, footer[1].y + (30 - em15) * 0.5, "Or drop a .save file here.", em15, frame.dim);
+        if (old) try oldButton(c, b, footer[1]);
+        const hint = footer[widths.len - 1];
+        try c.text(hint.x, hint.y + (30 - em15) * 0.5, "Or drop a .save file here.", em15, frame.dim);
     } else {
         c.ui.used = 0;
         _ = c.area(0, 0, c.width, c.height, .block);

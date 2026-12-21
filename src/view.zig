@@ -268,6 +268,8 @@ pub const Scene = struct {
     active: bool = false,
     io: std.Io,
     profile: ?std.Io.Dir = null,
+    /// 0.3's saves folder beside the profile, offered in Load park.
+    legacy: ?std.Io.Dir = null,
     export_folder: ?[]const u8 = null, // automatic picker response for --ui-test
     audio: @import("presentation/audio/audio.zig").Audio = .{},
     walk: walking.Controls = .{},

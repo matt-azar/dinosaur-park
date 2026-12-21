@@ -16,7 +16,7 @@ See the [standalone roadmap](standalone-roadmap.md) for the five completed miles
 | [world](../src/world) | Island generation, world grid, routes, terrain tools, weather and gate behavior. |
 | [presentation](../src/presentation) | Park visuals, rendering, animation, audio and platform sessions. The rendering layer still knows the park's visual rules. |
 | [ui](../src/ui) | Management windows, HUD, office desktop and games, shared text and controls. |
-| [saves](../src/saves) | Park records, checkpoints, slot identity and recovery. The [legacy converter](import-saves.md) remains an optional tool. |
+| [saves](../src/saves) | Park records, checkpoints, slot identity and recovery. The [0.3 importer](import-saves.md) (`src/import_park.zig`) is used by Load park and the `importer` tool. |
 | [tests](../src/tests) | Cross-system benchmarks and test roots. Most focused tests live beside the code they cover. |
 | [kernels](kernels.md) | Local `park` module. Map queries, routes, jobs, storage, RNG, animals, guests and pose math. |
 

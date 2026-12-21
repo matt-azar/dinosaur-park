@@ -300,6 +300,8 @@ func _ready() -> void:
 		mute,
 		immediate,
 		utc_offset]
+	# 0.3 saved its parks here. Load park offers to bring them over.
+	config += "old_saves=%s\n" % args.get("old_saves", OS.get_user_data_dir() + "/saves")
 	if not showcase_path.is_empty():
 		config += "showcase=%s\n" % showcase_path
 	if not starter_path.is_empty():

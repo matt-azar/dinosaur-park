@@ -26,7 +26,8 @@ pub fn build(b: *std.Build) void {
     });
     const exe = b.addExecutable(.{ .name = "park", .root_module = root });
     b.installArtifact(exe);
-    // Keep migration out of the default game install.
+    // The game converts 0.3 saves itself (Load park). This is the same
+    // converter as a command line tool, kept out of the default install.
     const importer = b.addExecutable(.{
         .name = "import-park",
         .root_module = b.createModule(.{
@@ -36,7 +37,7 @@ pub fn build(b: *std.Build) void {
             .imports = &.{ .{ .name = "content", .module = content }, .{ .name = "park", .module = park } },
         }),
     });
-    b.step("importer", "Build the offline save converter").dependOn(&b.addInstallArtifact(importer, .{}).step);
+    b.step("importer", "Build the 0.3 save converter for the command line").dependOn(&b.addInstallArtifact(importer, .{}).step);
     const run = b.addRunArtifact(exe);
     run.addPassthruArgs();
     b.step("run", "Run a captured park").dependOn(&run.step);

@@ -12,7 +12,7 @@
 | 4 · Modes and missions | Check the owner, vehicles, interiors, reserve, survival, story, missions and achievements. | [Feature coverage](engine-parity.md#animals-owner-and-modes) |
 | 5 · Saved progress | Checkpoint a busy park, restart with different worker counts and check interrupted writes and recovery. | [Save guide](game-guide.md#save-and-return) and [restart test](testing-flags.md) |
 
-These milestones remain intact in 0.5.0 because Zig continues to own simulation, world, terrain tools, kernels, saves, UI, input bindings, animation and asset loading. [Legacy conversion](import-saves.md) remains an offline convenience.
+These milestones remain intact in 0.5.0 because Zig continues to own simulation, world, terrain tools, kernels, saves, UI, input bindings, animation and asset loading. [0.3 save import](import-saves.md) runs from the title's Load park window.
 
 ## 0.5.0 milestones (Godot draws, Zig runs the game)
 
