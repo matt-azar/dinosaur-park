@@ -342,6 +342,12 @@ fn boot(text: []const u8) !void {
     scene.console.enabled = if (std.c.getenv("PARK_CONSOLE")) |v| !std.mem.eql(u8, std.mem.span(v), "0") else true;
     if (c.showcase.len > 0) scene.lobby.showcase = try copyBuf(&showcase_buf, c.showcase);
     if (c.starter.len > 0) scene.lobby.starter = try copyBuf(&starter_buf, c.starter);
+    // The title's Credits page. Packages ship the full notices as
+    // LICENSES.txt beside the game. ./play runs from the repository.
+    scene.lobby.notices_path = for ([_][]const u8{ "LICENSES.txt", "assets/licenses/credits.txt" }) |path| {
+        std.Io.Dir.cwd().access(io_, path, .{}) catch continue;
+        break path;
+    } else "LICENSES.txt";
     boot_stage = "reading settings";
     scene.ui.settings = @import("ui/management/preferences.zig").Preferences.load(io_, profile) catch .{};
     if (c.quality) |q| scene.ui.settings.preset(q);

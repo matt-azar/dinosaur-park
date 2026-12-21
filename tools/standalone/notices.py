@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 
 LICENSES = Path(__file__).resolve().parents[2] / "assets" / "licenses"
-CHAPTERS = ("Dinosaur Park", "Dinosaur models", "People", "Voices", "Ask Dave",
+CHAPTERS = ("Dinosaur Park", "Dinosaur models", "Ground textures", "People", "Voices", "Ask Dave",
             "Fonts", "Native library", "CC BY 3.0", "CC BY-SA 3.0", "CC BY-SA 4.0")
 
 

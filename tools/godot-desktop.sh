@@ -154,9 +154,15 @@ if [ -f "$ROOT/assets/licenses/credits.txt" ]; then
 	cp "$ROOT/assets/licenses/credits.txt" "$shared/LICENSES.txt"
 fi
 if [ -f "$ROOT/src/ui/clay/LICENSE" ]; then
-	printf '\n--- Clay UI Layout Library ---\n' >> "$shared/LICENSES.txt"
+	printf '\n## Clay UI Layout Library\n\n' >> "$shared/LICENSES.txt"
 	cat "$ROOT/src/ui/clay/LICENSE" >> "$shared/LICENSES.txt"
 fi
+# Godot's MIT license must ship with every export. COPYRIGHT.txt adds the
+# notices of the third-party code built into the engine (FreeType, ENet...).
+printf '\n## Godot Engine 4.7\n\n' >> "$shared/LICENSES.txt"
+cat "$ROOT/assets/licenses/godot/LICENSE.txt" >> "$shared/LICENSES.txt"
+printf '\n## Godot Engine third-party notices\n\n' >> "$shared/LICENSES.txt"
+cat "$ROOT/assets/licenses/godot/COPYRIGHT.txt" >> "$shared/LICENSES.txt"
 
 echo "godot-desktop: preparing compact Ogg Vorbis audio..."
 python3 "$ROOT/tools/sound/prepare.py" "$ROOT/assets" "$shared/assets" --compact-audio

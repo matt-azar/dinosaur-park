@@ -166,7 +166,7 @@ for name, reqs in checks.items():
         assert any(n.startswith("assets/speech/") and n.endswith(".ogg") for n in names), f"{name}: missing speech .ogg"
         assert "assets/speech/index.json" in names, f"{name}: missing assets/speech/index.json"
         lic = zf.read("LICENSES.txt").decode("utf-8", errors="replace")
-        for needle in ("## libogg-", "## libvorbis-"):
+        for needle in ("## libogg-", "## libvorbis-", "## Godot Engine 4.7", "Carnegie Mellon"):
             assert needle in lic, f"{name}: LICENSES.txt missing {needle}"
         if name.endswith("macos.zip"):
             assert any(n.endswith(".app/Contents/MacOS/Dinosaur Park") or n.endswith(".app/Contents/MacOS/DinosaurPark") for n in names), f"{name}: missing macOS app binary"

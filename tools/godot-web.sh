@@ -152,10 +152,17 @@ python3 "$ROOT/tools/sound/prepare.py" "$ROOT/assets" "$files/assets" --without-
 {
 	[ -f "$ROOT/assets/licenses/credits.txt" ] && cat "$ROOT/assets/licenses/credits.txt"
 	if [ -f "$ROOT/src/ui/clay/LICENSE" ]; then
-		printf '\n--- Clay UI Layout Library ---\n'
+		printf '\n## Clay UI Layout Library\n\n'
 		cat "$ROOT/src/ui/clay/LICENSE"
 	fi
+	# Godot's MIT license and its third-party notices ship with every export.
+	printf '\n## Godot Engine 4.7\n\n'
+	cat "$ROOT/assets/licenses/godot/LICENSE.txt"
+	printf '\n## Godot Engine third-party notices\n\n'
+	cat "$ROOT/assets/licenses/godot/COPYRIGHT.txt"
 } > "$site/LICENSES.txt"
+# The title's Credits page reads the same notices from the game's files.
+cp "$site/LICENSES.txt" "$files/LICENSES.txt"
 
 python3 - "$site" <<'PY'
 import json, os, sys
