@@ -34,6 +34,12 @@ CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
 CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
 CC BY-SA 3.0 · https://creativecommons.org/licenses/by-sa/3.0/
 
+## Motion capture
+
+The park crowd walks with 14 walking and running takes from subjects 2, 7, 8, 16, 35 and 91 of the CMU Graphics Lab Motion Capture Database, in Bruce Hahne's BVH conversion. We retargeted them to our skeleton.
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+http://mocap.cs.cmu.edu/
+
 ## Word list
 
 wordfreq · Copyright 2022 Robyn Speer
