@@ -3,20 +3,13 @@
   "goal": "Remake the props still built from code primitives (fruit, campfire, dropped pack, mission cairn, then the rest of the audit) as textured Blender models",
   "accept": "Each remade prop draws from a GLB in game, close up and far, within the mjapc Low triangle budget; the code shape stays only as the fallback",
   "rank": 40,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/standins-audit.md",
   "risk": "graphics",
-  "next": "Bridges by the plan in docs/handoffs/standins-audit.md (Left), then the rest of the table by rank. Look at the cab while driving and the cockpit while flying. Graphics review of batches 2-4 on a real GPU.",
+  "next": "Look in game at the batch 5 models not yet seen there (handoff Left), the cab while driving and the cockpit while flying; dome tunnel lining; graphics review on a real GPU",
   "checkpoint": {
-    "revision": "b3a5d543528035fbf80e835e575af29160bcd351",
-    "checks": "Batch 4 (9 models) drawn in the Godot frontend on llvmpipe through a temporary hook; rifle sights seen raised in first person in the reserve; tests/run_all.sh -q ENGINE PASS"
-  },
-  "mode": "manual",
-  "owner": "Claude@cloud-standins5",
-  "paths": [
-    "tools/blender/props/",
-    "assets/standalone/camp/",
-    "docs/handoffs/standins-audit.md"
-  ]
+    "revision": "97b232086bec2d61e5e0008a9d68381963c7a196",
+    "checks": "Batch 5 (21 models, bridge placement from terrain, nest normals): tests/run_all.sh -q ENGINE PASS, models.py rebuild --check, zig build godot Debug; Showcase footbridges seen in the Godot frontend on llvmpipe; gull, fish, minigun, monitor, cab frames and highway parts seen only in Blender"
+  }
 }
