@@ -282,6 +282,10 @@ test "a Tyrannosaurus smells prey upwind and trails only what it has wounded" {
         a.state = an.ST.ST_GRAZE;
         _ = try run(&s.b, 15);
         try expect(d.has(sp.STALKING));
+        // Nor when it looks at the hunter.
+        d.z = a.z - 28;
+        try s.hold(true, 15);
+        try expect(d.has(sp.STALKING) and d.hunt_rest > 0);
     }
     // Unhurt, prey that spots it from far off is let go.
     d.hunt_rest = 0;
@@ -402,6 +406,8 @@ test "a raptor whose pack turns to an animal beside it gets a full rush" {
     try equal(@as(f64, @floatFromInt(other)), two.target);
     try equal(one.target, two.target);
     try expect(two.state == an.DS.DS_HUNT and s.b.plans[mate].timer < 2 and two.hunt_rest == 0);
+    // The one that picked it runs too.
+    try expect(!one.has(sp.STALKING));
 }
 
 test "a Quetzalcoatlus strolls past prey that watches it, where others freeze" {

@@ -241,6 +241,7 @@ pub fn approach(self: *Routine, prey: hunting.Target, thinking: bool) !bool {
     const eye = look(self, prey);
     const found = watched(self, prey, eye);
     if (found) {
+        if (spent(prey, d, p)) return stand(p);
         // Found out this near, it goes at once.
         if (gap < way.charge_m) {
             prey.spring(self.turn.batch, d, p);
@@ -375,8 +376,10 @@ fn mates(self: *const Routine, prey: hunting.Target) ?Pack {
 }
 
 /// The whole pack goes for the nearer animal, so it still goes in together.
-fn turnPack(self: *Routine, prey: hunting.Target, other: hunting.Target) void {
+/// True when one of them is already near enough to run in.
+fn turnPack(self: *Routine, prey: hunting.Target, other: hunting.Target) bool {
     const b = self.turn.batch;
+    var off = false;
     var near = b.kernel.index.near(prey.x, prey.z, 60);
     while (near.next()) |e| {
         if (e.kind() != sp.DINO or e.row() == self.id) continue;
@@ -384,18 +387,21 @@ fn turnPack(self: *Routine, prey: hunting.Target, other: hunting.Target) void {
         const d = b.kernel.dinoRow(e.row());
         const p = &b.plans[e.row()];
         other.choose(d, p);
-        // This one is already near enough to run in.
-        if (!d.has(sp.STALKING)) other.spring(b, d, p);
+        if (d.has(sp.STALKING)) continue;
+        other.spring(b, d, p);
+        off = true;
     }
+    return off;
 }
 
-/// One member picks for the whole pack, so it does not switch to and fro.
+/// The hungriest picks for the whole pack, so it does not switch to and fro.
 fn leads(self: *const Routine, prey: hunting.Target) bool {
     const b = self.turn.batch;
     var near = b.kernel.index.near(prey.x, prey.z, 60);
     while (near.next()) |e| {
-        if (e.kind() == sp.DINO and e.row() != self.id and stalksWith(self, e.row()) and
-            b.kernel.dinoRow(e.row()).number < self.d.number) return false;
+        if (e.kind() != sp.DINO or e.row() == self.id or !stalksWith(self, e.row())) continue;
+        const o = b.kernel.dinoRow(e.row());
+        if (o.hunger > self.d.hunger or (o.hunger == self.d.hunger and o.number < self.d.number)) return false;
     }
     return true;
 }
@@ -418,12 +424,13 @@ pub fn nearer(self: *Routine, prey: hunting.Target) hunting.Target {
     const other = hunting.nearest(self.turn.batch, d, p, self.region) orelse return prey;
     if (!other.living() or other.fleeing or (other.kind == prey.kind and other.row == prey.row) or
         other.distance(d) > prey.distance(d) - 4 or scented(prey, p)) return prey;
+    var off = false;
     if (of(p.wild.kind).pack) {
         if (!leads(self, prey)) return prey;
-        turnPack(self, prey, other);
+        off = turnPack(self, prey, other);
     }
     other.choose(d, p);
-    if (!d.has(sp.STALKING)) other.spring(self.turn.batch, d, p);
+    if (off or !d.has(sp.STALKING)) other.spring(self.turn.batch, d, p);
     return other;
 }
 
