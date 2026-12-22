@@ -16,7 +16,7 @@ It builds on [item-215](dinosaur-rest.md) and replaces what that note says about
 
 ## Measured
 
-- Reserve, 256-cell islands, 30 days, 6 paired seeds, before and after: dinosaurs 3,165 to 2,176, hunters 487 to 516, Thescelosaurus 1,710 to 896, everything else 1,455 to 1,280 (-12%), Triceratops 151 to 137. At day 15 the totals are 13% lower. No species is lost more often. Seeds differ a lot (one gained 88%). Measured before the review fixes, which only touch a played animal and what counts as empty.
+- Reserve, 256-cell islands, 30 days, 6 paired seeds, before and after: dinosaurs 3,165 to 2,176, hunters 487 to 509, Thescelosaurus 1,710 to 896, everything else 1,455 to 1,280 (-12%), Triceratops 151 to 137. At day 15 the totals are 13% lower. No species is lost more often. Seeds differ a lot (one gained 88%). Measured before the review fixes, which only touch a played animal and what counts as empty.
 
 ## Choices made (not confirmed by Matt)
 
