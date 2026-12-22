@@ -114,7 +114,7 @@ test "outsized: a parched Deinonychus drinks beside a Tyrannosaurus, and one cre
     _ = try w.meet(14, .doze);
     ai.pause(&b.plans[w.small], d, .drink, 60);
     d.thirst = 0.7;
-    b.kernel.dinoRow(w.big).z = d.z + 10;
+    b.kernel.dinoRow(w.big).z = d.z + 6;
     try equal(.wander, try w.look());
     ai.pause(&b.plans[w.small], d, .drink, 60);
     d.thirst = 0.9;
@@ -144,8 +144,10 @@ test "outsized: a Deinonychus walks off from a calm Tyrannosaurus and runs when 
     var w = try Pair.init("tyrannosaurus", "deinonychus");
     defer w.p.deinit();
     try equal(.idle, try w.meet(45, .idle));
-    try equal(.wander, try w.meet(20, .idle));
-    try equal(.wander, try w.meet(20, .patrol));
+    // It outruns the big one and lets it come nearer than prey would.
+    try equal(.idle, try w.meet(20, .idle));
+    try equal(.wander, try w.meet(12, .idle));
+    try equal(.wander, try w.meet(12, .patrol));
     try equal(.flee, try w.meet(6, .idle));
     try equal(.flee, try w.meet(20, .hunt));
     // Its own hunt is not broken off for one that only passes.
