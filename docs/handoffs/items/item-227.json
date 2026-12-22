@@ -3,12 +3,12 @@
   "goal": "The Controls tab has a page for playing as an animal, and holding a key shows the current role's key hints",
   "accept": "Every animal key is on the page with species keys named, the hint card agrees with it, and a rebindable key shows the card while held in every role",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/animal-controls.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-animalkeys",
-  "paths": [
-    "docs/handoffs/animal-controls.md"
-  ]
+  "checkpoint": {
+    "revision": "69f6d9e37a168ea5297f02df381111abf7a9b397",
+    "checks": "Unit tests 1396/1397 then interface diff accepted (diff=0), input diff 0 unexplained, all scenario scripts pass, uidiff again after rebase. Godot playbot pictures of the page and held card"
+  },
+  "completed_by": "Claude@cloud-animalkeys"
 }
