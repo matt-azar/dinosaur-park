@@ -88,9 +88,10 @@ A map edit costs two things in the frame: the simulation's new map and the redra
 **Drawing** ([terrain.zig](../../src/presentation/terrain.zig), [meadow.zig](../../src/presentation/meadow.zig), `buildTerrainChunks` in `gpu.zig`):
 
 - Ground tiles and meadow patches keep their vertices unless a cell they read changed. If a tile or patch starts reading something new, add it to `Inputs` and to its key, or edits leave it stale.
-- `Cache.touched` is the box around every vertex added or removed. Chunks clear of it are not compared. It is trusted only from the build right after the one the chunks came from, so the first edit after a load compares everything (about 95 ms on Huge).
+- `Cache.touched` is the box around every vertex added or removed. Chunks clear of it are not compared. It is trusted only from the build right after the one the chunks came from, so a build after a failed one compares everything. `Cache.parts` holds the boxes it is made of, and `Blocks` the 8 by 8 cell blocks that changed, so small changes far apart (a lake step) do not count for the ground between them.
 - The Godot host takes tiles and patches as segments in place. The SDL viewer and the browser still copy them into one buffer. The `static_triangles` count in a Godot log leaves segments out.
-- Huge repaints only the changed cells of the minimap and shore. Smaller islands draw more pixels a cell and repaint them whole.
+- The minimap is a texture of its own, drawn by `zig_hud.gdshader` where the atlas coordinates fall on `map_rect`.
+- Huge repaints only the changed blocks of the minimap and shore. A lake step also rewrites the shore's heights, which are above the lakes' level. Smaller islands draw more pixels a cell and repaint them whole.
 
 Cloud, ReleaseFast, one tree cleared or replanted, milliseconds in the frame:
 
@@ -150,7 +151,7 @@ Before deleting a Zig function that looks unused, search `src/view.zig`, `src/vi
 - High and Ultra draw each shadow-casting batch whole in every shadow split it touches. Split batches by split or by chunk (item-160).
 - `paintedGround` is the largest GPU cost on `mjapc`. Time one feature at a time with `--gpucost` (item-196).
 - Make `draw_start` an instance uniform. About 31 material writes a frame on the Showcase would go away (item-212).
-- Give the minimap its own texture. A map change now rebuilds the mipmaps of the whole interface atlas. Its moving marks could also have their own mesh, for about 0.2 ms a frame (item-194, item-214).
+- Give the minimap's moving marks their own mesh, for about 0.2 ms a frame (item-194, item-214).
 - Skip the ground under opaque water. Water is opaque from 4 m deep, and 14 to 25% of cells draw ground nobody can see (item-194).
 - Keep the place of a scenery row whose level and fade did not change. Placement is now most of `Models begin` on Huge (item-194).
 - Sample dinosaur rigs on the workers, about 3 times faster with the same bones. Blending stored poses for animals past about 70 m would be faster still but changes motion slightly (item-194).

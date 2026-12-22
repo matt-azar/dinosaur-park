@@ -20,7 +20,8 @@
     "tools/godot-web.sh",
     "src/world/world_patch.zig",
     "src/world/lakes.zig",
-    "godot/scripts/upload.gd"
+    "tools/web_pack.py",
+    "src/godot/gpu.zig"
   ],
   "risk": "graphics"
 }
