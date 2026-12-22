@@ -3,13 +3,18 @@
   "goal": "Matt, 2026-12-22: it makes no sense to combine rest with energy. Give dinosaurs a second meter, stamina, for hard effort, and keep Rest for sleep only",
   "accept": "Neither figure affects the other, the played plate shows both, running and flapping cost stamina for every dinosaur, and the reserve balance is measured",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/stamina.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-rest",
-  "paths": [
-    "docs/handoffs/stamina.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "read-only review subagent",
+    "summary": "Read the first commit (before rebasing). Six findings: a played Deinosuchus or flyer never ran out, no sprint while swimming, a stale gait after a lunge, one weak test, all fixed and tested. A mission flyer that sprints free on the ground was accepted. The fixes and the 30 m steering point came after the review.",
+    "revision": "db029a16fda84b6b6a11241f98cef3c52b52793d"
+  },
+  "checkpoint": {
+    "revision": "db029a16fda84b6b6a11241f98cef3c52b52793d",
+    "checks": "tests/run_all.sh -q passed on the merged version (ENGINE PASS), six paired 30-day reserves, T. rex sprint recorded under xvfb"
+  },
+  "completed_by": "Claude@cloud-rest"
 }
