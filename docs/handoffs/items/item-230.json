@@ -3,13 +3,18 @@
   "goal": "Matt, 2026-12-22: 'Make stamina deplete twice as fast. It's currently too easy to fly indefinitely as a quetzalcoatlus'",
   "accept": "Sprinting and flapping cost twice the stamina, and no pattern of flapping and gliding in still air keeps a Quetzalcoatlus up",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/stamina.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-rest",
-  "paths": [
-    "docs/handoffs/stamina.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "read-only review subagent",
+    "summary": "One medium finding: a flyer that landed with a sliver of stamina could hop again after 3 seconds. Fixed after the review and tested. It also asked for the reserve balance, since measured, and corrected stale text. Flying low over water without stamina is kept and noted.",
+    "revision": "bb31d006dcf7dc124e96317cb317b6f72724b587"
+  },
+  "checkpoint": {
+    "revision": "bb31d006dcf7dc124e96317cb317b6f72724b587",
+    "checks": "tests/run_all.sh -q ENGINE PASS, ten flap-and-glide patterns in still air end within 124 s, six paired 30-day reserves"
+  },
+  "completed_by": "Claude@cloud-rest"
 }
