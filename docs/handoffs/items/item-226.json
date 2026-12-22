@@ -1,0 +1,15 @@
+{
+  "title": "A hunting style for each carnivore",
+  "goal": "Tyrannosaurus, Deinonychus, Spinosaurus and Quetzalcoatlus each hunt in a way of their own",
+  "accept": "Tests per style, paired reserve runs with kills within about 25%, a video for Matt",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/hunting-styles.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-hunters",
+  "paths": [
+    "docs/handoffs/hunting-styles.md"
+  ],
+  "risk": "simulation"
+}
