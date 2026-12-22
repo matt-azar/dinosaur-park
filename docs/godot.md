@@ -179,5 +179,4 @@ On real machines:
 
 Tools:
 
-- `tools/comparison/ledger.py` stops at its own count check. It expects 71 leads and the fixtures now hold 70.
 - `tools/godot-desktop.sh` does not check a hash of the Godot export templates it downloads (item-159).

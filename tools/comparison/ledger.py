@@ -33,8 +33,8 @@ def inventory():
             if key in rows or route not in routes:
                 raise SystemExit(f"{path}:{key} duplicate case or invalid route")
             rows[key] = row + ["unreviewed", "", "", ""]
-    if (len(rows), len(set(routes)), sum(r[5] in LEADS for r in rows.values())) != (647, 12, 71):
-        raise SystemExit("The baseline must contain 647 cases in 12 routes and 71 leads")
+    if (len(rows), len(set(routes)), sum(r[5] in LEADS for r in rows.values())) != (647, 12, 70):
+        raise SystemExit("The baseline must contain 647 cases in 12 routes and 70 leads")
     return routes, rows
 
 

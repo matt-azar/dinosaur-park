@@ -11,14 +11,14 @@ mkdir -p .zig-cache/comparison
 python3 -B tools/standalone/parity_inventory.py --html .zig-cache/comparison/index.html --json .zig-cache/comparison/index.json
 ```
 
-Open `.zig-cache/comparison/index.html` in a browser. It starts on **71 review leads**. Reset to see all 647 checks. Select a workflow, search by feature ID, player action or source file, and export the filtered cases as CSV. The export leaves fixture, outcomes, evidence and observer blank and the verdict unverified. Source links require access to the repository. Use `git show REV:PATH` for offline inspection. The two revision fields identify the sources reviewed. Record the actual builds played with the evidence.
+Open `.zig-cache/comparison/index.html` in a browser. It starts on **70 review leads**. Reset to see all 647 checks. Select a workflow, search by feature ID, player action or source file, and export the filtered cases as CSV. The export leaves fixture, outcomes, evidence and observer blank and the verdict unverified. Source links require access to the repository. Use `git show REV:PATH` for offline inspection. The two revision fields identify the sources reviewed. Record the actual builds played with the evidence.
 
 The [feature files](../tests/fixtures/parity/) are plain text. Each line holds an ID, workflow, feature, shipping source locations, standalone source locations, classification and replay instructions. Use the IDs in bug reports and captures. A dash in the standalone field means the implementation was not located. A reference to a room or menu for a later addition identifies where that addition fits.
 
 | Workflow | Checks | Different | Unlocated | Deliberate | Mapped | Godot runner entries |
 |---|---:|---:|---:|---:|---:|---:|
 | save-return | 34 | 4 | 0 | 7 | 23 | 12 |
-| construct | 75 | 8 | 0 | 11 | 56 | 16 |
+| construct | 75 | 7 | 0 | 11 | 57 | 16 |
 | drive-ride | 38 | 3 | 0 | 2 | 33 | 11 |
 | hunt-survive | 55 | 8 | 0 | 2 | 45 | 7 |
 | win-retry | 33 | 2 | 0 | 4 | 27 | 9 |
@@ -29,7 +29,7 @@ The [feature files](../tests/fixtures/parity/) are plain text. Each line holds a
 | staff-emergency | 46 | 3 | 1 | 5 | 37 | 6 |
 | research-story | 69 | 8 | 1 | 2 | 58 | 10 |
 | soak-platform | 19 | 1 | 1 | 2 | 15 | 17 |
-| **Total** | **647** | **58** | **13** | **53** | **523** | **130** |
+| **Total** | **647** | **57** | **13** | **53** | **524** | **130** |
 
 - **Different** records a specific discrepancy in source. Verify its reachability, impact and intended behavior before treating it as a regression.
 - **Unlocated** records an unsuccessful search. Another subsystem, platform or different name might provide the behavior.

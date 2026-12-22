@@ -13,10 +13,10 @@ Matt, 2026-12-22: "Do all 5", where point 5 was clearing out old notes. The firs
 
 ## Tests
 
-A script checked every relative link and heading anchor in all Markdown files: none broken. No code changed except comments. No builds or game runs. The commands quoted in the new guides were not rerun.
+A script checked every relative link and heading anchor in all Markdown files: none broken. No code changed except comments. No builds or game runs. `tools/standalone/test_parity_inventory.py` failed before this work too, on one reclassified case missing from its guide. Fixed, along with the same count in `tools/comparison/ledger.py`. The commands quoted in the new guides were not rerun.
 
 ## Left
 
 1. Fold [keep-away](keep-away.md) and [needs-drive](needs-drive.md) into [animals](../concepts/animals.md) once the work around them settles. Both say done but were finished the same hour.
 2. [Feeder lift](feeder-lift.md) and [the Medium showcase](showcase-medium.md) are built and wait for Matt's look, so they are marked open.
-3. Faults found while checking, none fixed here: `tools/comparison/ledger.py` expects 71 leads and the fixtures hold 70. The older Zig browser build refuses 256-cell islands, but its message names only Large and Huge.
+3. The older Zig browser build refuses 256-cell islands, but its message names only Large and Huge.
