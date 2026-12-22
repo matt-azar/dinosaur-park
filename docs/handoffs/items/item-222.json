@@ -3,13 +3,18 @@
   "goal": "Wild and played pigs eat eggs, and egg raiding drives no species extinct",
   "accept": "Paired 40-day reserve runs before and after show no species lost to egg raiding",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/nest-raiding.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-eggs",
-  "paths": [
-    "docs/handoffs/nest-raiding.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent review subagents (four read-only passes)",
+    "summary": "Reviewed at 46dd5f74, only docs changed since. No high or medium finding left. Fixed: blows on a mate or companion, carnivore parents, stale clocks, guarded nests. One low finding is in the handoff.",
+    "revision": "2340ba01c5114fbe4292fa65785c7c4b497439af"
+  },
+  "checkpoint": {
+    "revision": "2340ba01c5114fbe4292fa65785c7c4b497439af",
+    "checks": "tests/run_all.sh ENGINE PASS 1382/1382 over b375fe3e; 194 related tests at 46dd5f74 after rebase onto 85d16b98; 1 vs 4 threads with reload byte-identical; docs only since"
+  },
+  "completed_by": "Claude@cloud-eggs"
 }
