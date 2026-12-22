@@ -1220,6 +1220,22 @@ test "survival nearby carnivores notice an exposed owner and leave a treatable w
     try t.expectEqual(hp, s.owner.health);
 }
 
+test "wildlife a carnivore bites an exposed owner in a park as in a reserve" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    var s = try testOpen(start);
+    defer s.deinit();
+    const where = park.world.get().map.cellCenter(64, 7);
+    _ = try hatch.founder(&s.population.?, s.catalog.?.data(), .{ .species = "tyrannosaurus", .x = 64, .z = 8 }, true);
+    s.progress.mode = .sandbox;
+    prepare(&s);
+    try t.expect(!s.population.?.herd.kernel.env.reserve);
+    try s.submit(.{ .owner = .{ .place = .{ .x = where.x, .z = where.z } } });
+    for (0..30) |_| if (s.owner.health == 1) try s.step();
+    try t.expect(s.owner.health < 1);
+}
+
 test "wildlife a played goat turning to strike or bolting comes round the same after a reload" {
     const birth = @import("stock_birth.zig");
     const start = try testIsland();

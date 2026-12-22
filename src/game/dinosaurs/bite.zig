@@ -140,7 +140,7 @@ pub fn land(t: *ai.Turn, row: usize) !bool {
     const d = b.kernel.dinoRow(row);
     const p = &b.plans[row];
     if (!d.has(sp.CARNIVORE)) return false;
-    if (p.wild.pursuit >= 0 and b.ecology.traveler.active) {
+    if (@import("hunting_owner.zig").after(&b.ecology.traveler, d)) {
         // The owner, or a played animal in the water (`hunting_owner.contact`).
         b.ecology.traveler.bites.set(row);
         return true;

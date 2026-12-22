@@ -250,7 +250,7 @@ pub fn victim(b: *const @import("../game/dinosaurs/dinos.zig").DinoBatch, i: usi
         it = .{ .row = hit.row(), .stock = hit.kind() != park.spatial.DINO };
     } else {
         const id = if (it.stock) d.target else d.skip;
-        if (id < 0 or p.wild.pursuit >= 0) return null;
+        if (id < 0) return null;
         it.row = @intFromFloat(id);
     }
     const live = if (it.stock) k.s_live else k.d_live;
@@ -265,10 +265,10 @@ fn bitten(s: *const Sim, i: usize, base: art.Vec) ?art.Vec {
     const k = b.kernel;
     const d = k.dinoRow(i);
     const p = &b.plans[i];
-    if (d.has(park.spatial.CARNIVORE) and p.wild.pursuit >= 0 and p.wild.manual.action == .strike and s.owner.exposed()) {
-        const o = &s.owner;
-        return .{ @floatCast(o.x), @floatCast(o.y + 1.1), @floatCast(o.z) };
-    }
+    const o = &b.ecology.traveler;
+    const played = @as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_CONTROLLED != 0;
+    if (!played and p.wild.manual.action == .strike and @import("../game/dinosaurs/hunting_owner.zig").after(o, d))
+        return if (std.math.hypot(o.x - d.x, o.z - d.z) < 12) .{ @floatCast(o.x), @floatCast(o.eye - 0.5), @floatCast(o.z) } else null;
     const it = victim(b, i) orelse return null;
     const row = it.row;
     const stock = it.stock;

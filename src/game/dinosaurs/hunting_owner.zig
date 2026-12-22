@@ -427,6 +427,14 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
 /// still leaves a moment to get away.
 const worst = 0.7;
 
+/// Whether a carnivore's snap is at the traveler: it has no animal of its
+/// own and is not defending itself. Parks keep no `pursuit`, so this reads
+/// what it is doing.
+pub fn after(t: *const Traveler, d: *const an.Dino) bool {
+    return t.active and d.has(sp.CARNIVORE) and d.target < 0 and d.skip < 0 and
+        ai.state(d) != .defend and ai.state(d) != .fight;
+}
+
 pub fn contact(s: *Sim) void {
     const b = &s.population.?.herd;
     const t = &b.ecology.traveler;

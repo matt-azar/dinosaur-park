@@ -12,6 +12,7 @@ Item-241, from `061db02f`.
 - **Bites do the damage** (`src/game/dinosaurs/bite.zig`). A hunter runs at the nearest part of the body and snaps with the same `strike` move a played animal makes. The whole wound lands when the jaws close, if the body is still in reach. A snap at air costs the prey nothing. After each snap it pauses for breath, stored in the idle move's `remaining`, so saves keep their format.
 - **Prey reacts.** It flinches and stumbles, more from a bigger bite (`dino_damage.recoil`).
 - **Jaws meet the body** (`dino_rig.seize`). The neck bends and the body lunges over planted feet to the point `bite.spot` gives. The same aim holds the jaws on the carcass while it feeds. A few drops of blood fall from the jaws (`wild_splash.blood`).
+- **Fixed in review.** From `061db02f` until the fix, carnivores in parks snapped at the owner on foot without harm, because parks keep no `pursuit`. `hunting_owner.after` now reads what the hunter is doing, and a sandbox test covers it.
 - **The same bite everywhere.** Rival fights, hunts of the owner and hunts of a played pig in the water use it too. The ambush lunge and the drowning grip of Deinosuchus are unchanged.
 
 ## Measured
@@ -37,6 +38,7 @@ None confirmed by Matt.
 - Matt's verdict on the look.
 - Deinosuchus was not caught on film biting. Not seen on a GPU.
 - Prey pressed under a hunter's chest is bitten, but the jaws close beside it.
+- A hunter's chase clock restarts whenever its prey is in reach, as before, even if the bite then misses.
 - Wounds do not mark the hide.
 
 Note from item-240 (Claude@cloud-stalls): `wild_pose.zig` gained `prepare`, which loads the hit models of the park's species as it opens. It changes no pose or bite.
