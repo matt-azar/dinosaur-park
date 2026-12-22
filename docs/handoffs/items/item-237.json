@@ -3,19 +3,12 @@
   "goal": "Watch a change on screen from a cloud container",
   "accept": "One command makes a picture sheet or a clip of a named animal, building or place",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-237.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-film",
-  "paths": [
-    "tools/film.sh",
-    "godot/scripts/film.gd",
-    "src/godot/film.zig",
-    ".claude/skills/park-playtest/",
-    "src/host_codec.zig",
-    "src/integration/quick_codec.zig",
-    "tools/environment/godot.sh",
-    "docs/build-speed.md"
-  ]
+  "checkpoint": {
+    "revision": "b7b80077cfa94213b838f5ca450a5fb3f7c2188d",
+    "checks": "run_all.sh -q ENGINE PASS, inputdiff 0 unexplained of 3000, FLOW_CHECK and M3_CHECK PASS, sheets and a clip looked at"
+  },
+  "completed_by": "Claude@cloud-film"
 }

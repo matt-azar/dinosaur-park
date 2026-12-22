@@ -1,6 +1,6 @@
 # Film any animal with one command
 
-Status: open
+Status: done
 
 `tools/film.sh SUBJECT` pictures one animal, person, vehicle, building or spot from a cloud container without a GPU. Usage is in `tools/film.sh --help` and the [playtest skill](../../.claude/skills/park-playtest/SKILL.md).
 
@@ -20,6 +20,7 @@ Status: open
 |---|---|
 | Nine stills over 8 s, Showcase | 33 to 35 s |
 | Same with a 10 s host build first and some new shaders | 70 to 75 s |
+| First run on an empty machine | 4 min 12 s |
 | 6 s clip at 15 frames a second, reserve, two other runs going | 76 s |
 
 ## Choices made
@@ -31,8 +32,13 @@ Status: open
 
 ## Tests
 
-See the closing record.
+- `tests/run_all.sh -q`: ENGINE PASS, 1,485 of 1,485 unit tests.
+- `tests/godot_host.sh --flow-only` and `--m3-only`: FLOW_CHECK PASS and M3_CHECK PASS. The script still exits 1 in this container because Godot logs that there is no sound card.
+- `tests/godot_host.sh`: the G2a key comparison found 0 unexplained differences in 3,000 cases. The script went on to G2b, which stopped at the SDL download (blocked here).
+- A first run from an empty home and a fresh clone: 4 min 12 s, pictures correct.
+- Looked at sheets of a Tyrannosaurus, Triceratops, Deinonychus and Spinosaurus, a played Allosaurus, a guest at eye level and the Welcome Center.
 
 ## Left
 
+- The SDL checkpoint comparison (`--g2b-only`) needs the SDL viewer, which does not build in a cloud container.
 - A run on a machine with a GPU (`--gpu`) is untested.
