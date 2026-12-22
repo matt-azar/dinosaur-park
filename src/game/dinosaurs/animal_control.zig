@@ -277,23 +277,43 @@ pub fn moveStock(s: *Sim, dt: f64) void {
         if (!a.has(SF.SF_CONTROLLED) or a.has(SF.SF_DEAD | SF.SF_GONE)) continue;
         // One a played flyer carries or let fall is moved by the swoop.
         const grip = &s.owner.grip;
-        if ((grip.phase == .carry or grip.phase == .fall) and grip.held == .stock and a.number == @as(f64, @floatFromInt(grip.stock))) continue;
         const input = &b.stock.social[i].manual;
-        if (input.action != .none) continue;
+        if (input.action != .none or
+            ((grip.phase == .carry or grip.phase == .fall) and grip.held == .stock and a.number == @as(f64, @floatFromInt(grip.stock))))
+        {
+            a.speed = 0;
+            // It comes round here and not in `stockTick`, which runs before
+            // the tick's start (`stockTurned`): a turn made there is lost
+            // from a save. The blow goes where it was aimed meanwhile.
+            switch (input.action) {
+                .drink => if (forage.waterHeading(a.x, a.z, a.heading)) |yaw| k.turnStock(i, yaw, false, 0, dt),
+                .strike => k.turnStock(i, std.math.atan2(input.dx, input.dz), true, 0, dt),
+                else => {},
+            }
+            continue;
+        }
         const kind = k.kinds[@intFromFloat(a.kind)];
         const speed = if (input.run) kind.run else kind.walk;
         const pace = if (swimming(a)) @min(speed, 2.0) else speed;
         const canStep = @import("../player/owner.zig").canStep;
         const x = a.x;
         const z = a.z;
-        const nx = x + input.dx * pace * dt;
-        const nz = z + input.dz * pace * dt;
+        const moving = input.dx != 0 or input.dz != 0;
+        // It turns as its herd does and walks the way it faces.
+        if (moving) k.turnStock(i, std.math.atan2(input.dx, input.dz), input.run, a.speed, dt);
+        const fx = @sin(a.heading);
+        const fz = @cos(a.heading);
+        const want = if (moving) pace * an.Animals.throughTurn(fx, fz, input.dx, input.dz) else 0;
+        const step = an.moveToward(a.speed, want, @as(f64, if (moving) 9 else 15) * dt) * dt;
+        const nx = x + fx * step;
+        const nz = z + fz * step;
         if (nx != x and canStep(s, x, z, false, nx, z)) a.x = nx;
         if (nz != z and canStep(s, a.x, z, false, a.x, nz)) a.z = nz;
         const distance = an.hyp(a.x - x, a.z - z);
-        a.speed = distance / dt;
+        // Its own pace, not the ground covered: a fence it runs along at an
+        // angle would otherwise slow it more every tick.
+        a.speed = if (distance > 0) step / dt else 0;
         if (distance > 0) {
-            a.heading = std.math.atan2(input.dx, input.dz);
             a.phase += distance / @as(f64, if (pace > 2) 0.9 else 0.55);
         }
         a.state = if (distance > 0) ST.ST_MOVE else ST.ST_WATCH;
@@ -719,12 +739,8 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
     const k = b.kernel;
     const a = k.stockRow(i);
     const manual = &b.stock.social[i].manual;
-    // Avoid a second step from the native land-only steering pass.
-    a.speed = 0;
     if (manual.action == .drink) if (forage.waterHeading(a.x, a.z, a.heading)) |yaw| {
-        // The herd's own turning pace on the spot.
         const faced = behavior.facing(a.heading, yaw);
-        a.heading = park.map.wrapPi(a.heading + std.math.clamp(park.map.wrapPi(yaw - a.heading), -3.2 * dt, 3.2 * dt));
         a.state = if (faced) ST.ST_DRINK else ST.ST_WATCH;
         if (!faced) return;
     };
@@ -757,7 +773,6 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
             } else if (a.state == ST.ST_GRAZE and !stock_day.crop(b, i, a, dt)) manual.remaining = 0;
         },
         .strike => {
-            a.heading = std.math.atan2(manual.dx, manual.dz);
             if (strike_move.atImpact(before, manual.remaining, strike_move.stockPeriod(a))) try contact(b, i, true, manual.*, a.x, a.z, a.heading);
         },
     }

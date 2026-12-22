@@ -60,7 +60,7 @@
   {"tick":9550,"action":{"study":"embryo_deinonychus"}},
   {"tick":16100,"action":{"incubate":{"species":"deinonychus"}}},
   {"tick":16200,"action":{"study":"field_camp"}},
-  {"tick":16560,"action":{"release_hatchling":{"species":"deinonychus","x":72,"z":38}}},
+  {"tick":16560,"action":{"release_hatchling":{"species":"deinonychus","x":70,"z":36}}},
   {"tick":30010,"action":{"expedition":"kestrel"}},
   {"tick":30010,"action":{"expedition":"kestrel"}},
   {"tick":30010,"action":{"expedition":"kestrel"}},

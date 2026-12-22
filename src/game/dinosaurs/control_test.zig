@@ -134,9 +134,82 @@ test "herd control: a goat turns to the water over several ticks" {
         try expect(ticks < 60);
         const before = goat.heading;
         try control.needs(b, clock.TICK);
+        b.kernel.stockTurned(0, clock.TICK);
+        control.moveStock(&p.s, clock.TICK);
         try expect(@abs(park.map.wrapPi(goat.heading - before)) <= 3.2 * clock.TICK + 1e-9);
     }
     try expect(@abs(park.map.wrapPi(goat.heading + std.math.pi / 2.0)) < 0.35);
+}
+
+// Matt, 2026-12-22: "pigs and goats are exempt from the inertia rules that
+// prevent instantaneous pivoting."
+test "herd control: a goat and a pig, played or bolting, come round in a curve, quicker than a raptor" {
+    for ([_]usize{ park.spatial.GOAT, park.spatial.PIG }) |kind| for ([_]bool{ true, false }) |played| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const b = &p.s.population.?.herd;
+        const k = b.kernel;
+        const n = try stock.grown(b, kind, 40, 40);
+        try p.census();
+        const a = k.stockRow(0);
+        a.heading = 0;
+        a.pheading = 0;
+        a.speed = k.kinds[kind].run;
+        if (!played) {
+            // What scares it stands right in front of it.
+            a.state = an.ST.ST_FLEE;
+            a.scare_t = 100;
+            a.threat_x = a.x + 0.1;
+            a.threat_z = a.z + 30;
+            a.put(an.SF.SF_THREAT, true);
+        }
+        var ticks: usize = 0;
+        var most: f64 = 0;
+        var last: f64 = 0;
+        while (@abs(park.map.wrapPi(a.heading - std.math.pi)) > 0.2) : (ticks += 1) {
+            try expect(ticks < 3 * clock.HZ);
+            k.stockTurned(0, clock.TICK);
+            const x = a.x;
+            const z = a.z;
+            if (played) {
+                try control.steerStock(&p.s, n, 0, -1, true);
+                control.moveStock(&p.s, clock.TICK);
+            } else k.stockMove(clock.TICK);
+            const turn = park.map.wrapPi(a.heading - a.pheading) / clock.TICK;
+            // It gathers its turn, and goes only the way it faces.
+            if (ticks == 0) try expect(@abs(turn) < 1.7);
+            try expect(turn * last >= 0);
+            const dx = a.x - x;
+            const dz = a.z - z;
+            try expect(an.hyp(dx, dz) > 0.001);
+            try expect(@sin(a.heading) * dx + @cos(a.heading) * dz > 0.99 * an.hyp(dx, dz));
+            last = turn;
+            most = @max(most, @abs(turn));
+        }
+        try expect(ticks > clock.HZ / 2);
+        // More than any dinosaur's agility at a run (`Animals.turnCap`).
+        try expect(most > 2.56 and most <= 6.4 + 1e-9);
+    };
+}
+
+test "herd control: a played goat runs along a fence at an angle without slowing to a crawl" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const m = &park.world.get().map;
+    for (20..60) |z| _ = m.setEdge(1, @intCast(z * (side + 1) + 41), park.map.FENCE_HIGH);
+    const n = try stock.grown(b, park.spatial.GOAT, 40, 30);
+    try p.census();
+    const a = b.kernel.stockRow(0);
+    a.heading = std.math.pi / 4.0;
+    a.pheading = a.heading;
+    const z = a.z;
+    for (0..3 * clock.HZ) |_| {
+        b.kernel.stockTurned(0, clock.TICK);
+        try control.steerStock(&p.s, n, 1, 1, true);
+        control.moveStock(&p.s, clock.TICK);
+    }
+    try expect(a.x < 82 and a.z - z > 8);
 }
 
 test "herd control: jaws resolve a fresh target at 34 percent, miss behind a fence and do not double hit" {

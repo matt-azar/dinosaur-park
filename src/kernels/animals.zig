@@ -582,11 +582,16 @@ const Nature = struct {
     /// Bolting, how far each leans toward the middle of the herd. At 0 each
     /// runs its own way from the hunter and the herd fans out.
     bunch: f64 = 0.7,
+    /// How it turns (`Animals.tipCap`): the most it ever may, radians a
+    /// second, and how far a grown one reaches from its hips to its nose,
+    /// meters.
+    agility: f64 = 6.5,
+    reach: f64 = 0.95,
 };
 const nature: [sp.KINDS]Nature = blk: {
     var of: [sp.KINDS]Nature = @splat(.{});
-    of[sp.GOAT] = .{ .sight = 1.2, .nose = 0.8, .ears = 1.25, .bunch = 0 };
-    of[sp.PIG] = .{ .nose = 1.5 };
+    of[sp.GOAT] = .{ .sight = 1.2, .nose = 0.8, .ears = 1.25, .bunch = 0, .agility = 8, .reach = 0.75 };
+    of[sp.PIG] = .{ .nose = 1.5, .agility = 6.5, .reach = 0.95 };
     break :blk of;
 };
 pub const KIND_N: usize = @sizeOf(StockKind) / @sizeOf(f64);
@@ -970,6 +975,10 @@ pub const Animals = struct {
     watches: List(Watch),
     footwork: List(body_route.Plan), // the swept turn and step, by dinosaur row
     routes: List(Route), // a goat's or pig's way round, by row
+    /// How fast each goat or pig turned over the last tick, radians a second,
+    /// by row. Not saved: it is the row's `heading` less its `pheading`,
+    /// taken as the tick begins (`stockTurned`).
+    stock_turn: List(f64),
     /// Rows let go since the index was built: freed (and their numbers given
     /// out again) only when it is built next, so nothing met this tick is
     /// mistaken for a newcomer.
@@ -1020,6 +1029,7 @@ pub const Animals = struct {
         self.stock_sent = .{};
         self.dino_sent = .{};
         self.routes = .{};
+        self.stock_turn = .{};
         self.watches = .{};
         self.footwork = .{};
         self.stock_freed = .{};
@@ -1058,6 +1068,7 @@ pub const Animals = struct {
         self.dino_sent.deinit();
         for (self.routes.slice()) |*r| r.pts.deinit();
         self.routes.deinit();
+        self.stock_turn.deinit();
         self.watches.deinit();
         self.footwork.deinit();
         self.stock_freed.deinit();
@@ -1111,12 +1122,14 @@ pub const Animals = struct {
         self.stock_ids.grow(self.stock.slots, 0);
         self.stock_sent.grow(self.stock.slots, .{ 0, 0, 0 });
         self.routes.grow(self.stock.slots, .{});
-        if (self.stock_ids.len < self.stock.slots or self.stock_sent.len < self.stock.slots or self.routes.len < self.stock.slots) {
+        self.stock_turn.grow(self.stock.slots, 0);
+        if (self.stock_ids.len < self.stock.slots or self.stock_sent.len < self.stock.slots or self.routes.len < self.stock.slots or self.stock_turn.len < self.stock.slots) {
             self.stock.remove(i);
             return -1;
         }
         self.stock_ids.items[i] = owner;
         self.routes.items[i].clear();
+        self.stock_turn.items[i] = 0;
         self.stockRow(i).* = defaultStock();
         return @intCast(i);
     }
@@ -1179,6 +1192,7 @@ pub const Animals = struct {
         self.dino_sent.clear();
         for (self.routes.slice()) |*r| r.pts.deinit();
         self.routes.clear();
+        self.stock_turn.clear();
         self.footwork.clear();
         self.watches.clear();
         self.stock_freed.clear();
@@ -1685,6 +1699,32 @@ pub const Animals = struct {
         return (x1 == hx and z1 == hz) or g.canStep(hx, hz, x1, z1);
     }
 
+    /// The tick begins: how fast a goat or pig turned over the last one,
+    /// and where it stands now as the place it is drawn from.
+    pub fn stockTurned(self: *Animals, row: usize, dt: f64) void {
+        const a = self.stockRow(row);
+        self.stock_turn.items[row] = if (dt > 0.0) wrapPi(a.heading - a.pheading) / dt else 0.0;
+        a.pheading = a.heading;
+    }
+    /// Turns a goat or pig toward `heading` as a dinosaur turns (`tipCap`,
+    /// `steer`): by its size and pace, the turn gathering and easing off
+    /// (Matt, 2026-12-22: they pivoted at once). Played or not, all of a
+    /// goat's or pig's turning goes through here.
+    pub fn turnStock(self: *Animals, row: usize, heading: f64, run: bool, speed: f64, dt: f64) void {
+        const a = self.stockRow(row);
+        const own = &nature[@intFromFloat(a.kind)];
+        const cap = tipCap(own.reach * self.sizeOf(a), self.kindOf(a).run, own.agility, run, speed);
+        const turn = &self.stock_turn.items[row];
+        turn.* = steer(turn.*, wrapPi(heading - a.heading), cap, dt);
+        a.heading = wrapPi(a.heading + turn.* * dt);
+    }
+    /// The share of its pace a goat or pig keeps while it faces (fx, fz) and
+    /// wants to go along (dx, dz): it slows to come round, and walks on
+    /// through the turn.
+    pub fn throughTurn(fx: f64, fz: f64, dx: f64, dz: f64) f64 {
+        return clamp((fx * dx + fz * dz) * 1.4 - 0.4, 0.15, 1.0);
+    }
+
     /// One tick of walking and running for every goat and pig (Stock._move).
     /// Those that find the straight line shut, or give a goal up, are left in
     /// `plans` as (row, what) pairs for the script: 1 plan the way round,
@@ -1711,12 +1751,12 @@ pub const Animals = struct {
     }
     fn moveRow(self: *Animals, i: usize, a: *Stock, dt: f64, out: *List(i32)) void {
         const f = bits(a.flags);
-        if (f & (SF.SF_GONE | SF.SF_DEAD) != 0) return;
+        // The player's step moves a played one (`animal_control.moveStock`).
+        if (f & (SF.SF_GONE | SF.SF_DEAD | SF.SF_CONTROLLED) != 0) return;
         if (a.speed < 0.01 and f & SF.SF_GOAL == 0 and a.state != ST.ST_FLEE) {
             // Uneasy, it turns to look at what it noticed.
-            if (a.state == ST.ST_WATCH and f & (SF.SF_THREAT | SF.SF_CONTROLLED) == SF.SF_THREAT and a.scare_t <= 0) {
-                const off = wrapPi(std.math.atan2(a.threat_x - a.x, a.threat_z - a.z) - a.heading);
-                a.heading = wrapPi(a.heading + clamp(off, -2.5 * dt, 2.5 * dt));
+            if (a.state == ST.ST_WATCH and f & SF.SF_THREAT != 0 and a.scare_t <= 0) {
+                self.turnStock(i, std.math.atan2(a.threat_x - a.x, a.threat_z - a.z), false, 0, dt);
             }
             return;
         }
@@ -1795,7 +1835,9 @@ pub const Animals = struct {
             }
         }
         want *= vigor(a);
-        a.speed = moveToward(a.speed, want, @as(f64, if (flee) 9.0 else 3.0) * dt);
+        const was = a.speed;
+        const quick: f64 = if (flee) 9.0 else 3.0;
+        a.speed = moveToward(was, want, quick * dt);
         if (a.speed <= 0.01 or (dir_x == 0.0 and dir_z == 0.0)) {
             a.stuck = 0.0;
             return true;
@@ -1850,12 +1892,12 @@ pub const Animals = struct {
             if (!flee) a.stuck += dt * 0.6;
         }
         // It turns as an animal does and walks the way it faces.
-        const diff = wrapPi(std.math.atan2(dx, dz) - a.heading);
-        const rate: f64 = if (flee) 7.0 else 3.2 + a.speed;
-        a.heading = wrapPi(a.heading + clamp(diff, -rate * dt, rate * dt));
+        self.turnStock(row, std.math.atan2(dx, dz), want > kd.walk * 1.5, a.speed, dt);
         const fx = @sin(a.heading);
         const fz = @cos(a.heading);
-        var go = a.speed * clamp((fx * dx + fz * dz) * 1.4 - 0.4, 0.0, 1.0);
+        const through = throughTurn(fx, fz, dx, dz);
+        a.speed = moveToward(was, want * through, quick * dt);
+        var go = a.speed;
         if (go > 0.0 and self.open(a, hx, hz, fx, fz, go * dt + nose)) {
             a.x += fx * go * dt;
             a.z += fz * go * dt;
@@ -1863,7 +1905,7 @@ pub const Animals = struct {
         } else {
             go = 0.0;
         }
-        if (go < a.speed * 0.25) {
+        if (go < want * 0.25) {
             a.stuck = tm.add(a.stuck, dt);
             if (a.stuck > 2.0) {
                 if (flee) {
@@ -2594,10 +2636,14 @@ pub const Animals = struct {
     /// and faster as it walks on and the turn becomes a curve. Never more
     /// than its agility.
     pub fn turnCap(d: *const Dino, run: bool, speed: f64) f64 {
-        const agility = clamp(3.4 - d.girth * 0.55, 1.5, 3.2) * (if (run) @as(f64, 0.8) else 1.0);
-        const reach = @max(d.head_front, d.tail_back * TAIL_SWING, REACH_LEAST);
-        const still = @max(TIP_LEAST, TIP_QUICK * d.run) * (if (run) TIP_HURRY else 1.0);
-        return @min(agility, (still + TIP_PACE * @abs(speed)) / reach);
+        return tipCap(@max(d.head_front, d.tail_back * TAIL_SWING, REACH_LEAST), d.run, clamp(3.4 - d.girth * 0.55, 1.5, 3.2), run, speed);
+    }
+    /// `turnCap` for any animal, goats and pigs too (`turnStock`), by its
+    /// `reach` in meters from the middle it turns about, the running speed
+    /// of its kind and its agility.
+    pub fn tipCap(reach: f64, top: f64, agility: f64, run: bool, speed: f64) f64 {
+        const still = @max(TIP_LEAST, TIP_QUICK * top) * (if (run) TIP_HURRY else 1.0);
+        return @min(agility * (if (run) @as(f64, 0.8) else 1.0), (still + TIP_PACE * @abs(speed)) / reach);
     }
     /// The nose's sideways speed in a turn on the spot, m/s: this share of
     /// its running speed, at least TIP_LEAST, TIP_HURRY times that when it
@@ -2616,10 +2662,14 @@ pub const Animals = struct {
     const TURN_AIM: f64 = 3.0;
     /// The turn rate for this step toward a heading `diff` radians away.
     pub fn steerRate(d: *const Dino, diff: f64, cap: f64, dt: f64) f64 {
+        return steer(d.turn, diff, cap, dt);
+    }
+    /// The same for any animal that turned at `turn` radians a second.
+    pub fn steer(turn: f64, diff: f64, cap: f64, dt: f64) f64 {
         const accel = cap * TURN_GAIN;
         const most = @min(cap, @sqrt(2.0 * accel * @abs(diff)), @abs(diff) * TURN_AIM);
         const want = if (diff < 0.0) -most else most;
-        return moveToward(clamp(d.turn, -cap, cap), want, accel * dt);
+        return moveToward(clamp(turn, -cap, cap), want, accel * dt);
     }
     /// Sliding round a shore on open ground. With a fence within reach,
     /// the body planner instead checks the whole step before it turns.

@@ -75,12 +75,11 @@ fn straight(k: *an.Animals, i: usize, a: *an.Stock, x: f64, z: f64, run: bool) b
     return false;
 }
 
-fn face(a: *an.Stock, other: *const an.Stock) void {
+fn face(k: *an.Animals, i: usize, j: usize) void {
+    const a = k.stockRow(i);
+    const other = k.stockRow(j);
     if (a.speed >= 0.05 or a.has(SF.SF_GOAL)) return;
-    const angle = std.math.atan2(other.x - a.x, other.z - a.z);
-    const diff = @mod(angle - a.heading + std.math.pi, std.math.tau) - std.math.pi;
-    const rate: f64 = 3.0 / @as(f64, Hz);
-    a.heading += std.math.clamp(diff, -rate, rate);
+    k.turnStock(i, std.math.atan2(other.x - a.x, other.z - a.z), false, 0, 1.0 / @as(f64, Hz));
 }
 
 pub fn step(b: *Batch, i: usize, tick: u64) void {
@@ -153,6 +152,6 @@ pub fn step(b: *Batch, i: usize, tick: u64) void {
             other.put(SF.SF_RUSHING | SF.SF_HEAD_DOWN, true);
         }
     }
-    face(a, other);
-    face(other, a);
+    face(k, i, j);
+    face(k, j, i);
 }

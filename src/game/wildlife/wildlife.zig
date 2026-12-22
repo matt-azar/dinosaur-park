@@ -1219,6 +1219,46 @@ test "survival nearby carnivores notice an exposed owner and leave a treatable w
     try t.expectEqual(hp, s.owner.health);
 }
 
+test "wildlife a played goat turning to strike or bolting comes round the same after a reload" {
+    const birth = @import("stock_birth.zig");
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    for ([_]bool{ true, false }) |strikes| {
+        var mid: []u8 = &.{};
+        defer t.allocator.free(mid);
+        var number: u32 = 0;
+        park.world.shutdown();
+        const want = blk: {
+            var s = try testOpen(start);
+            defer s.deinit();
+            const b = &s.population.?.herd;
+            number = try birth.grown(b, sp.GOAT, 64, 11);
+            const a = stockAt(&s, number).?;
+            a.heading, a.pheading = .{ 0, 0 };
+            if (strikes) {
+                try t.expect(try strikeStock(&s, number, 0.1, -1));
+            } else {
+                a.state = an.ST.ST_FLEE;
+                a.scare_t = 20;
+                a.threat_x, a.threat_z = .{ a.x - 0.5, a.z + 20 };
+                a.put(an.SF.SF_THREAT, true);
+            }
+            for (0..3) |_| try s.step();
+            try t.expect(b.kernel.stock_turn.items[0] > 0.5);
+            mid = try s.checkpoint(t.allocator);
+            for (0..6) |_| try s.step();
+            break :blk [_]f64{ a.heading, a.x, a.z };
+        };
+        park.world.shutdown();
+        var s = try testOpen(mid);
+        defer s.deinit();
+        for (0..6) |_| try s.step();
+        const a = stockAt(&s, number).?;
+        try t.expectEqual(want, [_]f64{ a.heading, a.x, a.z });
+    }
+}
+
 test "wildlife played pig swims after reload and an island Deinosuchus can follow" {
     const scene = @import("../missions/scenario.zig");
     const Capture = @import("../../saves/format.zig").Capture;
@@ -1238,6 +1278,8 @@ test "wildlife played pig swims after reload and an island Deinosuchus can follo
         const pt = m.cellCenter(40, 32);
         const pig = stockAt(&s, s.scenario.stock).?;
         pig.x, pig.y, pig.z = .{ pt.x, pt.y, pt.z };
+        // Facing the way it will swim, since it turns in a curve.
+        pig.heading, pig.pheading = .{ std.math.pi / 2.0, std.math.pi / 2.0 };
         pig.hunger = 0.45;
         try t.expect(control.swimming(pig) and !m.isSea(40, 32));
         try t.expect(!try feedStock(&s, s.scenario.stock));

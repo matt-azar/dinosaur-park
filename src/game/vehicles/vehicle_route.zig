@@ -81,6 +81,12 @@ fn estimate(a: Cell, b: Cell) u32 {
     return @intCast(18 * @max(x, z) + 7 * @min(x, z));
 }
 
+/// Whether a crew parked on tile `at` can work on tile `goal`, by the
+/// planner's own rule.
+pub fn serves(m: *const Map, at: i32, goal: i32) bool {
+    return atJob(m, cell(m, at), cell(m, goal));
+}
+
 // A crew may work from a nearby clear spot. Check each edge of the short
 // walk to the actual job. A closed pen stays inaccessible from the outside,
 // even when its fence is closer to the target than the jeep's service range.

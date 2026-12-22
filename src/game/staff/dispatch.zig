@@ -502,7 +502,7 @@ fn collect(s: *Simulation, a: *Actor) !void {
     const e = s.population.?.registry.read(d.person).?;
     const from = walk.cell(&park.world.get().map, e);
     // A goat can move during the three seconds the rangers need to catch
-    // it. Approach again if it has run twice the initial catch distance.
+    // it. Approach again if it has run well out of their reach.
     if (separation(e.x, e.z, animal.x, animal.z) > 14) {
         o.helped = false;
         if (!ranger.reachable(from, tile) or !try path(s, a, tile)) return retry(s, a);
@@ -634,14 +634,15 @@ fn arrive(s: *Simulation, a: *Actor) !void {
         const live = walk.center(&park.world.get().map, tile);
         const at = walk.cell(&park.world.get().map, e);
         if (o.work.task != .care and !ranger.reachable(at, tile)) return retry(s, a);
-        const distance = if (o.work.task == .collect) blk: {
-            const animal = @import("../dinosaurs/animal_control.zig").stockAt(s, o.work.lot) orelse return conclude(s, o.id, false);
-            break :blk separation(e.x, e.z, animal.x, animal.z);
-        } else separation(e.x, e.z, live.x, live.z);
+        // The planner's own reach and measure (`vehicle_route.solveAround`).
+        // A shorter one for goats and pigs left the truck parked 8 m from a
+        // standing goat for good, with an empty route to it.
+        const distance = separation(e.x, e.z, live.x, live.z);
         const here = switch (o.work.task) {
             .care => ranger.canTreatFrom(s, o.work.subject.?, at, distance <= 9.01),
             .rescue => distance <= 14,
-            .collect => distance <= 7,
+            // Never through a fence the goat has rounded meanwhile.
+            .collect => distance <= 9.01 and @import("../vehicles/vehicle_route.zig").serves(&park.world.get().map, at, tile),
             else => distance <= 9.01,
         };
         if (!here) {

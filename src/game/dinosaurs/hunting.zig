@@ -542,6 +542,7 @@ pub fn move(batch: *Batch, tick: u64, dt: f64) !void {
         const i = if (start + index < count) start + index else start + index - count;
         try herd.choose(records[i * an.REC_W ..][0..an.REC_W], tick);
     }
+    @import("../wildlife/stock_traffic.zig").watch(batch, dt);
     k.stockMove(dt);
     const plans = k.plans.slice();
     const offset = dinos.firstDue(tick, plans.len / 2);

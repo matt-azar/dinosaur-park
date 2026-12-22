@@ -69,7 +69,9 @@ test "grazing: a small pen with grass still feeds a dinosaur, a goat and a pig" 
         try s.step();
     }
     try t.expect(b.kernel.dinoRow(h.index).hunger < 0.6);
-    for ([_]u32{ goat, pig }) |n| try t.expect(control.stockAt(s, n).?.hunger < 0.6);
+    // Unfed it would be over 0.9. Where they happen to wander on worn ground
+    // leaves them anywhere from 0.1 to 0.75 (24 starts).
+    for ([_]u32{ goat, pig }) |n| try t.expect(control.stockAt(s, n).?.hunger < 0.8);
 }
 
 test "grazing: a played dinosaur and goat must step on, and a save remembers the spot" {

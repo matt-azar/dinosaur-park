@@ -24,6 +24,20 @@ pub fn snapshot(k: *an.Animals, registry: ?*const Registry) void {
     traffic.build();
 }
 
+/// A curious goat that came up to someone keeps facing them. Every tick,
+/// because `avoid` runs only at its decisions, twice a second.
+pub fn watch(b: *@import("../dinosaurs/dinos.zig").DinoBatch, dt: f64) void {
+    const k = b.kernel;
+    const owner = &b.ecology.traveler;
+    if (!owner.active) return;
+    for (k.s_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const a = k.stockRow(i);
+        if (a.state != ST.ST_CURIOUS or a.has(SF.SF_GOAL | SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) or b.stock.social[i].rest <= 0) continue;
+        k.turnStock(i, std.math.atan2(owner.x - a.x, owner.z - a.z), false, 0, dt);
+    }
+}
+
 pub fn avoid(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, tick: u64) !bool {
     const b = self.batch;
     const k = b.kernel;
@@ -35,9 +49,6 @@ pub fn avoid(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, tick
             if (a.has(SF.SF_GOAL)) return true;
             if (data.rest > 0) {
                 data.rest = @max(0, data.rest - elapsed);
-                const facing = std.math.atan2(owner.x - a.x, owner.z - a.z);
-                const diff = @mod(facing - a.heading + std.math.pi, std.math.tau) - std.math.pi;
-                a.heading += 0.6 * diff;
                 a.put(SF.SF_HEAD_DOWN, false);
                 return true;
             }

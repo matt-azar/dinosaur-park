@@ -663,7 +663,7 @@ pub const DinoBatch = struct {
             a.px = a.x;
             a.py = a.y;
             a.pz = a.z;
-            a.pheading = a.heading;
+            k.stockTurned(id, dt);
         }
         for (k.d_live, 0..) |live, id| {
             if (live == 0) continue;
