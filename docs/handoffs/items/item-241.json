@@ -1,0 +1,31 @@
+{
+  "title": "Carnivore bites land and do the damage",
+  "goal": "A hunter's jaws visibly reach its prey, and each bite that lands does the damage, so prey dies from bites instead of from being chased",
+  "accept": "On film the jaws meet the prey at the moment health drops and the prey reacts. Between bites a chase costs no health. Reserve balance stays close",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/bites.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-bites",
+  "paths": [
+    "src/game/dinosaurs/behavior.zig",
+    "src/game/dinosaurs/hunting.zig",
+    "src/game/dinosaurs/dino_damage.zig",
+    "src/game/dinosaurs/strike.zig",
+    "src/game/dinosaurs/strike_test.zig",
+    "src/game/dinosaurs/hunting_owner.zig",
+    "src/game/dinosaurs/hunting_test.zig",
+    "src/game/dinosaurs/bite.zig",
+    "src/game/dinosaurs/bite_test.zig",
+    "src/game/dinosaurs/ecology.zig",
+    "src/game/wildlife/wild_impact.zig",
+    "src/kernels/pose.zig",
+    "src/presentation/animation/",
+    "src/presentation/wild_pose.zig",
+    "src/presentation/bite_blood.zig",
+    "docs/handoffs/bites.md",
+    "src/godot/film.zig"
+  ],
+  "risk": "simulation"
+}
