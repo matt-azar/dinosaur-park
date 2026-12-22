@@ -91,7 +91,7 @@ test "severe thirst interrupts hunger, the walker goes around a fence and feeds 
     try expect(doing(d, .to_water));
     try equal(pond - 1, batch.plans[id].goal);
     try expect(batch.plans[id].route.left() > 7);
-    for (0..1000) |_| {
+    for (0..2500) |_| {
         const before = m.cellOf(d.x, d.z);
         total.add(try run(&batch, 1));
         const after = m.cellOf(d.x, d.z);
@@ -100,11 +100,11 @@ test "severe thirst interrupts hunger, the walker goes around a fence and feeds 
         const body = park.animals.Animals.bodyOf(d, &shapes);
         try expect(m.bodyFence(d.x, d.z, d.heading, body, map.BODY_ALL) <= 0.00001);
         if (total.drinks == 0) try equal(0, total.meals);
-        if (d.hunger <= 0.02) break;
+        if (d.hunger <= 0.1) break;
     }
     try equal(1, total.drinks);
     try equal(1, total.meals);
-    try expect(total.routes >= 2 and d.thirst < 0.25 and d.hunger <= 0.02);
+    try expect(total.routes >= 2 and d.thirst < 0.4 and d.hunger <= 0.1);
 }
 
 test "closing the side in use stops the meal without cutting off the other side" {
@@ -125,7 +125,7 @@ test "closing the side in use stops the meal without cutting off the other side"
     try expect(doing(d, .idle) and d.hunger > hunger);
     _ = try run(&batch, 15);
     try equal(south, batch.plans[id].goal);
-    try equal(1, (try run(&batch, 250)).meals);
+    try equal(1, (try run(&batch, 500)).meals);
     try expect(d.hunger < 0.1);
 }
 
@@ -145,7 +145,7 @@ test "a roof over the water and a fence across the exhibit prevent remote relief
     try equal(0, total.meals + total.drinks);
     try expect(total.routes > 0 and d.x > 16 and d.hunger > row.hunger and d.thirst > row.thirst);
     try expect(m.setCell(pond, map.WATER, 0, 0, 0, false));
-    try equal(1, (try run(&batch, 500)).drinks);
+    try equal(1, (try run(&batch, 820)).drinks);
     try expect(d.thirst < 0.25 and d.hunger > row.hunger);
 }
 

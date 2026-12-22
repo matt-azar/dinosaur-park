@@ -26,7 +26,9 @@ const DS = an.DS;
 const ST = an.ST;
 const controlled = an.DF.DF_CONTROLLED;
 const drinking: f64 = @backingInt(behavior.State.drink);
-pub const drink_time: f64 = 1.2;
+/// One dip of the head. It drinks on, dip after dip, until it is full or walks
+/// off, at the pace of the others (`needs.drink_s`).
+pub const drink_time: f64 = 2.0;
 pub const mouthful: f64 = 2.0;
 /// How tired it must be to lie down when told to.
 pub const nap_from = 0.25;
@@ -340,6 +342,13 @@ fn beginDrink(a: *Manual, x: f64, z: f64) bool {
     a.* = .{ .action = .drink, .remaining = drink_time };
     return true;
 }
+/// `left`: the rest of this dip. Returns it, a new dip's, or 0 once done.
+fn swallow(thirst: *f64, left: f64, x: f64, z: f64, dt: f64) f64 {
+    if (!fresh(x, z)) return 0;
+    thirst.* = @max(0, thirst.* - dt / @import("needs.zig").drink_s);
+    if (left > 1e-8) return left;
+    return if (thirst.* > 0) drink_time else 0;
+}
 pub fn drink(s: *Sim, h: Handle) !bool {
     const b = try take(s, h);
     const d = b.kernel.dinoRow(h.index);
@@ -540,7 +549,8 @@ pub fn rest(s: *Sim, h: Handle) !void {
         return getUp(d, a);
     }
     if (!tired.canLie(d, p)) return error.FindDryGround;
-    if (a.action != .none) return error.AnimalBusy;
+    // A drink can wait, and it takes long.
+    if (a.action != .none and a.action != .drink) return error.AnimalBusy;
     if (p.fatigue < nap_from) return error.NotTired;
     lieDown(d, p);
 }
@@ -684,9 +694,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
             } else if (a.remaining <= 1e-8) a.* = .{ .dx = a.dx, .dz = a.dz, .run = a.run };
         },
         .none => try walk(d, p, a, if (i < b.kernel.dino_wet.len) b.kernel.dino_wet.items[i] else .{}),
-        .drink => if (a.remaining <= 1e-8 and fresh(d.x, d.z)) {
-            d.thirst = 0;
-        },
+        .drink => a.remaining = swallow(&d.thirst, a.remaining, d.x, d.z, before - a.remaining),
         .eat => {
             if (p.wild.food == .eggs) {
                 // One egg an action, swallowed at its end.
@@ -768,9 +776,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
     switch (manual.action) {
         .none, .lunge, .grip, .held, .fish => {},
         .rest => unreachable,
-        .drink => if (manual.remaining <= 1e-8 and fresh(a.x, a.z)) {
-            a.thirst = 0;
-        },
+        .drink => manual.remaining = swallow(&a.thirst, manual.remaining, a.x, a.z, before - manual.remaining),
         .eat => {
             a.put(SF.SF_HEAD_DOWN, true);
             if (a.state == ST.ST_SCAVENGE) {

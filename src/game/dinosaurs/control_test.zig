@@ -11,6 +11,7 @@ const control = @import("animal_control.zig");
 const stock = @import("../wildlife/stock_birth.zig");
 const Bite = @import("ecology.zig").Bite;
 const ai = @import("behavior.zig");
+const needs = @import("needs.zig");
 const clock = @import("../../integration/clock.zig");
 const side = 128;
 
@@ -41,11 +42,13 @@ test "herd control: a moving animal cannot drink or feed, the other action inter
     try expect(!try control.drink(s, h) and !try control.feed(s, h));
     try control.steer(s, h, 0, 0, false, false);
     try expect(try control.drink(s, h));
+    // It takes the water in as it drinks, and walking off ends that.
     try control.dinoTick(b, h.index, control.drink_time - 0.05);
-    try equal(0.6, d.thirst);
+    const left = d.thirst;
+    try std.testing.expectApproxEqAbs(0.6 - (control.drink_time - 0.05) / needs.drink_s, left, 1e-9);
     try control.steer(s, h, 0, 1, false, false);
     try control.dinoTick(b, h.index, 0.1);
-    try equal(0.6, d.thirst);
+    try equal(left, d.thirst);
     try control.steer(s, h, 0, 0, false, false);
     try expect(try control.drink(s, h));
     try expect(try control.feed(s, h));
@@ -62,8 +65,16 @@ test "herd control: a moving animal cannot drink or feed, the other action inter
     d.heading = -std.math.pi / 2.0;
     try expect(try control.drink(s, h));
     try equal(-1, d.target);
-    try control.dinoTick(b, h.index, control.drink_time);
+    // One press lasts until it is full, one dip after another.
+    const dry = d.thirst;
+    var ticks: usize = 0;
+    while (ai.state(d) == .drink) : (ticks += 1) {
+        try expect(ticks < 700);
+        try control.dinoTick(b, h.index, clock.TICK);
+    }
+    try expect(@as(f64, @floatFromInt(ticks)) > 0.9 * dry * needs.drink_s * clock.HZ);
     try equal(0, d.thirst);
+    try equal(.idle, ai.state(d));
     try expect(try control.feed(s, h));
     d.heading = std.math.pi / 2.0;
     const hunger = d.hunger;
@@ -99,7 +110,7 @@ test "herd control: a played animal turns round to the water at its own pace bef
             var rate: f64 = 0;
             var ticks: usize = 0;
             while (d.thirst > 0.1) : (ticks += 1) {
-                try expect(ticks < 200);
+                try expect(ticks < 560);
                 try s.step();
                 const by = park.map.wrapPi(d.heading - last);
                 last = d.heading;
@@ -131,7 +142,7 @@ test "herd control: a goat turns to the water over several ticks" {
     try expect(try control.drinkStock(&p.s, n));
     var ticks: usize = 0;
     while (goat.thirst > 0.1) : (ticks += 1) {
-        try expect(ticks < 60);
+        try expect(ticks < 420);
         const before = goat.heading;
         try control.needs(b, clock.TICK);
         b.kernel.stockTurned(0, clock.TICK);

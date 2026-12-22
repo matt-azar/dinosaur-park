@@ -15,6 +15,22 @@ const tired = @import("rest.zig");
 
 pub const felt = an.felt;
 
+/// Seconds from empty to full, for any animal. A drink or a meal has to last
+/// long enough to be a risk (Matt, 2026-12-22: "An herbivore should have to
+/// take more of a risk to drink"). Most go at a third to half empty.
+pub const drink_s = 45.0;
+/// Grass or leaves, for a dinosaur. Its steps to fresh grass come on top
+/// (`cropping.zig`). Goats and pigs take 120 s (`Stock_MEAL_DAYS`).
+pub const plants_s = 40.0;
+/// How long it feeds at one tree before it looks up and chooses again.
+pub const plants_stop_s = 16.0;
+/// A feeder's food lies in a heap, and others wait for the place.
+pub const feeder_s = 12.0;
+/// A goat or pig, in parks and reserves alike.
+pub const meat_s = 50.0;
+/// A dinosaur's carcass, which has more to bite off at a time.
+pub const carcass_s = 31.0;
+
 /// Needs an animal at rest does not get up for, and that a wild day animal
 /// sleeps through at night.
 const lying_down = 0.25;

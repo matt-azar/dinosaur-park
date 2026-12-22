@@ -98,7 +98,6 @@ const Stage = struct {
     fn tune(b: *Batch) void {
         const t = &b.kernel.tune;
         t.Stock_WATER_REACH = 240;
-        t.Stock_DRINK_TIME = 8;
         t.Stock_ROUTE_MOST = 64;
         t.Stock_YOUNG_SIZE = 0.4;
         t.Dinosaur_STALK_PACE = 0.85;

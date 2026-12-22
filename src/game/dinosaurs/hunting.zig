@@ -21,7 +21,6 @@ const gone = 0.05; // Carcass.GONE, kg
 // Keep searches local on large maps. This covers a park exhibit and
 // matches the distance livestock will travel for water.
 const search_reach = 240;
-pub const meal_time = 50.0; // game seconds to eat a full stomach at a park kill
 
 pub fn forget(d: *an.Dino) void {
     d.target = -1;
@@ -176,10 +175,7 @@ pub const Target = struct {
         const carcass = self.kind == .dinosaur;
         const meat = if (carcass) &batch.plans[self.row].meat_kg else &batch.stock.extra[self.row].meat_kg;
         const stomach = p.food_kg * (0.25 + 0.75 * d.growth) * @max(0.01, d.meal);
-        const seconds: f64 = if (batch.kernel.env.reserve)
-            (if (carcass) 5 else 10)
-        else
-            (if (carcass) meal_time * 5.0 / 8.0 else meal_time);
+        const seconds: f64 = if (carcass) needs.carcass_s else needs.meat_s;
         const kg = @min(meat.*, stomach * @min(dt / seconds, d.hunger));
         meat.* -= kg;
         if (batch.ecology.species.len > 0) {
@@ -474,7 +470,7 @@ pub const Herd = struct {
             k.giveUp(id, a);
             a.put(SF.SF_HEAD_DOWN, true);
             if (sim) self.batch.stock.social[id].rest = 0;
-            a.thirst = @max(0, a.thirst - dt / k.tune.Stock_DRINK_TIME);
+            a.thirst = @max(0, a.thirst - dt / needs.drink_s);
             a.state = if (a.thirst <= 0.02) ST.ST_GRAZE else ST.ST_DRINK;
             return;
         }

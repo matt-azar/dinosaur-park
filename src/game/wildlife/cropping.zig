@@ -8,7 +8,7 @@ const park = @import("park");
 const an = park.animals;
 const Hz = @import("../../integration/clock.zig").HZ;
 
-/// Seconds of eating a dinosaur gets from one spot. A full meal takes 20.
+/// Seconds of eating a dinosaur gets from one spot. A full meal takes 40.
 pub const dinosaur_s = 4;
 /// Goats and pigs take small bites. A full meal takes 120.
 pub const stock_s = 8;

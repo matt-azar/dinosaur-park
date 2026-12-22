@@ -97,7 +97,7 @@ test "herd routine: mild thirst follows a drinking companion to the same pond on
     for (0..32) |_| if (try herd.leisure(&a)) break;
     try equal(ai.State.to_water, ai.state(a.d));
     try expect(@rem(a.plan.goal, side) >= 12 and a.plan.goal != friend.plan.goal);
-    try equal(2, (try run(&pen.b, 180)).drinks);
+    try equal(2, (try run(&pen.b, 50 * 15)).drinks);
     try expect(a.d.thirst < 0.15 and friend.d.thirst < 0.15);
 }
 

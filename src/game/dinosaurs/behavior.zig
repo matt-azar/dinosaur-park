@@ -679,7 +679,7 @@ pub const Routine = struct {
         if (plants.pasture(b, d, p, self.region, &self.rng)) |goal| {
             const here = self.g.m.cellOf(d.x, d.z);
             if (!cropped and goal == self.g.m.index(here.x, here.z)) {
-                pause(p, d, .eat, 8);
+                pause(p, d, .eat, needs_of.plants_stop_s);
                 p.goal = goal;
                 p.wild.food = .grass;
                 p.wild.food_cell = goal;
@@ -805,10 +805,10 @@ pub const Routine = struct {
                 prey.choose(d, p);
                 self.facePoint(prey.x, prey.z);
                 d.state = DS.DS_EAT;
-                p.timer = hunting.meal_time;
+                p.timer = needs_of.meat_s;
                 return;
             }
-            if (p.timer == hunting.meal_time) {
+            if (p.timer == needs_of.meat_s) {
                 self.turn.stats.meals += 1;
                 self.turn.stats.meat_meals += 1;
             }
@@ -847,9 +847,9 @@ pub const Routine = struct {
             if (action == .to_food) {
                 if (p.wild.food == .tree) self.face(p.wild.food_cell);
                 d.state = DS.DS_EAT;
-                p.timer = 8;
+                p.timer = needs_of.plants_stop_s;
             }
-            if (p.timer == 8) self.turn.stats.meals += 1;
+            if (p.timer == needs_of.plants_stop_s) self.turn.stats.meals += 1;
             p.timer = tm.sub(p.timer, dt);
             const more = try plants.eat(self.turn.batch, d, p, dt);
             // A meal of grass goes on a few steps away until it is full, or
@@ -885,12 +885,12 @@ pub const Routine = struct {
                 if (action == .to_food) {
                     self.face(self.turn.batch.feeders[@intCast(p.feeder)].inside);
                     d.state = DS.DS_EAT;
-                    p.timer = 8;
+                    p.timer = needs_of.feeder_s;
                     return;
                 }
-                if (p.timer == 8) self.turn.stats.meals += 1;
+                if (p.timer == needs_of.feeder_s) self.turn.stats.meals += 1;
                 p.timer = tm.sub(p.timer, dt);
-                d.hunger = @max(0, d.hunger - dt / 6 * 1.5);
+                d.hunger = @max(0, d.hunger - dt / needs_of.feeder_s);
                 if (d.hunger <= 0.02 or p.timer <= 0) pause(p, d, .idle, 0);
             },
             .to_water, .drink => {
@@ -903,12 +903,12 @@ pub const Routine = struct {
                 if (action == .to_water) {
                     self.face(@intCast(edge));
                     d.state = @backingInt(State.drink);
-                    p.timer = 6;
+                    p.timer = needs_of.drink_s;
                     return;
                 }
-                if (p.timer == 6) self.turn.stats.drinks += 1;
+                if (p.timer == needs_of.drink_s) self.turn.stats.drinks += 1;
                 p.timer = tm.sub(p.timer, dt);
-                d.thirst = @max(0, d.thirst - dt / 4);
+                d.thirst = @max(0, d.thirst - dt / needs_of.drink_s);
                 if (d.thirst <= 0.02 or p.timer <= 0) pause(p, d, .idle, 0);
             },
             .wander, .patrol => if (p.route.empty()) {

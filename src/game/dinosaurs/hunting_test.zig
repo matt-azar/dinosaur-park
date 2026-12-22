@@ -19,7 +19,6 @@ fn paddock() !Batch {
     const batch = try Batch.empty(&.{});
     const kernel = batch.kernel;
     kernel.tune.Stock_WATER_REACH = 240;
-    kernel.tune.Stock_DRINK_TIME = 8;
     kernel.tune.Stock_ROUTE_MOST = 64;
     kernel.tune.Stock_YOUNG_SIZE = 0.4;
     kernel.tune.Dinosaur_STALK_PACE = 0.85;
@@ -205,7 +204,7 @@ test "a goat routes to water around a fence and spends real pasture once hydrate
     const a = k.stockRow(id);
     _ = try run(&batch, 1);
     try expect(a.state == an.ST.ST_WATER and !k.routes.items[id].empty());
-    for (0..600) |_| {
+    for (0..1000) |_| {
         const before = m.cellOf(a.x, a.z);
         _ = try run(&batch, 1);
         const after = m.cellOf(a.x, a.z);
@@ -260,7 +259,7 @@ test "severe thirst breaks off a chase only when thirst is also above hunger" {
     batch.plans[id].think = 0;
     _ = try run(&batch, 1);
     try expect(!d.has(sp.AFTER_STOCK | sp.STALKING) and d.target == -1 and d.go == 0);
-    try equal(1, (try run(&batch, 40)).drinks);
+    try equal(1, (try run(&batch, 700)).drinks);
     try expect(d.thirst < 0.3);
 }
 

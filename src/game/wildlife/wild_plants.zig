@@ -238,7 +238,7 @@ pub fn eat(b: *Batch, d: *an.Dino, p: *Plan, dt: f64) !bool {
     if (giant and !reachesGiants(d, p)) return false;
     const time = if (grazing) p.crop.take(d.x, d.z, cropping.dinosaurReach(d), cropping.dinosaur_s, dt) else dt;
     if (time <= 0) return false;
-    const wanted = stomach * @min(d.hunger, time / 20 * @as(f64, if (giant) 1.8 else 1));
+    const wanted = stomach * @min(d.hunger, time / @import("../dinosaurs/needs.zig").plants_s * @as(f64, if (giant) 1.8 else 1));
     const kg = if (grazing)
         b.kernel.grass().graze(g, x, z, wanted / 90) * 90
     else blk: {

@@ -92,6 +92,12 @@ test "drive parity pilot names the waiting call, patient and both destinations" 
     const e = s.population.?.registry.get(h).?;
     var line: [256]u8 = undefined;
     put(e, 100, 58);
+    // An animal awake below would be offered for sedating before the call.
+    const herd = s.population.?.herd.kernel;
+    for (0..s.population.?.registry.slots(.dinosaur)) |i| {
+        if (s.population.?.registry.handle(.dinosaur, i) == null) continue;
+        herd.dinoRow(i).state = park.animals.DS.DS_SLEEP;
+    }
     var hud: [320]u8 = undefined;
     const hint = manual.notice(s, h, &line);
     try has(walk.driverJob(&hud, hint, .meters), "90 m NW");

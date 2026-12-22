@@ -9,6 +9,7 @@ const sp = park.spatial;
 const ai = @import("behavior.zig");
 const run = @import("behavior_test.zig").run;
 const Scene = @import("life_test.zig").Scene;
+const needs = @import("needs.zig");
 const clock = @import("../../integration/clock.zig");
 const plants = @import("../wildlife/wild_plants.zig");
 const fish = @import("../wildlife/fishery.zig");
@@ -50,9 +51,9 @@ test "herd habitat: browsers choose leafy giant crowns by mouth height and leave
     try equal(ordinary, plants.browse(b, d, calf.plan, r, 24).?.plant);
     calf.plan.wild.food = .tree;
     calf.plan.wild.food_cell = ordinary;
-    const bite = calf.plan.food_kg * d.meal / 20;
+    const bite = calf.plan.food_kg * d.meal / needs.plants_s;
     try expect(try plants.eat(b, d, calf.plan, 1));
-    try t.expectApproxEqAbs(@as(f64, 0.47), d.hunger, 1e-6);
+    try t.expectApproxEqAbs(0.52 - 1.0 / needs.plants_s, d.hunger, 1e-6);
     try t.expectApproxEqAbs(@as(f32, @floatCast(bite / 350)), plants.damage(b, ordinary)[0], 1e-6);
     b.ecology.plants.items[0].leaves = 0.3;
     try expect(plants.browse(b, d, calf.plan, r, 24) == null);
@@ -65,8 +66,8 @@ test "herd habitat: browsers choose leafy giant crowns by mouth height and leave
     adult.plan.wild.food = .tree;
     adult.plan.wild.food_cell = giant;
     try expect(try plants.eat(b, a, adult.plan, 1));
-    try t.expectApproxEqAbs(@as(f64, 0.43), a.hunger, 1e-6);
-    try t.expectApproxEqAbs(@as(f32, @floatCast(1.8 * adult.plan.food_kg * a.meal / 20 / 1750)), plants.damage(b, giant)[0], 1e-6);
+    try t.expectApproxEqAbs(0.52 - 1.8 / needs.plants_s, a.hunger, 1e-6);
+    try t.expectApproxEqAbs(@as(f32, @floatCast(1.8 * adult.plan.food_kg * a.meal / needs.plants_s / 1750)), plants.damage(b, giant)[0], 1e-6);
     calf.plan.wild.food = .grass;
     calf.plan.wild.food_cell = 42 * side + 41;
     const grass = b.kernel.grass();
@@ -411,7 +412,8 @@ test "herd habitat: hot midday wading excludes a calf, relieves thirst and sends
         if (r.plan.wild.water.cooldown > 0) break;
     }
     try expect(wet > 5 * clock.HZ and returned);
-    try expect(r.d.thirst < 0.1);
+    // It takes in water at the pace of any drinker, for the few seconds it bathes.
+    try expect(r.d.thirst < 0.48 - 4.0 / needs.drink_s);
     const bank = m.cellOf(r.d.x, r.d.z);
     try expect(!m.isWater(bank.x, bank.z));
     try expect(r.plan.wild.water.cooldown >= 44 and !try water.idle(&r));
@@ -682,7 +684,7 @@ test "herd habitat: a fence closes the selected bank mid-walk, a bridge splits t
     }
     try equal(.drink, ai.state(restored.d));
     try expect(restored.plan.goal != first);
-    _ = try run(b, 6 * clock.HZ);
+    _ = try run(b, needs.drink_s * clock.HZ);
     try expect(restored.d.thirst < 0.12);
 }
 

@@ -445,7 +445,7 @@ fn leave(self: *Routine) !void {
     self.plan.timer = 0;
     if (!try path(self, true)) stop(self);
 }
-fn clock(self: *Routine, dt: f64, cell: i32, swimmer: bool) !bool {
+fn clock(self: *Routine, dt: f64, cell: i32) !bool {
     const b = self.turn.batch;
     const p = self.plan;
     const d = self.d;
@@ -453,7 +453,7 @@ fn clock(self: *Routine, dt: f64, cell: i32, swimmer: bool) !bool {
     p.timer = tm.sub(p.timer, dt);
     if (p.timer > 0) return true;
     p.timer = 2.2;
-    d.thirst = @max(0, d.thirst - @as(f64, if (swimmer) 0.4 else 0.15));
+    d.thirst = @max(0, d.thirst - 2.2 / @import("../dinosaurs/needs.zig").drink_s);
     const daily = p.food_kg * (0.25 + 0.75 * d.growth);
     const got = try fish.take(b, cell, daily * 0.3, &self.rng);
     if (got > 0) {
@@ -641,7 +641,7 @@ pub fn live(self: *Routine, dt: f64) !bool {
             d.speed = 0;
             p.timer = 2.2;
         }
-        if (!try clock(self, dt, at, false)) pause(p, d, .idle, 0);
+        if (!try clock(self, dt, at)) pause(p, d, .idle, 0);
         return true;
     }
     if (w.bank < 0 or (!moving(d) and state(d) != .to_swim)) return false;
@@ -701,7 +701,7 @@ pub fn live(self: *Routine, dt: f64) !bool {
             try leave(self);
             return true;
         }
-        if (!try clock(self, dt, @intCast(m.index(here.x, here.z)), true)) try leave(self);
+        if (!try clock(self, dt, @intCast(m.index(here.x, here.z)))) try leave(self);
         return true;
     }
     const lurks = !w.wading and b.ecology.species[p.wild.species].ambush and d.growth > 0.3;
@@ -727,7 +727,7 @@ pub fn live(self: *Routine, dt: f64) !bool {
         w.misses = 0;
     } else {
         if (p.timer <= 0) p.timer = if (w.wading) self.rng.range(5, 12) else if (lurks) self.rng.range(30, 70) else self.rng.range(8, 18);
-        d.thirst = @max(0, d.thirst - dt / @as(f64, if (w.wading) 5 else 6));
+        d.thirst = @max(0, d.thirst - dt / @import("../dinosaurs/needs.zig").drink_s);
         p.timer = tm.sub(p.timer, dt);
         if (p.timer <= 0 and keen and d.hunger <= 0.8) p.timer = self.rng.range(20, 40);
         if (p.timer <= 0) try leave(self);

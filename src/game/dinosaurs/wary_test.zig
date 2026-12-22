@@ -238,10 +238,19 @@ test "wary: animals sharing an exhibit with a fed carnivore keep off without pan
         try s.step();
         if (ai.state(d) == .flee) fled += 1;
         if (ai.state(d) == .drink) drank = true;
-        if (an.hyp(d.x - f.x, d.z - f.z) < 6) close += 1;
+        // The only water is one cell, so they may meet when either comes to
+        // drink there. A drink takes long enough that they often do, and the
+        // walk away from each other afterward counts below.
+        const drinking = for ([_]ai.State{ ai.state(d), ai.state(f) }) |now| {
+            switch (now) {
+                .to_water, .to_swim, .wade, .drink => break true,
+                else => {},
+            }
+        } else false;
+        if (!drinking and an.hyp(d.x - f.x, d.z - f.z) < 6) close += 1;
     }
     try equal(0, fled);
-    try expect(drank and close * 20 < ticks);
+    try expect(drank and close * 10 < ticks);
 }
 
 test "wary: a cornered animal sleeps on beside a carnivore it cannot get away from" {
