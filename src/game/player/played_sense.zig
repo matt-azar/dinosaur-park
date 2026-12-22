@@ -16,6 +16,7 @@ const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const eco = @import("../dinosaurs/ecology.zig");
 const breeding = @import("../dinosaurs/breeding.zig");
 const damage = @import("../dinosaurs/dino_damage.zig");
+const carrion = @import("../dinosaurs/animal_carrion.zig");
 const hunting = @import("../dinosaurs/hunting_select.zig");
 const nest_site = @import("../dinosaurs/nest_site.zig");
 const strike = @import("../dinosaurs/strike.zig");
@@ -274,7 +275,7 @@ fn dinosaur(s: *const Simulation, me: Me, i: usize, c: *Card) void {
     } else {
         c.title = if (!hunter) "Another plant eater" else if (hunting.manages(b, me.row, i)) "Prey" else "Prey, too strong to take alone";
     }
-    if (dead) return meat(c, hunter, b.plans[i].meat_kg, b.plans[i].mass_kg);
+    if (dead) return meat(c, hunter, b.plans[i].meat_kg, b.plans[i].mass_kg, b.plans[i].dead_s / carrion.dinosaurLife(b, i));
 
     const state = ai.state(d);
     const at_me = d.skip == @as(f64, @floatFromInt(me.row));
@@ -331,9 +332,10 @@ fn body(c: *Card, health: f64, hunger: f64, thirst: f64, sick: bool) void {
     if (thirst > 0.6) c.note("Thirsty");
 }
 
-fn meat(c: *Card, hunter: bool, left: f64, full: f64) void {
+/// `aged`: the share of its time before it spoils that has passed.
+fn meat(c: *Card, hunter: bool, left: f64, full: f64, aged: f64) void {
     if (!hunter) return;
-    c.note(if (left <= 1) "Nothing left to eat" else if (left < full * 0.1) "Little meat left" else "Meat for the taking");
+    c.note(if (left <= 1) "Nothing left to eat" else if (left < full * 0.1) "Little meat left" else if (aged > 0.7) "Meat, soon spoiled" else "Meat for the taking");
 }
 
 fn stockName(a: *const an.Stock) Text {
@@ -353,7 +355,7 @@ fn livestock(me: Me, i: usize, c: *Card) void {
     if (!me.stock) {
         const hunter = k.dinoRow(me.row).has(sp.CARNIVORE);
         c.title = if (dead) "A carcass" else if (hunter) "Prey" else "Small and harmless";
-        if (dead) return meat(c, hunter, b.stock.extra[i].meat_kg, b.stock.kinds[@intFromFloat(a.kind)].meat_kg);
+        if (dead) return meat(c, hunter, b.stock.extra[i].meat_kg, b.stock.kinds[@intFromFloat(a.kind)].meat_kg, b.stock.extra[i].dead_s / carrion.livestockLife(b));
     } else {
         const m = k.stockRow(me.row);
         const male = a.has(SF.SF_MALE);
