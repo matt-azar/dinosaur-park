@@ -3,18 +3,18 @@
   "goal": "Tyrannosaurus, Deinonychus, Spinosaurus and Quetzalcoatlus each hunt in a way of their own",
   "accept": "Tests per style, paired reserve runs with kills within about 25%, a video for Matt",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/hunting-styles.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-hunters",
-  "paths": [
-    "docs/handoffs/hunting-styles.md"
-  ],
   "risk": "simulation",
-  "next": "Second review of the fixes, then measure after item-232",
   "checkpoint": {
-    "revision": "8503baf5ae15a077cc2ae8563fc2b5398dc9e3ac",
-    "checks": "zig build test (4644f137), tests/run_all.sh -q (8503baf5), 24 paired reserves, same save with 1 and 4 threads and saved halfway"
-  }
+    "revision": "eb6e4e0f43fb3c3c42aaba2665696755921728d3",
+    "checks": "tests/run_all.sh -q on 6d8bbc16, 24 paired reserves, same save with 1 and 4 threads and saved halfway"
+  },
+  "review": {
+    "by": "Independent Claude reviewer (af612176)",
+    "summary": "Three passes. 89b78996: eight defects. 8428893d: five. b629118e: three leftovers. All fixed, and 6d8bbc16 read with no medium or higher defect left. Only the handoff changed since.",
+    "revision": "eb6e4e0f43fb3c3c42aaba2665696755921728d3"
+  },
+  "completed_by": "Claude@cloud-hunters"
 }
