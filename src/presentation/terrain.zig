@@ -439,6 +439,7 @@ const Inputs = struct {
         if (self.fences_moved) try self.keepFences(a, &parts);
         var box = Cells{ .x0 = n + 1, .z0 = n + 1, .x1 = 0, .z1 = 0 };
         @memset(self.moved.on, false);
+        const lowered = self.drop != 0 or m.lake_drop != 0;
         self.only_step = @abs(self.drop - m.lake_drop) < 1.5 * @import("../world/lakes.zig").step_m;
         if (self.drop != m.lake_drop) {
             self.drop = m.lake_drop;
@@ -453,6 +454,18 @@ const Inputs = struct {
             if (std.mem.eql(f32, was, now)) continue;
             self.only_step = false;
             for (was, now, 0..) |p, q, x| if (p != q) self.widen(&box, x -| 1, z -| 1, @min(n, x + 1), @min(n, z + 1));
+            @memcpy(was, now);
+        }
+        // Water that a channel joins to the sea, or a dam cuts off, changes
+        // its level where nothing else does (`Map.levelAt`, which looks at
+        // the cells around). Before `store` below takes in the row.
+        const sea = self.bytes[4 * n * n ..][0 .. n * n];
+        for (0..n) |z| {
+            const was = sea[z * n ..][0..n];
+            const now = m.sea[z * n ..][0..n];
+            if (std.mem.eql(u8, was, now)) continue;
+            self.only_step = false;
+            if (lowered) for (was, now, 0..) |p, q, x| if (p != q) self.widen(&box, x -| 1, z -| 1, @min(n, x + 2), @min(n, z + 2));
             @memcpy(was, now);
         }
         for (0..n) |z| {
@@ -470,18 +483,6 @@ const Inputs = struct {
                 if (!lakeAt(m, x, z)) self.only_step = false;
             }
             self.store(m, z, z + 1);
-        }
-        // Water that a channel joins to the sea, or a dam cuts off, changes
-        // its level where nothing else does (`Map.levelAt`, which looks at
-        // the cells around).
-        const sea = self.bytes[4 * n * n ..][0 .. n * n];
-        for (0..n) |z| {
-            const was = sea[z * n ..][0..n];
-            const now = m.sea[z * n ..][0..n];
-            if (std.mem.eql(u8, was, now)) continue;
-            self.only_step = false;
-            if (m.lake_drop != 0) for (was, now, 0..) |p, q, x| if (p != q) self.widen(&box, x -| 1, z -| 1, @min(n, x + 2), @min(n, z + 2));
-            @memcpy(was, now);
         }
         return box;
     }
@@ -1699,9 +1700,11 @@ test "a lake joined to the sea and cut off again takes the right level all over"
     defer warm.deinit();
     try build(&kept, m, &warm);
     for ([_]usize{ n, n / 2 + 3, 0 }) |salt| {
-        // Only the sea's reach changes: no cell gets wet or dry.
+        // The sea's reach changes, and the shore on one side gets wet or
+        // dry. The middle stays as wet as it was.
         @memset(m.sea, 0);
         @memset(m.sea[0 .. salt * n], 1);
+        for (0..n) |z| m.flags[z * n] ^= cells.WATER;
         try build(&kept, m, &warm);
         try t.expect(!kept.gradual());
         var cold = Cache{ .allocator = t.allocator };

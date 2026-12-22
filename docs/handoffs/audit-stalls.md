@@ -39,9 +39,9 @@ Not confirmed by Matt: lake water is drawn one frame late and arrives chunk by c
 - 252 islands (128 to 768 cells) byte-identical. The 36 browser textures decode to the pixels the game made itself.
 - `tools/godot-web.sh`: 90 files, 337.7 MB, largest 177.9 MB, zip 238.8 MB. Not run in a browser.
 - `tests/changed.py` on the rebased commits: all passed, 249 units. `tests/run_all.sh -q` on the final code: passed.
-- `tests/godot_host.sh`: 3,000 input cases exact, and the play-through and scene checks passed apart from the sound driver error of a machine without a sound card, which the script counts as a failure. The SDL session comparison did not run and the SDL viewer was not compiled: this cloud cannot download the SDL package.
+- `tests/godot_host.sh`: 3,000 input cases exact, and the play-through and scene checks passed apart from the sound driver error of a machine without a sound card, which the script counts as a failure. `tests/godot_shader_warm.sh`: passed at Medium. The SDL session comparison did not run and the SDL viewer was not compiled: this cloud cannot download the SDL package.
 
-- The independent review found that a lake joined to the sea by a channel, or cut off from it, kept its old water height in the middle. `Inputs` and `tileKey` now follow `Map.sea`. Unit test "a lake joined to the sea", which fails without the fix.
+- The independent review found that a lake joined to the sea by a channel, or cut off from it, kept its old water height in the middle. `Inputs` and `tileKey` now follow `Map.sea`. Unit test "a lake joined to the sea", which fails without the fix. A recheck found the first version of that fix missed rows where the shore changed too. The test covers that now.
 
 ## Left
 
