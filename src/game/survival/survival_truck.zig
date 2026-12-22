@@ -189,7 +189,10 @@ pub fn drive(s: *Sim, e: *const entities.Entity, x: f64, z: f64, yaw: f64) f64 {
             if (@abs(q[0]) < 4 and @abs(q[1]) < 4 and !bay.allowed(px, pz)) return 0;
         };
     }
-    if (!m.isDrivable(at.x, at.z) and !inside(s, lot, at) and !at.eql(m.cellOf(e.x, e.z))) return 0;
+    const from = m.cellOf(e.x, e.z);
+    // A lake can rise around a parked truck. It wades out up the bed.
+    const wades = m.isWater(from.x, from.z) and m.isWater(at.x, at.z) and m.cellHeight(at.x, at.z) >= m.cellHeight(from.x, from.z);
+    if (!m.isDrivable(at.x, at.z) and !inside(s, lot, at) and !at.eql(from) and !wades) return 0;
     if (!s.footing.truckClear(s, .{ .x = e.x, .z = e.z }, x, z, sn, cs, e.half_width)) return 0;
     return m.bodySweep(e.x, e.z, s.owner.driver_yaw, x, z, yaw, &.{shape}, mask);
 }

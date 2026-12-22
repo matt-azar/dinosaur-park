@@ -12,16 +12,22 @@ const Plan = @import("../game/dinosaurs/dinos.zig").Plan;
 
 const Map = park.map.Map;
 
-fn surface(old: *const Map, next: *const Map, x: f64, y: f64, z: f64) f64 {
+/// The height of a body at (x, z) once the ground or the water has moved.
+pub fn surface(old: *const Map, next: *const Map, x: f64, y: f64, z: f64) f64 {
     const c = next.cellOf(x, z);
     const wet = next.isWater(c.x, c.z) and !next.isBridge(c.x, c.z);
     const was_wet = old.isWater(c.x, c.z) and !old.isBridge(c.x, c.z);
     const bed = next.roadY(x, z);
-    if (wet == was_wet and bed == old.roadY(x, z)) return y;
+    const level = next.levelAt(c.x, c.z);
+    const rise = level - old.levelAt(c.x, c.z);
+    // The lakes' surface moves under whatever flies or falls above it.
+    if (old.lake_drop != next.lake_drop and y > @max(old.roadY(x, z), if (was_wet) level - rise else bed) + 0.05) return y;
+    if (wet == was_wet and bed == old.roadY(x, z) and (!wet or rise == 0)) return y;
     if (!wet) return bed;
+    // A body on the bed stays there. One afloat moves with the surface.
+    if (was_wet and rise != 0) return if (y <= old.roadY(x, z)) bed else @max(bed, @min(y + rise, level));
     // A new pond starts a swim at the surface. Existing swimmers keep
     // their depth until a rising bed reaches them.
-    const level = next.levelAt(c.x, c.z);
     return @max(bed, if (was_wet) @min(y, level) else level);
 }
 

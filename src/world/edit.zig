@@ -335,7 +335,7 @@ pub const Draft = struct {
         if (s.hasLakes()) {
             old.settle();
             const same_ground = std.mem.eql(f32, g.heights, old.field.heights);
-            if (self.drop != old.lake_drop or (self.drop != 0 and !same_ground))
+            if (self.drop != old.lake_drop or self.drop != 0)
                 try @import("lakes.zig").fill(g, self.drop, if (same_ground) old.sea else null);
         }
         try fence.pruneOpen(g);

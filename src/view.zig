@@ -312,6 +312,8 @@ pub const Scene = struct {
     inspector: ?visits.Inspector = null,
     roster: ?staff.Panel = null,
     graph_version: ?u64 = null,
+    /// A lake's surface can move and wet no other cell (world/lakes.zig).
+    lake_drop: f64 = 0,
     width: u32,
     height: u32,
 
@@ -806,6 +808,7 @@ pub const Scene = struct {
         clock.lap(4);
         self.ui.map.cells = @intCast(m.n);
         self.graph_version = self.world.input.graph_version;
+        self.lake_drop = park.world.get().map.lake_drop;
         var line: [320]u8 = undefined;
         self.console.parkBuilt(std.fmt.bufPrint(&line, "PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d} stages_ms=(models {d:.1} land {d:.1} cover {d:.1} upload {d:.1} map {d:.1})", .{
             c.cells,     c.water,     c.paths,     c.roads,     c.tracks,    c.bridges, c.fences, c.gates, self.world.scenery.rows.len, land.vertices.items.len / 3,
@@ -940,7 +943,7 @@ pub const Scene = struct {
         self.observe();
         self.updateAwards();
         if (self.ui.modal(self.world)) self.overlay = true;
-        if (self.graph_version != self.world.input.graph_version) try self.load();
+        if (self.graph_version != self.world.input.graph_version or self.lake_drop != park.world.get().map.lake_drop) try self.load();
         self.mesh.clear();
         self.orbit.track(self.world);
         self.ui.range.update(self.world, &self.orbit);
