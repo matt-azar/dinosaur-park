@@ -346,7 +346,7 @@ fn alert(self: *Routine) !bool {
         // the water too (Matt, 2026-12-21).
         const seen = lurker.seen(b, fi);
         const afloat = seen != null and lurker.inWater(f);
-        const threat = raiding or prowl or state(f) == .hunt or seen != null or an.charging(f);
+        const threat = raiding or prowl or state(f) == .hunt or seen != null or an.charging(f) or an.creeping(f);
         if (f.has(sp.DEAD | sp.CARRIED | sp.GONE) or other.wild.airborne or (!afloat and self.g.regionOf(f.x, f.z) != self.region)) continue;
         const gap = distance(d, f);
         if (!afloat and ready and w.species != other.wild.species and state(f) != .sleep and gap < rush_gap) {

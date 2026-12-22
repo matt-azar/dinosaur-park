@@ -34,7 +34,8 @@ Item-216 and item-224. [senses.zig](../../src/kernels/senses.zig) (`park.senses`
 | Brachiosaurus | sight | healthy adults carry on and call, others within 40 m look up |
 | Pigs | nose | bolt together, big ones may stand |
 
-- `stalking.shows` says how much of a creeping hunter shows (low, still, among trees). Dinosaurs and livestock both use it.
+- `stalking.shows` says how much of a creeping hunter shows (low, still, among trees). Dinosaurs and livestock both use it, for the AI's stalkers and the player's.
+- The player stalks with **C** as any hunter that stalks (`stalking.prowls`, item-243). A sprint ends it on the same step. Prey that makes out a stalker runs instead of walking off. Each species' stalk is drawn by `motion.prowl`, shared with the AI. See the [handoff](../handoffs/stalk-mode.md).
 - An animal that badly needs water or food goes on past a mere hint. Without this, whole Edmontosaurus herds kept running and twice as many died of thirst.
 - Goats pay for scattering with more deaths. `nature.bunch` is the knob if they become scarce.
 - There is no on-screen notice when something hunts the player and no stealth on foot in parks (Matt).

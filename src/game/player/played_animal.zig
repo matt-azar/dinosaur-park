@@ -18,6 +18,7 @@ const stock_birth = @import("../wildlife/stock_birth.zig");
 const egg = @import("played_egg.zig");
 const swoop = @import("played_swoop.zig");
 const calls = @import("../dinosaurs/calls.zig");
+const stalking = @import("../dinosaurs/stalking.zig");
 
 /// An egg is named by its nest: the player is the clutch's first egg.
 pub const Target = union(enum) { dinosaur: Handle, stock: u32, egg: u32 };
@@ -188,9 +189,26 @@ pub fn title(s: *const Simulation, buf: []u8) []const u8 {
     }
 }
 
+/// Whether the played animal is of a kind that stalks, and on the ground.
+pub fn canStalk(s: *const Simulation) bool {
+    const t = target(s) orelse return false;
+    if (t != .dinosaur or flying(s) or row(s, t.dinosaur) == null) return false;
+    return stalking.of(s.population.?.herd.plans[t.dinosaur.index].wild.kind).posts;
+}
+
+/// Whether the player stalks with it now.
+pub fn creeping(s: *const Simulation) bool {
+    const t = target(s) orelse return false;
+    if (t != .dinosaur) return false;
+    return park.animals.creeping(row(s, t.dinosaur) orelse return false);
+}
+
 /// Movement relative to the view. The whole step is the animal's own.
-pub fn steer(s: *Simulation, i: Input) !void {
+pub fn steer(s: *Simulation, told: Input) !void {
     const t = target(s) orelse return error.PlayableAnimalRequired;
+    var i = told;
+    // A sprint ends a stalk at once (Matt, 2026-12-22), and so does taking off.
+    if (t == .dinosaur and (flying(s) or canStalk(s) and (i.sprint or i.lift > 0 and flight.canFly(s, t.dinosaur)))) i.stance = .stand;
     const length = @max(1, std.math.hypot(i.forward, i.side));
     const x = (@sin(i.yaw) * i.forward - @cos(i.yaw) * i.side) / length;
     const z = (@cos(i.yaw) * i.forward + @sin(i.yaw) * i.side) / length;

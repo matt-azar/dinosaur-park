@@ -192,7 +192,7 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .pack_lookout = .{ .title = "Pack lookout", .scope = pack, .defaults = .{ '7', 0, 0 } },
     .pack_snare = .{ .title = "Pack snare", .scope = pack, .defaults = .{ '8', 0, 0 } },
     .inspect = .{ .title = "Inspect or mate (as an animal)", .scope = beast, .defaults = .{ 'e', 0, 0 } },
-    .sink = .{ .title = "Sink or rise (as a Deinosuchus)", .scope = beast, .defaults = .{ 'c', 0, 0 } },
+    .sink = .{ .title = "Stalk or sink (as a carnivore)", .scope = beast, .defaults = .{ 'c', 0, 0 } },
     .sprint = .{ .title = "Sprint (hold, as an animal)", .scope = beast, .defaults = .{ shift, 0, 0 } },
     .hints = .{ .title = "Show the key hints (hold)", .scope = player, .defaults = .{ 'k', 0, 0 } },
 });

@@ -14,7 +14,7 @@ const flight = @import("../../game/player/played_flight.zig");
 const lurker = @import("../../game/wildlife/lurker.zig");
 const Text = []const u8;
 
-pub const Role = enum { none, animal, flyer, lurker, livestock, egg, walk, reserve, mission, drive, fly };
+pub const Role = enum { none, animal, stalker, flyer, lurker, livestock, egg, walk, reserve, mission, drive, fly };
 
 /// How long a card stays, and how long it takes to slide in and out.
 pub const shown: f32 = 8;
@@ -48,7 +48,7 @@ pub const State = struct {
 pub fn role(w: *const Simulation) Role {
     if (played.target(w)) |t| return switch (t) {
         .egg => .egg,
-        .dinosaur => |h| if (lurker.ambusher(&w.population.?.herd, h.index)) .lurker else if (flight.isFlyer(w, h)) .flyer else .animal,
+        .dinosaur => |h| if (lurker.ambusher(&w.population.?.herd, h.index)) .lurker else if (flight.isFlyer(w, h)) .flyer else if (played.canStalk(w)) .stalker else .animal,
         .stock => .livestock,
     };
     return switch (w.owner.mode) {
@@ -82,7 +82,11 @@ const mission_rows = stock_rows[0..6].* ++ [_]Row{one(.sprint, "Sprint (hold)")}
 const dinosaur_rows = stock_rows[0..4].* ++ [_]Row{one(.sleep, "Sleep")} ++ stock_rows[4..6].* ++ [_]Row{one(.sprint, "Sprint (hold)")} ++ stock_rows[6..].*;
 // One that flies, with the helicopter's keys (`player/played_flight.zig`).
 const air = [_]Row{ one(.climb, "Take off or climb"), one(.descend, "Descend") };
-const flyer_rows = air ++ dinosaur_rows;
+// A hunter that creeps up on its prey (`dinosaurs/stalking.zig`).
+const stalk = [_]Row{one(.sink, "Stalk or stand up")};
+const stalker_rows = stalk ++ dinosaur_rows;
+const stalker_mission_rows = stalk ++ mission_rows;
+const flyer_rows = air ++ [_]Row{one(.sink, "Stalk (on the ground)")} ++ dinosaur_rows;
 const flyer_mission_rows = air ++ mission_rows;
 // One that hunts from the water (`wildlife/lurker.zig`).
 const lurker_rows = [_]Row{
@@ -154,6 +158,7 @@ pub fn rows(r: Role, mission: bool) []const Row {
     return switch (r) {
         .none => &.{},
         .animal => if (mission) &mission_rows else &dinosaur_rows,
+        .stalker => if (mission) &stalker_mission_rows else &stalker_rows,
         .flyer => if (mission) &flyer_mission_rows else &flyer_rows,
         .livestock => if (mission) stock_rows[0 .. stock_rows.len - 1] else &stock_rows,
         .lurker => if (mission) lurker_rows[0 .. lurker_rows.len - 1] else &lurker_rows,
@@ -322,7 +327,7 @@ test "the card slides in at the right edge and stays clear of the left plates" {
 
 test "key hints: every key on a played animal's card works while playing it" {
     const keys = bindings.Set{};
-    for ([_][]const Row{ &dinosaur_rows, &mission_rows, &stock_rows, &lurker_rows, &.{again} }) |list| for (list) |row| for (row.keys) |id| {
+    for ([_][]const Row{ &dinosaur_rows, &mission_rows, &stalker_rows, &stock_rows, &lurker_rows, &.{again} }) |list| for (list) |row| for (row.keys) |id| {
         const code = keys.entries[@backingInt(id)][0];
         try std.testing.expectEqual(code, keys.codeFor(.animal, code, false));
     };

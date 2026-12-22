@@ -34,6 +34,7 @@ pub const rise_s = tired.rise_s;
 pub const impact = strike_move.impact;
 const strike_move = @import("strike.zig");
 const lurker = @import("../wildlife/lurker.zig");
+const stalking = @import("stalking.zig");
 const fishery = @import("../wildlife/fishery.zig");
 /// One try for a fish, as long as the AI's (`wild_water.clock`).
 pub const fishing: f64 = 2.2;
@@ -227,10 +228,19 @@ pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, pace: bool, sprint: bool) !vo
     direction(a, dx, dz, run);
     if (a.action == .none) {
         hunting.forget(d);
+        crouch(b, h.index);
         p.wild.food = .none;
         p.wild.food_cell = -1;
     }
     p.route.clear();
+}
+
+/// Stalking is a flag of the row, as in the AI's hunts, so prey and the
+/// drawing read both alike.
+fn crouch(b: *Batch, i: usize) void {
+    const d = b.kernel.dinoRow(i);
+    const flags: u32 = @intFromFloat(d.flags);
+    d.flags = @floatFromInt(if (stalking.prowls(b, i)) flags | sp.STALKING else flags & ~sp.STALKING);
 }
 
 /// PlayedDinosaur renews the single steering point every fixed step, even
@@ -718,7 +728,8 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     // only walk (`lurker.playedTick`).
     const hauled = lurker.ashore(b, i) < 1 and !lurker.inWater(d);
     const sprint = bits(d) & an.DF.DF_SPRINT != 0 and !hauled;
-    const go: u32 = if (!a.run or (hauled and tired.isBlown(d))) 0 else if (sprint) an.GO.GO_RUN | an.GO.GO_SPRINT else an.GO.GO_RUN;
+    crouch(b, i);
+    const go: u32 = if (d.has(sp.STALKING)) an.GO.GO_STALK else if (!a.run or (hauled and tired.isBlown(d))) 0 else if (sprint) an.GO.GO_RUN | an.GO.GO_SPRINT else an.GO.GO_RUN;
     b.go(i, go);
 }
 

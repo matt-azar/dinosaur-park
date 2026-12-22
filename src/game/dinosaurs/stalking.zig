@@ -17,6 +17,7 @@ const an = park.animals;
 const sp = park.spatial;
 const senses = park.senses;
 const rest = @import("rest.zig");
+const lurker = @import("../wildlife/lurker.zig");
 
 /// How one species gets close to its prey. Every hunter runs the same
 /// stalk with figures of its own. The defaults are a hunter with no way of
@@ -69,6 +70,17 @@ pub fn of(kind: SpeciesId) Style {
         .quetzalcoatlus => .{ .patience_s = 70, .rush_m = 9, .straight_m = 14, .charge_m = 14, .freeze_m = 32, .lost_m = 26, .seen = 0.65, .low = 0, .cover = -0.6, .strolls = true },
         else => .{ .posts = false },
     };
+}
+
+/// Whether a played animal stalks now: its player told it to, its kind does,
+/// and it is on its feet with nothing else to do (Matt, 2026-12-22). A
+/// sprint ends the stalk (`played_animal.steer`).
+pub fn prowls(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    const w = &b.plans[i].wild;
+    const flags: u32 = @intFromFloat(d.dflags);
+    if (flags & an.DF.DF_CONTROLLED == 0 or flags & an.DF.DF_SPRINT != 0) return false;
+    return b.ecology.crouched and of(w.kind).posts and w.manual.action == .none and !w.airborne and !lurker.swims(d);
 }
 
 /// Seconds before a hunter that let its prey go looks for prey again.

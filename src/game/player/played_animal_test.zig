@@ -357,3 +357,120 @@ test "played animal: a pig eats eggs in a park and a reserve, a goat does not, a
         try t.expect(control.stockAt(s, pig) == null or control.stockAt(s, pig).?.health < health);
     }
 }
+
+test "played animal: every stalker creeps with the key, a sprint ends it at once, and the choice survives a save" {
+    const stalking = @import("../dinosaurs/stalking.zig");
+    const lift = @import("played_flight.zig");
+    for ([_][]const u8{ "allosaurus", "tyrannosaurus", "deinonychus", "spinosaurus", "quetzalcoatlus" }) |kind| for ([_]bool{ false, true }) |reserve| {
+        errdefer std.debug.print("{s} reserve {}\n", .{ kind, reserve });
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const h = try p.founder(kind, 60, 60, false);
+        try settle(&p, reserve);
+        try p.s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+        try t.expect(played.canStalk(&p.s));
+        const low: @import("owner.zig").Input = .{ .forward = 1, .ticks = 30, .stance = .crouch };
+        try p.s.submit(.{ .animal = .{ .input = low } });
+        for (0..20) |_| try p.s.step();
+        const d = p.s.population.?.herd.kernel.dinoRow(h.index);
+        try t.expect(park.animals.creeping(d));
+        try t.expect(d.speed > 0 and d.speed < 0.9 * d.walk);
+        try t.expect(stalking.shows(&p.s.population.?.herd, h.index) < 0.6);
+        try p.reload();
+        // The command runs out, and it still lies low.
+        for (0..20) |_| try p.s.step();
+        const e = p.s.population.?.herd.kernel.dinoRow(h.index);
+        try t.expect(park.animals.creeping(e) and e.speed < 0.05);
+        var fast = low;
+        fast.sprint = true;
+        try p.s.submit(.{ .animal = .{ .input = fast } });
+        try t.expect(!park.animals.creeping(e));
+        try t.expectEqual(.stand, played.input(&p.s).stance);
+        fast.stance = .stand;
+        for (0..45) |_| {
+            try p.s.submit(.{ .animal = .{ .input = fast } });
+            try p.s.step();
+        }
+        try t.expect(!park.animals.creeping(e) and e.speed > e.walk);
+        // Handed back, it is an ordinary animal again.
+        try p.s.submit(.{ .animal = .{ .input = low } });
+        try p.s.step();
+        try t.expect(park.animals.creeping(e));
+        if (lift.canFly(&p.s, h)) {
+            var up = low;
+            up.lift = 1;
+            try p.s.submit(.{ .animal = .{ .input = up } });
+            try t.expectEqual(.stand, played.input(&p.s).stance);
+        }
+        try p.s.submit(.{ .animal = .release });
+        try t.expect(!e.has(sp.STALKING));
+    };
+}
+
+test "played animal: a plant eater and a Deinosuchus on land do not stalk" {
+    for ([_][]const u8{ "triceratops", "deinosuchus" }) |kind| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const h = try p.founder(kind, 60, 60, false);
+        try settle(&p, true);
+        try p.s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+        try t.expect(!played.canStalk(&p.s));
+        try p.s.submit(.{ .animal = .{ .input = .{ .forward = 1, .ticks = 30, .stance = .crouch, .sprint = true } } });
+        for (0..5) |_| try p.s.step();
+        try t.expect(!park.animals.creeping(p.s.population.?.herd.kernel.dinoRow(h.index)));
+        // Sprinting leaves the Deinosuchus's sink key as it is.
+        try t.expectEqual(.crouch, played.input(&p.s).stance);
+    }
+}
+
+test "played animal: prey makes out a stalking player as late as the AI's stalkers, and runs once it does" {
+    const ai = @import("../dinosaurs/behavior.zig");
+    const herd = @import("../dinosaurs/herd.zig");
+    const wary = @import("../dinosaurs/wary.zig");
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("allosaurus", 60, 40, false);
+    const prey = try p.founder("edmontosaurus", 60, 80, false);
+    const goat = try stock.grown(&p.s.population.?.herd, sp.GOAT, 70, 70);
+    try settle(&p, true);
+    const b = &p.s.population.?.herd;
+    try p.s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    const d = b.kernel.dinoRow(h.index);
+    const q = b.kernel.dinoRow(prey.index);
+    const a = control.stockAt(&p.s, goat).?;
+    // How near it comes, walking and stalking, before the prey is sure.
+    var seen_at: [2]f64 = undefined;
+    for (&seen_at, [_]@import("owner.zig").Stance{ .stand, .crouch }) |*out, stance| {
+        try p.s.submit(.{ .animal = .{ .input = .{ .forward = 1, .running = false, .ticks = 60, .stance = stance } } });
+        for (0..15) |_| try p.s.step();
+        try t.expectEqual(stance == .crouch, park.animals.creeping(d));
+        q.state = @backingInt(ai.State.idle);
+        var turn = ai.Turn{ .batch = b };
+        var self = ai.Routine.init(&turn, prey.index, park.animals.Ground.now().regionOf(q.x, q.z), park.world.get().tick);
+        const was = [2]f64{ d.x, d.z };
+        defer d.x, d.z = was;
+        const open: ?f64 = if (stance == .crouch) null else wary.shows(b, h.index);
+        out.* = 0;
+        for (0..60) |k| {
+            const gap = 60 - @as(f64, @floatFromInt(k));
+            d.x = q.x + gap * @sin(q.heading);
+            d.z = q.z + gap * @cos(q.heading);
+            if (herd.notice(&self, h.index, open, null, 36, 0) < 1) continue;
+            out.* = gap;
+            break;
+        }
+    }
+    errdefer std.debug.print("walking seen from {d:.0} m, stalking from {d:.0} m\n", .{ seen_at[0], seen_at[1] });
+    try t.expect(seen_at[1] > 5 and seen_at[1] < 0.7 * seen_at[0]);
+    // Seen creeping up, it is a hunter: they run and do not just walk off.
+    d.x, d.z = .{ q.x + 9 * @sin(q.heading), q.z + 9 * @cos(q.heading) };
+    a.x, a.z = .{ d.x + 6, d.z };
+    var ran = false;
+    var scared = false;
+    for (0..60) |_| {
+        try p.s.step();
+        ran = ran or ai.state(q) == .flee;
+        scared = scared or a.scare_t > 0;
+    }
+    try t.expect(ran and scared);
+}

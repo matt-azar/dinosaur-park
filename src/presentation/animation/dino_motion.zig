@@ -116,6 +116,126 @@ pub const Swim = struct {
     }
 };
 
+/// The way each hunter stalks, laid over its walk (Matt, 2026-12-22). How low
+/// its body sinks is the simulation's own (`stalking.Style.low`). Angles are
+/// radians, positive nose down. Lengths are in hip heights.
+const Prowl = struct {
+    /// The chest dips, the neck reaches out and the head stays level.
+    chest: f64,
+    neck: [2]f64,
+    head: f64,
+    /// The whole tail, from the hips and along its length.
+    tail: [2]f64,
+    /// How far the arms fold in against the chest.
+    arms: f64,
+    /// Each foot is picked up this much higher, and reaches out this far
+    /// before it is set down.
+    lift: f64,
+    reach: f64,
+    /// The share of the walk's bounce, roll and swing that is left.
+    loose: f64,
+    /// The shoulders roll over the foot that takes the weight.
+    roll: f64,
+    /// The head thrusts ahead with a step and then waits for the body.
+    bob: f64 = 0,
+    /// The neck sweeps slowly from side to side.
+    sweep: f64 = 0,
+    /// Standing still, the end of the tail twitches.
+    twitch: f64 = 0,
+};
+
+const prowls = std.StaticStringMap(Prowl).initComptime(.{
+    // Low and slow like a big cat, with rolling shoulders.
+    .{ "theropod", Prowl{ .chest = 0.13, .neck = .{ 0.16, 0.05 }, .head = -0.36, .tail = .{ -0.05, 0.015 }, .arms = 0.35, .lift = 0.05, .reach = 0.07, .loose = 0.35, .roll = 0.06, .twitch = 0.10 } },
+    // Quick and birdlike: careful steps, a stiff tail and a nodding head. Its
+    // legs are already folded, so a higher step would snap the knee through.
+    .{ "raptor", Prowl{ .chest = 0.17, .neck = .{ 0.20, 0.06 }, .head = -0.36, .tail = .{ -0.09, 0.01 }, .arms = 0.45, .lift = 0.04, .reach = 0.09, .loose = 0.25, .roll = 0.02, .bob = 0.07, .twitch = 0.05 } },
+    // Heavy. The head goes down in line with the back and the weight rolls
+    // from foot to foot.
+    .{ "tyrannosaur", Prowl{ .chest = 0.10, .neck = .{ 0.15, 0.05 }, .head = -0.20, .tail = .{ 0.04, 0.02 }, .arms = 0.2, .lift = 0.03, .reach = 0.05, .loose = 0.45, .roll = 0.075, .twitch = 0.04 } },
+    // Long neck held out low over the bank, sweeping as it goes.
+    .{ "spinosaur", Prowl{ .chest = 0.13, .neck = .{ 0.24, 0.10 }, .head = -0.36, .tail = .{ 0.03, 0.01 }, .arms = 0.3, .lift = 0.06, .reach = 0.06, .loose = 0.6, .roll = 0.04, .sweep = 0.16, .twitch = 0.07 } },
+    // Upright like a stork: long slow strides, and the bill held ready.
+    .{ "pterosaur", Prowl{ .chest = 0, .neck = .{ 0.12, -0.10 }, .head = 0.10, .tail = .{ 0, 0 }, .arms = 0, .lift = 0.10, .reach = 0.05, .loose = 0.3, .roll = 0, .bob = 0.045 } },
+});
+
+/// Turns the walk, or the pause between steps, into a stalk. `weight` is how
+/// far it has gone into it. Runs after `articulate`.
+pub fn prowl(rig: *const dino.Rig, clock: *const pose.State, p: *pose.Pose, weight: f64, weights: [2]f32) void {
+    const style = prowls.get(rig.profile.name) orelse return;
+    const k = weight * p.awake;
+    if (k <= 0) return;
+    const step = p.striding;
+    const still = 1 - step;
+    const less = 1 - k * (1 - style.loose);
+    p.sway *= less;
+    p.body[1] *= less;
+    p.body[2] *= less;
+    p.arm_stride *= less;
+    // The weight goes right over to one foot before the other leaves the
+    // ground, and the shoulders follow it down.
+    const over = @sin(clock.phase - 0.25);
+    p.sway += k * rig.hip * 0.5 * style.roll * over * step;
+    p.body[2] += k * style.roll * over * step;
+    p.body[0] += k * style.chest;
+    p.body_pitch = p.body[0];
+
+    // Twice a stride the head goes ahead and then waits.
+    const beat = @sin(2 * clock.phase + 0.5 * @sin(2 * clock.phase));
+    const bob = k * style.bob * beat * step;
+    const sweep = k * style.sweep * @sin(p.time * 0.8) * (1 - 0.5 * still);
+    p.neck1[0] += k * style.neck[0] + bob;
+    p.neck2[0] += k * style.neck[1] + 0.35 * bob;
+    p.head[0] += k * style.head - 1.35 * bob;
+    p.neck1[1] = p.neck1[1] * less + 0.6 * sweep;
+    p.neck2[1] = p.neck2[1] * less + 0.4 * sweep;
+    p.head[1] -= 0.7 * sweep;
+    // The skull stays level over the rolling shoulders.
+    p.head[2] -= k * 0.8 * style.roll * over * step;
+    p.neck_at = p.body[1] + p.neck1[1] + p.neck2[1] * weights[0] + p.head[1] * weights[1];
+
+    // The tail lies still in line with the back. While it waits only the end
+    // of it flicks, now and then.
+    const flick = smooth(0.55, 1, @sin(p.time * 0.9)) * @sin(p.time * 7);
+    p.tail_at = p.body[1];
+    for (&p.tail, 0..) |*bone, i| {
+        const n: f64 = @floatFromInt(i);
+        bone[0] = bone[0] * less + k * (if (i == 0) style.tail[0] else style.tail[1]);
+        bone[1] = bone[1] * less + k * style.twitch * flick * still * n / 3;
+        p.tail_at += bone[1] * (p.tail.len - n) / p.tail.len;
+    }
+}
+
+/// How far the arms fold in on a stalk, radians at the shoulder.
+pub fn fold(rig: *const dino.Rig) f64 {
+    return if (prowls.get(rig.profile.name)) |style| style.arms else 0;
+}
+
+/// Where a stalker's foot goes between two footfalls, over its walk: ahead
+/// and up, in hip heights. It comes up quickly, hangs ahead of its mark and is
+/// set down slowly. `phase` and `duty` as in `Rig.plant`.
+pub fn tread(rig: *const dino.Rig, phase: f64, duty: f64) [2]f64 {
+    const style = prowls.get(rig.profile.name) orelse return .{ 0, 0 };
+    if (phase <= duty) return .{ 0, 0 };
+    const u = (phase - duty) / (1 - duty);
+    const up = @sin(std.math.pi * std.math.pow(f64, u, 0.85));
+    const out = @sin(std.math.pi * std.math.pow(f64, u, 1.5));
+    return .{ style.reach * out * out, style.lift * up * up };
+}
+
+/// It stops in the middle of a step, with one foot still ahead of the other:
+/// how far ahead of its resting place this foot stays, in hip heights.
+pub fn caught(rig: *const dino.Rig, phase: f64, duty: f64) f64 {
+    if (!prowls.has(rig.profile.name)) return 0;
+    const along = if (phase <= duty) @cos(std.math.pi * phase / duty) else -@cos(std.math.pi * (phase - duty) / (1 - duty));
+    return 0.17 * along;
+}
+
+fn smooth(lo: f64, hi: f64, x: f64) f64 {
+    const t = std.math.clamp((x - lo) / (hi - lo), 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
 pub fn articulate(rig: *const dino.Rig, clock: *const pose.State, p: *pose.Pose, factor: f64, weights: [2]f32) void {
     const style = styles.get(rig.profile.name) orelse return;
     const biped = rig.legs.len == 2;

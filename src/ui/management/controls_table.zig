@@ -78,7 +78,7 @@ const reserve = [_]Group{
 // species named where only some animals have the key. The actions come
 // first, so they show without scrolling.
 const animal = [_]Group{
-    .{ .title = "ACT", .rows = &.{ as(.bite, "Attack (also left click)"), as(.inspect, "Inspect, then mate"), as(.eat, "Eat"), as(.sip, "Drink"), as(.use, "Call or roar"), as(.sleep, "Sleep or wake (dinosaurs)") } },
+    .{ .title = "ACT", .rows = &.{ as(.bite, "Attack (also left click)"), as(.inspect, "Inspect, then mate"), as(.eat, "Eat"), as(.sip, "Drink"), as(.use, "Call or roar"), as(.sink, "Stalk or stand up (most carnivores)"), as(.sleep, "Sleep or wake (dinosaurs)") } },
     .{ .title = "MOVE", .rows = &(keys(&.{ "forward", "back", "left", "right" }) ++ [_]Row{ x("Mouse", "Look"), as(.run, "Walk or run"), as(.sprint, "Sprint (hold, dinosaurs)"), as(.view, "First or third person"), x("Wheel", "Camera distance") }) },
     .{ .title = "DEINOSUCHUS", .rows = &.{ as(.sink, "Sink or rise in deep water"), x("Left click", "Lunge, bite or let go"), as(.eat, "Eat or fish") } },
     .{ .title = "QUETZALCOATLUS", .rows = &.{ as(.climb, "Take off or climb"), as(.descend, "Descend or land"), x("Left click", "Swoop, or let go of the catch") } },

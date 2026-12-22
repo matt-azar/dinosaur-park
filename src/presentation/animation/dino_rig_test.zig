@@ -935,3 +935,84 @@ test "dinosaur legs never jump as an animal lies down, gets up, stops or dies" {
         }
     }
 }
+
+test "dinosaur rigs stalk low with a level head, lift each foot over the ground and hold still in mid step" {
+    const ecology = @import("../../game/dinosaurs/ecology.zig");
+    const stalking = @import("../../game/dinosaurs/stalking.zig");
+    const Plan = @import("../../game/dinosaurs/dinos.zig").Plan;
+    const roster = try std.json.parseFromSlice(Roster, t.allocator, @import("../../integration/catalog.zig").source, .{ .ignore_unknown_fields = true });
+    defer roster.deinit();
+    for ([_]struct { []const u8, ecology.SpeciesId }{
+        .{ "raptor", .deinonychus },
+        .{ "theropod", .allosaurus },
+        .{ "tyrannosaur", .tyrannosaurus },
+        .{ "spinosaur", .spinosaurus },
+        .{ "pterosaur", .quetzalcoatlus },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        const sp = for (roster.value.species) |sp| {
+            if (std.mem.eql(u8, sp.model, case[0])) break sp;
+        } else unreachable;
+        var arena = std.heap.ArenaAllocator.init(t.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const name = try std.fmt.allocPrint(a, "assets/models/{s}.glb", .{case[0]});
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(t.io, name, a, .limited(16 * 1024 * 1024));
+        var model = try @import("../../core/assets/glb.zig").parse(a, bytes);
+        const rig = try Rig.init(a, &model, case[0]);
+        var scratch: [data.max_bones]data.Mat4 = undefined;
+        const palette = scratch[0..model.bones.len];
+        const height: f32 = @floatCast(sp.scale * rig.hip);
+        var row = park.animals.defaultDino();
+        row.number = 7;
+        row.walk = sp.walk_speed;
+        row.dflags = park.animals.DF.DF_CONTROLLED;
+        var plan: Plan = .{};
+        plan.wild.kind = case[1];
+        var input: dino.Input = .{ .dino = &row, .plan = &plan, .size = sp.scale, .scale = sp.scale, .dt = dt, .near = true };
+        var state: dino.State = .{};
+        const head: usize = @intCast(rig.tracks.bones[3]);
+        var before: [4]data.Vec = undefined;
+        var knees: [4]data.Vec = undefined;
+        var upright: f32 = 0;
+        var lowest = std.math.inf(f32);
+        var highest: f32 = 0;
+        for (0..12 * 120) |i| {
+            const time = @as(f64, @floatFromInt(i)) * dt;
+            // It walks, stalks, holds still, stalks on and is off at a sprint.
+            const stalks = time >= 3 and time < 10;
+            const want = sp.walk_speed * @as(f64, if (time >= 7 and time < 8.5) 0 else if (stalks) 0.85 else if (time >= 10) 2.4 else 1);
+            row.speed += std.math.clamp(want - row.speed, -4 * dt, 6 * dt);
+            row.state = if (row.speed > 0) 1 else 0;
+            row.flags = park.spatial.CARNIVORE | if (stalks) park.spatial.STALKING else 0;
+            input.position[2] += @floatCast(row.speed * dt);
+            rig.sample(&state, input, palette);
+            try checkBends(&rig, palette, input);
+            const skull = point(&rig, palette, input, head)[1] / height;
+            if (i == 2 * 120) upright = skull;
+            if (time > 5 and time < 7) {
+                lowest = @min(lowest, skull);
+                highest = @max(highest, skull);
+            }
+            for (rig.legs, 0..) |leg, k| {
+                const foot = point(&rig, palette, input, leg.foot);
+                const knee = point(&rig, palette, input, leg.shin);
+                // No foot goes under, and one that carries it stays put.
+                try t.expect(foot[1] > (leg.sole + leg.clearance) * sp.scale - 0.03 * height);
+                const phase = @mod(state.clock.phase / tau + leg.offset, 1);
+                if (time > 5 and time < 6.8 and phase > 0.05 and phase < 0.55)
+                    try t.expect(std.math.hypot(foot[0] - before[k][0], foot[2] - before[k][2]) < 0.004 * height);
+                // No knee snaps through. A plain walk already reaches 0.09.
+                if (i > 0) try t.expect(math.length(geo.sub(geo.sub(knee, knees[k]), .{ 0, 0, @floatCast(row.speed * dt) })) < 0.11 * height);
+                before[k] = foot;
+                knees[k] = knee;
+            }
+            if (i == 8 * 120 + 40 and rig.legs.len == 2) try t.expect(@abs(before[0][2] - before[1][2]) > 0.02 * height);
+        }
+        const low: f32 = @floatCast(stalking.of(case[1]).low);
+        try t.expect(highest < upright - 0.12 - 0.15 * low);
+        // It carries its head steady, but for a raptor's or pterosaur's nod.
+        try t.expect(highest - lowest < 0.1 * upright);
+        try t.expect(state.prowl < 0.01);
+    }
+}

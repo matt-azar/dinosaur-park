@@ -156,6 +156,31 @@ fn interest(reg: *const Registry, at: art.Vec, player: ?art.Vec, seed: usize, do
 
 const Spot = @import("../game/buildings/dome_guests.zig").Spot;
 
+/// What an animal the player stalks with keeps its eyes on: the nearest
+/// live prey ahead of it.
+fn quarry(k: *park.animals.Animals, i: usize) ?art.Vec {
+    const sp = park.spatial;
+    const d = k.dinoRow(i);
+    var best: f64 = 45;
+    var found: ?art.Vec = null;
+    var near = k.index.near(d.x, d.z, best);
+    while (near.next()) |e| {
+        const dino = e.kind() == sp.DINO;
+        if (e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or (dino and (e.row() == i or e.flags & sp.CARNIVORE != 0))) continue;
+        const x = e.x - d.x;
+        const z = e.z - d.z;
+        const gap = std.math.hypot(x, z);
+        if (gap >= best or x * @sin(d.heading) + z * @cos(d.heading) < 0.5 * gap) continue;
+        const at = if (dino)
+            eyes(k.dinoAt(@intCast(e.row())) orelse continue, 1)
+        else
+            eyes(k.stockAt(@intCast(e.row())) orelse continue, 1);
+        best = gap;
+        found = at;
+    }
+    return found;
+}
+
 fn focus(s: *const Sim, i: usize, base: art.Vec, near: bool) ?art.Vec {
     const pop = &s.population.?;
     const k = pop.herd.kernel;
@@ -164,6 +189,7 @@ fn focus(s: *const Sim, i: usize, base: art.Vec, near: bool) ?art.Vec {
     const action = @import("../game/dinosaurs/behavior.zig").state(d);
     const p = &s.owner;
     const routine = &pop.herd.plans[i].routine;
+    if (park.animals.creeping(d)) return quarry(k, i);
     if ((action == .watch or (action == .wander and routine.errand == .crowd)) and routine.focus >= 0) {
         const m = &park.world.get().map;
         return eyes(m.cellCenter(@rem(routine.focus, m.n), @divTrunc(routine.focus, m.n)), 1.6);
@@ -208,11 +234,7 @@ pub fn afloat(d: *const park.animals.Dino, wading: bool, depth: f64) bool {
 // (`Ground.standY`), where a walker or wader keeps its feet on it.
 fn swimming(d: *const park.animals.Dino) bool {
     const m = &park.world.get().map;
-    if (m.n <= 0) return false;
-    const c = m.cellOf(d.x, d.z);
-    if (!m.inBounds(c.x, c.z) or !m.isWater(c.x, c.z) or m.isBridge(c.x, c.z)) return false;
-    // Or it lies on the bottom, lower than it stands (`lurker.sag`).
-    return @abs(d.y - m.roadY(d.x, d.z)) > 0.05;
+    return m.n > 0 and lurker.swims(d);
 }
 
 test "a return stroke survives losing the fishing bank and stops on land" {

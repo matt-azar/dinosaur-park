@@ -443,9 +443,13 @@ pub const State = struct {
     traveler: @import("hunting_owner.zig").Traveler = .{},
     tracks: ?*@import("animal_tracks.zig").State = null,
     lightning: bool = false,
-    /// The player's animal is told to lie low in the water. Set from the
+    /// The player's animal is told to lie low: to sink in the water
+    /// (`lurker.zig`) or to stalk on land (`stalking.prowls`). Set from the
     /// saved input before each step (`wildlife.prepare`).
-    submerge: bool = false,
+    crouched: bool = false,
+    /// How far the player's stalker is down, before and after the last step,
+    /// for the eye that goes down with it. Drawing only, so never saved.
+    stoop: [2]f64 = @splat(0),
     day: u64 = 1,
     day_fraction: f64 = 0,
     storm: bool = false,

@@ -45,6 +45,8 @@ const plain_seen = 0.8;
 pub fn shows(b: *const Batch, i: usize) f64 {
     const d = b.kernel.dinoRow(i);
     if (!d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or d.growth <= 0.5 or b.plans[i].wild.airborne) return 0;
+    // One the player stalks with shows as the AI's stalkers do.
+    if (an.creeping(d)) return stalking.shows(b, i);
     var seen: f64 = plain_seen;
     if (lurker.ambusher(b, i)) seen *= lurker.exposure(b, i);
     if (waits(b, i)) seen = waiting_seen;

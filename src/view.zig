@@ -472,11 +472,11 @@ pub const Scene = struct {
             },
             sdl.SDLK_LCTRL, sdl.SDLK_RCTRL, sdl.SDLK_CAPSLOCK => {
                 if (!played.active(w)) return self.ownerKey(code);
-                self.walk.run = !self.walk.run;
+                self.walk.run = mission.standToRun(w) or !self.walk.run;
             },
             sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE => {
                 if (!played.active(w)) return self.ownerKey(code);
-                if (code == sdl.SDLK_C and !self.freePointer()) mission.sink(w, &self.ui);
+                if (code == sdl.SDLK_C and !self.freePointer()) mission.lieLow(w, &self.ui);
             },
             else => if (!self.freePointer()) try self.animal_keys.key(w, &self.ui, code),
         }

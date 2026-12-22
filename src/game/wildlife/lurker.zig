@@ -60,6 +60,11 @@ pub fn inWater(d: *const an.Dino) bool {
     return wetAt(d.x, d.z);
 }
 
+/// Whether it is off its feet in the water, or lying on the bottom.
+pub fn swims(d: *const an.Dino) bool {
+    return inWater(d) and @abs(d.y - park.world.get().map.roadY(d.x, d.z)) > 0.05;
+}
+
 /// How deep its body rides without sinking, meters.
 fn ride(b: *const Batch, i: usize) f64 {
     const p = &b.plans[i];
@@ -70,7 +75,7 @@ fn ride(b: *const Batch, i: usize) f64 {
 fn low(b: *const Batch, i: usize) bool {
     const d = b.kernel.dinoRow(i);
     const p = &b.plans[i];
-    if (isPlayed(d)) return b.ecology.submerge and p.wild.manual.action != .lunge and p.wild.manual.action != .grip;
+    if (isPlayed(d)) return b.ecology.crouched and p.wild.manual.action != .lunge and p.wild.manual.action != .grip;
     return ai.state(d) == .swim and p.route.empty() and p.wild.water.rest <= 0 and p.wild.manual.action != .grip;
 }
 

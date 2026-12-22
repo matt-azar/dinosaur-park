@@ -32,6 +32,12 @@ pub const View = struct {
     lurks: bool = false,
     low: bool = false,
     shallow: bool = false,
+    /// Its kind stalks on land, and whether it does now.
+    stalks: bool = false,
+    stalking: bool = false,
+    /// The share of its height the eye loses on a stalk, before and after
+    /// the last step.
+    stoop: [2]f64 = @splat(0),
     drags: bool = false,
     roots: bool = false,
     fruit: bool = false,
@@ -55,7 +61,7 @@ pub const View = struct {
             .grip => if (v.drags) "Dragging" else "Holding on",
             .held => "Caught",
             .fish => "Fishing",
-            .none => if (v.calling) "Calling" else if (v.sunk) |deep| (if (v.hidden) "Hidden" else if (deep > 0.95) "Making waves" else if (v.low) (if (v.shallow) "Too shallow" else "Sinking") else "Swimming") else if (v.water) "Swimming" else if (v.blown) (if (v.aloft) "Tiring, glide or land" else "Out of breath") else if (v.weary) "Weary" else "",
+            .none => if (v.calling) "Calling" else if (v.sunk) |deep| (if (v.hidden) "Hidden" else if (deep > 0.95) "Making waves" else if (v.low) (if (v.shallow) "Too shallow" else "Sinking") else "Swimming") else if (v.water) "Swimming" else if (v.blown) (if (v.aloft) "Tiring, glide or land" else "Out of breath") else if (v.stalking) "Stalking" else if (v.weary) "Weary" else "",
         };
     }
 
@@ -63,7 +69,9 @@ pub const View = struct {
     /// use time already elapsed on the action, including mid-cycle reload.
     pub fn eye(v: View, base: geo.Vec, yaw: f64, first: bool, alpha: f64) geo.Vec {
         var advance: f64 = if (v.pig and first) v.length * 0.65 else 0;
-        var height = v.height;
+        // In third person the camera only follows it half the way down.
+        const stoop = std.math.lerp(v.stoop[0], v.stoop[1], alpha) * @as(f64, if (first) 1 else 0.5);
+        var height = v.height * (1 - stoop);
         if (first) switch (v.input.action) {
             .strike => {
                 const t = 1 - (v.input.remaining - alpha * clock.TICK) / v.bite_s;
@@ -130,6 +138,8 @@ pub fn current(s: *const Sim) ?View {
     const p = &b.plans[h.index];
     const d = b.kernel.dinoRow(h.index);
     const size = p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
+    // How low the head goes with the body (`motion.prowl`).
+    const bow = 0.15 + 0.35 * @import("../game/dinosaurs/stalking.zig").of(p.wild.kind).low;
     return .{
         .input = p.wild.manual,
         .height = @import("../game/wildlife/wild_water.zig").head(p, d),
@@ -143,8 +153,11 @@ pub fn current(s: *const Sim) ?View {
         .calling = calling(s),
         .water = lurker.ambusher(b, h.index) and lurker.inWater(d),
         .lurks = lurker.ambusher(b, h.index),
-        .low = b.ecology.submerge,
+        .low = b.ecology.crouched,
         .shallow = lurker.shallow(b, h.index),
+        .stalks = @import("../game/player/played_animal.zig").canStalk(s),
+        .stoop = .{ b.ecology.stoop[0] * bow, b.ecology.stoop[1] * bow },
+        .stalking = @import("park").animals.creeping(d),
         .sunk = if (lurker.ambusher(b, h.index) and lurker.inWater(d)) lurker.sunk(b, h.index) else null,
         .hidden = lurker.hidden(b, h.index),
         .drags = lurker.inWater(d),

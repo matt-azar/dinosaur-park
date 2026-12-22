@@ -69,7 +69,11 @@ pub fn prepare(s: *Simulation) void {
     b.ecology.storm = if (s.forecast) |f| f.stormy() else false;
     b.ecology.severe = if (s.forecast) |f| f.severe and f.stormy() else false;
     const played = @import("../player/played_animal.zig");
-    b.ecology.submerge = if (played.target(s)) |who| who == .dinosaur and played.input(s).stance == .crouch else false;
+    b.ecology.crouched = if (played.target(s)) |who| who == .dinosaur and played.input(s).stance == .crouch else false;
+    const low: f64 = if (played.creeping(s)) 1 else 0;
+    const now = b.ecology.stoop[1];
+    const step = clock.TICK * @as(f64, if (low > now) 2.2 else 6);
+    b.ecology.stoop = .{ now, now + (low - now) * step };
     @import("../survival/survival.zig").prepare(s);
 }
 

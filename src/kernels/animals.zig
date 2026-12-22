@@ -951,6 +951,11 @@ pub fn charging(d: *const Dino) bool {
     return d.has(sp.CARNIVORE) and bits(d.dflags) & DF.DF_CONTROLLED != 0 and d.speed > 0.5 * (d.walk + d.run);
 }
 
+/// Whether the player stalks with it. The AI's own stalks are a hunt's.
+pub fn creeping(d: *const Dino) bool {
+    return d.has(sp.STALKING) and bits(d.dflags) & DF.DF_CONTROLLED != 0;
+}
+
 /// The drawn height of a body lying dead at (x, z): over deep water it
 /// floats, `draft` meters of it under.
 pub fn afloatDead(x: f64, y: f64, z: f64, draft: f64) f64 {
@@ -1263,6 +1268,8 @@ pub const Animals = struct {
             DS.DS_HUNT => e |= sp.HUNTING | (f & (sp.STALKING | sp.AFTER_STOCK)),
             else => {},
         }
+        // One the player stalks with is after whatever is near.
+        if (creeping(d)) e |= sp.HUNTING | sp.STALKING | sp.AFTER_STOCK;
         const cx = g.cellOf(d.x);
         const cz = g.cellOf(d.z);
         if (g.inBounds(cx, cz) and g.m.isWater(cx, cz) and g.m.bridgeAt(cx, cz) == 0) e |= sp.IN_WATER;

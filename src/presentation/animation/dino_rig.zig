@@ -207,6 +207,8 @@ pub const Input = struct {
             .tail => .tail_swing,
             .rear, .tusk => .idle,
         };
+        // The player stalks with it. The AI's stalks are part of its hunt.
+        if (park.animals.creeping(d)) return .stalk;
         if (self.sniff and action == .idle) return .sniff;
         return switch (action) {
             .sleep, .doze, .bask, .wallow => .sleep,
@@ -289,6 +291,8 @@ pub const State = struct {
     /// World-space prop socket after slope, head and jaw animation.
     jaw: Vec = @splat(0),
     bank: f32 = 0,
+    /// How far it has gone into a stalk, 0 to 1 (`motion.prowl`).
+    prowl: f64 = 0,
     slope: Vec = @splat(0), // local grades across and ahead (X, Z), blend weight (Y)
     contacts: [4]Contact = @splat(.{}),
     /// The strike being drawn, its phase (0 to 1) and fade, and +1 when
@@ -841,6 +845,12 @@ pub const Rig = struct {
             swim = .init(depth, pace, in.swim_seconds orelse p.time, number, self.legs.len == 2, self.profile.aquatic);
         }
         if (action != .dead and swim.weight < 1) motion.articulate(self, &state.clock, &p, factor, weights);
+        // Down into it over about a second, and out of it at a bound.
+        const stalks = action == .stalk and (in.dino == null or in.dino.?.has(park.spatial.STALKING));
+        const pace: f64 = if (stalks) 2.2 else 6;
+        state.prowl += ((if (stalks) @as(f64, 1) else 0) - state.prowl) * @min(1, (dt + settle) * pace);
+        const prowl = state.prowl * (1 - swim.weight);
+        if (action != .dead) motion.prowl(self, &state.clock, &p, prowl, weights);
         if (swim.weight > 0) swim.apply(self, &state.clock, &p, weights);
         if (in.dino) |d| {
             // Shift the animal's weight over its folded legs. Roll the
@@ -894,6 +904,11 @@ pub const Rig = struct {
                 joints[id].rotation = math.slerp(joints[id].rotation, math.pitch(pitch), swim.weight);
             }
         }
+        if (prowl > 0.001 and self.legs.len == 2) for (self.tracks.arms) |arm| {
+            const id: usize = @intFromFloat(arm[0]);
+            const pitch = motion.fold(self) * prowl * p.awake * @as(f64, if (self.bones[id].parent == 0) 1 else -1.6);
+            joints[id].rotation = math.mul(joints[id].rotation, math.pitch(pitch));
+        };
         if (self.lie) |lie| if (self.legs.len == 2 and p.crouch > 0 and !carried) {
             // Fold the arms back along the ribs, clear of the ground.
             for (self.tracks.arms) |arm| {
@@ -951,6 +966,13 @@ pub const Rig = struct {
             goals[k][1] += @floatCast(reach.up * self.hip);
             goals[k][2] += @floatCast(reach.ahead * self.hip);
         }
+        if (prowl > 0.001) for (self.legs, 0..) |leg, k| {
+            const phase = @mod(state.clock.phase / tau + leg.offset, 1);
+            const by = motion.tread(self, phase, self.standing(p.running));
+            const amount = prowl * p.striding * p.awake * self.hip;
+            goals[k][2] += @floatCast(by[0] * amount);
+            goals[k][1] += @floatCast(by[1] * amount);
+        };
         for (0..self.legs.len) |k| {
             if (swim.weight > 0) self.paddle(swim, joints, k, &goals[k]);
             self.stepLeg(state, &p, joints, k, goals[k], extension[k], p.awake * (1 - swim.weight));
@@ -1371,7 +1393,8 @@ pub const Rig = struct {
                     pivot_lift = @floatCast(height * 0.085 * strength * wave * wave * hold);
                     rotations[k] = math.mul(math.euler(@splat(0), twist * hold * fade), rotations[k]);
                 }
-                var planted = geo.local(pos, yaw + twist, geo.mul(.{ leg.rest[0] + offset, 0, leg.rest[2] }, size));
+                const ahead: f32 = if (state.prowl > 0.001) @floatCast(state.prowl * self.hip * motion.caught(self, phase, duty)) else 0;
+                var planted = geo.local(pos, yaw + twist, geo.mul(.{ leg.rest[0] + offset, 0, leg.rest[2] + ahead }, size));
                 if (project > 0) planted = geo.sub(planted, geo.mul(measured, project * geo.dot(geo.sub(planted, pos), measured)));
                 goal[0] += hold * (planted[0] - goal[0]);
                 goal[2] += hold * (planted[2] - goal[2]);

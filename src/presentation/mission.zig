@@ -126,21 +126,29 @@ pub const Controls = struct {
     }
 };
 
-/// Sinks a played Deinosuchus out of sight, or brings it up. The key writes
-/// the role's stance as the mouse writes its look, and every steering
-/// command carries it on.
-pub fn sink(s: *Simulation, ui: *Ui) void {
+/// Lies low, or stands up again: a Deinosuchus sinks out of sight and the
+/// other hunters stalk. The key writes the role's stance as the mouse writes
+/// its look, and every steering command carries it on.
+pub fn lieLow(s: *Simulation, ui: *Ui) void {
     const v = animal.current(s) orelse return;
-    if (!v.lurks) return;
+    if (!v.lurks and !v.stalks) return;
     const view = played.inputOf(s);
     if (view.stance == .crouch) {
         view.stance = .stand;
         return;
     }
     view.stance = .crouch;
-    if (v.sunk != null) return;
+    if (v.stalks or v.sunk != null) return;
     ui.message("Swim into deep water to sink");
     ui.remaining = 1.6;
+}
+
+/// The walk or run key ends a stalk at a run, as it stands the owner up.
+pub fn standToRun(s: *Simulation) bool {
+    const view = played.inputOf(s);
+    if (view.stance != .crouch or !played.canStalk(s)) return false;
+    view.stance = .stand;
+    return true;
 }
 
 /// A mission keeps its own commands. A park or reserve takeover sends the
