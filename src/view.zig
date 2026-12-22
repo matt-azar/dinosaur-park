@@ -1,4 +1,5 @@
 //! SDL3 GPU client for the same standalone world used by the park CLI.
+const fast_forward = @import("presentation/fast_forward.zig");
 const played = @import("game/player/played_animal.zig");
 const std = @import("std");
 const park = @import("park");
@@ -305,6 +306,8 @@ pub const Scene = struct {
     /// The loading screen still covers a park that is open: the Godot
     /// frontend compiles its shaders behind it (src/godot.zig `settle`).
     cover: ?f32 = null,
+    /// Days of a reserve running undrawn (presentation/fast_forward.zig).
+    skip: ?fast_forward.Run = null,
     capture: ?Shot = null,
     editor: Editor = .{},
     tools: ?Tools = null,
@@ -702,6 +705,7 @@ pub const Scene = struct {
         files.settle(self);
         self.audio.leavePark();
         files.close(self);
+        self.skip = null;
         self.walk = .{};
         if (self.window) |window| _ = sdl.SDL_SetWindowRelativeMouseMode(window, false);
         self.session.deinit();
@@ -940,6 +944,7 @@ pub const Scene = struct {
     }
 
     pub fn draw(self: *Scene, actors: bool) !void {
+        if (self.skip != null) return fast_forward.draw(self);
         self.observe();
         self.updateAwards();
         if (self.ui.modal(self.world)) self.overlay = true;
@@ -2055,6 +2060,8 @@ pub const Scene = struct {
                 };
                 switch (result) {
                     .none => {},
+                    .fast_forward => |days| fast_forward.start(self, days) catch |err| ui.message(if (fast_forward.blocked(w)) |why| why else @errorName(err)),
+                    .stop => try fast_forward.finish(self),
                     .command => |cmd| w.submit(.{ .wildlife = cmd }) catch |err| ui.message(if (err == error.AnimalLimit) "The island is full." else @errorName(err)),
                     .follow => |index| return self.activate(.{ .animal = index }),
                     .stock => |number| {
@@ -3224,6 +3231,28 @@ pub const Scene = struct {
         self.cursor = null;
     }
 
+    /// While days run undrawn there is only Stop, by click, tap or Escape,
+    /// and closing the window.
+    fn skipEvent(self: *Scene, window: *sdl.SDL_Window, ev: *const sdl.SDL_Event) !bool {
+        switch (ev.type) {
+            sdl.SDL_EVENT_QUIT, sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
+            sdl.SDL_EVENT_KEY_DOWN => if (ev.key.key == sdl.SDLK_ESCAPE and !ev.key.repeat) try fast_forward.finish(self),
+            sdl.SDL_EVENT_MOUSE_MOTION => self.point(window, ev.motion.x, ev.motion.y),
+            sdl.SDL_EVENT_MOUSE_BUTTON_DOWN => {
+                self.point(window, ev.button.x, ev.button.y);
+                self.ui.pressed = if (self.underMouse()) |hit| hit.action else null;
+            },
+            sdl.SDL_EVENT_MOUSE_BUTTON_UP => {
+                self.point(window, ev.button.x, ev.button.y);
+                defer self.ui.pressed = null;
+                const hit = self.underMouse() orelse return true;
+                if (self.ui.pressed != null and std.meta.eql(self.ui.pressed.?, hit.action)) return self.activate(hit.action);
+            },
+            else => {},
+        }
+        return true;
+    }
+
     pub fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
         const ui = &self.ui;
         ui.remaining -= seconds;
@@ -3248,6 +3277,10 @@ pub const Scene = struct {
         }
         var ev: sdl.SDL_Event = undefined;
         while (self.lobby.pending == null and self.nextEvent(&ev)) {
+            if (self.skip != null) {
+                if (!try self.skipEvent(window, &ev)) return false;
+                continue;
+            }
             // SDL 3.2 on the software renderer reports raw contacts only.
             if (@hasDecl(sdl, "SDL_EVENT_PINCH_UPDATE") and ev.type == sdl.SDL_EVENT_PINCH_UPDATE) {
                 if (self.touch.count == 0 and self.parkGesture()) self.pinch(ev.pinch.scale);
@@ -3468,6 +3501,7 @@ pub const Scene = struct {
                 else => {},
             }
         }
+        if (self.skip != null) return true;
         if (self.active and self.world.story.gun.armed) {
             const buttons = sdl.SDL_GetMouseState(null, null) | if (self.bot) |*bot| bot.buttons else @as(u32, 0);
             const held_fire = !self.freePointer() and !self.just_loaded and sdl.SDL_GetWindowRelativeMouseMode(window) and buttons & sdl.SDL_BUTTON_LMASK != 0;
@@ -3545,6 +3579,12 @@ pub const Scene = struct {
     /// Shared by the desktop loop and the browser frame callback. Reset
     /// the host clock after a load to skip time spent rebuilding the scene.
     pub fn advance(self: *Scene, dt: f32, elapsed: u64, mode: Mode, frames: usize) !bool {
+        if (self.skip != null) {
+            try fast_forward.advance(self);
+            // The host's clock and frame rate start again after it.
+            self.drive_clock = .{};
+            return true;
+        }
         files.poll(self);
         self.storm.advance(dt);
         if (self.active and !self.world.time.paused and self.ui.settings.effects) self.flock_time += dt;

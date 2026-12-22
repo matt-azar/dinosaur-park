@@ -386,7 +386,7 @@ fn stillStage(aspect: f32) gpu.Camera {
     return view;
 }
 
-fn submit(scene: anytype, cam: ?gpu.Camera) !void {
+pub fn submit(scene: anytype, cam: ?gpu.Camera) !void {
     const aspect = @as(f32, @floatFromInt(scene.width)) / @as(f32, @floatFromInt(scene.height));
     const prior = scene.renderer.models;
     defer scene.renderer.models = prior;
@@ -402,6 +402,17 @@ pub fn loading(scene: anytype, progress: f32, comptime message: Text) !void {
 pub fn loadingAt(scene: anytype, now: u64, progress: f32, message: Text) !void {
     try loadingInterface(scene, now, progress, message);
     try submit(scene, null);
+}
+
+/// The loading screen over a reserve whose days run undrawn, with a way out
+/// (src/presentation/fast_forward.zig). The caller submits it.
+pub fn fastForward(scene: anytype, now: u64, progress: f32, message: Text) !void {
+    try loadingInterface(scene, now, progress, message);
+    const ui = &scene.ui;
+    const w = @as(f32, @floatFromInt(scene.width)) / ui.scale;
+    const h = @as(f32, @floatFromInt(scene.height)) / ui.scale;
+    const c = hud.Canvas{ .ui = ui, .mesh = &scene.mesh, .width = w, .height = h };
+    try c.button(w * 0.5 - 60, h * 0.725, 120, 34, "Stop here", .{ .reserve = .stop }, false);
 }
 
 /// The loading screen interface without renderer submission (used by headless tests).

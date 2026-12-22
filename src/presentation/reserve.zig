@@ -8,6 +8,7 @@ const hud = @import("../ui/hud/hud.zig");
 const dev = @import("../ui/management/development.zig");
 const prefs = @import("../ui/management/preferences.zig");
 const wildlife = @import("../game/wildlife/wildlife.zig");
+const fast_forward = @import("fast_forward.zig");
 const Simulation = @import("../game/simulation/simulation.zig").Simulation;
 const Text = []const u8;
 pub const Creature = union(enum) {
@@ -63,6 +64,8 @@ pub const Ui = struct {
     shown: [262]bool = [_]bool{ true, true } ++ @as([260]bool, @splat(false)),
     cursor: [258]u32 = @splat(0),
     reset_scroll: bool = false,
+    /// How many days Fast forward runs.
+    days: u8 = 1,
 };
 pub const Action = union(enum) {
     tab: Tab,
@@ -72,8 +75,12 @@ pub const Action = union(enum) {
     place: Creature,
     stock,
     full,
+    /// Add to or take from the days to fast forward.
+    days: i8,
+    fast_forward,
+    stop,
 };
-pub const Effect = union(enum) { none, follow: usize, stock: u32, place: Creature, command: wildlife.Action };
+pub const Effect = union(enum) { none, follow: usize, stock: u32, place: Creature, command: wildlife.Action, fast_forward: u8, stop };
 
 pub fn click(ui: *Ui, s: *const Simulation, action: Action) !Effect {
     if (!s.isReserve() or s.catalog == null or s.population == null) return error.ReserveRequired;
@@ -87,6 +94,9 @@ pub fn click(ui: *Ui, s: *const Simulation, action: Action) !Effect {
             if (idx >= ui.shown.len) return error.UnknownSpecies;
             ui.shown[idx] = !ui.shown[idx];
         },
+        .days => |by| ui.days = @intCast(std.math.clamp(@as(i16, ui.days) + by, 1, fast_forward.most_days)),
+        .fast_forward => return .{ .fast_forward = ui.days },
+        .stop => return .stop,
         .full => return .{ .command = .{ .stock_island = @import("content").rules.ceiling } },
         .stock => return .{ .command = .{ .stock_island = 0 } },
         .place => |creature| {
@@ -174,8 +184,30 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
             try c.control(tabs[1], "Ecosystem", .{ .reserve = .{ .tab = .ecosystem } }, !animal);
         }
         body.y += 42;
+        if (s.progress.mode == .reserve) try skipRow(&body, s);
         if (animal) try animals(&body, s, &summary, notes) else try chart(&body, s);
     }
+}
+
+/// The days to run undrawn, one or ten at a time, and the button that does.
+fn skipRow(body: *Body, s: *const Simulation) !void {
+    defer body.y += 42;
+    if (!body.visible(body.y, 34)) return;
+    const c = body.c.?;
+    const days = c.ui.reserve.days;
+    var cols: [6]Rect = undefined;
+    const left = body.w - 4 * 38 - 5 * 4;
+    const amount = @min(76, left * 0.4);
+    clay.row(.{ .x = body.x, .y = body.y, .w = body.w, .h = 30 }, 4, &.{ 38, 38, amount, 38, 38, @min(124, left - amount) }, &cols);
+    for ([_]usize{ 0, 1, 3, 4 }, [_]i8{ -10, -1, 1, 10 }, [_]Text{ "-10", "-1", "+1", "+10" }) |i, by, label| {
+        try c.control(cols[i], label, .{ .reserve = .{ .days = by } }, false);
+    }
+    var buf: [16]u8 = undefined;
+    try c.centered(cols[2].x, cols[2].y + 9, cols[2].w, try print(&buf, "{d} {s}", .{ days, if (days == 1) "day" else "days" }), 12, dev.ink);
+    const r = cols[5];
+    if (fast_forward.blocked(s)) |why| return dev.disabled(c, r.x, r.y, r.w, "Fast forward", why);
+    try c.control(r, "Fast forward", .{ .reserve = .fast_forward }, false);
+    if (r.contains(c.ui.mouse[0], c.ui.mouse[1])) dev.hint(c, "Run these days without drawing them. The park autosaves first, if autosave is on.");
 }
 
 fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, notes: reserve.Notables) !void {
@@ -472,4 +504,5 @@ fn chart(body: *Body, s: *const Simulation) !void {
 
 test {
     _ = @import("../ui/management/reserve_parity_test.zig");
+    _ = @import("../ui/management/fast_forward_test.zig");
 }
