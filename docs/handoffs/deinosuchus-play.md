@@ -71,6 +71,12 @@ After, same seeds and days, on dev with items 215, 216 and 219 in:
 - First kill of the hide-and-lunge script: median 225 s from the start, travel to the first bank included, 92 to 632 s. More than half of its waits passed 3 minutes with no chance, because it picks a bank by the animals near it at one moment and never reads the herd.
 - Prey without a player: Edmontosaurus -16%, livestock -5%, Stegosaurus -7%, Triceratops -1%, Thescelosaurus +3%. All within the 25% limit. Part of that comes from the other items. Kills by the AI's Deinosuchus went from 35 to 41.
 
+Again on `de03f8c9`, with item-225's stamina and sprint in (prey sprint when they flee), same seeds and script, nothing tuned:
+
+- Careless alive: 1 of 12. Hide-and-lunge alive: 12 of 12, with 29 kills from 32 lunges.
+- First kill: median 310 s, 63 to 453 s (was 225 s). Most waits still passed 3 minutes with no chance.
+- Prey and hunters without a player moved by 11% at most against the run above. Kills by the AI's Deinosuchus went from 41 to 54.
+
 An independent review of `b375fe3e` proved four bugs, all fixed in `85d16b98` with tests: a goat dying of thirst in the jaws broke saving, a played lunge missed prey standing in the water, two hunters could hold one animal, and a lunge right after a load could aim differently. The figures above are from after the fixes.
 
 ## Choices made (not confirmed by Matt)
@@ -100,4 +106,3 @@ The main risk is that harder is not more fun. Every death needs a clue the playe
 - Matt plays it for 15 minutes and gives his verdict. Nothing for another species before that.
 - Then Thescelosaurus with its herd, then Deinonychus with its pack. For those: old thresholds and figures, such as animals hunting or drinking only below 50%, may change where that serves Matt's intent (his note above). Record what changed and compare before and after on the same seeds.
 - Not seen on a GPU.
-- Once item-225 (stamina apart from rest, sprinting dinosaurs) is on dev, run the 12-reserve script again (project files `animal-survival/probe_play_lurk.zig`): prey that sprints away can move the figures.
