@@ -3,14 +3,12 @@
   "goal": "Pick a number of days in the Reserve window and run them undrawn, with progress and Stop",
   "accept": "The reserve after N skipped days is byte-identical to N played days, and the wait is seconds for a normal reserve",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/reserve-fast-forward.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-ff",
-  "paths": [
-    "docs/handoffs/reserve-fast-forward.md",
-    "src/presentation/fast_forward.zig",
-    "src/ui/management/fast_forward_test.zig"
-  ]
+  "next": "Matt's try in the game",
+  "checkpoint": {
+    "revision": "ea3a34970286939e903d07d4586c7a5f3164db90",
+    "checks": "tests/run_all.sh -q ENGINE PASS, test-uidiff diff=0, skipped and played checkpoints identical, looked at in Godot (software rendering)"
+  }
 }
