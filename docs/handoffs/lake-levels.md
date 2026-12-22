@@ -37,7 +37,7 @@ Headless on a cloud machine, dev b7b80077 against the same with this change. 24 
 - In the earlier runs one island lost 36 animals to thirst in a day. A pond dried and the way to the next lake ran past carnivores. This can happen again.
 - One step on a Huge island takes 33 ms (44 ms before the sea was kept), at most once per 15 seconds. It is about a ninth of the cells on a 256-cell island. Not measured on `dellpc`.
 
-Later the same day new islands got [more ponds](../concepts/islands.md#ponds-and-small-lakes). The same 24 seeds with them: 269 died of thirst, 252 starved, 3,856 killed, 6,655 born, 3,396 herbivores, 1,625 carnivores and 291 goats and pigs left.
+Later the same day new islands got dug ponds, soon replaced by [slightly more natural ones](../concepts/islands.md#ponds-and-small-lakes). Current figures for thirst are there. The totals above are from the generator before both.
 
 ## Choices made
 
