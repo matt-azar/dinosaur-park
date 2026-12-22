@@ -10,7 +10,8 @@ import sys
 import shlex
 import tempfile
 
-from records import LIVE, NEEDS, RISKS, activity, encode, filename, git, read, require, state, validate
+from records import (CLAIM_FILES, CLAIM_HOURS, LIVE, NEEDS, RISKS, activity, encode, filename, git, lapse, read,
+                     require, silent, state, validate)
 
 
 def clone_id(repo):
@@ -90,18 +91,59 @@ def check_scope(repo, paths, sha):
     require(not changed, "the claimed files changed after verification, recheck the new revision")
 
 
+def check_breadth(repo, paths):
+    # A claim over a whole tree shuts everyone else out of it.
+    files = set(git(repo, "--literal-pathspecs", "ls-files", "-z", "--", *paths).decode().split("\0")) - {""}
+    count = sum(not f.startswith("assets/") for f in files)
+    require(count <= CLAIM_FILES, f"this claim covers {count} files, the limit is {CLAIM_FILES}. "
+            "Name the files or folders you will change")
+
+
+def sweep(repo, tasks, args):
+    """Release every claim whose owner went silent. Returns the released items.
+
+    Only assignment records change, never code or another clone. The caller's
+    own claims stay, and so does a record that differs from origin/dev.
+    """
+    try:
+        git(repo, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "origin",
+            "+refs/heads/dev:refs/remotes/origin/dev")
+        shared = read(repo, "origin/dev")
+        items = [item for item in silent(repo, "origin/dev", shared)
+                 if shared[item] == tasks.get(item) and shared[item]["owner"] != getattr(args, "owner", None)
+                 and (repo / filename(item)).read_bytes() == git(repo, "show", ":" + filename(item))]
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"Lapsed claims not checked, origin/dev is unreadable: {error}", file=sys.stderr)
+        return []
+    for item in items:
+        print(f"Released {item}: {tasks[item]['owner']} shows no work on dev for {CLAIM_HOURS} hours")
+        lapse(tasks[item])
+    return items
+
+
+def save(repo, item, record):
+    path = filename(item)
+    dest = repo / path
+    require(dest.resolve() == repo.resolve() / path, "assignment path must not be a symlink")
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as temp:
+        temp.write(encode(record))
+    os.chmod(temp.name, 0o644)
+    os.replace(temp.name, dest)
+    git(repo, "add", "--", path)
+
+
 def parser():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--repo", default=Path(__file__).resolve().parents[2], type=Path)
     commands = cli.add_subparsers(dest="command", required=True)
     for name in ("list", "active", "show", "recover", "brief", "new", "claim", "scope", "progress",
-                 "review", "finish", "pause", "reopen"):
+                 "review", "finish", "pause", "reopen", "sweep"):
         p = commands.add_parser(name)
         if name == "list":
             p.add_argument("--all", action="store_true")
         if name in ("list", "active", "show"):
             p.add_argument("--rev", help="Git revision to read instead of the staged index")
-        if name not in ("list", "active", "new"):
+        if name not in ("list", "active", "new", "sweep"):
             p.add_argument("item")
         if name == "new":
             p.add_argument("--id", dest="item", help="default is the next item number")
@@ -175,6 +217,9 @@ def edit(tasks, args):
         for key in ("after", "review", "completed_by"):
             r.pop(key, None)
     elif command != "new":
+        require(r["state"] in LIVE or not r.get("next", "").startswith(f"Claim by {args.owner} lapsed."),
+                f"your claim on {item} lapsed after {CLAIM_HOURS} hours without a commit. "
+                f"Run reopen {item} --next ..., then claim {item} again")
         require(r["state"] == "claimed" and r["owner"] == args.owner,
                 f"{item} is not claimed by {args.owner}")
         if r["mode"] == "watcher":
@@ -206,6 +251,8 @@ def edit(tasks, args):
                 r.pop("review", None)
                 if args.after:
                     r["after"] = args.after
+    if getattr(args, "path", None):
+        check_breadth(repo, r["paths"])
     if getattr(args, "risk", None):
         r["risk"] = args.risk
     validate(tasks)
@@ -227,20 +274,22 @@ def main():
             return review_brief(repo, args.item, tasks[args.item], args.revision)
         print(json.dumps(tasks[args.item], ensure_ascii=False, indent=2))
         return
+    released = sweep(repo, tasks, args)
+    if args.command == "sweep":
+        validate(tasks)
+        for item in released:
+            save(repo, item, tasks[item])
+        print("Commit and push the staged records on dev." if released else "No claim has lapsed.")
+        return
     item = edit(tasks, args)
     path = filename(item)
-    dest = repo / path
-    require(dest.resolve() == repo.resolve() / path, "assignment path must not be a symlink")
     if args.command == "new":
-        require(not dest.exists(), f"{path} already exists")
+        require(not (repo / path).exists(), f"{path} already exists")
     else:
-        require(dest.read_bytes() == git(repo, "show", ":" + path),
+        require((repo / path).read_bytes() == git(repo, "show", ":" + path),
                 f"unstaged changes to {path}, stage or reconcile first")
-    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as temp:
-        temp.write(encode(tasks[item]))
-    os.chmod(temp.name, 0o644)
-    os.replace(temp.name, dest)
-    git(repo, "add", "--", path)
+    for changed in dict.fromkeys([*released, item]):
+        save(repo, changed, tasks[changed])
     print(f"Staged {path} · {tasks[item]['state']}. Check, commit and push on dev.")
     if args.command == "finish" and not args.keep_cache:
         prune_caches()

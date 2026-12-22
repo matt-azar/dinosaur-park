@@ -35,7 +35,7 @@ tools/agents/work.py new --title "Short title" --rank 20 \
 
 Existing open item: `tools/agents/work.py claim item-123 --owner "$agent" --path ...`. Widen later with `scope item-123 --owner "$agent" --path ...`, and release finished paths with `scope --drop PATH`.
 
-- One `--path` per file or directory, as narrow as covers the result. Include files a subagent will write.
+- One `--path` per file or directory, as narrow as covers the result. A claim over 60 files (outside `assets/`) is refused. Include files a subagent will write.
 - Add `--risk simulation|saves|architecture|graphics` when the work is consequential in that way. It makes an independent review mandatory before `finish`.
 - The handoff defaults to `docs/handoffs/<id>.md`. Pass `--handoff` at creation for a topic name.
 
@@ -75,7 +75,7 @@ Self-review is rejected. Review and `finish` must name the same verified commit.
 
 ## 5. Before stopping
 
-Never leave a claim open on work you have stopped.
+Never leave a claim open on work you have stopped. A claim [lapses](../../../docs/handoffs/assignments.md#lapsed-claims) after six hours without a commit, and the next `work.py` change by anyone releases it. Commit the released records with yours.
 
 - **Done:** set the handoff to `Status: done`, commit everything in the claimed paths (untracked files block completion), then
   `tools/agents/work.py finish item-123 --owner "$agent" --revision HEAD --checks "..."`, commit the record and push. A finished handoff is later folded into the area's `docs/` note and deleted (see "Folding one in" in the handoffs README).

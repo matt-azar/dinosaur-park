@@ -1,8 +1,10 @@
 """Exercise the actual CLI against temporary repositories, never a real agent."""
 import json
 from pathlib import Path
+import os
 import subprocess
 import tempfile
+import time
 import unittest
 
 from records import ROOT, encode, filename, read, state, validate
@@ -158,6 +160,69 @@ class AssignmentTests(unittest.TestCase):
         self.path.write_text('{"owner":"a","owner":"b"}')
         self.git("add", ".")
         self.assertIn("duplicate field", self.work("list", fail=True))
+
+    def backdated(self, hours, message):
+        when = f"@{int(time.time() - hours * 3600)} +0000"
+        subprocess.check_call(["git", "commit", "-q", "--allow-empty", "-m", message], cwd=self.repo,
+                              env=dict(os.environ, GIT_COMMITTER_DATE=when))
+
+    def silent_claim(self):
+        self.path.write_bytes(encode(task(state="claimed", mode="manual", owner="Gone@cloud",
+                                          paths=["src/game/"], next="Measure it")))
+        self.git("add", ".")
+        # Rewrite the fixture commit too, or its fresh date counts as work.
+        when = f"@{int(time.time() - 7 * 3600)} +0000"
+        subprocess.check_call(["git", "commit", "-q", "--amend", "-m", "Fixture"], cwd=self.repo,
+                              env=dict(os.environ, GIT_COMMITTER_DATE=when))
+
+    def test_lapsed_claim_gives_way_to_a_new_one(self):
+        self.silent_claim()
+        (self.repo / "unfinished").write_text("private work")
+        output = self.work("new", "--title", "next", "--goal", "g", "--accept", "a",
+                           "--owner", OWNER, "--path", "src/game/owner.zig")
+        self.assertIn("Released item-1", output)
+        records = read(self.repo)
+        self.assertEqual(records["item-1"]["state"], "waiting")
+        self.assertEqual(records["item-1"]["next"], "Claim by Gone@cloud lapsed. Measure it")
+        self.assertEqual(records["item-2"]["owner"], OWNER)
+        self.assertEqual((self.repo / "unfinished").read_text(), "private work")
+        self.assertEqual(sorted(self.git("diff", "--cached", "--name-only").split()),
+                         [filename("item-1"), filename("item-2")])
+        late = self.work("progress", "item-1", "--owner", "Gone@cloud", "--checks", "x", "--next", "y", fail=True)
+        self.assertIn("lapsed after", late)
+
+    def test_signs_of_work_keep_a_claim(self):
+        for message in ("item-1: a stage", "Unrelated\n\nAgent: Gone@cloud"):
+            with self.subTest(message=message):
+                self.silent_claim()
+                self.backdated(1, message)
+                self.assertIn("No claim has lapsed", self.work("sweep"))
+                self.git("reset", "-q", "--hard", "HEAD^")
+        self.backdated(1, "item-11: someone else")
+        self.assertIn("Released item-1", self.work("sweep"))
+
+    def test_returning_owner_keeps_an_unreleased_claim(self):
+        self.silent_claim()
+        self.work("progress", "item-1", "--owner", "Gone@cloud", "--checks", "x", "--next", "y")
+        self.assertEqual(read(self.repo)["item-1"]["owner"], "Gone@cloud")
+
+    def test_unreachable_origin_releases_nothing(self):
+        self.silent_claim()
+        self.git("remote", "set-url", "origin", "/nonexistent")
+        self.assertIn("No claim has lapsed", self.work("sweep"))
+        self.assertEqual(read(self.repo)["item-1"]["state"], "claimed")
+
+    def test_claim_cannot_cover_a_whole_tree(self):
+        for folder, count in (("src/game", 61), ("assets/speech", 61), ("src/ui", 5)):
+            (self.repo / folder).mkdir(parents=True)
+            for n in range(count):
+                (self.repo / folder / f"{n}.zig").write_text("")
+        self.git("add", "src", "assets")
+        self.git("commit", "-qm", "Tree")
+        self.assertIn("covers 61 files", self.operate("claim", "--path", "src/game", fail=True))
+        self.assertIn("covers 66 files", self.operate("claim", "--path", "src", fail=True))
+        self.operate("claim", "--path", "src/ui/", "--path", "assets/speech/")
+        self.assertIn("covers 66 files", self.operate("scope", "--path", "src/game/", fail=True))
 
     def test_adopt_exact_watcher(self):
         run = dict(clone=clone_id(self.repo), token="example1234", base=self.git("rev-parse", "HEAD").strip())

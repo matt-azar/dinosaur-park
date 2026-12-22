@@ -10,9 +10,11 @@ run_suite() {
 case "${1:-}" in
     '') run_suite ;;
     -q|--quiet)
-        log=$(mktemp)
-        trap 'rm -f "$log"' EXIT
+        # Keep the log unless the suite passes, so a stopped run can still be read.
+        log=$(mktemp "${TMPDIR:-/tmp}/dinopark-suite.XXXXXX")
+        echo "Full log: $log" >&2
         bash tests/run_all.sh >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
-        tail -1 "$log" ;;
+        tail -1 "$log"
+        rm -f "$log" ;;
     *) echo "Usage: tests/run_all.sh [-q]" >&2; exit 2 ;;
 esac

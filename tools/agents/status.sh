@@ -180,6 +180,8 @@ def shared(lines, live):
     for name in owners:
         if name not in recent or recent[name][0] >= 7200:
             warnings.append(f"{name} has no signed commit on dev in 2h")
+    for item in records.silent(args.repo, rev, tasks, now):
+        warnings.append(f"{item} has lapsed. The next work.py change releases it")
     lines.extend("  WARNING  " + w for w in warnings)
     lines.append("AGENTS   latest commit in 24h")
     for name, (age, sha, subject) in recent.items():

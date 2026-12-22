@@ -1,5 +1,6 @@
 """Dinosaur Park assignments. Read a single Git tree or the staged index."""
 import json
+import time
 from pathlib import PurePosixPath
 import re
 import subprocess
@@ -11,6 +12,10 @@ REV = r"[0-9a-f]{40}"
 RISKS = ("simulation", "saves", "architecture", "graphics")
 NEEDS = ("gpu", "fal", "dellpc", "mjapc")
 LIVE = ("claimed", "reserved")
+# A claim lapses this long after its owner's last sign of work on dev.
+CLAIM_HOURS = 6
+# The most tracked files one claim may cover. Generated assets do not count.
+CLAIM_FILES = 60
 FIELDS = {
     "title", "goal", "accept", "rank", "state", "needs", "suits", "handoff",
     "owner", "mode", "paths", "run", "risk", "review", "checkpoint", "next",
@@ -179,6 +184,39 @@ def validate(tasks):
             require(item in tasks, f"unknown dependency {item}")
             require(item not in seen, f"dependency cycle at {item}")
             seen.add(item)
+
+
+def silent(repo, rev, tasks, now=None):
+    """Live items whose owner shows no work at rev for CLAIM_HOURS.
+
+    Work is a commit that names the item in its subject, is signed by the owner,
+    or touches the record or its handoff. A shallow clone can only make work
+    look more recent, so it never ends a claim early.
+    """
+    live = {item: r for item, r in tasks.items() if r["state"] in LIVE}
+    if not live:
+        return []
+    cutoff = int((time.time() if now is None else now) - CLAIM_HOURS * 3600)
+    log = git(repo, "log", f"--since=@{cutoff}", "--format=%s%x00%B%x00", rev).decode(errors="replace").split("\0")
+    named, signed = set(), set()
+    for subject, body in zip(log[::2], log[1::2]):
+        named.update(re.findall(ID, subject))
+        signed.update(name.strip() for name in re.findall(r"^Agent:[ \t]*(.+)$", body, re.M))
+    return [item for item, r in live.items()
+            if item not in named and r["owner"] not in signed
+            and not git(repo, "log", "-1", f"--since=@{cutoff}", "--format=%h", rev, "--", filename(item), r["handoff"])]
+
+
+def lapse(r):
+    """End a claim. The text has no date, so two agents releasing it at once agree."""
+    owner = r.pop("owner")
+    if r["state"] == "reserved":
+        r["state"] = "open"
+    else:
+        r["state"] = "waiting"
+        r["next"] = f"Claim by {owner} lapsed. " + r.get("next", "Read Left in the handoff.")
+    for key in ("mode", "paths", "run"):
+        r.pop(key, None)
 
 
 def state(tasks, item):

@@ -79,7 +79,15 @@ tools/agents/work.py recover item-123
 
 Use `pause --state open` for work anyone can continue, `waiting` for a prerequisite or `blocked` when someone must intervene. Explain the next action. A wait without `--after` requires `reopen <id> --next "reason"` once cleared. Keep the handoff open and push the pause.
 
-Recovery shows the cached remote record, handoff path, scope, verified checkpoint, unpushed commits, local changes and recent shared work. It never resets, stashes, launches or transfers ownership. A returning parent may resume its own claim after confirming the original session stopped. A replacement first confirms the old session stopped, preserves unfinished work and records a pause for the old owner before claiming as itself. Two hours without a signed commit warrants investigation. A missing watcher PID says nothing about a manual session. Keep unreachable owners’ work intact.
+Recovery shows the cached remote record, handoff path, scope, verified checkpoint, unpushed commits, local changes and recent shared work. It never resets, stashes, launches or transfers ownership. A returning parent may resume its own claim after confirming the original session stopped. A replacement first confirms the old session stopped, preserves unfinished work and records a pause for the old owner before claiming as itself. Two hours without a signed commit warrants investigation. After six hours the claim lapses on its own (see below). A missing watcher PID says nothing about a manual session. Keep unreachable owners’ work intact.
+
+### Lapsed claims
+
+A claim ends by itself after six hours without a sign of its owner on `dev`: a commit that names the item in its subject, a commit signed by the owner, or a change to the record or its handoff. Every `work.py` command that changes a record fetches `origin/dev` first and releases all lapsed claims in the same staged change, so commit them with yours. `work.py sweep` does only that. No timer or watcher is involved. A dead claim can therefore never refuse a new one.
+
+Releasing touches the record alone. It never changes code, a branch or anyone's clone, and unpushed work stays where it is. The item becomes `waiting` with its next action kept. To return to it, run `reopen <id> --next "..."` and then `claim`. For long work push a stage or a `progress` record at least every few hours. If the work only waits for Matt's look, `pause` it instead of holding the claim.
+
+One claim may cover at most 60 tracked files, not counting `assets/`. Name the folder you will change, such as `src/game/research/`, not `src/game/`. Split a wider change into stages, or land its small edits under rule 13.
 
 ## Unattended runs
 
