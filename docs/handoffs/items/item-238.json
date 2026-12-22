@@ -1,0 +1,20 @@
+{
+  "title": "Speed up tests and share one balance run",
+  "goal": "Run the headless suite's independent parts side by side, pick checks from changed files, and share one reserve balance command with stored before results",
+  "accept": "The suite checks everything it did, faster. One command runs the checks for changed files. Balance runs compare paired seeds and print the chance spread",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/fast-checks.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-tests",
+  "paths": [
+    "tests/run_all.sh",
+    "tests/engine.sh",
+    "tests/changed.py",
+    "tools/balance/",
+    ".claude/skills/park-verify/",
+    "docs/testing-flags.md"
+  ],
+  "risk": "architecture"
+}
