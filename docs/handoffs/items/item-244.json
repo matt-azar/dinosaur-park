@@ -3,19 +3,18 @@
   "goal": "A lake step on a Huge reserve no longer pauses for the redraw",
   "accept": "Longest frame around a step on dellpc about 50 ms, from about 100, and water, ground and minimap equal a full rebuild",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/lake-step.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-stalls",
-  "paths": [
-    "src/presentation/lake_step.zig",
-    "src/presentation/terrain.zig",
-    "src/godot/gpu.zig",
-    "src/godot.zig",
-    "docs/perf/godot.md",
-    "docs/handoffs/lake-step.md",
-    "docs/handoffs/audit-stalls.md"
-  ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "review": {
+    "by": "independent-reviewer",
+    "summary": "Code read twice. Fences standing in a lake kept the old level: fixed and rechecked at 21b5ab18, nothing blocks. Only the handoff changed since.",
+    "revision": "d43ccc69a71cf52e53d797233238839598f82339"
+  },
+  "checkpoint": {
+    "revision": "d43ccc69a71cf52e53d797233238839598f82339",
+    "checks": "changed.py, run_all.sh -q, cold rebuild comparison on Huge. dellpc: longest frame 101-108 to 49-59 ms (trial, before the fence key)"
+  },
+  "completed_by": "Claude@cloud-stalls"
 }
