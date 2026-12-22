@@ -1,6 +1,6 @@
 # Stamina apart from Rest, and a sprint (item-225)
 
-Status: open
+Status: done
 
 Matt (2026-12-22): "It makes no sense to combine rest with energy in this way. There needs to be a second meter, like stamina or something." Then: "There should be a normal run speed (keep it the same as it is now) and a sprint which uses stamina, which is faster than the current running speed. Sprinting should be activated by holding shift."
 
@@ -16,7 +16,8 @@ It builds on [item-215](dinosaur-rest.md) and replaces what that note says about
 
 ## Measured
 
-- Reserve, 256-cell islands, 30 days, 6 paired seeds, before and after: dinosaurs 3,165 to 2,176, hunters 487 to 509, Thescelosaurus 1,710 to 896, everything else 1,455 to 1,280 (-12%), Triceratops 151 to 137. At day 15 the totals are 13% lower. No species is lost more often. Seeds differ a lot (one gained 88%). Measured before the review fixes, which only touch a played animal and what counts as empty.
+- Reserve, 256-cell islands, 30 days, 6 paired seeds, `dev` with item-223 and item-224 (`800c3eb2`) against the same plus this work: dinosaurs 2,345 to 2,108 (-10%), 1,251 to 1,202 at day 15 (-4%), hunters 514 to 487, Thescelosaurus 967 to 684, all others 1,378 to 1,424. Species left over the six seeds 65 and 65.
+- The same runs before item-223 and item-224 and this work's last fixes gave 3,165 to 2,176. Those two changes had already lowered the total, so do not compare across them.
 
 ## Choices made (not confirmed by Matt)
 
@@ -32,3 +33,5 @@ It builds on [item-215](dinosaur-rest.md) and replaces what that note says about
 ## Left
 
 - Not seen on a GPU.
+- The Deinosuchus survival script (item-221) has not been rerun with this. Its thread has been told.
+- The review read the first commit. Its fixes and the 30 m steering point are covered by tests, not by a second review.
