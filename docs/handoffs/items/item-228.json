@@ -11,5 +11,10 @@
   "paths": [
     "docs/handoffs/grazing-steps.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent Claude subagent",
+    "summary": "Read the first commit in full: no save, crash or determinism bug. Its six smaller findings are fixed in ecec7231, checked by tests and 48 reserves.",
+    "revision": "ecec7231c03da923c2ff0f95e7947583a2c40f9a"
+  }
 }
