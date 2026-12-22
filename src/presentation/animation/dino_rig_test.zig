@@ -541,6 +541,8 @@ fn swimming(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     var state: dino.State = .{};
     const tip: usize = @intCast(rig.tracks.bones[8]);
     const hip = sp.scale * rig.hip;
+    // A sweep follows the tail's reach behind the hips, not the height of the legs.
+    const reach = sp.scale * @abs(rig.bones[tip].inverse_bind[14] - rig.bones[0].inverse_bind[14]);
     for ([_]f64{ 0, 2.4 }, 0..) |speed, take| {
         row.speed = speed;
         var sweep: f64 = 0;
@@ -570,7 +572,7 @@ fn swimming(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
                 }
             }
         }
-        try t.expect(if (speed == 0) sweep > 0.1 * hip and sweep < 0.35 * hip else sweep > 0.65 * hip);
+        try t.expect(if (speed == 0) sweep > 0.03 * reach and sweep < 0.1 * reach else sweep > 0.2 * reach);
         try t.expect(high - low > 0.01 * hip);
         var paused: [data.max_bones]data.Mat4 = undefined;
         input.dt = 0;

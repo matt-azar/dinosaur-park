@@ -450,6 +450,7 @@
       "forest": 0.025,
       "aggression": 0.5,
       "shore": true,
+      "float": 2.4,
       "aquatic": true,
       "security": 1,
       "desc": "A sail-backed river giant, longer than any other carnivore. It swims and catches fish. Needs high-security fences and at least 192 m² of enclosed water, and is happiest with 480 m²."
