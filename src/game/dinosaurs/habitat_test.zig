@@ -111,6 +111,48 @@ test "herd habitat: a pond survey reunites split banks, accepts a tiny island, r
     try expect(divided.bank(cell) != divided.bank(46 * side + 56));
 }
 
+test "herd habitat: in a reserve a swimmer enters a long lake where it stands and never sets off for one it would die of thirst before reaching" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const m = &park.world.get().map;
+    // The survey floods from the lake's west end.
+    for (40..44) |z| for (60..121) |x| {
+        _ = m.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
+    };
+    const h = try p.founder("deinosuchus", 118, 45, true);
+    const far = try p.founder("deinosuchus", 20, 100, true);
+    p.s.input.graph_version += 1;
+    try p.census();
+    var turn = ai.Turn{ .batch = b };
+    const r = at(&turn, h.index);
+    const pool = try fish.pool(b, r.region);
+    for (pool.cells.items) |cell| {
+        const bank = pool.bank(cell).?;
+        try expect(@abs(@rem(bank, side) - @rem(cell, side)) + @abs(@divTrunc(bank, side) - @divTrunc(cell, side)) <= 2);
+    }
+    const thirsty = at(&turn, far.index);
+    for ([_]ai.Routine{ r, thirsty }) |who| {
+        who.d.hunger = 0.9;
+        who.d.thirst = 0.75;
+    }
+    var near = r;
+    try expect(try water.meal(&near));
+    try equal(.to_swim, ai.state(near.d));
+    try expect(@rem(near.plan.wild.water.bank, side) > 90);
+    var away = thirsty;
+    turn.searches = 8;
+    try expect(!try water.meal(&away));
+    away.d.thirst = 0;
+    try expect(try water.meal(&away));
+    // Already on its way, it gives up before it is parched.
+    for (0..15) |_| try p.s.step();
+    try equal(.to_swim, ai.state(away.d));
+    away.d.thirst = 0.9;
+    for (0..15) |_| try p.s.step();
+    try expect(ai.state(away.d) != .to_swim);
+}
+
 test "herd habitat: day species and the two night hunters have different resting and feeding windows" {
     const habits = @import("habits.zig");
     var p = try Scene.init(true);

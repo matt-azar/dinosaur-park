@@ -8,10 +8,14 @@ const alloc = park.storage.host.allocator;
 pub const dirs = [_][2]i64{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 } };
 
 pub const Pool = struct {
+    /// The cells of one pool after another.
     cells: std.ArrayList(i32) = .empty,
+    /// Where each pool begins in `cells`.
+    starts: std.ArrayList(usize) = .empty,
     parent: std.AutoHashMapUnmanaged(i32, i32) = .empty,
     fn deinit(self: *Pool) void {
         self.cells.deinit(alloc);
+        self.starts.deinit(alloc);
         self.parent.deinit(alloc);
     }
     pub fn bank(self: *const Pool, target: i32) ?i32 {
@@ -128,8 +132,36 @@ fn flood(s: *Survey, region: i32, out: *Pool) !void {
                 seen[@intCast(cell)] = 2;
                 if (!enclosed) _ = out.parent.remove(cell);
             }
-            if (!enclosed) out.cells.shrinkRetainingCapacity(start);
+            if (enclosed) try out.starts.append(alloc, start) else out.cells.shrinkRetainingCapacity(start);
         }
+    }
+    if (s.reserve) try nearest(s, info.shore, out);
+}
+
+/// A lake in a reserve can be hundreds of meters long. Lead each cell to
+/// the bank nearest to it instead of the one the flood began at, so that
+/// an animal enters the water where it stands.
+fn nearest(s: *Survey, shores: []const i32, out: *Pool) !void {
+    const m = &park.world.get().map;
+    var ways: std.AutoHashMapUnmanaged(i32, i32) = .empty;
+    errdefer ways.deinit(alloc);
+    const queue = &s.banks;
+    queue.clearRetainingCapacity();
+    for (shores) |shore| try spread(m, shore, &out.parent, &ways, queue);
+    var i: usize = 0;
+    while (i < queue.items.len) : (i += 1) try spread(m, queue.items[i], &out.parent, &ways, queue);
+    out.parent.deinit(alloc);
+    out.parent = ways;
+}
+fn spread(m: *park.map.Map, from: i32, pool_cells: *const std.AutoHashMapUnmanaged(i32, i32), ways: *std.AutoHashMapUnmanaged(i32, i32), queue: *std.ArrayList(i32)) !void {
+    const x = @rem(from, m.n);
+    const z = @divTrunc(from, m.n);
+    for (dirs) |dir| {
+        if (!open(m, x, z, x + dir[0], z + dir[1])) continue;
+        const next: i32 = @intCast(m.index(x + dir[0], z + dir[1]));
+        if (!pool_cells.contains(next) or ways.contains(next)) continue;
+        try ways.put(alloc, next, from);
+        try queue.append(alloc, next);
     }
 }
 

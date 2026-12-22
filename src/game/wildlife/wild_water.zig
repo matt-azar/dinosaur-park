@@ -115,7 +115,10 @@ pub fn lurk(self: *Routine) !?bool {
     const b = self.turn.batch;
     if (b.ecology.species.len == 0 or !b.ecology.species[self.plan.wild.species].ambush) return null;
     if (if (b.kernel.env.reserve) @import("../dinosaurs/herd.zig").critical(b, self.d) else self.d.hunger >= 0.75) return null;
-    if ((try fish.pool(b, self.region)).cells.items.len == 0) return null;
+    const pool = try fish.pool(b, self.region);
+    if (pool.cells.items.len == 0) return null;
+    if (self.plan.wild.water.cooldown > 0) return false;
+    if (b.kernel.env.reserve and gapTo(self, pool.cells.items) > range(self)) return null;
     return try swim(self);
 }
 
@@ -135,6 +138,20 @@ pub fn idle(self: *Routine) !bool {
     return self.rng.float() < chance and try wade(self);
 }
 
+/// Cells to the nearest of these.
+fn gapTo(self: *Routine, cells: []const i32) f64 {
+    var gap = std.math.inf(f64);
+    for (cells) |c| gap = @min(gap, distance(self, c));
+    return gap;
+}
+/// How many cells off, in a straight line, it can walk to and arrive
+/// thirsty but well. The way there is seldom straight.
+fn range(self: *Routine) f64 {
+    const d = self.d;
+    const seconds = (0.8 - d.thirst) / @max(1e-6, d.thirst_rate);
+    return @max(20, seconds * d.walk / (1.5 * self.g.cell()));
+}
+
 fn swim(self: *Routine) !bool {
     const b = self.turn.batch;
     const water = &self.plan.wild.water;
@@ -143,14 +160,20 @@ fn swim(self: *Routine) !bool {
     const cells = pool.cells.items;
     if (cells.len == 0) return wade(self);
     var target = cells[@intCast(self.rng.below(cells.len))];
-    if (wants(self)) {
-        target = fish.best(b, cells, self.d.x, self.d.z, &self.rng).?;
-    } else if (b.kernel.env.reserve) {
-        for (0..10) |_| {
-            const other = cells[@intCast(self.rng.below(cells.len))];
-            if (distance(self, other) < distance(self, target)) target = other;
-        }
-    }
+    if (b.kernel.env.reserve) {
+        // It swims in the water it lives by. A hungry one looks for fish as
+        // far as it can walk before it needs a drink.
+        const reach = range(self);
+        const gap = gapTo(self, cells);
+        if (gap > reach) return false;
+        const alloc = park.storage.host.allocator;
+        var within: std.ArrayList(i32) = .empty;
+        defer within.deinit(alloc);
+        const most = if (wants(self)) reach else gap + 20;
+        for (cells) |c| if (distance(self, c) <= most) try within.append(alloc, c);
+        const near = within.items;
+        target = if (wants(self)) fish.best(b, near, self.d.x, self.d.z, &self.rng).? else near[@intCast(self.rng.below(near.len))];
+    } else if (wants(self)) target = fish.best(b, cells, self.d.x, self.d.z, &self.rng).?;
     const bank = pool.bank(target) orelse return false;
     if (!try self.routeTo(bank, .to_swim)) return false;
     water.wading = false;
@@ -388,7 +411,10 @@ fn path(self: *Routine, back: bool) !bool {
     } else {
         const region = g.regionAt(@rem(w.bank, g.n()), @divTrunc(w.bank, g.n()));
         const pool = try fish.pool(self.turn.batch, region);
-        if (pool.bank(target) != w.bank) return false;
+        const bank = pool.bank(target) orelse return false;
+        // It may have moved since it came in. It leaves by the bank the
+        // way from here leads to.
+        if (back and self.turn.batch.kernel.env.reserve) w.bank = bank else if (bank != w.bank) return false;
         var cursor = target;
         while (cursor != w.bank) {
             try push(self, cursor);
@@ -628,7 +654,12 @@ pub fn live(self: *Routine, dt: f64) !bool {
         return true;
     }
     if (state(d) == .to_swim) {
-        if (!p.route.empty()) return true;
+        if (!p.route.empty()) {
+            // An older save can hold a walk across the island, and thirst
+            // can outrun a slowed animal. It drops a swim it can't reach.
+            if (b.kernel.env.reserve and distance(self, w.bank) > 1.25 * range(self)) stop(self);
+            return true;
+        }
         if (distance(self, w.bank) > 1 or !try path(self, false)) {
             stop(self);
             return true;
