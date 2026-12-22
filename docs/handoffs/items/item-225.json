@@ -1,0 +1,15 @@
+{
+  "title": "Stamina apart from Rest",
+  "goal": "Matt, 2026-12-22: it makes no sense to combine rest with energy. Give dinosaurs a second meter, stamina, for hard effort, and keep Rest for sleep only",
+  "accept": "Neither figure affects the other, the played plate shows both, running and flapping cost stamina for every dinosaur, and the reserve balance is measured",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/stamina.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-rest",
+  "paths": [
+    "docs/handoffs/stamina.md"
+  ],
+  "risk": "simulation"
+}
