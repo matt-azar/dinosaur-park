@@ -1,0 +1,15 @@
+{
+  "title": "Herbivores keep away from carnivores",
+  "goal": "Herbivores and livestock keep their distance from any carnivore they notice, calm or played: watch, walk away, then run",
+  "accept": "In 24 paired reserves herbivores stand beside a calm carnivore far less often, kills within 25%, starvation and thirst not clearly higher, mixed exhibits stay calm, tests for each step",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/keep-away.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-prey",
+  "paths": [
+    "docs/handoffs/keep-away.md"
+  ],
+  "risk": "simulation"
+}
