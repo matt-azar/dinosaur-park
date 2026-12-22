@@ -16,5 +16,15 @@
     "src/game/advisers/dave_animals.zig",
     "docs/engine-changes.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Matt's pick of a limit on overpopulation",
+  "checkpoint": {
+    "revision": "3227d8c443c1feda5716c4229fe370e5842242b2",
+    "checks": "run_all.sh -q passes, unit herd tests, 12 islands of 30 days before and after"
+  },
+  "review": {
+    "by": "independent-reviewer",
+    "summary": "Clutches and charges reviewed, no high findings. Tests made stricter and a running played carnivore counts as an attack",
+    "revision": "3227d8c443c1feda5716c4229fe370e5842242b2"
+  }
 }
