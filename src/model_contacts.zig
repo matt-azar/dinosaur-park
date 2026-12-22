@@ -105,7 +105,7 @@ const Animal = struct {
         }
         const d = in.dino.?;
         const t = std.math.clamp((d.speed * in.scale / (in.size * d.walk) - 1) / 0.8, 0, 1);
-        const duty = 0.63 - 0.19 * t * t * (3 - 2 * t);
+        const duty = rig.standing(t * t * (3 - 2 * t));
         const cycle = animal.state.clock.phase / std.math.tau;
         for (rig.legs, 0..) |leg, k| {
             if (d.speed >= 0.05 and @mod(cycle + leg.offset, 1) > duty) continue;

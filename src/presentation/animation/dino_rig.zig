@@ -469,8 +469,8 @@ pub const Rig = struct {
             }
         }
 
-        // The sauropod's stance is asymmetric. Three feet sit above
-        // the ground at rest. Measure each pad below its own ankle.
+        // The sauropod's soles rest at slightly different heights.
+        // Measure each pad below its own ankle.
         if (std.mem.eql(u8, name, "sauropod")) {
             for (legs) |*leg| {
                 var bottom: f32 = leg.sole;

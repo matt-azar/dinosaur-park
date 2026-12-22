@@ -221,7 +221,7 @@ const Subject = struct {
         }
         const side = geo.local(@splat(0), yaw, palette[0][0..3].*);
         const fast = std.math.clamp((d.speed * in.scale / (in.size * d.walk) - 1) / 0.8, 0, 1);
-        const duty = 0.63 - 0.19 * fast * fast * (3 - 2 * fast);
+        const duty = rig.standing(fast * fast * (3 - 2 * fast));
         const cycle = a.state.clock.phase / std.math.tau;
         const c = m.cellOf(d.x, d.z);
         const grade = m.cellSlope(c.x, c.z) / m.cellSize();

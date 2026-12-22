@@ -67,6 +67,16 @@ DINO = ("Single isolated 3D game asset reference render of {subject}. Three-quar
  "Paint along muscles and scale rows, countershading from umber, olive, slate or ochre to a cream belly. " + LOOK)
 DINOS = {'deinosuchus', 'ankylosaurus', 'thescelosaurus', 'quetzalcoatlus', 'deinonychus', 'allosaurus',
  'tyrannosaurus', 'spinosaurus', 'triceratops', 'edmontosaurus', 'stegosaurus', 'brachiosaurus'}
+# Photographic wording (Brachiosaurus, 2026-12-22): the painted wording gave it a cartoon face.
+# docs/models.md has the second request that corrects its proportions.
+PHOTO = ("Photorealistic full-body reference photograph of {subject}, as if a real living animal had been photographed by a wildlife "
+ "photographer and cut out. Natural standing pose with all four feet flat on the ground, each leg clearly separate, neck and tail "
+ "held straight along the body with no sideways bend, mouth closed. Three-quarter side view from the front-left, camera far away "
+ "with a long lens so there is no perspective distortion, the whole animal in frame from nose to tail tip with margin, on a plain "
+ "flat light-gray background, soft even overcast light, no cast shadow, no ground, no plants, no people, no text. Real skin like an "
+ "old elephant's or rhinoceros's: thick, dry, matte, creased and folded at the joints, with small uneven scales, dust and slight "
+ "wear. Not a cartoon, not a toy, not an illustration, no outlines, no paint strokes, no smile, no big eyes, no bright colors.")
+PHOTOS = {'brachiosaurus'}
 # Bipeds (Thescelosaurus, 2026-12-11): the DINO wording asks for four legs.
 BIPED = DINO.replace("all four legs clearly apart from each other and from the body, feet flat",
  "both hind legs straight under the hips, clearly apart from each other, feet flat, small arms held clear of the body")
@@ -311,8 +321,8 @@ def fetch(url, path):
 
 
 def ref_request(name, prompts):
-    return ('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else CROWD if name in CROWDS else PROP if name in PROPS else TREE if name in TREES else GAPE if name in GAPING else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else NATURE if name in NATURALS else STYLE).format(subject=prompts[name]) + (MAQUETTE if name in MAQUETTES else ''), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
-        'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'})
+    return ('fal-ai/nano-banana-2', {'prompt': (PHOTO if name in PHOTOS else GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else CROWD if name in CROWDS else PROP if name in PROPS else TREE if name in TREES else GAPE if name in GAPING else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else NATURE if name in NATURALS else STYLE).format(subject=prompts[name]) + (MAQUETTE if name in MAQUETTES else ''), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS or name in PHOTOS else '1:1',
+        'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '2K' if name in PHOTOS else '1K'})
 
 
 def mesh_request(name, url):

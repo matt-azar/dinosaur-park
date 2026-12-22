@@ -133,6 +133,20 @@ Item-223. A generated head often comes with a blank or smeared eye. [`eyes.py`](
 
 Binding by distance lets a stepping leg drag the spine, the plates and the frill along. `settle` in `rig.py` takes the back from the legs (`BACK_FREE`) and gives a bony frill to the skull (`SKULL`). Both are set per model, so the other rigs stay as they are.
 
+`BELLY_FREE` does the same for the belly between the legs, so a Brachiosaurus rests on it when it lies down. Its numbers are the lowest belly height, then the distances from the foot where the body starts and finishes taking over, as shares of the model's size.
+
+## The Brachiosaurus
+
+Item-223, 2026-12-22. The painted wording gave a cartoon face, so `generate.py` asks for a photograph (`PHOTO`). A second request to `fal-ai/nano-banana-2/edit` corrected the proportions before the mesh was made:
+
+> Keep this exact animal, its skin, colors, light, camera and plain background. Correct only its proportions to those of a real Brachiosaurus skeleton: make the head one third smaller, narrower and lower with a straight closed mouth line that does not curl up into a smile, and the eye much smaller and darker; make the neck one fifth longer and evenly tapering toward the small head; make all four legs clearly longer and straighter, like tall columns, so the belly is well clear of the ground and the front legs are the longest; the feet small and compact. The whole animal stays in frame from nose to tail tip with margin, all four legs clearly separate with background visible between them. Photorealistic wildlife photograph.
+
+`SHAPES` in `fit.py` slims and raises the fitted mesh. In `rig.py`, `GAIN` tints the hide and `OWN_GAITS` gives this model its own walk and run clips.
+
+## Four-legged steps
+
+Each front foot lands a quarter of a stride after the hind foot on its own side, as in elephants and sauropod trackways. The leg `offset` in `dino_rig.zig` sets that order. `Step` sets how far a leg swings and how long its foot stays down, per model for walk and run, and must match the clips in `rig.py`. `Rig.standing` blends the two. Tools that look for planted feet call `standing` instead of copying the figure. Watch the walk from the side after changing either.
+
 ## Body measurements
 
 `data/export.py` reads the hip and head heights of each GLB into `data/rules.zig`. The wading depth, the point guests look at and the scale of the giant tyrannosaur follow them. The nine `body` numbers in `data/source.json` are by hand: where the trunk, nose and tail end from the hip, in GLB meters. A save records them for each animal. When a new mesh changes them, move the old list to `former`, and `hatch.refit` gives animals from older saves the new body.

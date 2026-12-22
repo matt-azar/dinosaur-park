@@ -395,7 +395,7 @@ fn foldedWings(rig: *const Rig, model: *const data.Model, palette: []data.Mat4) 
 }
 
 // Point the pterosaur and hadrosaur toes uphill in opposite directions.
-// The sauropod's left front sole sits above the other feet at rest.
+// The sauropod's soles sit at slightly different heights at rest.
 // On steep banks a ceratopsian pad or a tyrannosaur's long toes can
 // still bury even with the ankle in place. Check the skin against the
 // terrain directly underneath each pad.
