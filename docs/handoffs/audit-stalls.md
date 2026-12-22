@@ -45,7 +45,7 @@ Not confirmed by Matt: lake water is drawn one frame late and arrives chunk by c
 
 ## Left
 
-1. **Decides whether the far-tree commit stays:** on `dellpc`, `tools/bench/compare.sh --quality ultra --parks huge BASE NEW`. Keep it only if the long freezes are gone and the average is no lower. Report frames that just miss 60 fps too. Don't extend the idea to model or bone textures before that.
+1. **Decides whether the far-tree commit stays:** on `dellpc`, `tools/bench/compare.sh --quality ultra --parks huge 9f00f3d7 b2f17bc8`, which differ by that commit alone. Keep it only if the long freezes are gone and the average is no lower. Report frames that just miss 60 fps too. Don't extend the idea to model or bone textures before that.
 2. Lake step and first step on foot on `dellpc`.
 3. A larger lake fix would move the water's height into the shader, so that a step sends one number. Worth it only if step 2 still shows a stall.
 4. Play the web export in a browser before any upload.

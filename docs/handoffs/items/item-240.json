@@ -3,25 +3,9 @@
   "goal": "No long freeze on first walking, on map edits or on a lake step, and the web export builds again",
   "accept": "Each audit finding confirmed in code, each fix measured before and after or proven byte-identical, web export passes its size check",
   "rank": 20,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/audit-stalls.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-stalls",
-  "paths": [
-    "src/presentation/terrain.zig",
-    "src/presentation/models.zig",
-    "src/view.zig",
-    "src/godot.zig",
-    "godot/scripts/host.gd",
-    "godot/shaders/zig_hud.gdshader",
-    "src/world/generation/terrain.zig",
-    "src/world/generation/climate.zig",
-    "tools/godot-web.sh",
-    "src/world/world_patch.zig",
-    "src/world/lakes.zig",
-    "tools/web_pack.py",
-    "src/godot/gpu.zig"
-  ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "On dellpc: tools/bench/compare.sh --quality ultra --parks huge 9f00f3d7 b2f17bc8. Revert b2f17bc8 unless the long freezes are gone and the average is no lower. See docs/handoffs/audit-stalls.md, Left."
 }
