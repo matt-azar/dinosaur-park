@@ -43,6 +43,8 @@ Item-216 and item-224. [senses.zig](../../src/kernels/senses.zig) (`park.senses`
 
 Item-167. Every animal has an attack, herbivores included (Matt, 2026-12-20). [strike.zig](../../src/game/dinosaurs/strike.zig) runs it for the player and the AI. Carnivores bite, Brachiosaurus, Edmontosaurus and Thescelosaurus kick, Triceratops gores, Stegosaurus and Ankylosaurus swing the tail beside and behind, goats rear and pigs use their tusks (`ecology.Weapon`). The blow lands 34% into the move. The rig takes its move and timing from the simulation, so both show contact on the same tick. A herbivore's blow is never predation.
 
+**Bites do the damage** ([bite.zig](../../src/game/dinosaurs/bite.zig), item-241, Matt 2026-12-22). A hunter runs until its jaws reach the nearest part of the body, snaps, and the whole wound lands as the jaws close. A miss costs the prey nothing. The rig aims at the same point. Figures and choices are in the [handoff](../handoffs/bites.md).
+
 **Herbivores fight back** ([herd.zig](../../src/game/dinosaurs/herd.zig)). One grown past 0.6 and at least 1 t charges a carnivore that is under 1 t and at most a quarter of its mass, within 8 to 12 m. It needs 40% health and 20 s since its last defense. A charge never replaces flight from a bigger hunter. Matt accepted that this upsets the balance for now.
 
 **Parents defend nests** ([brood.zig](../../src/game/dinosaurs/brood.zig)). A grown parent tending its nest rushes a carnivore of another species within 12 m of the clutch, up to 2.5 times its own mass. It only faces a bigger one.

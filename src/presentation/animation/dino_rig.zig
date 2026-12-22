@@ -998,7 +998,7 @@ pub const Rig = struct {
         var lunge = geo.sub(target, joints[jaw].point(self.profile.bill));
         lunge[1] = std.math.clamp(lunge[1], -0.15 * hip, 0.1 * hip);
         const far = math.length(lunge);
-        if (far > 0.4 * hip) lunge = geo.mul(lunge, 0.4 * hip / far);
+        if (far > 0.5 * hip) lunge = geo.mul(lunge, 0.5 * hip / far);
         for (joints, 0..) |*j, i| {
             for (self.legs) |leg| {
                 if (i == leg.foot) break;

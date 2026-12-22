@@ -146,6 +146,24 @@ test "bite: the jaws reach a flank before the tail, and nothing behind the hunte
     f.x = d.x + d.head_front + 0.5 * f.tail_back;
     at = bite.spot(&h.b, d, p, 1, false);
     try expect(at.x < f.x - f.trunk_back and bite.inReach(&h.b, d, p, 1, false));
-    f.x = d.x - 4;
+    f.x = d.x - f.trunk_front - f.trunk_half;
     try expect(!bite.inReach(&h.b, d, p, 1, false));
+}
+
+test "bite: prey pressed against the hunter's chest is bitten" {
+    // Seen on film: a Deinonychus stood between two pigs and bit neither,
+    // because the nearest hide was behind the base of its neck.
+    for ([_][2][]const u8{ .{ "deinonychus", "thescelosaurus" }, .{ "allosaurus", "thescelosaurus" } }) |pair| {
+        var h = try Hunt.init(pair[0], pair[1], 0);
+        defer h.deinit();
+        const d = h.b.kernel.dinoRow(0);
+        const f = h.b.kernel.dinoRow(1);
+        const p = &h.b.plans[0];
+        f.heading = 0;
+        for ([_]f64{ 0, 0.3, -0.3 }) |side| {
+            f.x = d.x + d.neck_at + 0.5 * f.trunk_half;
+            f.z = d.z + side;
+            try expect(bite.inReach(&h.b, d, p, 1, false));
+        }
+    }
 }

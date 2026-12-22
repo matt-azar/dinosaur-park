@@ -28,7 +28,8 @@
     "src/presentation/animation/dino_bite_test.zig",
     "src/game/wildlife/wildlife.zig",
     "src/game/dinosaurs/ambush_test.zig",
-    "src/model_test.zig"
+    "src/model_test.zig",
+    "docs/concepts/animals.md"
   ],
   "risk": "simulation"
 }

@@ -36,7 +36,8 @@ pub fn force(d: *const an.Dino, p: *const Plan) f64 {
     return p.attack * (0.4 + 0.6 * d.growth) * seconds(p.wild.kind);
 }
 
-/// The nearest part of a body to a hunter's neck, and how far it is.
+/// The nearest part of a body to a hunter's jaws, and how far that is from
+/// the base of its neck.
 pub const Spot = struct { x: f64, z: f64, distance: f64 };
 
 /// Where the neck leaves the body: the head turns about this point.
@@ -44,8 +45,22 @@ fn neck(d: *const an.Dino) [2]f64 {
     return .{ d.x + @sin(d.heading) * d.neck_at, d.z + @cos(d.heading) * d.neck_at };
 }
 
-/// `half` wide from `back` to `front` of the middle, along its heading.
-fn nearest(from: [2]f64, x: f64, z: f64, heading: f64, back: f64, front: f64, half: f64) Spot {
+/// Where its head hovers over what is right in front of it: half a neck
+/// out. From here the nearest part of prey pressed against its chest is in
+/// front of the neck and not behind it.
+fn jaws(d: *const an.Dino, p: *const Plan) [2]f64 {
+    const out = d.neck_at + 0.5 * reach(d, p);
+    return .{ d.x + @sin(d.heading) * out, d.z + @cos(d.heading) * out };
+}
+
+fn measured(d: *const an.Dino, at: [2]f64) Spot {
+    const from = neck(d);
+    return .{ .x = at[0], .z = at[1], .distance = an.hyp(from[0] - at[0], from[1] - at[1]) };
+}
+
+/// The point nearest `from` in a body `half` wide from `back`
+/// to `front` of its middle, along its heading.
+fn nearest(from: [2]f64, x: f64, z: f64, heading: f64, back: f64, front: f64, half: f64) [2]f64 {
     const fx = @sin(heading);
     const fz = @cos(heading);
     const along = std.math.clamp((from[0] - x) * fx + (from[1] - z) * fz, -back, front);
@@ -54,25 +69,25 @@ fn nearest(from: [2]f64, x: f64, z: f64, heading: f64, back: f64, front: f64, ha
     const gap = an.hyp(from[0] - cx, from[1] - cz);
     const edge = @min(half, gap);
     const k = if (gap > 1e-6) edge / gap else 0;
-    return .{ .x = cx + (from[0] - cx) * k, .z = cz + (from[1] - cz) * k, .distance = gap - edge };
+    return .{ cx + (from[0] - cx) * k, cz + (from[1] - cz) * k };
 }
 
 /// Where this hunter's jaws meet the animal: its flank, neck or rump, or
 /// the thick half of its tail when they reach no farther.
 pub fn spot(b: *const Batch, d: *const an.Dino, p: *const Plan, row: usize, stock: bool) Spot {
-    const from = neck(d);
+    const from = jaws(d, p);
     if (stock) {
         const a = b.kernel.stockRow(row);
         const size = std.math.lerp(b.kernel.tune.Stock_YOUNG_SIZE, 1.0, a.growth);
-        return nearest(from, a.x, a.z, a.heading, 0.5 * size, 0.5 * size, 0.25 * size);
+        return measured(d, nearest(from, a.x, a.z, a.heading, 0.5 * size, 0.5 * size, 0.25 * size));
     }
     const f = b.kernel.dinoRow(row);
     // Without a mapped body, a circle.
-    if (f.trunk_front <= 0) return nearest(from, f.x, f.z, f.heading, 0, 0, @max(0.5, f.girth));
-    const trunk = nearest(from, f.x, f.z, f.heading, f.trunk_back, f.trunk_front, f.trunk_half);
+    if (f.trunk_front <= 0) return measured(d, nearest(from, f.x, f.z, f.heading, 0, 0, @max(0.5, f.girth)));
+    const trunk = measured(d, nearest(from, f.x, f.z, f.heading, f.trunk_back, f.trunk_front, f.trunk_half));
     const tail = 0.5 * f.tail_back;
     if (tail <= f.trunk_back or trunk.distance <= reach(d, p) + lunge(d, p)) return trunk;
-    return nearest(from, f.x, f.z, f.heading, tail, f.trunk_front, f.trunk_half);
+    return measured(d, nearest(from, f.x, f.z, f.heading, tail, f.trunk_front, f.trunk_half));
 }
 
 /// From the base of a hunter's neck to its snout.
@@ -85,22 +100,24 @@ fn lunge(d: *const an.Dino, p: *const Plan) f64 {
     return 0.2 + 0.25 * reach(d, p);
 }
 
-fn ahead(d: *const an.Dino, at: Spot) bool {
+/// In front of it, or so near its throat that it only has to bite down.
+fn ahead(d: *const an.Dino, p: *const Plan, at: Spot) bool {
+    if (at.distance < 0.3 * reach(d, p)) return true;
     const from = neck(d);
     const dx = at.x - from[0];
     const dz = at.z - from[1];
     return dx * @sin(d.heading) + dz * @cos(d.heading) >= turn * an.hyp(dx, dz);
 }
 
-/// Whether the jaws can get to `at` at all, a lunge and a half away.
+/// Whether the jaws can get to `at` at all, its longest lunge away.
 pub fn holds(d: *const an.Dino, p: *const Plan, at: Spot) bool {
-    return at.distance <= reach(d, p) + 1.6 * lunge(d, p) and ahead(d, at);
+    return at.distance <= reach(d, p) + 1.25 * lunge(d, p) and ahead(d, p, at);
 }
 
 /// Whether a snap that starts now would close on the animal.
 pub fn inReach(b: *const Batch, d: *const an.Dino, p: *const Plan, row: usize, stock: bool) bool {
     const at = spot(b, d, p, row, stock);
-    return at.distance <= reach(d, p) + lunge(d, p) and ahead(d, at) and an.Ground.now().clear(d.x, d.z, at.x, at.z);
+    return at.distance <= reach(d, p) + lunge(d, p) and ahead(d, p, at) and an.Ground.now().clear(d.x, d.z, at.x, at.z);
 }
 
 /// The hunter snaps at `x, z` if it has got its breath back.
