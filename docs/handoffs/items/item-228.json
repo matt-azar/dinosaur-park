@@ -1,0 +1,15 @@
+{
+  "title": "Herbivores move while they graze",
+  "goal": "A grazer crops one spot only briefly and must step on to fresh ground",
+  "accept": "AI and played herbivores, goats and pigs get nothing more from a spot after a few seconds, step on and still feed themselves in parks and reserves",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/grazing-steps.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-graze",
+  "paths": [
+    "docs/handoffs/grazing-steps.md"
+  ],
+  "risk": "simulation"
+}
