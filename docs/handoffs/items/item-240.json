@@ -13,5 +13,10 @@
   "paths": [
     "docs/handoffs/audit-stalls.md",
     "docs/perf/godot.md"
-  ]
+  ],
+  "review": {
+    "by": "independent-reviewer",
+    "summary": "Code read three times up to 326feedc: stale lake water found, fixed and closed. No code changed since, only the dellpc figures.",
+    "revision": "6098510b0be0dc52909eeaeaffa92fe925c76253"
+  }
 }
