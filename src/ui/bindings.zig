@@ -108,6 +108,7 @@ pub const Id = enum(u8) {
     inspect,
     sink,
     sprint,
+    hints,
 };
 pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .pause = .{ .title = "Pause", .scope = park, .defaults = .{ ' ', 0, 0 } },
@@ -193,6 +194,7 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .inspect = .{ .title = "Inspect or mate (as an animal)", .scope = beast, .defaults = .{ 'e', 0, 0 } },
     .sink = .{ .title = "Sink or rise (as a Deinosuchus)", .scope = beast, .defaults = .{ 'c', 0, 0 } },
     .sprint = .{ .title = "Sprint (hold, as an animal)", .scope = beast, .defaults = .{ shift, 0, 0 } },
+    .hints = .{ .title = "Show the key hints (hold)", .scope = player, .defaults = .{ 'k', 0, 0 } },
 });
 
 /// Shared by the settings page, shortcut hints and input validation.
@@ -234,6 +236,7 @@ pub const Section = enum {
     driving,
     helicopter,
     reserve,
+    animal,
     missions,
 
     pub fn shows(self: Section, id: Id) bool {
@@ -244,10 +247,9 @@ pub const Section = enum {
             .driving => scope & drive != 0,
             .helicopter => scope & fly != 0,
             .reserve => scope & (wild | aim | pack) != 0 and id != .slot_4 and id != .bite,
-            .missions => switch (id) {
-                .slot_4, .bite, .inspect, .sink, .eat, .use, .sip, .run, .sprint, .view => true,
-                else => false,
-            },
+            // A flyer takes off and lands with the helicopter's keys.
+            .animal => scope & beast != 0 or id == .climb or id == .descend,
+            .missions => id == .slot_4,
         };
     }
 

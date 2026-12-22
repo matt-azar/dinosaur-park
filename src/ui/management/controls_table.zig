@@ -9,14 +9,20 @@ const Section = bindings.Section;
 const Text = []const u8;
 
 pub const Row = union(enum) {
-    key: Id,
+    /// `what` names the action where this way of playing gives the key a
+    /// meaning of its own. Without it the row takes the catalog's title.
+    key: struct { id: Id, what: ?Text = null },
     fixed: struct { key: Text, what: Text },
 };
 
 pub const Group = struct { title: Text, rows: []const Row };
 
 fn k(comptime name: []const u8) Row {
-    return .{ .key = @field(Id, name) };
+    return .{ .key = .{ .id = @field(Id, name) } };
+}
+
+fn as(id: Id, what: Text) Row {
+    return .{ .key = .{ .id = id, .what = what } };
 }
 
 fn x(key: Text, what: Text) Row {
@@ -68,13 +74,25 @@ const reserve = [_]Group{
     .{ .title = "ITEMS", .rows = &([_]Row{ k("inventory"), x("Right mouse", "Build what you picked") } ++ keys(&.{ "use", "eat", "sip", "bandage", "torch", "notes" })) },
 };
 
+// The same words as the key hint card (`hud/key_hints.zig`), with the
+// species named where only some animals have the key. The actions come
+// first, so they show without scrolling.
+const animal = [_]Group{
+    .{ .title = "ACT", .rows = &.{ as(.bite, "Attack (also left click)"), as(.inspect, "Inspect, then mate"), as(.eat, "Eat"), as(.sip, "Drink"), as(.use, "Call or roar"), as(.sleep, "Sleep or wake (dinosaurs)") } },
+    .{ .title = "MOVE", .rows = &(keys(&.{ "forward", "back", "left", "right" }) ++ [_]Row{ x("Mouse", "Look"), as(.run, "Walk or run"), as(.sprint, "Sprint (hold, dinosaurs)"), as(.view, "First or third person"), x("Wheel", "Camera distance") }) },
+    .{ .title = "DEINOSUCHUS", .rows = &.{ as(.sink, "Sink or rise in deep water"), x("Left click", "Lunge, bite or let go"), as(.eat, "Eat or fish") } },
+    .{ .title = "QUETZALCOATLUS", .rows = &.{ as(.climb, "Take off or climb"), as(.descend, "Descend or land"), x("Left click", "Swoop, or let go of the catch") } },
+    .{ .title = "EGG", .rows = &.{ x("Move keys", "Rock the egg, or hatch when ready"), x("Left click", "Rock or hatch") } },
+    .{ .title = "GAME", .rows = &.{ as(.walk_mode, "Return to overview"), k("hints"), k("map"), k("free_mouse"), x("Esc", "Menu") } },
+};
+
 const missions = [_]Group{
-    .{ .title = "ANIMAL", .rows = &keys(&.{ "bite", "inspect", "sink", "eat", "use", "run", "sprint", "view" }) },
     .{ .title = "EXTRA", .rows = &.{ k("slot_4"), x("Esc", "Restart mission"), x("Tab", "Off: you stay on foot") } },
+    .{ .title = "OTHER KEYS", .rows = &.{ x("On foot", "See Walking and Nature reserve"), x("As an animal", "See Animal. There is no sleep or way out in a mission") } },
 };
 
 fn listed(comptime groups: []const Group, id: Id) bool {
-    for (groups) |g| for (g.rows) |r| if (r == .key and r.key == id) return true;
+    for (groups) |g| for (g.rows) |r| if (r == .key and r.key.id == id) return true;
     return false;
 }
 
@@ -85,7 +103,7 @@ fn withRest(comptime section: Section, comptime groups: []const Group) []const G
     var rest: [bindings.ids.len]Row = undefined;
     var n: usize = 0;
     for (section.actions()) |id| if (!listed(groups, id)) {
-        rest[n] = .{ .key = id };
+        rest[n] = .{ .key = .{ .id = id } };
         n += 1;
     };
     if (n == 0) return groups;
@@ -101,6 +119,7 @@ pub fn page(section: Section) []const Group {
         .driving => comptime withRest(.driving, &driving),
         .helicopter => comptime withRest(.helicopter, &helicopter),
         .reserve => comptime withRest(.reserve, &reserve),
+        .animal => comptime withRest(.animal, &animal),
         .missions => comptime withRest(.missions, &missions),
     };
 }
@@ -111,9 +130,15 @@ test "every action of a section appears on its page" {
         for (section.actions()) |id| {
             var found = false;
             for (groups) |g| for (g.rows) |r| {
-                if (r == .key and r.key == id) found = true;
+                if (r == .key and r.key.id == id) found = true;
             };
             try std.testing.expect(found);
         }
     }
+}
+
+test "the animal page lists every key of the animal hint cards" {
+    const hints = @import("../hud/key_hints.zig");
+    for ([_]hints.Role{ .animal, .flyer, .lurker, .livestock, .egg }) |r| for (hints.rows(r, false)) |row| for (row.keys) |id|
+        try std.testing.expect(listed(&animal, id));
 }

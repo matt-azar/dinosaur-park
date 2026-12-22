@@ -276,7 +276,7 @@ fn controls(o: *Options) !void {
         try c.outlinedBox(reset.x, reset.y, reset.w, reset.h, 3, 0xb9a77a, 0xe9dcc0);
         try c.buttonLabel(reset.x, reset.y, reset.w, reset.h, "Reset all keys", dim);
     }
-    const labels = [_]Text{ "Park view", "Walking", "Driving", "Helicopter", "Nature reserve", "Missions" };
+    const labels = [_]Text{ "Park view", "Walking", "Driving", "Helicopter", "Nature reserve", "Animal", "Missions" };
     const picks = o.next(control_height);
     var px = picks.x;
     for (std.enums.values(bindings.Section), labels) |section, label| {
@@ -313,7 +313,7 @@ fn controls(o: *Options) !void {
             // The whole row is striped and lit, and clicking its action
             // rebinds the key, so the key and its action read as one line.
             const action: ?hud.Action = switch (row) {
-                .key => |id| .{ .rebind = id },
+                .key => |k| .{ .rebind = k.id },
                 .fixed => null,
             };
             const lit = try kit.pair(c, o.body.x - 6, y - 1.5, o.body.w - 8, 27, in_group, action, false);
@@ -323,7 +323,8 @@ fn controls(o: *Options) !void {
                     try c.text(o.body.x + key_w - 8 - c.bodyWidth(fixed.key, em15), text_top, fixed.key, em15, dim);
                     try c.line(what_x, text_top, o.body.w - key_w - 30, fixed.what, em15, ink);
                 },
-                .key => |id| {
+                .key => |k| {
+                    const id = k.id;
                     const waiting = ui.rebinding == id;
                     const changed = shortcuts.changed(id);
                     const clash = shortcuts.clash(id);
@@ -333,7 +334,7 @@ fn controls(o: *Options) !void {
                     const name = if (waiting) "Press a key..." else shortcuts.names(id, &key);
                     const color: u32 = if (waiting) 0x6b5139 else if (clash != null) 0x913523 else if (changed) 0x205644 else ink;
                     try c.text(o.body.x + key_w - 8 - c.bodyWidth(name, em15), text_top, name, em15, color);
-                    try c.line(what_x, text_top, o.body.w - key_w - 30 - @as(f32, if (changed) 60 else 0), bindings.catalog.get(id).title, em15, ink);
+                    try c.line(what_x, text_top, o.body.w - key_w - 30 - @as(f32, if (changed) 60 else 0), k.what orelse bindings.catalog.get(id).title, em15, ink);
                     if (hot and ui.tip_len == 0) {
                         var buf: [160]u8 = undefined;
                         var def: [56]u8 = undefined;

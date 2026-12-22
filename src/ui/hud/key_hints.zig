@@ -2,17 +2,19 @@
 //! at the wheel, at the controls of the helicopter) a short card lists that
 //! role's keys at the right edge, then slides away. Keys always come from
 //! the player's bindings. One mechanic for every mode: a role is chosen from
-//! the world's state, and a new role shows its card once.
+//! the world's state, and a new role shows its card once. Holding the hints
+//! key shows it again for as long as it is held (Matt, 2026-12-22).
 const std = @import("std");
 const bindings = @import("../bindings.zig");
 const hud = @import("hud.zig");
 const Canvas = hud.Canvas;
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const played = @import("../../game/player/played_animal.zig");
+const flight = @import("../../game/player/played_flight.zig");
 const lurker = @import("../../game/wildlife/lurker.zig");
 const Text = []const u8;
 
-pub const Role = enum { none, animal, lurker, livestock, egg, walk, reserve, drive, fly };
+pub const Role = enum { none, animal, flyer, lurker, livestock, egg, walk, reserve, mission, drive, fly };
 
 /// How long a card stays, and how long it takes to slide in and out.
 pub const shown: f32 = 8;
@@ -22,32 +24,35 @@ const slide_out: f32 = 0.45;
 pub const State = struct {
     role: Role = .none,
     life: f32 = 0,
+    /// How far the held key has brought the card in, 0 to 1.
+    hold: f32 = 0,
 
     /// Shows the card of a role the player has just taken. The time only
     /// runs while the game is in view (`running`), so a card is not spent
-    /// behind the menu.
-    pub fn frame(self: *State, now: Role, seconds: f32, running: bool) void {
+    /// behind the menu. A mission on foot keeps to its own hints, so its
+    /// card waits for the key.
+    pub fn frame(self: *State, now: Role, seconds: f32, running: bool, held: bool) void {
+        self.hold = if (now == .none or !running) 0 else if (held) @min(1, self.hold + seconds / slide_in) else @max(0, self.hold - seconds / slide_out);
         if (now != self.role) {
             self.role = now;
-            self.life = if (now == .none) 0 else shown;
+            self.life = if (now == .none or now == .mission) 0 else shown;
         } else if (running) self.life = @max(0, self.life - seconds);
     }
 
-    /// Shows the current role's card again.
-    pub fn again(self: *State) void {
-        if (self.role != .none) self.life = shown;
+    /// How far the card has slid in, by its own time or the held key.
+    pub fn reach(self: State) f32 {
+        return @max(reveal(self.life), ease(self.hold));
     }
 };
 
 pub fn role(w: *const Simulation) Role {
     if (played.target(w)) |t| return switch (t) {
         .egg => .egg,
-        .dinosaur => |h| if (lurker.ambusher(&w.population.?.herd, h.index)) .lurker else .animal,
+        .dinosaur => |h| if (lurker.ambusher(&w.population.?.herd, h.index)) .lurker else if (flight.isFlyer(w, h)) .flyer else .animal,
         .stock => .livestock,
     };
-    if (w.scenario.mission()) return .none;
     return switch (w.owner.mode) {
-        .foot => if (w.isReserve()) .reserve else .walk,
+        .foot => if (w.scenario.mission()) .mission else if (w.isReserve()) .reserve else .walk,
         .drive => .drive,
         .fly => .fly,
         else => .none,
@@ -75,11 +80,16 @@ const stock_rows = [_]Row{
 // Livestock does not tire or sprint, and a mission leaves no time to sleep.
 const mission_rows = stock_rows[0..6].* ++ [_]Row{one(.sprint, "Sprint (hold)")} ++ stock_rows[6 .. stock_rows.len - 1].*;
 const dinosaur_rows = stock_rows[0..4].* ++ [_]Row{one(.sleep, "Sleep")} ++ stock_rows[4..6].* ++ [_]Row{one(.sprint, "Sprint (hold)")} ++ stock_rows[6..].*;
+// One that flies, with the helicopter's keys (`player/played_flight.zig`).
+const air = [_]Row{ one(.climb, "Take off or climb"), one(.descend, "Descend") };
+const flyer_rows = air ++ dinosaur_rows;
+const flyer_mission_rows = air ++ mission_rows;
 // One that hunts from the water (`wildlife/lurker.zig`).
 const lurker_rows = [_]Row{
     one(.sink, "Sink or rise"),
     .{ .keys = &.{.bite}, .text = "Lunge, bite or let go", .click = true },
     one(.eat, "Eat or fish"),
+    one(.sip, "Drink"),
     one(.use, "Call"),
     one(.inspect, "Inspect"),
     one(.run, "Swim fast or run"),
@@ -94,12 +104,23 @@ const egg_rows = [_]Row{
     one(.view, "Change view"),
     one(.walk_mode, "Return to overview"),
 };
-// Park walk mode's welcome lines already name the use, drive and walk
-// keys, so its card lists the others.
 const walk_rows = [_]Row{
+    one(.use, "Use, talk or enter"),
+    one(.drive, "Drive"),
     one(.run, "Run"),
     one(.jump, "Jump"),
     one(.crouch, "Crouch"),
+    one(.view, "Change view"),
+    one(.map, "Map"),
+    one(.walk_mode, "Return to overview"),
+};
+const foot_rows = [_]Row{
+    one(.use, "Use or pick up"),
+    one(.reload, "Reload"),
+    one(.run, "Run"),
+    one(.jump, "Jump"),
+    one(.crouch, "Crouch"),
+    one(.prone, "Lie down"),
     one(.view, "Change view"),
     one(.map, "Map"),
 };
@@ -133,11 +154,13 @@ pub fn rows(r: Role, mission: bool) []const Row {
     return switch (r) {
         .none => &.{},
         .animal => if (mission) &mission_rows else &dinosaur_rows,
+        .flyer => if (mission) &flyer_mission_rows else &flyer_rows,
         .livestock => if (mission) stock_rows[0 .. stock_rows.len - 1] else &stock_rows,
         .lurker => if (mission) lurker_rows[0 .. lurker_rows.len - 1] else &lurker_rows,
         .egg => &egg_rows,
         .walk => &walk_rows,
         .reserve => &reserve_rows,
+        .mission => &foot_rows,
         .drive => &drive_rows,
         .fly => &fly_rows,
     };
@@ -168,9 +191,15 @@ pub fn reveal(life: f32) f32 {
     if (life <= 0) return 0;
     const in = std.math.clamp((shown - life) / slide_in, 0, 1);
     const out = std.math.clamp(life / slide_out, 0, 1);
-    const t = @min(in, out);
+    return ease(@min(in, out));
+}
+
+fn ease(t: f32) f32 {
     return t * t * (3 - 2 * t);
 }
+
+/// The card's last row names the key that brings it back.
+const again = one(.hints, "Show these keys (hold)");
 
 const paper = 0xf3e7cb;
 const teal = 0x1e4a48;
@@ -180,10 +209,14 @@ const row_h: f32 = 26;
 
 pub fn draw(c: Canvas, w: *const Simulation) !void {
     const st = &c.ui.key_hints;
-    const t = reveal(st.life);
+    const t = st.reach();
     if (t <= 0 or st.role != role(w)) return;
-    const list = rows(st.role, w.scenario.mission());
-    if (list.len == 0) return;
+    var all: [20]Row = undefined;
+    const own = rows(st.role, w.scenario.mission());
+    if (own.len == 0) return;
+    @memcpy(all[0..own.len], own);
+    all[own.len] = again;
+    const list = all[0 .. own.len + 1];
     const set = &c.ui.settings.shortcuts;
     var cap: f32 = 0;
     var label: f32 = 0;
@@ -210,20 +243,41 @@ pub fn draw(c: Canvas, w: *const Simulation) !void {
 test "a new role shows its card once and the time runs only in view" {
     const t = std.testing;
     var s = State{};
-    s.frame(.animal, 0.1, true);
+    s.frame(.animal, 0.1, true, false);
     try t.expectEqual(shown, s.life);
-    s.frame(.animal, 1, false);
+    s.frame(.animal, 1, false, false);
     try t.expectEqual(shown, s.life);
-    s.frame(.animal, 3, true);
+    s.frame(.animal, 3, true, false);
     try t.expectEqual(shown - 3, s.life);
-    s.frame(.animal, 10, true);
+    s.frame(.animal, 10, true, false);
     try t.expectEqual(0, s.life);
     try t.expectEqual(0, reveal(s.life));
-    s.frame(.none, 0.1, true);
-    s.frame(.walk, 0.1, true);
+    s.frame(.none, 0.1, true, false);
+    s.frame(.walk, 0.1, true, false);
     try t.expectEqual(shown, s.life);
     try t.expect(reveal(shown - 1) == 1);
     try t.expect(reveal(shown) == 0 and reveal(0.1) < 1);
+}
+
+test "holding the hints key shows the card for as long as it is held" {
+    const t = std.testing;
+    var s = State{};
+    s.frame(.animal, 0, true, false);
+    s.frame(.animal, 20, true, false);
+    try t.expectEqual(0, s.reach());
+    for (0..200) |_| s.frame(.animal, 0.1, true, true);
+    try t.expectEqual(1, s.reach());
+    s.frame(.animal, slide_out / 2, true, false);
+    try t.expect(s.reach() > 0 and s.reach() < 1);
+    s.frame(.animal, slide_out, true, false);
+    try t.expectEqual(0, s.reach());
+    // A mission on foot shows its card only for the key, and a menu hides it.
+    s.frame(.mission, 0.1, true, false);
+    try t.expectEqual(0, s.reach());
+    s.frame(.mission, 1, true, true);
+    try t.expectEqual(1, s.reach());
+    s.frame(.mission, 0.1, false, true);
+    try t.expectEqual(0, s.reach());
 }
 
 test "hints read the player's keys and join single letters" {
@@ -254,8 +308,8 @@ test "the card slides in at the right edge and stays clear of the left plates" {
     const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 };
     try draw(c, &w);
     try t.expectEqual(0, mesh.vertices.items.len);
-    ui.key_hints.frame(role(&w), 0, true);
-    ui.key_hints.frame(role(&w), 1, true);
+    ui.key_hints.frame(role(&w), 0, true, false);
+    ui.key_hints.frame(role(&w), 1, true, false);
     try draw(c, &w);
     try t.expect(mesh.vertices.items.len > 0);
     for (mesh.vertices.items) |v| try t.expect(v.pos[0] > 0.3 and v.pos[0] <= 1.001);
@@ -268,7 +322,7 @@ test "the card slides in at the right edge and stays clear of the left plates" {
 
 test "key hints: every key on a played animal's card works while playing it" {
     const keys = bindings.Set{};
-    for ([_][]const Row{ &dinosaur_rows, &mission_rows, &stock_rows, &lurker_rows }) |list| for (list) |row| for (row.keys) |id| {
+    for ([_][]const Row{ &dinosaur_rows, &mission_rows, &stock_rows, &lurker_rows, &.{again} }) |list| for (list) |row| for (row.keys) |id| {
         const code = keys.entries[@backingInt(id)][0];
         try std.testing.expectEqual(code, keys.codeFor(.animal, code, false));
     };

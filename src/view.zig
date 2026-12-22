@@ -2589,6 +2589,8 @@ pub const Scene = struct {
             else => if (w.isReserve()) .reserve else .walking,
         };
         const code = self.ui.settings.shortcuts.codeFor(context, physical, self.ui.panel == .inventory);
+        // The hints key is only read as held (`events`).
+        if (context != .park_view and code == bindings.catalog.get(.hints).defaults[0]) return 0;
         if (code != 0 or (context != .driving and context != .flying)) return code;
         // 0.3.1 read the game's own keys in every view, after the vehicle's
         // controls: speed, the minimap and Dave's window work at the wheel.
@@ -3253,7 +3255,7 @@ pub const Scene = struct {
             ui.intro = @max(0, ui.intro - seconds);
             ui.walk_tips = @max(0, ui.walk_tips - seconds);
         }
-        if (!ui.at_title) ui.key_hints.frame(@import("ui/hud/key_hints.zig").role(self.world), seconds, ui.menu == null and !ui.welcome and self.world.story.talk == null);
+        if (!ui.at_title) ui.key_hints.frame(@import("ui/hud/key_hints.zig").role(self.world), seconds, ui.menu == null and !ui.welcome and self.world.story.talk == null, self.active and ui.panel == .none and self.held(.hints));
         camp_ui.frame(ui, self.world, seconds);
         if (self.asking() or self.naming() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .challenge and ui.challenge.typing()) or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
             if (!sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StartTextInput(window);
