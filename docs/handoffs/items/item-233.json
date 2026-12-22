@@ -12,9 +12,9 @@
     "docs/handoffs/click-bodies.md"
   ],
   "risk": "graphics",
-  "next": "Matt tries clicking animals in the game",
+  "next": "Matt's try in the game",
   "checkpoint": {
-    "revision": "833e726b2d4c8403f1d74623a6d7998e3d5a8e0d",
-    "checks": "tests/run_all.sh -q ENGINE PASS; 21 clicks in the Showcase under Godot all as expected"
+    "revision": "6a1a8c86a754c86187c8ded4977a6d00ab0cbbdd",
+    "checks": "tests/run_all.sh -q passed before the rebase onto item-234, 94 picking and habitat tests after it. 11 of 11 building clicks right in the Showcase"
   }
 }
