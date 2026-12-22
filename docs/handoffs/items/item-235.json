@@ -3,16 +3,18 @@
   "goal": "Fresh water in reserves falls in dry spells and returns with rain, and animals, routes, fish and the drawn shore follow",
   "accept": "Paired reserves over a full 24-day year show no mass deaths from thirst, parks are byte-identical, and the shore reads right on screen",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/lake-levels.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-lakes",
-  "paths": [
-    "src/world/",
-    "src/game/wildlife/",
-    "src/presentation/terrain.zig",
-    "src/kernels/map.zig"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "checkpoint": {
+    "revision": "a67ae9070bfd983792d09ce7dcad51e97b88899c",
+    "checks": "tests/run_all.sh -q"
+  },
+  "review": {
+    "by": "independent subagent",
+    "summary": "Six findings, then a recheck with three. All fixed but one rare truck case, recorded in the handoff",
+    "revision": "a67ae9070bfd983792d09ce7dcad51e97b88899c"
+  },
+  "completed_by": "Claude@cloud-lakes"
 }

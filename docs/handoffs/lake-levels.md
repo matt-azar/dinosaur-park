@@ -1,6 +1,6 @@
 # Reserve lakes rise and fall
 
-Status: open
+Status: done
 
 Matt (2026-12-22): "How hard would it be to make the water level fluctuate with rain/droughts", then "Let's try it. Make it only apply to reserves".
 
@@ -32,6 +32,7 @@ Headless on a cloud machine, dev b7b80077 against the same with this change. 24 
 
 - More than half of the missing herbivores are Thescelosaurus on two islands (seeds 3 and 31), where that species boomed before and not after. An earlier pair of runs on dev 2a2f330a gave 532 and 650 thirst deaths and 8% fewer herbivores.
 - The most thirst deaths on one island in one day were 17 before and 14 after.
+- The rule that keeps flyers up when the surface moves came after these runs.
 - Every island kept fresh water. Levels ran from full to 1.5 m down and differ by seed and year.
 - In the earlier runs one island lost 36 animals to thirst in a day. A pond dried and the way to the next lake ran past carnivores. This can happen again.
 - One step on a Huge island takes 33 ms (44 ms before the sea was kept), at most once per 15 seconds. It is about a ninth of the cells on a 256-cell island. Not measured on `dellpc`.

@@ -3,16 +3,11 @@
   "goal": "Grow forests in layers (canopy, understory, ferns, grass) with noise, slope, altitude and moisture filters, groves, a tree line, jitter and slope lean, priority blockers off paths and buildings, deterministic per seed, using O3DE's techniques but not its engine",
   "accept": "One showcase woodland regrown this way looks clearly more natural in before/after shots on Low and High, approved by Matt; same seed grows the same island; frame targets held",
   "rank": 100,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/layered-vegetation.md",
   "risk": "graphics",
-  "mode": "manual",
-  "owner": "Claude@cloud-biomes",
-  "paths": [
-    "docs/handoffs/layered-vegetation.md"
-  ],
-  "next": "Matt judges the look, then dellpc frame time",
+  "next": "Claim by Claude@cloud-biomes lapsed. Matt judges the look, then dellpc frame time",
   "checkpoint": {
     "revision": "9acb13c408c12a319eb3328300b3a7a7951b1e78",
     "checks": "run_all.sh -q passed before the last rebase, 1,357 of 1,357 unit tests. After it both builds and the 20 generation tests pass. Godot pictures on High in software rendering"
