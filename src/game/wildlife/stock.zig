@@ -4,6 +4,7 @@ const std = @import("std");
 const park = @import("park");
 const an = park.animals;
 const sp = park.spatial;
+const Crop = @import("cropping.zig").Crop;
 const allocator = park.storage.host.allocator;
 const max_slots = 8192;
 const max_feeders = 32768;
@@ -174,6 +175,8 @@ pub const Stock = struct {
     slots: usize = 0,
     extra: []Extra = &.{},
     social: []Social = &.{},
+    /// The spot each last grazed. `DinoBatch` saves them.
+    crops: []Crop = &.{},
     bands: @import("stock_bands.zig").Bands = .{},
     next_band: u32 = 1,
     feeders: []Feeder = &.{},
@@ -184,6 +187,7 @@ pub const Stock = struct {
     pub fn deinit(self: *Stock) void {
         allocator.free(self.extra);
         allocator.free(self.social);
+        allocator.free(self.crops);
         self.bands.deinit(allocator);
         allocator.free(self.feeders);
         self.kernel.kinds = @splat(.{});
@@ -208,6 +212,8 @@ pub const Stock = struct {
         const capacity = std.math.ceilPowerOfTwoAssert(usize, @max(count, 16));
         self.social = try allocator.realloc(self.social, capacity);
         @memset(self.social[old..], .{});
+        self.crops = try allocator.realloc(self.crops, capacity);
+        @memset(self.crops[old..], .{});
         self.extra = try allocator.realloc(self.extra, capacity);
         @memset(self.extra[old..], .{});
     }
@@ -224,6 +230,7 @@ pub const Stock = struct {
         k.stockRow(id).* = row;
         self.extra[id] = extra;
         self.social[id] = .{};
+        self.crops[id] = .{};
         return id;
     }
 
@@ -235,6 +242,7 @@ pub const Stock = struct {
         k.stock.remove(id);
         self.extra[id] = .{};
         self.social[id] = .{};
+        self.crops[id] = .{};
         k.routes.items[id].pts.deinit();
         k.routes.items[id] = .{};
         const target: f64 = @floatFromInt(id);
@@ -375,4 +383,6 @@ pub const Stock = struct {
 
 test {
     _ = @import("stock_test.zig");
+    _ = @import("cropping.zig");
+    _ = @import("cropping_test.zig");
 }

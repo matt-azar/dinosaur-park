@@ -14,6 +14,7 @@ const gold = 0xf4c764;
 pub const draw = @import("../ui/hud/mission_hud.zig").draw;
 const Ui = @import("../ui/hud/hud.zig").Ui;
 const animal = @import("animal_play.zig");
+const controls = @import("../game/dinosaurs/animal_control.zig");
 const played = @import("../game/player/played_animal.zig");
 const sense_card = @import("../ui/hud/sense_card.zig");
 
@@ -116,9 +117,12 @@ pub const Controls = struct {
             const i = t.dinosaur.index;
             if (@import("../game/dinosaurs/herd.zig").eatsEggs(p, i)) return "Move closer to a carcass or another species' nest";
             if (v.sunk != null) return "Fish won't fill it. Lunge at prey on the bank.";
-            return if (p.kernel.dinoRow(i).has(park.spatial.CARNIVORE)) "Move closer to a carcass" else "Nothing to eat here. Find grass or trees.";
+            return if (p.kernel.dinoRow(i).has(park.spatial.CARNIVORE)) "Move closer to a carcass" else if (!controls.freshGround(p, i)) "Eaten short here. Step on to fresh grass." else "Nothing to eat here. Find grass or trees.";
         }
-        return if (v.water) "Go ashore to eat" else "Bare ground. Find fresh grass.";
+        if (v.water) return "Go ashore to eat";
+        const herd = &s.population.?.herd;
+        const row = controls.stockRow(s, played.target(s).?.stock) orelse return "Animal unavailable";
+        return if (controls.freshStockGround(herd, row)) "Bare ground. Find fresh grass." else "Eaten short here. Step on to fresh grass.";
     }
 };
 

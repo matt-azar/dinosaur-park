@@ -15,7 +15,9 @@ const damage = @import("dino_damage.zig");
 const herd = @import("herd.zig");
 const tired = @import("rest.zig");
 const plants = @import("../wildlife/wild_plants.zig");
+const cropping = @import("../wildlife/cropping.zig");
 const forage = @import("../wildlife/forage.zig");
+const stock_day = @import("../wildlife/stock_day.zig");
 const stock_food = @import("../wildlife/stock_routine.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -365,7 +367,7 @@ pub fn feed(s: *Sim, h: Handle) !bool {
             w.food = .tree;
             w.food_cell = site.plant;
         } else {
-            if (k.grass().at(g, cx, cz) <= 0.001) return false;
+            if (k.grass().at(g, cx, cz) <= 0.001 or !freshGround(b, h.index)) return false;
             w.food = .grass;
             w.food_cell = @intCast(g.m.index(cx, cz));
         }
@@ -374,6 +376,18 @@ pub fn feed(s: *Sim, h: Handle) !bool {
     const yaw = actionHeading(b, h.index, .eat);
     d.state = if (yaw == null or behavior.facing(d.heading, yaw.?)) DS.DS_EAT else DS.DS_IDLE;
     return true;
+}
+
+/// Whether a herbivore has not yet cropped the grass where it stands.
+pub fn freshGround(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    return b.plans[i].crop.fresh(d.x, d.z, cropping.dinosaurReach(d), cropping.dinosaur_s);
+}
+
+/// The same for a goat or pig.
+pub fn freshStockGround(b: *const Batch, i: usize) bool {
+    const a = b.kernel.stockRow(i);
+    return b.stock.crops[i].fresh(a.x, a.z, cropping.stock_reach, cropping.stock_s);
 }
 
 /// Where it can eat: the ground it stands on, or for an ambusher its water
@@ -441,7 +455,7 @@ pub fn feedStock(s: *Sim, n: u32) !bool {
             }
         }
     }
-    if (state == ST.ST_GRAZE and b.kernel.grass().at(g, cx, cz) <= 0.001) return false;
+    if (state == ST.ST_GRAZE and (b.kernel.grass().at(g, cx, cz) <= 0.001 or !freshStockGround(b, i))) return false;
     action.* = .{ .action = .eat, .remaining = time };
     // A played animal has no other use for this clock. It marks a meal of
     // eggs, so a carcass that runs out is not finished with an egg.
@@ -740,7 +754,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
                 } else if (stock_food.carrion(b, a, true)) |meal| {
                     stock_food.takeMeat(b, a, meal, dt);
                 } else manual.remaining = 0;
-            } else if (a.state == ST.ST_GRAZE and k.eat(a, dt / k.tune.Game_DAY_LENGTH) >= 2) manual.remaining = 0;
+            } else if (a.state == ST.ST_GRAZE and !stock_day.crop(b, i, a, dt)) manual.remaining = 0;
         },
         .strike => {
             a.heading = std.math.atan2(manual.dx, manual.dz);

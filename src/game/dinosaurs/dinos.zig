@@ -21,6 +21,8 @@ const dead = 10; // Dinosaur.State.DEAD
 const has_ecology = 16;
 const has_impact = 32;
 const has_spent = 64; // `Plan.spent`, one figure for each live animal
+const has_crop = 128; // the spot each live animal last grazed
+const Crop = @import("../wildlife/cropping.zig").Crop;
 const impact_data = @import("../wildlife/wild_impact.zig");
 const has_livestock = 8; // New DIN1 captures also carry food and livestock.
 pub const defaultRow = an.defaultDino;
@@ -92,6 +94,7 @@ pub const Plan = struct {
     timer: f64 = 0,
     fatigue: f64 = 0,
     spent: f64 = 0, // stamina used up by hard effort (`rest.zig`)
+    crop: Crop = .{},
     food_kg: f64 = 1, // adult daily requirement, including build
     mass_kg: f64 = 1, // adult body weight, including build
     attack: f64 = 1,
@@ -207,7 +210,7 @@ const Header = extern struct {
     fn check(h: Header, steps: u32) !void {
         if (!std.mem.eql(u8, &h.magic, "DPDINOS1") or h.width != an.DINO_W or h.tuning != an.TUNE_N or
             h.slots > max_slots or h.rows > h.slots or h.points > max_points or h.feeders > max_feeders or
-            h.steps != steps or h.env > 127 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
+            h.steps != steps or h.env > 255 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
             return error.InvalidDinoHeader;
     }
 
@@ -522,6 +525,14 @@ pub const DinoBatch = struct {
             batch.plans[id].spent = @bitCast(try in.takeInt(u64, .little));
             try batch.plans[id].check(batch.feeders);
         };
+        if (h.env & has_crop != 0) {
+            for (k.d_live, 0..) |live, id| if (live != 0) {
+                batch.plans[id].crop = try readCrop(in);
+            };
+            for (k.s_live, 0..) |live, id| if (live != 0) {
+                batch.stock.crops[id] = try readCrop(in);
+            };
+        }
         if (steps == 0 and in.bufferedLen() != 0) return error.InvalidDinoLength;
         // Early captures stored a hunter's target row but omitted the
         // livestock table. Preserve those fields for the oracle only.
@@ -538,6 +549,17 @@ pub const DinoBatch = struct {
         try batch.checkTargets(h.env & has_livestock != 0);
         k.buildIndex();
         return batch;
+    }
+
+    fn readCrop(in: *Reader) !Crop {
+        const c = try in.takeStruct(Crop, .little);
+        return if (c.valid()) c else error.InvalidCrop;
+    }
+
+    fn cropped(self: *const DinoBatch) bool {
+        for (self.kernel.d_live, 0..) |live, id| if (live != 0 and self.plans[id].crop.used != 0) return true;
+        for (self.kernel.s_live, 0..) |live, id| if (live != 0 and self.stock.crops[id].used != 0) return true;
+        return false;
     }
 
     fn checkTargets(self: *const DinoBatch, with_stock: bool) !void {
@@ -583,13 +605,15 @@ pub const DinoBatch = struct {
         const spent = for (k.d_live, 0..) |live, id| {
             if (live != 0 and self.plans[id].spent != 0) break true;
         } else false;
+        const crops = self.cropped();
         const h: Header = .{
             .slots = @intCast(self.slots),
             .rows = @intCast(k.dinos.used),
             .points = @intCast(points),
             .feeders = @intCast(self.feeders.len),
             .env = @as(u32, @intFromBool(k.env.dark)) | @as(u32, @intFromBool(k.env.reserve)) << 1 |
-                @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock | wild | (if (impacts > 0) @as(u32, has_impact) else 0) | (if (spent) @as(u32, has_spent) else 0),
+                @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock | wild | (if (impacts > 0) @as(u32, has_impact) else 0) | (if (spent) @as(u32, has_spent) else 0) |
+                (if (crops) @as(u32, has_crop) else 0),
             .player_x = k.env.player_x,
             .player_z = k.env.player_z,
         };
@@ -623,6 +647,10 @@ pub const DinoBatch = struct {
         if (spent) for (k.d_live, 0..) |live, id| {
             if (live != 0) try out.writeInt(u64, @bitCast(self.plans[id].spent), .little);
         };
+        if (crops) {
+            for (k.d_live, 0..) |live, id| if (live != 0) try out.writeStruct(self.plans[id].crop, .little);
+            for (k.s_live, 0..) |live, id| if (live != 0) try out.writeStruct(self.stock.crops[id], .little);
+        }
     }
 
     /// Herd tick through the point where the script normally chooses actions.

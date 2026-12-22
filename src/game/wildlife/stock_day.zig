@@ -10,6 +10,8 @@ const ST = an.ST;
 const RF = an.RF;
 const Herd = @import("../dinosaurs/hunting.zig").Herd;
 const niche = @import("niche.zig");
+const cropping = @import("cropping.zig");
+const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Hz = @import("../../integration/clock.zig").HZ;
 
 fn daylight(k: *const an.Animals, tick: u64) f64 {
@@ -161,6 +163,41 @@ pub fn uneasy(b: *@import("../dinosaurs/dinos.zig").DinoBatch, i: usize, a: *an.
     return true;
 }
 
+/// Head down on the grass where it stands for `seconds`. False once the
+/// spot is cropped or bare.
+pub fn crop(b: *Batch, i: usize, a: *an.Stock, seconds: f64) bool {
+    const k = b.kernel;
+    const time = b.stock.crops[i].take(a.x, a.z, cropping.stock_reach, cropping.stock_s, seconds);
+    return time > 0 and k.eat(a, time / k.tune.Game_DAY_LENGTH) < 2;
+}
+
+const Mover = struct {
+    k: *an.Animals,
+    a: *an.Stock,
+    pub fn fits(m: Mover, x: f64, z: f64) bool {
+        return m.k.ok(m.a, x, z) and an.Ground.now().clear(m.a.x, m.a.z, x, z);
+    }
+};
+
+/// Head up and a few steps on, within its herd. With no room for that it
+/// looks up until the grass here is worth it again.
+fn moveOn(self: *Herd, i: usize, a: *an.Stock, rng: *park.rng.Rng) !void {
+    const k = self.batch.kernel;
+    const q = cropping.next(k, .{
+        .x = a.x,
+        .z = a.z,
+        .heading = a.heading,
+        .near = cropping.stock_reach + 0.5,
+        .far = cropping.stock_reach + 2.5,
+        .least = 0.08,
+        .center = if (a.herd > 1) .{ .x = a.center_x, .y = 0, .z = a.center_z } else null,
+        .spread = @import("stock_bands.zig").spread(a),
+    }, rng, Mover{ .k = k, .a = a });
+    if (q) |at| if (try self.go(i, a, at.x, at.z, false, ST.ST_GRAZE)) return;
+    a.put(SF.SF_HEAD_DOWN, false);
+    self.batch.stock.social[i].rest = rng.range(2, 5);
+}
+
 pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng, elapsed: f64, tick: u64) !void {
     const b = self.batch;
     const k = b.kernel;
@@ -187,7 +224,7 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
     } else if (a.state != ST.ST_GRAZE) data.rest = 0;
     a.state = ST.ST_GRAZE;
     const down = a.has(SF.SF_HEAD_DOWN);
-    if (down and a.hunger > 0.1 and k.eat(a, elapsed / k.tune.Game_DAY_LENGTH) >= 2) data.rest = 0;
+    if (down and !crop(b, i, a, elapsed)) data.rest = 0;
     const seek = a.hunger > 0.4;
     const bare = seek and k.grass().at(g, g.cellOf(a.x), g.cellOf(a.z)) < 0.08;
     if (bare) {
@@ -200,6 +237,8 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
     }
     data.rest = @max(0, data.rest - elapsed);
     if (data.rest > 0) return;
+    const cropped = !b.stock.crops[i].fresh(a.x, a.z, cropping.stock_reach, cropping.stock_s);
+    if (seek and cropped) return moveOn(self, i, a, rng);
     if (seek and !bare) {
         data.rest = rng.range(6, 12);
         a.put(SF.SF_HEAD_DOWN, true);
@@ -234,10 +273,11 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
             return rest(a, ST.ST_REST);
         }
     }
+    if (down and cropped) return moveOn(self, i, a, rng);
     if (down and rng.float() < 0.45) {
         a.put(SF.SF_HEAD_DOWN, false);
         data.rest = rng.range(1.5, 4);
-    } else if (rng.float() < 0.5) {
+    } else if (!cropped and rng.float() < 0.5) {
         a.put(SF.SF_HEAD_DOWN, true);
         data.rest = rng.range(4, 11);
     } else {

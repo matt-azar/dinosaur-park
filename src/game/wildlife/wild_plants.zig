@@ -10,6 +10,7 @@ const Plan = @import("../dinosaurs/dinos.zig").Plan;
 const Plant = @import("../dinosaurs/ecology.zig").Plant;
 const clock = @import("../../integration/clock.zig");
 const niche = @import("niche.zig");
+const cropping = @import("cropping.zig");
 
 fn index(b: *const Batch, cell: i32) usize {
     const rows = b.ecology.plants.items;
@@ -189,7 +190,9 @@ pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.
     const cx = g.cellOf(d.x);
     const cz = g.cellOf(d.z);
     const grass = b.kernel.grass();
-    if (grass.at(g, cx, cz) >= 0.25) return @intCast(g.m.index(cx, cz));
+    const gap = cropping.dinosaurReach(d);
+    const fresh = p.crop.fresh(d.x, d.z, gap, cropping.dinosaur_s);
+    if (fresh and grass.at(g, cx, cz) >= 0.25) return @intCast(g.m.index(cx, cz));
     const reserve = b.kernel.env.reserve;
     const far = if (reserve) @import("../dinosaurs/herd.zig").critical(b, d) else d.hunger > 0.85;
     const reach: i32 = if (far) 60 else if (d.hunger > 0.7) 28 else 9;
@@ -206,6 +209,8 @@ pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.
         if (g.regionAt(x, z) != r or !g.walkable(x, z)) continue;
         const id: i32 = @intCast(g.m.index(x, z));
         if (std.mem.findScalar(i32, &p.refused, id) != null) continue;
+        // The spot it has just cropped is no fresh ground.
+        if (!fresh and an.hyp(g.center(x) - p.crop.x, g.center(z) - p.crop.z) < gap) continue;
         const bias = if (reserve) rng.float() * 0.1 else -0.008 * an.hyp(g.center(x) - d.x, g.center(z) - d.z);
         // Starving, it takes the grass wherever it grows.
         const suited = if (far) 0 else 0.25 * niche.suit(g.m, .{ .dinosaur = p.wild.kind }, x, z);
@@ -218,7 +223,7 @@ pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.
     return best;
 }
 
-pub fn eat(b: *Batch, d: *an.Dino, p: *const Plan, dt: f64) !bool {
+pub fn eat(b: *Batch, d: *an.Dino, p: *Plan, dt: f64) !bool {
     const g = an.Ground.now();
     const w = &p.wild;
     if (w.food_cell < 0) return false;
@@ -231,7 +236,9 @@ pub fn eat(b: *Batch, d: *an.Dino, p: *const Plan, dt: f64) !bool {
     const giant = !grazing and tree(w.food_cell) == 2;
     // The player may have replaced an ordinary tree on the walk over.
     if (giant and !reachesGiants(d, p)) return false;
-    const wanted = stomach * @min(d.hunger, dt / 20 * @as(f64, if (giant) 1.8 else 1));
+    const time = if (grazing) p.crop.take(d.x, d.z, cropping.dinosaurReach(d), cropping.dinosaur_s, dt) else dt;
+    if (time <= 0) return false;
+    const wanted = stomach * @min(d.hunger, time / 20 * @as(f64, if (giant) 1.8 else 1));
     const kg = if (grazing)
         b.kernel.grass().graze(g, x, z, wanted / 90) * 90
     else blk: {

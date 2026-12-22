@@ -17,6 +17,7 @@ const leisure = @import("leisure.zig");
 const social = @import("herd.zig");
 const niche = @import("../wildlife/niche.zig");
 const plants = @import("../wildlife/wild_plants.zig");
+const cropping = @import("../wildlife/cropping.zig");
 const animal = park.animals;
 const Animals = animal.Animals;
 const Ground = animal.Ground;
@@ -603,6 +604,42 @@ pub const Routine = struct {
         return true;
     }
 
+    /// Whether a body stands well at a place a few steps on.
+    pub fn fits(self: *Routine, x: f64, z: f64) bool {
+        const c = self.g.m.cellOf(x, z);
+        if (self.g.m.regionOf(c.x, c.z) != self.region or !self.g.clear(self.d.x, self.d.z, x, z)) return false;
+        const goal: i32 = @intCast(self.g.m.index(c.x, c.z));
+        return !self.refuses(goal) and self.stance(goal) == .forward;
+    }
+
+    /// The spot under it is cropped: a few steps on to the next one.
+    fn stepOn(self: *Routine) !bool {
+        if (self.turn.searches == 0) return false;
+        const d = self.d;
+        const w = &self.plan.wild;
+        const near = cropping.dinosaurReach(d) + 0.75 * self.g.cell();
+        const company = w.group_size > 1;
+        const q = cropping.next(self.turn.batch.kernel, .{
+            .x = d.x,
+            .z = d.z,
+            .heading = d.heading,
+            .near = near,
+            .far = near + 2 * self.g.cell(),
+            .least = 0.25,
+            .center = if (company) .{ .x = w.center_x, .y = 0, .z = w.center_z } else null,
+            .spread = @as(f64, @floatFromInt(w.kind.profile().spread)) * self.g.cell(),
+        }, &self.rng, self) orelse return false;
+        const c = self.g.m.cellOf(q.x, q.z);
+        return self.goGrass(@intCast(self.g.m.index(c.x, c.z)));
+    }
+
+    fn goGrass(self: *Routine, goal: i32) !bool {
+        if (!try self.routeTo(goal, .to_food)) return false;
+        self.plan.wild.food = .grass;
+        self.plan.wild.food_cell = goal;
+        return true;
+    }
+
     fn goPlants(self: *Routine) !bool {
         const b = self.turn.batch;
         if (b.ecology.species.len == 0) return self.goFeeder();
@@ -614,20 +651,18 @@ pub const Routine = struct {
         const prefer = share > 0 and self.rng.float() < share;
         if (prefer and try self.goTree()) return true;
         if (share >= 1 and d.hunger < 0.85) return self.goFeeder();
+        const cropped = !p.crop.fresh(d.x, d.z, cropping.dinosaurReach(d), cropping.dinosaur_s);
+        if (cropped and try self.stepOn()) return true;
         if (plants.pasture(b, d, p, self.region, &self.rng)) |goal| {
             const here = self.g.m.cellOf(d.x, d.z);
-            if (goal == self.g.m.index(here.x, here.z)) {
+            if (!cropped and goal == self.g.m.index(here.x, here.z)) {
                 pause(p, d, .eat, 8);
                 p.goal = goal;
                 p.wild.food = .grass;
                 p.wild.food_cell = goal;
                 return true;
             }
-            if (try self.routeTo(goal, .to_food)) {
-                p.wild.food = .grass;
-                p.wild.food_cell = goal;
-                return true;
-            }
+            if (try self.goGrass(goal)) return true;
         }
         if (!prefer and share > 0 and try self.goTree()) return true;
         return self.goFeeder();
@@ -799,7 +834,11 @@ pub const Routine = struct {
             }
             if (p.timer == 8) self.turn.stats.meals += 1;
             p.timer = tm.sub(p.timer, dt);
-            if (!try plants.eat(self.turn.batch, d, p, dt) or p.timer <= 0) pause(p, d, .idle, 0);
+            const more = try plants.eat(self.turn.batch, d, p, dt);
+            // A meal of grass goes on a few steps away until it is full.
+            if (!more and p.wild.food == .grass and d.hunger > 0.1 and
+                !p.crop.fresh(d.x, d.z, cropping.dinosaurReach(d), cropping.dinosaur_s) and try self.stepOn()) return;
+            if (!more or p.timer <= 0) pause(p, d, .idle, 0);
             return;
         }
         // One side can close without changing the feeder's region. Check
