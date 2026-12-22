@@ -42,3 +42,5 @@ In the cloud, starting the thread takes about 5 ms of the frame and taking the r
 
 1. The simulation's part of a step, about 45 ms on Huge. The coordinator asked to leave it for now. Copying the map (`Draft.init`) and finding the change (`world_patch.patch`) are the larger parts.
 2. Not compiled for the SDL viewer in the cloud, which cannot download SDL.
+3. Automatic gates, bridge joins and bollard direction also read paving, which `placedKey` leaves out. It would matter only for a paving edit in the frame of a step that moves no shore, and reserves cannot pave.
+4. `Library.resetView` clears every level of detail but `Fixed.mid`, so repeated camera surveys can start with different trees. Seen while tracing the triangle counts, not changed.
