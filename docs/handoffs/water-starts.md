@@ -1,6 +1,6 @@
 # Animals start near water
 
-Status: open
+Status: done
 
 Matt, 2026-12-22: "On a huge island, Deinosuchus can end up being spawned too far away from water to make it to a body of water before dying of dehydration". Item-234, `Claude@cloud-niche`.
 
