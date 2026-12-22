@@ -3,20 +3,12 @@
   "goal": "Finished handoffs live in the guides so an agent finds one current note per subject",
   "accept": "No done handoff left except those of running work, every relative link resolves, unfinished work and unconfirmed choices are in a guide",
   "rank": 60,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/docs-cleanup.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-notes",
-  "paths": [
-    "docs/concepts/",
-    "docs/godot.md",
-    "docs/perf/godot.md",
-    "docs/models.md",
-    "docs/profiling.md",
-    "docs/history.md",
-    "docs/orientation.md",
-    "docs/import-saves.md",
-    "docs/performance-audit.md"
-  ]
+  "checkpoint": {
+    "revision": "2661299ee4f386defe373f8d711fe771d1a86da9",
+    "checks": "Every relative link and anchor in 131 Markdown files resolves, tool comments parse"
+  },
+  "completed_by": "Claude@cloud-notes"
 }
