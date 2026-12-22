@@ -381,13 +381,13 @@ pub fn feed(s: *Sim, h: Handle) !bool {
 /// Whether a herbivore has not yet cropped the grass where it stands.
 pub fn freshGround(b: *const Batch, i: usize) bool {
     const d = b.kernel.dinoRow(i);
-    return b.plans[i].crop.fresh(d.x, d.z, cropping.dinosaurReach(d), cropping.dinosaur_s);
+    return !b.plans[i].crop.stale(d.x, d.z, cropping.dinosaurReach(d), cropping.dinosaur_s);
 }
 
 /// The same for a goat or pig.
 pub fn freshStockGround(b: *const Batch, i: usize) bool {
     const a = b.kernel.stockRow(i);
-    return b.stock.crops[i].fresh(a.x, a.z, cropping.stock_reach, cropping.stock_s);
+    return !b.stock.crops[i].stale(a.x, a.z, cropping.stock_reach, cropping.stock_s);
 }
 
 /// Where it can eat: the ground it stands on, or for an ambusher its water

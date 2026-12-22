@@ -75,6 +75,9 @@ pub fn defend(self: *Herd, i: usize, a: *an.Stock, rec: []const f64, dt: f64) !b
     return false;
 }
 
+/// Young ones graze this near their mother, with room for a step or two.
+pub const by_mother = 3.5;
+
 pub fn follow(self: *Herd, i: usize, a: *an.Stock) !bool {
     if (a.mother < 0) return false;
     const mother = self.batch.kernel.stockAt(@intFromFloat(a.mother));
@@ -84,7 +87,7 @@ pub fn follow(self: *Herd, i: usize, a: *an.Stock) !bool {
     }
     const adult = mother.?;
     const gap = an.hyp(a.x - adult.x, a.z - adult.z);
-    if (adult.region != a.region or gap <= 2.2) return false;
+    if (adult.region != a.region or gap <= by_mother) return false;
     const angle = a.number * 2.4;
     return try self.go(i, a, adult.x + @sin(angle) * 1.1, adult.z + @cos(angle) * 1.1, gap > 5, ST.ST_FOLLOW) or
         try self.go(i, a, adult.x, adult.z, gap > 5, ST.ST_FOLLOW);

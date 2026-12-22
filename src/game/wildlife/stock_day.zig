@@ -174,27 +174,40 @@ pub fn crop(b: *Batch, i: usize, a: *an.Stock, seconds: f64) bool {
 const Mover = struct {
     k: *an.Animals,
     a: *an.Stock,
+    mother: ?*const an.Stock,
     pub fn fits(m: Mover, x: f64, z: f64) bool {
+        // Farther than this a young one is called back (`follow`).
+        if (m.mother) |o| if (an.hyp(x - o.x, z - o.z) > @import("stock_routine.zig").by_mother - 0.1) return false;
         return m.k.ok(m.a, x, z) and an.Ground.now().clear(m.a.x, m.a.z, x, z);
     }
 };
 
-/// Head up and a few steps on, within its herd. With no room for that it
-/// looks up until the grass here is worth it again.
+/// Head up and a few steps on, within its herd. A hungry one with no grass
+/// that near looks farther off. With nowhere to go it looks up until the
+/// grass here is worth it again.
 fn moveOn(self: *Herd, i: usize, a: *an.Stock, rng: *park.rng.Rng) !void {
     const k = self.batch.kernel;
+    const mother = if (a.mother < 0) null else k.stockAt(@intFromFloat(a.mother));
     const q = cropping.next(k, .{
         .x = a.x,
         .z = a.z,
         .heading = a.heading,
-        .near = cropping.stock_reach + 0.5,
+        .near = cropping.stock_reach + 0.6,
         .far = cropping.stock_reach + 2.5,
         .least = 0.08,
+        .spot = self.batch.stock.crops[i],
+        // The walker may stop half a meter short.
+        .clear = cropping.stock_reach + 0.5,
         .center = if (a.herd > 1) .{ .x = a.center_x, .y = 0, .z = a.center_z } else null,
         .spread = @import("stock_bands.zig").spread(a),
-    }, rng, Mover{ .k = k, .a = a });
+    }, rng, Mover{ .k = k, .a = a, .mother = mother });
     if (q) |at| if (try self.go(i, a, at.x, at.z, false, ST.ST_GRAZE)) return;
-    a.put(SF.SF_HEAD_DOWN, false);
+    if (mother == null and a.hunger > 0.4) if (fresh(k, a, a.x, a.z, 10, rng, false)) |at| {
+        if (k.grass().at(an.Ground.now(), an.Ground.now().cellOf(at.x), an.Ground.now().cellOf(at.z)) >= 0.08 and
+            an.hyp(at.x - a.x, at.z - a.z) > cropping.stock_reach + 0.5 and
+            try self.go(i, a, at.x, at.z, false, ST.ST_FORAGE)) return;
+    };
+    a.put(SF.SF_HEAD_DOWN, self.batch.stock.crops[i].fresh(a.x, a.z, cropping.stock_reach, cropping.stock_s));
     self.batch.stock.social[i].rest = rng.range(2, 5);
 }
 
@@ -224,7 +237,10 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
     } else if (a.state != ST.ST_GRAZE) data.rest = 0;
     a.state = ST.ST_GRAZE;
     const down = a.has(SF.SF_HEAD_DOWN);
-    if (down and !crop(b, i, a, elapsed)) data.rest = 0;
+    if (down) {
+        const more = if (a.hunger > 0.1) crop(b, i, a, elapsed) else b.stock.crops[i].take(a.x, a.z, cropping.stock_reach, cropping.stock_s, elapsed) > 0;
+        if (!more) data.rest = 0;
+    }
     const seek = a.hunger > 0.4;
     const bare = seek and k.grass().at(g, g.cellOf(a.x), g.cellOf(a.z)) < 0.08;
     if (bare) {
@@ -237,7 +253,7 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
     }
     data.rest = @max(0, data.rest - elapsed);
     if (data.rest > 0) return;
-    const cropped = !b.stock.crops[i].fresh(a.x, a.z, cropping.stock_reach, cropping.stock_s);
+    const cropped = b.stock.crops[i].stale(a.x, a.z, cropping.stock_reach, cropping.stock_s);
     if (seek and cropped) return moveOn(self, i, a, rng);
     if (seek and !bare) {
         data.rest = rng.range(6, 12);

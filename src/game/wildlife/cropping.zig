@@ -12,9 +12,12 @@ const Hz = @import("../../integration/clock.zig").HZ;
 pub const dinosaur_s = 4;
 /// Goats and pigs take small bites. A full meal takes 120.
 pub const stock_s = 8;
-/// A spot comes back at this share of the time that passes, so an animal
-/// with no room to step on can still live from the ground under it.
-const recovery = 0.1;
+/// Left alone this many seconds, a spot starts to come back, at this share
+/// of the time that passes. So an animal with no room to step on still lives
+/// from the ground under it, while one that nibbles and looks up in turn
+/// moves on like any other.
+const settle_s = 10;
+const recovery = 0.5;
 
 /// The spot an animal last fed on.
 pub const Crop = extern struct {
@@ -31,8 +34,8 @@ pub const Crop = extern struct {
 
     fn cropped(c: Crop, x: f64, z: f64, reach: f64) f64 {
         if (c.used == 0 or an.hyp(x - c.x, z - c.z) >= reach) return 0;
-        const now = park.world.get().tick;
-        return @max(0, c.used - recovery * @as(f64, @floatFromInt(now -| c.tick)) / Hz);
+        const idle = @as(f64, @floatFromInt(park.world.get().tick -| c.tick)) / Hz;
+        return @max(0, c.used - recovery * @max(0, idle - settle_s));
     }
 
     /// Whether there is a mouthful worth lowering the head for.
@@ -40,9 +43,15 @@ pub const Crop = extern struct {
         return c.cropped(x, z, reach) <= 0.5 * limit;
     }
 
-    /// Eats here for up to `seconds`. Returns the seconds it got. A spot
-    /// with less than half of that left is finished, so nobody lingers over
-    /// what grows back under its mouth.
+    /// Whether it still stands on a spot it has cropped, however long ago.
+    /// The AI steps on from one if it can, before it eats again. The player's
+    /// animal has to.
+    pub fn stale(c: Crop, x: f64, z: f64, reach: f64, limit: f64) bool {
+        return c.used > 0.5 * limit and an.hyp(x - c.x, z - c.z) < reach;
+    }
+
+    /// Eats here for up to `seconds`. Returns the seconds it got, none from
+    /// a spot with less than half of that left.
     pub fn take(c: *Crop, x: f64, z: f64, reach: f64, limit: f64, seconds: f64) f64 {
         const used = c.cropped(x, z, reach);
         if (limit - used < 0.5 * seconds) return 0;
@@ -73,6 +82,9 @@ pub const Step = struct {
     far: f64,
     /// It passes over ground with less grass than this.
     least: f64,
+    /// The spot it leaves, and how far off is clear of it.
+    spot: Crop,
+    clear: f64,
     /// The middle of its herd, and how far from it is far enough.
     center: ?park.map.Point = null,
     spread: f64 = 0,
@@ -90,6 +102,7 @@ pub fn next(k: *an.Animals, ask: Step, rng: *park.rng.Rng, who: anytype) ?park.m
         const far = rng.range(ask.near, ask.far);
         const x = ask.x + far * @sin(ask.heading + turn);
         const z = ask.z + far * @cos(ask.heading + turn);
+        if (an.hyp(x - ask.spot.x, z - ask.spot.z) < ask.clear) continue;
         const cx = g.cellOf(x);
         const cz = g.cellOf(z);
         const lush = grass.at(g, cx, cz);
@@ -117,12 +130,15 @@ test "one spot feeds a grazer for a few seconds, then only a step away or a long
         if (got == 0) break;
         eaten += got;
     }
-    try t.expect(eaten >= dinosaur_s and eaten < 1.2 * dinosaur_s);
+    try t.expectApproxEqAbs(@as(f64, dinosaur_s), eaten, 0.1);
+    world.tick += settle_s * Hz;
+    try t.expect(!c.fresh(50, 50, 3, dinosaur_s));
     try t.expect(!c.fresh(50, 50, 3, dinosaur_s) and !c.fresh(52, 50, 3, dinosaur_s) and c.valid());
     try t.expect(c.fresh(53.1, 50, 3, dinosaur_s));
+    try t.expect(c.stale(50, 50, 3, dinosaur_s) and !c.stale(53.1, 50, 3, dinosaur_s));
     var moved = c;
     try t.expectEqual(1, moved.take(53.1, 50, 3, dinosaur_s, 1));
     try t.expectEqual(53.1, moved.x);
     world.tick += 25 * Hz;
-    try t.expect(c.fresh(50, 50, 3, dinosaur_s));
+    try t.expect(c.fresh(50, 50, 3, dinosaur_s) and c.stale(50, 50, 3, dinosaur_s));
 }

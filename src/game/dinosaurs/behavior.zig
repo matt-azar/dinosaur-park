@@ -61,7 +61,8 @@ pub const State = enum(u8) {
     _,
 };
 
-/// Counts for this run only. A meal or drink counts at the first bite or sip.
+/// Counts for this run only. A meal or drink counts at the first bite or sip,
+/// and a meal of grass on each spot.
 pub const Stats = struct {
     decisions: u64 = 0,
     routes: u64 = 0,
@@ -626,6 +627,8 @@ pub const Routine = struct {
             .near = near,
             .far = near + 2 * self.g.cell(),
             .least = 0.25,
+            .spot = self.plan.crop,
+            .clear = cropping.dinosaurReach(d),
             .center = if (company) .{ .x = w.center_x, .y = 0, .z = w.center_z } else null,
             .spread = @as(f64, @floatFromInt(w.kind.profile().spread)) * self.g.cell(),
         }, &self.rng, self) orelse return false;
@@ -651,8 +654,9 @@ pub const Routine = struct {
         const prefer = share > 0 and self.rng.float() < share;
         if (prefer and try self.goTree()) return true;
         if (share >= 1 and d.hunger < 0.85) return self.goFeeder();
-        const cropped = !p.crop.fresh(d.x, d.z, cropping.dinosaurReach(d), cropping.dinosaur_s);
-        if (cropped and try self.stepOn()) return true;
+        const reach = cropping.dinosaurReach(d);
+        if (p.crop.stale(d.x, d.z, reach, cropping.dinosaur_s) and try self.stepOn()) return true;
+        const cropped = !p.crop.fresh(d.x, d.z, reach, cropping.dinosaur_s);
         if (plants.pasture(b, d, p, self.region, &self.rng)) |goal| {
             const here = self.g.m.cellOf(d.x, d.z);
             if (!cropped and goal == self.g.m.index(here.x, here.z)) {
@@ -835,8 +839,9 @@ pub const Routine = struct {
             if (p.timer == 8) self.turn.stats.meals += 1;
             p.timer = tm.sub(p.timer, dt);
             const more = try plants.eat(self.turn.batch, d, p, dt);
-            // A meal of grass goes on a few steps away until it is full.
-            if (!more and p.wild.food == .grass and d.hunger > 0.1 and
+            // A meal of grass goes on a few steps away until it is full, or
+            // more thirsty than hungry.
+            if (!more and p.wild.food == .grass and d.hunger > 0.1 and (d.thirst < 0.55 or d.thirst < d.hunger) and
                 !p.crop.fresh(d.x, d.z, cropping.dinosaurReach(d), cropping.dinosaur_s) and try self.stepOn()) return;
             if (!more or p.timer <= 0) pause(p, d, .idle, 0);
             return;
