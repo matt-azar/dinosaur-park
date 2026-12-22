@@ -13,8 +13,8 @@ Overlap: item-142 claims `src/`. This item edits there under rule 13. Item-231 (
 | Species | Way of hunting |
 | --- | --- |
 | Allosaurus | As in the trial: low, slow and patient, among trees |
-| Tyrannosaurus | Smells prey and carcasses upwind from up to about 119 m. Comes from downwind behind trees, freezes when watched, then covers the last 22 m at a sprint. Prey it has wounded below 75% health it follows at a walk instead of giving up |
-| Deinonychus | One picks prey and its band within 60 m comes along (`muster`). They spread round the prey, hold about 21 m off until all are in place, and go in at the same moment |
+| Tyrannosaurus | Smells prey and carcasses upwind from up to about 119 m. Comes from downwind behind trees, freezes when watched, then covers the last 22 m at a sprint. Prey below 75% health it follows at a walk after a chase, whoever wounded it, and tries again after 20 s |
+| Deinonychus | One picks prey and its band within 60 m comes along (`muster`). Mates that are fed, tired, resting from a chase or needed at a nest stay out. The pack spreads round the prey, holds about 25 m off until all are in place or for 30 s, and goes in at the same moment. If a nearer animal turns up, the whole pack switches to it |
 | Spinosaurus | Hunts within 12 cells of water unless its hunger is 75% or more. With nothing near it stands still for 12 to 25 s at a drinking place others use (`keepWatch`), and it creeps along the shore |
 | Quetzalcoatlus | Walks upright over open ground, avoiding trees. Watched from beyond 14 m it strolls past instead of coming on |
 | Deinosuchus | Unchanged, the lunge of item-221 |
@@ -42,6 +42,12 @@ Overlap: item-142 claims `src/`. This item edits there under rule 13. Item-231 (
 
 A Tyrannosaurus and a Spinosaurus now rush from farther off, which accounts for part of the gain. These are first figures: items 231 and 232 will change them.
 
+The figures above are from `bc76e2c0`. After the review fixes and a pack that waits 30 s, on the same seeds: 823 kills, Deinonychus 137, Tyrannosaurus 140, Spinosaurus 117, Quetzalcoatlus 118, Allosaurus 291, starved 43. Raptor packs of two or more went in together 53 times, against 24 before the last change. A trail of wounded prey started 18 times.
+
+## Review
+
+An independent review of `89b78996` found no crash, no nondeterminism and no hunter stuck in one state. It found eight defects, all fixed with tests for the main ones: raptors called away from a rest or out of a Deinosuchus's jaws, mates that began to creep when the rush was already on, packs that split between two animals, a Tyrannosaurus trail that never started in real reserves, other hunters refusing to switch from wounded prey, nearly full raptors joining, and a Spinosaurus walking inland to prey it then refused.
+
 ## Choices made
 
 Not confirmed by Matt: every figure in the table of styles.
@@ -52,6 +58,5 @@ Not confirmed by Matt: every figure in the table of styles.
 
 ## Left
 
-1. Independent review.
-2. A video for Matt.
-3. Measure again once items 231 and 232 are on dev. Keep kills within about 25%.
+1. A video for Matt.
+2. Measure again once items 231 and 232 are on dev. Keep kills within about 25%.

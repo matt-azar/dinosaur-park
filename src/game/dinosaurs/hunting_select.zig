@@ -183,6 +183,7 @@ pub fn scent(b: *Batch, id: usize, region: i32) ?i32 {
             if (stock) {
                 if (!stockAvailable(b, b.kernel.stockRow(row), d.hunger >= 0.85)) continue;
             } else if (b.kernel.dinoRow(row).has(sp.CARNIVORE) or !takes(b, d, p, row, pack)) continue;
+            if (stalking.of(p.wild.kind).shore > 0 and d.hunger < 0.75 and !stalking.byShore(target)) continue;
             // A failed close approach shouldn't become a perpetual patrol.
             if (distance < 3) continue;
             nearest = distance;

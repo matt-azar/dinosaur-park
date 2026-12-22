@@ -73,14 +73,20 @@ pub fn of(kind: SpeciesId) Style {
 
 /// Seconds before a hunter that let its prey go looks for prey again.
 pub const regroup_s = 15.0;
-/// Wounded below this, prey is trailed by its blood.
+/// Wounded below this, whoever did it, prey is trailed by its blood.
 const bleeding = 0.75;
+/// Seconds it walks on the trail before it tries another rush.
+const breather_s = 20.0;
+
+/// Prey it does not give up on.
+pub fn scented(prey: hunting.Target, p: *const Plan) bool {
+    return of(p.wild.kind).nose_m > 0 and prey.living() and prey.health < bleeding;
+}
 
 /// It follows this prey at a walk instead of running after it: wounded,
-/// and too far ahead to catch now.
+/// and too far ahead to catch now, or it has only just stopped running.
 pub fn trails(prey: hunting.Target, d: *const an.Dino, p: *const Plan) bool {
-    const way = of(p.wild.kind);
-    return way.nose_m > 0 and prey.health < bleeding and prey.distance(d) > way.lost_m;
+    return scented(prey, p) and (prey.distance(d) > of(p.wild.kind).lost_m or p.timer < breather_s);
 }
 
 /// Back to following it, after a chase that did not catch it.
@@ -98,7 +104,11 @@ const shore_cells = 12;
 /// leaves animals far from the water alone until it is starving.
 pub fn fromHere(d: *const an.Dino, way: Style, prey: hunting.Target, gap: f64) bool {
     if (way.shore == 0 or d.hunger >= 0.75) return true;
-    if (gap > shore_reach_m) return false;
+    return gap <= shore_reach_m and byShore(prey);
+}
+
+/// Whether prey is near enough to water for a shore hunter.
+pub fn byShore(prey: hunting.Target) bool {
     const m = an.Ground.now().m;
     const at = m.cellOf(prey.x, prey.z);
     return land.waterWithin(m, at.x, at.z, shore_cells, true) < shore_cells;
@@ -220,11 +230,8 @@ pub fn approach(self: *Routine, prey: hunting.Target, thinking: bool) !bool {
     const way = of(p.wild.kind);
     if (!way.posts) return false;
     const gap = prey.distance(d);
-    // On the trail of wounded prey, it comes on once the prey settles.
-    if (prey.fleeing) {
-        if (gap > way.freeze_m) return false;
-        return stand(p);
-    }
+    // On the trail of wounded prey it walks after it.
+    if (prey.fleeing) return false;
     const eye = look(self, prey);
     const found = watched(self, prey, eye);
     if (found) {
@@ -279,13 +286,13 @@ fn stand(p: *Plan) bool {
 }
 
 /// A pack holds this near its prey until the rest are in place.
-const pack_m = 21.0;
+const pack_m = 25.0;
 /// Radians between neighbors as a pack spreads round its prey.
 const pack_spread = 1.2;
 /// This near its own place is near enough.
-const pack_slack = 0.35;
+const pack_slack = 0.6;
 /// It waits this long at most.
-const pack_wait_s = 60.0;
+const pack_wait_s = 30.0;
 
 const Pack = struct {
     /// Everyone still on the way is close enough, or has taken too long.
@@ -295,7 +302,7 @@ const Pack = struct {
 };
 
 /// Fed this well, a pack mate does not come along.
-const pack_appetite = 0.05;
+const pack_appetite = 0.15;
 
 /// One of a pack has picked its prey. Its band comes along.
 pub fn muster(self: *Routine, prey: hunting.Target) !void {
@@ -311,15 +318,20 @@ pub fn muster(self: *Routine, prey: hunting.Target) !void {
         const other = &b.plans[i];
         const d = k.dinoRow(i);
         if (other.wild.species != w.species or other.wild.band != w.band or d.growth < 0.5 or d.hunger < pack_appetite or
-            d.thirst > 0.75 or d.health < 0.5 or k.dino_region.items[i] != self.region or
+            d.thirst > 0.75 or d.health < 0.5 or d.hunt_rest > regroup_s or
+            other.wild.airborne or other.wild.manual.action != .none or other.impact.fall != .none or k.dino_region.items[i] != self.region or
             @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0 or rest.isWinded(d)) continue;
         switch (behavior.state(d)) {
             .idle, .wander, .patrol, .watch, .investigate, .follow, .to_rest => {},
             else => continue,
         }
         var mate = Routine.init(self.turn, i, self.region, park.world.get().tick);
+        // A parent sees to an unguarded nest first.
+        if (try @import("brood.zig").tend(&mate)) continue;
         if (!try mate.routeTo(prey.cell, .hunt)) continue;
         prey.choose(d, other);
+        // A rush already under way is joined at a run.
+        if (!self.d.has(sp.STALKING)) prey.spring(b, d, other);
         d.lease = 0;
         d.hunt_rest = 0;
         self.turn.stats.hunts += 1;
@@ -334,10 +346,8 @@ fn mates(self: *const Routine, prey: hunting.Target) ?Pack {
     var count: usize = 0;
     var near = b.kernel.index.near(prey.x, prey.z, 60);
     while (near.next()) |e| {
-        if (e.kind() != sp.DINO or e.row() == self.id or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+        if (e.kind() != sp.DINO or e.row() == self.id or !stalksWith(self, e.row())) continue;
         const other = b.kernel.dinoRow(e.row());
-        if (other.state != an.DS.DS_HUNT or !other.has(sp.STALKING) or other.target != d.target or other.skip != d.skip or
-            b.plans[e.row()].wild.species != self.plan.wild.species) continue;
         const gap = prey.distance(other);
         if (gap > 60) continue;
         count += 1;
@@ -354,6 +364,25 @@ fn mates(self: *const Routine, prey: hunting.Target) ?Pack {
     return pack;
 }
 
+/// The whole pack goes for the nearer animal, so it still goes in together.
+fn turnPack(self: *Routine, prey: hunting.Target, other: hunting.Target) void {
+    const b = self.turn.batch;
+    var near = b.kernel.index.near(prey.x, prey.z, 60);
+    while (near.next()) |e| {
+        if (e.kind() != sp.DINO or e.row() == self.id) continue;
+        const d = b.kernel.dinoRow(e.row());
+        if (stalksWith(self, e.row())) other.choose(d, &b.plans[e.row()]);
+    }
+}
+
+/// Whether hunter `i` is one of its kind on the same stalk.
+fn stalksWith(self: *const Routine, i: usize) bool {
+    const b = self.turn.batch;
+    const d = b.kernel.dinoRow(i);
+    return !d.has(sp.DEAD | sp.CARRIED | sp.GONE) and d.state == an.DS.DS_HUNT and d.has(sp.STALKING) and
+        d.target == self.d.target and d.skip == self.d.skip and b.plans[i].wild.species == self.plan.wild.species;
+}
+
 /// Another member of the herd can stand closer than the one it picked, and
 /// would see it first. It goes for that one instead, at once if it already
 /// is within reach of a rush.
@@ -363,7 +392,8 @@ pub fn nearer(self: *Routine, prey: hunting.Target) hunting.Target {
     if (!d.has(sp.STALKING) or !of(p.wild.kind).posts) return prey;
     const other = hunting.nearest(self.turn.batch, d, p, self.region) orelse return prey;
     if (!other.living() or other.fleeing or (other.kind == prey.kind and other.row == prey.row) or
-        other.distance(d) > prey.distance(d) - 4 or prey.health < bleeding) return prey;
+        other.distance(d) > prey.distance(d) - 4 or scented(prey, p)) return prey;
+    if (of(p.wild.kind).pack) turnPack(self, prey, other);
     other.choose(d, p);
     if (!d.has(sp.STALKING)) other.spring(self.turn.batch, d, p);
     return other;

@@ -741,7 +741,7 @@ pub const Routine = struct {
             // Keep the standalone park's recovery interval after a
             // spent rush, even if the chase spans several new routes.
             if (!d.has(sp.STALKING) and p.timer > rules.chase) {
-                if (stalking.trails(prey, d, p)) return stalking.trail(d, p);
+                if (stalking.scented(prey, p)) return stalking.trail(d, p);
                 d.hunt_rest = rules.hunt_rest;
                 return pause(p, d, .idle, 0);
             }

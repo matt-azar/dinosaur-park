@@ -261,7 +261,29 @@ test "a Tyrannosaurus smells prey upwind and trails only what it has wounded" {
         _ = try run(&s.b, 1);
         try expect(d.state == an.DS.DS_HUNT and d.has(sp.STALKING) and d.go != an.GO.GO_RUN);
     }
-    // Unhurt, it is let go.
+    // After a chase that did not catch it, it walks on the trail for a while.
+    for ([_]f64{ 0.5, 1 }) |health| {
+        d.hunt_rest = 0;
+        d.state = an.DS.DS_HUNT;
+        d.target = @floatFromInt(s.prey);
+        d.flags = sp.CARNIVORE | sp.AFTER_STOCK;
+        d.x = a.x;
+        d.z = a.z - 20;
+        a.health = health;
+        a.state = an.ST.ST_FLEE;
+        p.timer = 33;
+        s.b.kernel.buildIndex();
+        _ = try run(&s.b, 1);
+        try equal(health < 1, d.has(sp.STALKING));
+        try equal(health == 1, d.hunt_rest > 0);
+    }
+    // Unhurt, prey that spots it from far off is let go.
+    d.hunt_rest = 0;
+    d.state = an.DS.DS_HUNT;
+    d.target = @floatFromInt(s.prey);
+    d.flags = sp.CARNIVORE | sp.AFTER_STOCK | sp.STALKING;
+    d.z = a.z - 40;
+    p.timer = 5;
     a.health = 1;
     for (0..15) |_| {
         a.state = an.ST.ST_FLEE;
@@ -292,7 +314,39 @@ test "a pack of Deinonychus spreads round its prey and goes in together" {
     }
     try expect(together);
     const apart = @abs(map.wrapPi(sideOf(&s, s.hunter) - sideOf(&s, mate)));
-    try expect(apart > 0.7);
+    // They began almost in line. The spread less the slack is 0.6.
+    try expect(apart > 0.55);
+}
+
+test "raptors join a rush at a run, and one that is resting or held stays out" {
+    defer park.world.shutdown();
+    var s = try Stage.with(.deinonychus, 8);
+    defer s.b.deinit();
+    const region = an.Ground.now().regionOf(s.b.kernel.dinoRow(s.hunter).x, s.b.kernel.dinoRow(s.hunter).z);
+    var rows: [3]usize = undefined;
+    for (&rows, 0..) |*row, i| {
+        var mate = s.b.kernel.dinoRow(s.hunter).*;
+        mate.number = @floatFromInt(20 + i);
+        mate.x += 3 * @as(f64, @floatFromInt(i + 1));
+        mate.z -= 20;
+        row.* = try s.b.add(mate, s.b.plans[s.hunter]);
+    }
+    s.b.kernel.dinoRow(rows[1]).hunt_rest = 80;
+    s.b.plans[rows[2]].wild.manual.action = .held;
+    s.b.kernel.buildIndex();
+    for ([_]usize{ s.hunter, rows[0], rows[1], rows[2] }) |i| s.b.kernel.dino_region.items[i] = region;
+    var turn = @import("behavior.zig").Turn{ .batch = &s.b };
+    var lead = @import("behavior.zig").Routine.init(&turn, s.hunter, region, 1);
+    const prey = hunting.lookup(&s.b, s.prey, true, region).?;
+    lead.d.state = an.DS.DS_HUNT;
+    prey.choose(lead.d, lead.plan);
+    // The leader is already running.
+    prey.spring(&s.b, lead.d, lead.plan);
+    try stalking.muster(&lead, prey);
+    const joined = s.b.kernel.dinoRow(rows[0]);
+    try expect(joined.state == an.DS.DS_HUNT and !joined.has(sp.STALKING) and joined.target == lead.d.target);
+    try expect(s.b.kernel.dinoRow(rows[1]).state != an.DS.DS_HUNT);
+    try expect(s.b.kernel.dinoRow(rows[2]).state != an.DS.DS_HUNT);
 }
 
 test "a Quetzalcoatlus strolls past prey that watches it, where others freeze" {
