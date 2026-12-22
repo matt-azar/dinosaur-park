@@ -64,7 +64,7 @@ think of the case.
 `accepted.tsv` is unchanged (44).
 
 G2a: the host's `--inputdiff` run wrote 3,000 lines, identical to
-`.zig-cache/inputdiff/zig.tsv` (`diff` empty), run headless with a 256 MB
+`.zig-cache/inputdiff/zig.tsv` (since item-238 `zig-1.tsv` to `zig-8.tsv`; `diff` empty), run headless with a 256 MB
 stack. With the default 8 MB stack (`ulimit -s 8192`, the cloud container)
 the host overflows the stack in `Simulation.init` under
 `inputdiff.begin` before any case runs. That happens on the commit before

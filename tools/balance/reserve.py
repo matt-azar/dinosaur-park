@@ -15,13 +15,14 @@ touches documents reuses the one before it.
 Columns: the mean of one reserve before and after, the change, and `chance`,
 how far two sets of runs of the same unchanged build are apart in 19 cases out
 of 20. CHANGED is beyond three standard errors, `maybe` beyond two. About one
-row in twenty says `maybe` when nothing changed, so confirm those with
---islands 48. See docs/balance-runs.md.
+row in twenty says `maybe` when nothing changed, so confirm those on
+fresh islands with --first-island 25. See docs/balance-runs.md.
 """
 import argparse
 import collections
 import concurrent.futures
 import hashlib
+import inspect
 import json
 import math
 import os
@@ -65,6 +66,8 @@ class Side:
             self.tree = git("rev-parse", "--verify", f"{revision}^{{tree}}")
             self.label = git("log", "-1", "--format=%h %s", revision)[:80]
         parts = [git("rev-parse", f"{self.tree}:{name}") for name in INPUTS]
+        # How a result is measured counts too.
+        parts += [inspect.getsource(measure), inspect.getsource(Side.one), subprocess.run(["zig", "version"], capture_output=True, text=True, check=True).stdout]
         parts += [options.size, options.stock, options.ticks]
         if options.probe:
             parts.append(Path(options.probe).read_text())
@@ -85,9 +88,10 @@ class Side:
         o = self.options
         text = json.dumps({"label": self.label, "size": o.size, "stock": o.stock, "ticks": o.ticks,
                            "made": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "results": self.results}, sort_keys=True)
-        scratch = self.file.with_suffix(f".{os.getpid()}.new")
-        scratch.write_text(text)
-        scratch.replace(self.file)
+        with tempfile.NamedTemporaryFile("w", dir=STORE, suffix=".new", delete=False) as scratch:
+            scratch.write(text)
+        os.chmod(scratch.name, 0o644)
+        os.replace(scratch.name, self.file)
 
     def build(self):
         home = LOCAL / "builds" / self.key
@@ -96,6 +100,7 @@ class Side:
                 shutil.rmtree(old.parents[1], ignore_errors=True)
         exe = home / "bin/park"
         if exe.exists():
+            os.utime(exe)
             return exe
         began = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="dinopark-balance.") as scratch:
@@ -207,6 +212,7 @@ def main():
     parser.add_argument("--same", action="store_true")
     parser.add_argument("--all", action="store_true", help="also show the rows within chance")
     parser.add_argument("--islands", type=int, default=24)
+    parser.add_argument("--first-island", type=int, default=1, help="25 repeats the run on islands the first one did not use")
     parser.add_argument("--ticks", type=int, default=90000, help="7200 make a day")
     parser.add_argument("--size", type=int, default=256)
     parser.add_argument("--stock", default="normal", choices=("normal", "full"))
@@ -216,7 +222,7 @@ def main():
     os.environ["PATH"] = f"{Path.home()}/.local/bin:{os.environ['PATH']}"
     if len(options.revisions) > (1 if options.store or options.same else 2) or options.islands < 2:
         parser.error("too many versions, or fewer than 2 islands")
-    islands, lucks = range(1, options.islands + 1), (1, 2)
+    islands, lucks = range(options.first_island, options.first_island + options.islands), (1, 2)
     runs = [f"{i}/{r}" for i in islands for r in lucks]
 
     if options.same or options.store:

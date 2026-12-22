@@ -19,7 +19,8 @@
     "tests/unit.py",
     "tests/research.sh",
     "AGENTS.md",
-    "docs/balance-runs.md"
+    "docs/balance-runs.md",
+    "tests/godot_host.sh"
   ],
   "risk": "architecture"
 }

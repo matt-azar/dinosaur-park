@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import random
+import signal
 import struct
 import subprocess
 import sys
@@ -35,6 +36,16 @@ METADATA, RESULTS = 3, 4
 STATUS = ("pass", "fail", "skip")
 
 
+running = set()
+
+
+def stop(*_):
+    """Interrupted: leave no test process behind."""
+    for process in list(running):
+        process.kill()
+    os._exit(130)
+
+
 class Program:
     """One running test process."""
 
@@ -43,6 +54,7 @@ class Program:
         self.process = subprocess.Popen(
             [path, f"--cache-dir={cache}", f"--seed={seed}", "--listen=-"],
             cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log)
+        running.add(self.process)
 
     def send(self, tag, body=b""):
         self.process.stdin.write(struct.pack("<II", tag, len(body)) + body)
@@ -86,8 +98,12 @@ class Program:
             self.send(EXIT)
         except OSError:
             pass
-        self.process.stdin.close()
-        self.process.wait()
+        try:
+            self.process.stdin.close()
+        except OSError:
+            pass
+        running.discard(self.process)
+        return self.process.wait()
 
 
 def main():
@@ -115,13 +131,25 @@ def main():
         return built.returncode
     ready = time.monotonic()
 
+    # Run private links to the programs: a build in another clone replaces the
+    # shared ones, and its tests would then answer under these names.
+    private = tempfile.TemporaryDirectory(dir=prefix, prefix="run.")
+    programs_at = Path(private.name)
+    for name in PROGRAMS:
+        os.link(prefix / "test" / name, programs_at / name)
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
     tests = []
     for name in PROGRAMS:
-        program = Program(prefix / "test" / name, cache)
+        program = Program(programs_at / name, cache)
         tests += [(name, i, test) for i, test in enumerate(program.names())]
         program.close()
     if options.names:
         wanted = [line.split(":", 1) for line in Path(options.names).read_text().split()]
+        if not any(t[0] == program and t[2].startswith(start) for t in tests for program, start in wanted):
+            print("UNIT PASS: these modules have no tests of their own")
+            return 0
         tests = [t for t in tests if any(t[0] == program and t[2].startswith(prefix) for program, prefix in wanted)]
     if options.words:
         tests = [t for t in tests if any(w.lower() in t[2].lower() for w in options.words)]
@@ -152,15 +180,16 @@ def main():
                     break
                 name, index, test = queue.popleft()
             if name not in programs:
-                programs[name] = Program(prefix / "test" / name, cache, options.seed)
+                programs[name] = Program(programs_at / name, cache, options.seed)
             program = programs[name]
             start = time.monotonic()
             try:
                 flags = program.run(index)
                 status = STATUS[flags & 3]
-                if status == "pass" and flags >> 3:
+                if flags >> 3:
                     status = "fail"  # it leaked memory or logged an error
             except (EOFError, BrokenPipeError):
+                running.discard(program.process)
                 program.process.wait()
                 status = "crash"
                 del programs[name]
@@ -170,8 +199,9 @@ def main():
                 times[test] = round(took, 3)
                 if status in ("fail", "crash"):
                     print(f"\n{status.upper()} {test} (--seed {options.seed})\n{program.output()}", flush=True)
-        for program in programs.values():
-            program.close()
+        for name, program in programs.items():
+            if program.close():
+                raise RuntimeError(f"the {name} test program did not exit cleanly")
 
     failures = []
 

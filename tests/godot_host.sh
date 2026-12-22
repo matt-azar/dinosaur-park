@@ -148,11 +148,17 @@ prime_unset=(
 
 if [[ $run_g2a -eq 1 ]]; then
 	echo "==> G2a: input diff parity (Zig vs Godot host)"
-	zig build test-inputdiff
-	if [[ ! -s .zig-cache/inputdiff/zig.tsv ]]; then
-		echo "G2A FAIL: missing .zig-cache/inputdiff/zig.tsv" >&2
-		exit 1
-	fi
+	# The engine's side comes in eight parts (src/integration/input_diff_test.zig),
+	# each with every eighth state, so both tables are compared sorted.
+	rm -f .zig-cache/inputdiff/zig*.tsv
+	tests/unit.py "input diff"
+	for n in 1 2 3 4 5 6 7 8; do
+		if [[ ! -s .zig-cache/inputdiff/zig-$n.tsv ]]; then
+			echo "G2A FAIL: missing .zig-cache/inputdiff/zig-$n.tsv" >&2
+			exit 1
+		fi
+	done
+	LC_ALL=C sort .zig-cache/inputdiff/zig-[1-8].tsv >"$WORK/zig-inputdiff.tsv"
 	# Staging the reserve, camp and mission states builds a second simulation
 	# on the main thread, which overflows the default 8 MB stack (item-150).
 	(ulimit -s 262144 && env "${godot_env[@]}" \
@@ -162,17 +168,17 @@ if [[ $run_g2a -eq 1 ]]; then
 		echo "G2A FAIL: missing $WORK/godot-inputdiff.tsv" >&2
 		exit 1
 	fi
-	zig_lines=$(wc -l < .zig-cache/inputdiff/zig.tsv)
+	zig_lines=$(wc -l < "$WORK/zig-inputdiff.tsv")
 	godot_lines=$(wc -l < "$WORK/godot-inputdiff.tsv")
 	if [[ $zig_lines -lt 3000 ]]; then
-		echo "G2A FAIL: expected >= 3000 lines in .zig-cache/inputdiff/zig.tsv, got $zig_lines" >&2
+		echo "G2A FAIL: expected >= 3000 lines from the engine, got $zig_lines" >&2
 		exit 1
 	fi
 	if [[ $godot_lines -lt 3000 ]]; then
 		echo "G2A FAIL: expected >= 3000 lines in godot-inputdiff.tsv, got $godot_lines" >&2
 		exit 1
 	fi
-	if ! diff -u .zig-cache/inputdiff/zig.tsv "$WORK/godot-inputdiff.tsv" > "$WORK/g2a.diff"; then
+	if ! diff -u "$WORK/zig-inputdiff.tsv" <(LC_ALL=C sort "$WORK/godot-inputdiff.tsv") > "$WORK/g2a.diff"; then
 		echo "G2A FAIL: inputdiff mismatch between Zig and Godot host:" >&2
 		cat "$WORK/g2a.diff" >&2
 		exit 1

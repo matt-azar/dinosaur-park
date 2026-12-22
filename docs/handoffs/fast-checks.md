@@ -21,7 +21,7 @@ Matt, December 22, 2026: "Do all 5", points 1 and 3 of the coordinator's list. I
 | --- | --- |
 | Suite after a source change | 5 min 50 s. Before, the same steps in a row come to about 9 minutes (parts timed separately, not one run) |
 | of which compiling the unit tests, optimized, on one core | about 5 min 20 s |
-| Suite, source unchanged | about 35 s |
+| Suite, source unchanged | 28 s |
 | `tests/changed.py` for one file in dinosaurs, HUD, weather | 41 s, 22 s, 50 s |
 | `tests/unit.py thirst` after an edit | about 10 s |
 
@@ -36,7 +36,15 @@ Matt, December 22, 2026: "Do all 5", points 1 and 3 of the coordinator's list. I
 - A failing unit test and a failing scenario each make `tests/unit.py` and `tests/changed.py` fail.
 - Balance: `--same` and 400 random splits for false alarms, `c7406c11^` against `c7406c11` (item-232) for a real change.
 
+- After the review: `tests/run_all.sh -q` ENGINE PASS, `tests/godot_host.sh --g2a-only` G2A PASS (3,000 cases, Debug host, headless). A deliberate failure, crash and leak in a skipped test each fail `tests/unit.py`. A suite stopped halfway leaves nothing running.
+
+## Review
+
+An independent read-only subagent reviewed `5239802c`. Fixed: G2a in `tests/godot_host.sh` read the old single input diff table, test programs could be replaced by another clone's build halfway, an interrupted suite left its build running, leaks in skipped tests passed, `tests/changed.py` missed or failed on some files, and the balance store ignored how results are measured. It found no suite check lost and no failure reported as a pass otherwise.
+
 ## Left
+
+- `PROGRAMS` in `tests/unit.py` must name any test program added to `build.zig`.
 
 - `tests/unit.py` speaks the test protocol of Zig 0.17.1. Check it when the Zig version changes.
 - Not run on `dellpc` or `mjapc`.

@@ -78,6 +78,8 @@ def importers():
 
 def module(path):
     """A source file as the test program and name prefix tests/unit.py knows."""
+    if path in ("src/godot/model_slots.zig", "src/godot/terrain_vis.zig"):  # programs of their own
+        return "slots:model_slots." if "slots" in path else "cover:terrain_vis."
     for folder, program in (("src/kernels/", "park"), ("src/core/", "core"), ("data/", "content"), ("src/", "game")):
         if path.startswith(folder):
             return f"{program}:{path[len(folder):-len('.zig')].replace('/', '.')}."
@@ -99,18 +101,35 @@ class Plan:
 def make_plan(files, all_units, work):
     plan = Plan()
     units, scenarios = {}, {}
-    whole = None
+    whole = None  # why every unit test should run
+    keys = False  # and the slow keyboard comparison with them
     imported_by = importers()
     zig = [f for f in files if f.endswith((".zig", ".zon")) and (ROOT / f).exists()]
     if zig:
         plan.add("format", ["zig", "fmt", "--check", *zig], "changed Zig files")
     documents = [f for f in files if f.endswith(".md") and (ROOT / f).exists()]
+    if any(not (ROOT / f).exists() for f in files):
+        # Something was deleted or moved: a link to it can be anywhere.
+        documents = [f for f in git("ls-files", "*.md").split("\n") if f and (ROOT / f).exists()]
     if documents:
-        plan.add("links", [sys.executable, "-B", __file__, "--links", *documents], "changed documents")
+        plan.add("links", [sys.executable, "-B", __file__, "--links", *documents], "changed documents or removed files")
+    if any(f.endswith(".zig") for f in files):
+        # The library lands beside this prefix, not in the checkout's godot/bin.
+        plan.add("godot builds", ["zig", "build", "godot", "--cache-dir", str(CACHE / "cache"), "--prefix", str(CACHE / "host-Debug/out")], "the Godot frontend compiles the same Zig files")
+    unchecked = []
     for f in files:
         exists = (ROOT / f).exists()
+        before = sum(len(why) for _, why in plan.checks.values()) + len(units) + len(scenarios) + len(plan.notes)
+        covered = f in units.values() or f in scenarios.values()
         if f in ("build.zig", "build.zig.zon") or f.startswith("tests/fixtures/") or (f.startswith("data/") and not f.endswith((".py", ".md"))):
             whole = whole or f
+            covered = keys = True
+        if f.startswith("src/kernels/"):
+            whole = whole or f  # the whole game stands on these
+        if f.startswith(("assets/dave/", "assets/staff/", "tools/speech/")):
+            for n in ("game.advisers.", "game.missions.", "game.player.conversation", "game.buildings.rooms", "tests."):
+                units.setdefault(f"game:{n}", f)
+            covered = True
         if f.endswith(".zig") and f.startswith(("src/", "data/")):
             near = {f} | imported_by[f]
             folder = f.rsplit("/", 1)[0] + "/"
@@ -135,8 +154,9 @@ def make_plan(files, all_units, work):
                 scenarios.setdefault(name, f)
             elif name in ("run_all", "engine"):
                 plan.note("tests/run_all.sh -q is the check for the suite itself.")
-        if f in ("tests/unit.py",):
+        if f == "tests/unit.py":
             whole = whole or f
+            keys = True
         if f.endswith(".sh") and exists:
             plan.add(f"syntax {f}", ["bash", "-n", f], f)
         if f.endswith(".py") and exists:
@@ -147,7 +167,7 @@ def make_plan(files, all_units, work):
         if f.startswith(("data/models.py", "data/model_index", "data/scenery", "assets/models/", "data/targets")):
             plan.add("embedded models", [sys.executable, "-B", "data/models.py", "rebuild", "--check"], f)
             plan.note("If the model pack changed: tools/models.sh --check.")
-        if f.startswith(("assets/", "tools/resources.sh", "src/integration/pack", "src/integration/resources")):
+        if f.startswith(("assets/models/", "assets/fonts/", "assets/sounds/", "assets/licenses/", "tools/resources.sh", "src/integration/pack", "src/integration/resources")):
             plan.add("resources", ["tools/resources.sh", "--check"], f)
         if f.startswith(("src/saves/", "tests/bench/", "tools/bench/convert.sh")):
             plan.add("bench parks", ["tools/bench/convert.sh", "--check", "PARK_EXE"], f)
@@ -161,8 +181,13 @@ def make_plan(files, all_units, work):
             plan.note("Something visible may have changed. Look at it in the game (the park-playtest skill).")
         if f.startswith(("tools/", "tests/")) and not f.startswith(("tools/agents/", "tests/fixtures/")) and f.endswith((".sh", ".py")):
             plan.note(f"Run {f} itself: only its syntax was checked.") if name not in SCENARIOS + ("unit", "engine", "run_all") else None
+        after = sum(len(why) for _, why in plan.checks.values()) + len(units) + len(scenarios) + len(plan.notes)
+        if after == before and not covered and not f.endswith((".zig", ".md")):
+            unchecked.append(f)
+    if unchecked:
+        plan.note("No check here covers: " + ", ".join(unchecked[:12]) + (f" and {len(unchecked) - 12} more" if len(unchecked) > 12 else ""))
     if whole or all_units:
-        skip = [] if whole else ["--skip", "input diff"]
+        skip = [] if keys else ["--skip", "input diff"]
         plan.add("units", ["tests/unit.py", *skip], whole or "--all-units")
     elif units:
         listing = work / "units"
@@ -223,12 +248,12 @@ def main():
             print(f"  {name:18} for {why[0]}" + (f" and {len(why) - 1} more" if len(why) > 1 else ""))
         for note in plan.notes:
             print(f"  note: {note}")
-        return 0 if options.list or not plan.checks else run(plan, options.jobs)
+        return 0 if options.list or not plan.checks else run(plan, options.jobs, work)
     finally:
         shutil.rmtree(work)
 
 
-def run(plan, jobs):
+def run(plan, jobs, work):
     began = time.monotonic()
     environment = dict(os.environ)
     environment.pop("PARK_EXE", None)
@@ -238,7 +263,8 @@ def run(plan, jobs):
         if built.returncode:
             print("CHANGED FAIL: the simulator does not build")
             return 1
-        environment["PARK_EXE"] = str(prefix / "bin/park")
+        # A copy, so a build in another clone cannot swap it halfway.
+        environment["PARK_EXE"] = str(shutil.copy(prefix / "bin/park", work / "park"))
 
     def one(item):
         name, (command, _) = item

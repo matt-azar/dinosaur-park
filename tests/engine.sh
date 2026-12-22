@@ -8,9 +8,9 @@ unset PARK_EXE
 jobs=${PARK_TEST_JOBS:-$(nproc)}
 work=$(mktemp -d)
 stop() {
-    local left
-    left=$(jobs -p)
-    [[ -z $left ]] || kill $left 2>/dev/null || true
+    # Each group leads its own process group, builds and tests included.
+    local group
+    for group in ${unit:-} ${scenarios:-}; do kill -- "-$group" 2>/dev/null || true; done
     wait 2>/dev/null || true
     rm -rf -- "$work"
 }
@@ -27,10 +27,12 @@ part() {
 export -f part
 export work
 
-part unit tests/unit.py --optimize ReleaseSafe --jobs "$jobs" &
+setsid bash -c 'part unit tests/unit.py --optimize ReleaseSafe --jobs "$1"' part "$jobs" &
 unit=$!
 tools/run.sh --help >/dev/null
-export PARK_EXE="$PARK_BUILD_DIR/bin/park"
+# A copy, so a build in another clone cannot swap it halfway.
+cp "$PARK_BUILD_DIR/bin/park" "$work/park"
+export PARK_EXE="$work/park"
 # The longest first. convert.sh checks that the frozen benchmark parks still
 # load with their content (docs/profiling.md).
 parts=(
@@ -47,8 +49,12 @@ parts=(
     "economy tests/economy.sh"
     "commands tests/commands.sh"
 )
-printf '%s\0' "${parts[@]}" | xargs -0 -P "$jobs" -I{} bash -c 'read -ra words <<<"$1"; part "${words[@]}"' part {}
-wait "$unit"
+printf '%s\0' "${parts[@]}" >"$work/parts"
+setsid xargs -0 -P "$jobs" -I{} bash -c 'read -ra words <<<"$1"; part "${words[@]}"' part {} <"$work/parts" &
+scenarios=$!
+# Results are read from the files each part leaves, whatever these return.
+wait "$scenarios" || true
+wait "$unit" || true
 
 failed=()
 for name in unit "${parts[@]%% *}"; do
