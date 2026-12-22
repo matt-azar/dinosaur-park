@@ -3,20 +3,18 @@
   "goal": "No long freeze on first walking, on map edits or on a lake step, and the web export builds again",
   "accept": "Each audit finding confirmed in code, each fix measured before and after or proven byte-identical, web export passes its size check",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/audit-stalls.md",
   "risk": "graphics",
-  "next": "On dellpc: tools/bench/compare.sh --quality ultra --parks huge 9f00f3d7 b2f17bc8. Revert b2f17bc8 unless the long freezes are gone and the average is no lower. See docs/handoffs/audit-stalls.md, Left.",
-  "mode": "manual",
-  "owner": "Claude@cloud-stalls",
-  "paths": [
-    "docs/handoffs/audit-stalls.md",
-    "docs/perf/godot.md"
-  ],
   "review": {
     "by": "independent-reviewer",
     "summary": "Code read three times up to 326feedc: stale lake water found, fixed and closed. No code changed since, only the dellpc figures.",
     "revision": "6098510b0be0dc52909eeaeaffa92fe925c76253"
-  }
+  },
+  "checkpoint": {
+    "revision": "6098510b0be0dc52909eeaeaffa92fe925c76253",
+    "checks": "Suite, changed.py, shader warm-up, verify_chunks. dellpc: far trees 228 to 2 frames over 33 ms with the same mean, first step on foot 90 to 23 ms, lake step 280 to 150 ms"
+  },
+  "completed_by": "Claude@cloud-stalls"
 }
