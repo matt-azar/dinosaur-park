@@ -67,7 +67,8 @@ pub fn intruded(r: *ai.Routine, x: f64, z: f64, margin: f64) bool {
     return false;
 }
 
-/// Whether this grown parent is near a clutch of its own.
+/// Whether this grown parent is so near a clutch of its own that it stays
+/// when a carnivore only passes.
 pub fn sits(r: *const ai.Routine) bool {
     const d = r.d;
     if (d.growth < 1) return false;
@@ -75,7 +76,7 @@ pub fn sits(r: *const ai.Routine) bool {
     for (r.turn.batch.ecology.nests.items) |*n| {
         if (n.species != r.plan.wild.species or !parent(d, n) or m.region[n.cell] != r.region) continue;
         const at = m.cellCenter(@rem(n.cell, m.n), @divTrunc(n.cell, m.n));
-        if (an.hyp(d.x - at.x, d.z - at.z) < watch(d) + 8) return true;
+        if (an.hyp(d.x - at.x, d.z - at.z) < 24) return true;
     }
     return false;
 }

@@ -108,11 +108,16 @@ const Foe = struct { x: f64, z: f64, gap: f64, room: f64, walking: f64 };
 pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
     const d = self.d;
     const b = self.turn.batch;
-    // Who eats first at a carcass is settled there (`carcass_rank`).
-    if (d.has(sp.CARNIVORE)) switch (ai.state(d)) {
-        .to_food, .eat, .yield => return false,
-        else => {},
-    };
+    const hunter = d.has(sp.CARNIVORE);
+    if (hunter) {
+        // Who eats first at a carcass is settled there (`carcass_rank`).
+        // Parched, it drinks beside anything, as a desperate plant eater
+        // does (`herd.critical` does not count a carnivore's thirst).
+        switch (ai.state(d)) {
+            .to_food, .eat, .yield => return false,
+            else => if (d.thirst > 0.8) return false,
+        }
+    }
     if (self.plan.routine.errand == .ranger or tired.dropped(d, self.plan) or !@import("signals.zig").canStartle(d)) return false;
     // In an exhibit there may be no other water or food.
     if (!b.kernel.env.reserve and @max(d.hunger, d.thirst) > 0.85) return false;
@@ -130,11 +135,13 @@ pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
         const fi = entry.row();
         const f = b.kernel.dinoRow(fi);
         const seen = shows(b, fi);
-        // A hunter creeping up is the business of `herd.alert`.
-        if (seen == 0 or f.has(sp.STALKING) or harmless(b, self.id, fi) or self.g.regionOf(f.x, f.z) != self.region) continue;
+        // A hunter creeping up is the business of `herd.alert`, which leaves
+        // a carnivore to keep clear of one after other prey.
+        const creeps = f.has(sp.STALKING);
+        if (seen == 0 or (creeps and !hunter) or harmless(b, self.id, fi) or self.g.regionOf(f.x, f.z) != self.region) continue;
         const gap = an.hyp(d.x - f.x, d.z - f.z);
         const foe = Foe{ .x = f.x, .z = f.z, .gap = gap, .room = room(b, self.id, fi, busy), .walking = room(b, self.id, fi, false) };
-        if ((gap >= plain_m or lurker.isPlayed(f) or waits(b, fi)) and herd.notice(self, fi, seen, null, sight, nose) < 1) continue;
+        if ((gap >= plain_m or creeps or lurker.isPlayed(f) or waits(b, fi)) and herd.notice(self, fi, if (creeps) null else seen, null, sight, nose) < 1) continue;
         if (count < foes.len) {
             foes[count] = foe;
             if (gap < foe.room and (worst == null or gap / foe.room < foes[worst.?].gap / foes[worst.?].room)) worst = count;

@@ -99,7 +99,37 @@ test "outsized: the last few of a kind are spared until the hunter starves" {
     const b = w.batch();
     b.ecology.totals[b.plans[w.small].wild.species] = outsized.scarce - 1;
     try expect(w.meal(0.8) == null);
+    // Asleep or in an exhibit as well.
+    const d = b.kernel.dinoRow(w.small);
+    ai.pause(&b.plans[w.small], d, .sleep, 60);
+    try expect(w.meal(0.8) == null);
+    b.kernel.env.reserve = false;
+    try expect(w.meal(0.8) == null);
     try equal(w.small, w.meal(0.9).?);
+}
+
+test "outsized: a parched Deinonychus drinks beside a Tyrannosaurus, and one creeping after others is given room" {
+    var w = try Pair.init("tyrannosaurus", "deinonychus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const d = b.kernel.dinoRow(w.small);
+    _ = try w.meet(14, .doze);
+    ai.pause(&b.plans[w.small], d, .drink, 60);
+    d.thirst = 0.7;
+    b.kernel.dinoRow(w.big).z = d.z + 10;
+    try equal(.wander, try w.look());
+    ai.pause(&b.plans[w.small], d, .drink, 60);
+    d.thirst = 0.9;
+    try equal(.drink, try w.look());
+
+    _ = try w.meet(45, .hunt);
+    const f = b.kernel.dinoRow(w.big);
+    f.skip = -1;
+    f.flags = @floatFromInt(@as(u32, @intFromFloat(f.flags)) | park.spatial.STALKING);
+    ai.pause(&b.plans[w.small], d, .idle, 0);
+    d.thirst = 0.2;
+    f.z = d.z + 7;
+    try equal(.flee, try w.look());
 }
 
 test "outsized: its own kind and one about its own size are neither food nor feared" {
