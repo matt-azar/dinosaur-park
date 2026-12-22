@@ -18,7 +18,7 @@ Commits `e0006f7c`, then `de6aa708` with the fixes from the second review.
 
 - A herbivore lets a calm carnivore be far off, walks away once it comes within 30 m (armed species 20 m), and an unarmed one runs from 8 m. An exhibit halves the distances and there it only walks.
 - It lets one nearer that sleeps or eats, or while it eats or drinks itself (70%), and nearer still when it badly needs food or water (50%).
-- It ignores a carnivore it could trample. A grown healthy Brachiosaurus gives way to nobody. A mother stays at her clutch.
+- It ignores a carnivore it could trample. A grown healthy Brachiosaurus gives way to nobody. A mother stays at her clutch for a calm one, but still flees one on patrol, as before.
 - A played carnivore counts by how it moves: at a run it is fled from like a hunter, at a walk it is given way to, and standing still or among trees it shows less. A played Deinosuchus keeps its own rules (`lurker.zig`).
 - A creeping hunter stays as hidden as before, and so does a Spinosaurus waiting at a drinking place (`stalking.keepWatch`).
 - Goats and pigs walk off from 15 m, run from 6 m in a reserve and run from a charging played carnivore (`stock_day.giveWay`, `RF_CALM`).
@@ -55,7 +55,7 @@ So births are 13% lower, herbivores 8% and livestock 15%. The tick cost of the f
 ## Review
 
 - First version: animals stopped again half way when the carnivore was on patrol, walked past a carnivore to a goal behind it, could not sleep when cornered, livestock walked off from a stalking hunter, and young of armed species left their guards. Fixed.
-- `e0006f7c`: cornered livestock stopped eating, steps between grass canceled the nearer distance allowed at a meal, a way out could lead up to a second carnivore, a mother ran from her clutch, a Spinosaurus was given away between two watches, livestock drank in sips, and a charging played Deinosuchus lost its cover toward livestock. All fixed in `de6aa708`, which the reviewer has not read. Tests cover all but the Spinosaurus pause and the Deinosuchus.
+- `e0006f7c`: cornered livestock stopped eating, steps between grass canceled the nearer distance allowed at a meal, a way out could lead up to a second carnivore, a mother ran from her clutch, a Spinosaurus was given away between two watches, livestock drank in sips, and a charging played Deinosuchus lost its cover toward livestock. All fixed in `de6aa708`, since read by a third reviewer at `8503baf5`: all seven hold, nothing that must be fixed, the rest is under Left. Tests cover all but the Spinosaurus pause and the Deinosuchus.
 
 ## Choices made
 
@@ -69,5 +69,8 @@ Not confirmed by Matt: all distances above, the lower birth rate, and that exhib
 
 ## Left
 
+- An animal that runs from a carnivore within 8 m does not look for a second one behind it (`herd.fleeFrom`), so it can run toward that one. Should be fixed next.
+- Directly between two carnivores an animal changes its mind more often, since `retreat` checks only the end of a way and `leaving` all of it.
+- A played Deinosuchus charging on land shows itself to livestock a little less than another carnivore, and a Spinosaurus idling by the water in an exhibit is noticed late.
 - Births are lower than before, and goats and pigs end up fewer. If Matt minds, keep herds closer together while they walk off.
 - Livestock do not move their herd's grazing ground when a carnivore settles there, so they may come back and walk off again.
