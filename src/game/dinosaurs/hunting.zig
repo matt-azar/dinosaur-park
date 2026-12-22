@@ -446,6 +446,9 @@ pub const Herd = struct {
             return k.giveUp(id, a);
         }
         if (a.state == ST.ST_FLEE) a.state = ST.ST_GRAZE;
+        if (sim and flags & RF.RF_UNEASY != 0) {
+            if (daily.uneasy(self.batch, id, a, rec[@backingInt(an.Rec.R_HUNTER_X)], rec[@backingInt(an.Rec.R_HUNTER_Z)])) return;
+        }
         if (sim and a.state == ST.ST_BUTT) return;
         if (sim and try routines.follow(self, id, a)) return;
         if ((a.thirst > @as(f64, if (sim) 0.3 else 0.55) or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {
@@ -510,6 +513,9 @@ pub fn move(batch: *Batch, tick: u64, dt: f64) !void {
     const day: u64 = @intFromFloat(k.tune.Game_DAY_LENGTH * @import("../../integration/clock.zig").HZ);
     const date = if (k.env.reserve) @import("../survival/reserve.zig").daytimeTick(tick, @max(1, day)) else tick;
     k.pasture.clock += dt * @import("../../world/weather.zig").growthRate(date, @max(1, day));
+    for (k.d_live, 0..) |live, id| {
+        if (live != 0) k.dino_shows.items[id] = @import("stalking.zig").shows(batch, id);
+    }
     k.stockSense(dt);
     if (k.stock.used == 0) return;
     var herd: Herd = .{ .batch = batch };
@@ -534,4 +540,5 @@ pub fn move(batch: *Batch, tick: u64, dt: f64) !void {
 test {
     _ = @import("hunting_test.zig");
     _ = @import("stalking_test.zig");
+    _ = @import("prey_test.zig");
 }

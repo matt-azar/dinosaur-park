@@ -144,6 +144,23 @@ fn rest(a: *an.Stock, state: u32) void {
     a.put(SF.SF_HEAD_DOWN, false);
 }
 
+/// Half noticing a hunter at (x, z), it stops, lifts its head and looks that
+/// way. One that badly needs water or food carries on.
+pub fn uneasy(b: *@import("../dinosaurs/dinos.zig").DinoBatch, i: usize, a: *an.Stock, x: f64, z: f64) bool {
+    if (a.has(SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) or a.scare_t > 0 or a.hunger > 0.9 or a.thirst > 0.8) return false;
+    switch (@as(u8, @intFromFloat(a.state))) {
+        ST.ST_GRAZE, ST.ST_MOVE, ST.ST_FORAGE, ST.ST_WATCH, ST.ST_DRINK, ST.ST_SCAVENGE, ST.ST_CURIOUS, ST.ST_SHADE => {},
+        else => return false,
+    }
+    b.kernel.giveUp(i, a);
+    rest(a, ST.ST_WATCH);
+    a.threat_x = x;
+    a.threat_z = z;
+    a.put(SF.SF_THREAT, true);
+    b.stock.social[i].rest = 2;
+    return true;
+}
+
 pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng, elapsed: f64, tick: u64) !void {
     const b = self.batch;
     const k = b.kernel;
@@ -208,6 +225,7 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
         }
         if (a.herd >= 4 and flags & RF.RF_ADULT != 0 and flags & RF.RF_WATCHED == 0 and rng.float() < 0.5) {
             data.rest = rng.range(4, 9);
+            a.put(SF.SF_THREAT, false);
             return rest(a, ST.ST_WATCH);
         }
         if (a.kind == sp.GOAT and flags & RF.RF_ADULT != 0 and @import("stock_bout.zig").offer(b, i, rng)) return;

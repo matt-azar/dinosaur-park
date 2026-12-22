@@ -314,7 +314,7 @@ fn idle(r: *const ai.Routine) bool {
 }
 
 /// Heads up, toward the sound. A meal or a drink goes on.
-fn look(r: *ai.Routine, x: f64, z: f64) void {
+pub fn look(r: *ai.Routine, x: f64, z: f64) void {
     if (idle(r)) herd.watchFor(r, x, z, 3 + 2 * r.rng.float());
 }
 

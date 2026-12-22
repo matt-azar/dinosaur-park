@@ -490,6 +490,7 @@ pub const RF = struct {
     pub const RF_WATCHED = 65536; // one of its herd is on watch
     pub const RF_HEAD_DOWN = 131072;
     pub const RF_LEAD = 262144; // it is the oldest of its herd in sight
+    pub const RF_UNEASY = 524288; // it half notices a hunter, at R_HUNTER_X and R_HUNTER_Z
 };
 
 /// What an action call answers (`keepClear`, `makeRoom`, `rejoin`).
@@ -561,6 +562,23 @@ pub const StockKind = extern struct {
     alarm: f64 = 0,
     eat: f64 = 1,
     tusks: f64 = 0,
+};
+
+/// What a kind of livestock is like beside the figures a save holds:
+/// `senses.Keen` on top of `StockKind.alarm`, and how a herd of it bolts.
+const Nature = struct {
+    sight: f64 = 1,
+    nose: f64 = 1,
+    ears: f64 = 1,
+    /// Bolting, how far each leans toward the middle of the herd. At 0 each
+    /// runs its own way from the hunter and the herd fans out.
+    bunch: f64 = 0.7,
+};
+const nature: [sp.KINDS]Nature = blk: {
+    var of: [sp.KINDS]Nature = @splat(.{});
+    of[sp.GOAT] = .{ .sight = 1.2, .nose = 0.8, .ears = 1.25, .bunch = 0 };
+    of[sp.PIG] = .{ .nose = 1.5 };
+    break :blk of;
 };
 pub const KIND_N: usize = @sizeOf(StockKind) / @sizeOf(f64);
 
@@ -890,7 +908,7 @@ pub const Route = struct {
     }
 };
 
-const Hunt = struct { row: u32, d2: f64, seen: f64, x: f64, z: f64 };
+const Hunt = struct { row: u32, d2: f64, seen: f64, x: f64, z: f64, after: bool };
 
 /// The drawn height of a body lying dead at (x, z): over deep water it
 /// floats, `draft` meters of it under.
@@ -940,6 +958,9 @@ pub const Animals = struct {
     /// sets it every tick before the index (`DinoBatch.begin`); nothing is
     /// saved. None (the default) keeps it on dry ground as before.
     dino_wet: List(map_zig.Wet),
+    /// The share of the sight radius at which each hunter's bearing shows,
+    /// set just before the livestock look round (`stalking.shows`).
+    dino_shows: List(f64),
     index: sp.SpatialIndex,
     pasture: Pasture,
     tune: Tune,
@@ -983,6 +1004,7 @@ pub const Animals = struct {
         self.dino_freed = .{};
         self.dino_region = .{};
         self.dino_wet = .{};
+        self.dino_shows = .{};
         self.index.init();
         self.pasture = .{};
         self.tune = .{};
@@ -1020,6 +1042,7 @@ pub const Animals = struct {
         self.dino_freed.deinit();
         self.dino_region.deinit();
         self.dino_wet.deinit();
+        self.dino_shows.deinit();
         self.index.deinit();
         self.pasture.deinit();
         self.vehicles.deinit();
@@ -1083,9 +1106,10 @@ pub const Animals = struct {
         self.dino_sent.grow(self.dinos.slots, .{ 0, 0, 0 });
         self.dino_region.grow(self.dinos.slots, -1);
         self.dino_wet.grow(self.dinos.slots, .{});
+        self.dino_shows.grow(self.dinos.slots, 1);
         self.watches.grow(self.dinos.slots, .{});
         self.footwork.grow(self.dinos.slots, .{});
-        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots or self.dino_wet.len < self.dinos.slots) {
+        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots or self.dino_wet.len < self.dinos.slots or self.dino_shows.len < self.dinos.slots) {
             self.dinos.remove(i);
             return -1;
         }
@@ -1094,6 +1118,7 @@ pub const Animals = struct {
         self.footwork.items[i] = .{};
         self.dino_region.items[i] = -1;
         self.dino_wet.items[i] = .{};
+        self.dino_shows.items[i] = 1;
         self.dinoRow(i).* = defaultDino();
         return @intCast(i);
     }
@@ -1362,7 +1387,7 @@ pub const Animals = struct {
         const seen_most: usize = @intFromFloat(@max(0.0, t.Stock_HERD_SEEN));
         const relay2 = t.Stock_RELAY_REACH * t.Stock_RELAY_REACH;
         const company2 = t.Stock_COMPANY_REACH * t.Stock_COMPANY_REACH;
-        const reach = @max(@max(t.Stock_SENSE, 26.0), kd.alarm * 1.6 * t.Stock_COMPANY_SIGHT);
+        const reach = @max(@max(t.Stock_SENSE, 26.0), kd.alarm * nature[kind].sight * 1.6 * t.Stock_COMPANY_SIGHT / senses.uneasy);
         var kin: usize = 0;
         var sum_x = a.x;
         var sum_z = a.z;
@@ -1389,10 +1414,11 @@ pub const Animals = struct {
                 const dx = d.x - a.x;
                 const dz = d.z - a.z;
                 const d2 = dx * dx + dz * dz;
-                if (df & sp.HUNTING != 0 and df & sp.AFTER_STOCK != 0) {
-                    // A hunter still creeping up is seen from closer, and any hunter less far in the dark.
-                    const seen = (if (df & sp.STALKING != 0) t.Dinosaur_STALK_SEEN else 1.0) * (if (self.env.dark) t.Dinosaur_NIGHT_SIGHT else 1.0);
-                    self.hunt.push(.{ .row = @intCast(e.row()), .d2 = d2, .seen = seen, .x = d.x, .z = d.z });
+                // One after other prey only matters on the same ground.
+                if (df & sp.HUNTING != 0 and (df & sp.AFTER_STOCK != 0 or self.dino_region.items[e.row()] == region)) {
+                    // A hunter is seen less far in the dark, and only from as near as its bearing shows.
+                    const seen = self.dino_shows.items[e.row()] * (if (self.env.dark) t.Dinosaur_NIGHT_SIGHT else 1.0);
+                    self.hunt.push(.{ .row = @intCast(e.row()), .d2 = d2, .seen = seen, .x = d.x, .z = d.z, .after = df & sp.AFTER_STOCK != 0 });
                 }
                 if (self.dino_region.items[e.row()] != region) continue;
                 if (df & (sp.ASLEEP | sp.IN_WATER) == 0 and d2 <= 26.0 * 26.0) rf |= RF.RF_DINO_NEAR;
@@ -1460,14 +1486,26 @@ pub const Animals = struct {
         // One with its head up sees further than one with its nose in the
         // grass, and the one keeping watch further still.
         const look: f64 = if (a.state == ST.ST_WATCH) 1.6 else if (a.has(SF.SF_HEAD_DOWN)) 0.85 else 1.3;
-        const sight = kd.alarm * look * company;
-        const eye: senses.Observer = .{ .x = a.x, .eye = a.y + 0.8, .z = a.z, .heading = a.heading };
+        const sight = kd.alarm * look * company * nature[kind].sight;
+        const eye: senses.Observer = .{ .x = a.x, .eye = a.y + 0.8, .z = a.z, .heading = a.heading, .nose = nature[kind].nose, .ears = nature[kind].ears };
+        // It smells as well with its head down.
+        const nose = kd.alarm * 1.3 * company;
         var hunter: ?Hunt = null;
-        var best_d = sight * sight;
+        var best_d = std.math.inf(f64);
+        // The clearest hint of a hunter that is not yet alarming. One after
+        // other prey is never more than that.
+        var hint: ?Hunt = null;
+        var hint_level: f64 = senses.uneasy;
         for (self.hunt.slice()) |h| {
-            if (h.d2 < best_d and senses.exposure(Ground.now().m, self.env.wind, eye, hunterOf(self.dinoRow(h.row), h.seen), sight, sight) >= 1) {
+            if (h.d2 >= best_d) continue;
+            const level = senses.exposure(Ground.now().m, self.env.wind, eye, hunterOf(self.dinoRow(h.row), h.seen), sight, nose);
+            // Out of sight, what it hears or smells only makes it look.
+            if (level >= 1 and h.after and h.d2 < sight * sight) {
                 best_d = h.d2;
                 hunter = h;
+            } else if (level >= hint_level) {
+                hint = h;
+                hint_level = level;
             }
         }
         if (hunter) |h| {
@@ -1486,6 +1524,11 @@ pub const Animals = struct {
             }
             // A dinosaur of the plains running: whatever it saw, they go too.
             if (a.scare_t <= 0.5 and bolter) alarm(a, bolter_x, bolter_z, 2.0, 1.0);
+            if (a.scare_t <= 0) if (hint) |h| {
+                rf |= RF.RF_UNEASY;
+                rec[ri(.R_HUNTER_X)] = h.x;
+                rec[ri(.R_HUNTER_Z)] = h.z;
+            };
         }
 
         // The herd grazes the ground its oldest chose.
@@ -1640,7 +1683,14 @@ pub const Animals = struct {
     fn moveRow(self: *Animals, i: usize, a: *Stock, dt: f64, out: *List(i32)) void {
         const f = bits(a.flags);
         if (f & (SF.SF_GONE | SF.SF_DEAD) != 0) return;
-        if (a.speed < 0.01 and f & SF.SF_GOAL == 0 and a.state != ST.ST_FLEE) return;
+        if (a.speed < 0.01 and f & SF.SF_GOAL == 0 and a.state != ST.ST_FLEE) {
+            // Uneasy, it turns to look at what it noticed.
+            if (a.state == ST.ST_WATCH and f & (SF.SF_THREAT | SF.SF_CONTROLLED) == SF.SF_THREAT and a.scare_t <= 0) {
+                const off = wrapPi(std.math.atan2(a.threat_x - a.x, a.threat_z - a.z) - a.heading);
+                a.heading = wrapPi(a.heading + clamp(off, -2.5 * dt, 2.5 * dt));
+            }
+            return;
+        }
         // Each step must stay within a cell so fences are not jumped.
         var left = dt;
         while (left > 0.0) {
@@ -1658,6 +1708,7 @@ pub const Animals = struct {
         var dir_x: f64 = 0.0;
         var dir_z: f64 = 0.0;
         const flee = a.state == ST.ST_FLEE;
+        const bunch = nature[@intFromFloat(a.kind)].bunch;
         if (flee) {
             var ax = a.x - a.threat_x;
             var az = a.z - a.threat_z;
@@ -1669,14 +1720,15 @@ pub const Animals = struct {
             }
             dir_x = ax / len;
             dir_z = az / len;
-            // They bolt together: each leans toward the middle of the herd.
-            if (a.herd > 1.0 and a.has(SF.SF_CENTER)) {
+            // Pigs bolt together, each leaning toward the middle of the herd.
+            // Goats don't, so they scatter.
+            if (bunch > 0 and a.herd > 1.0 and a.has(SF.SF_CENTER)) {
                 const tx = a.center_x - a.x;
                 const tz = a.center_z - a.z;
                 const tl = hyp(tx, tz);
                 if (tl > 2.0 and (tx * dir_x + tz * dir_z) / tl > -0.5) {
-                    const nx = dir_x + tx / tl * 0.7;
-                    const nz = dir_z + tz / tl * 0.7;
+                    const nx = dir_x + tx / tl * bunch;
+                    const nz = dir_z + tz / tl * bunch;
                     const nl = hyp(nx, nz);
                     if (nl > 0.0) {
                         dir_x = nx / nl;

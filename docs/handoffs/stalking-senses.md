@@ -48,17 +48,16 @@ Not confirmed by Matt: the 0.75 look-up threshold, scent at 85% of the sight rad
 
 Matt saw the video and the figures and chose "Yes, continue the plan" (2026-12-21 23:08 UTC). The stages, in order, each a separate item because they edit the same files:
 
-1. All prey and livestock: an uneasy stage for goats and pigs, the same extra hiding for a creeping or frozen hunter as in `herd.notice`, and each prey species' own best sense and alarm response (table in the plan doc).
-2. The other hunters, one style at a time, Tyrannosaurus first (its stalks reach a rush 18% of the time, down from 27%): scent tracker with a short ambush. Then Deinonychus as a loose night pack, Spinosaurus on the shoreline, Quetzalcoatlus in the open. Deinosuchus keeps its lunge.
+1. All prey and livestock: done in item-224, see [prey-senses.md](prey-senses.md).
+2. The other hunters, one style at a time, Tyrannosaurus first (11% of its stalks end close and unseen after stage 1, against 50% for Allosaurus): scent tracker with a short ambush. Then Deinonychus as a loose night pack, Spinosaurus on the shoreline, Quetzalcoatlus in the open. Deinosuchus keeps its lunge.
 3. The player on foot in the reserve, including being stalked. No on-screen notice, and no stealth on foot in parks.
 4. Played dinosaurs. `herd.alert` ignores a played animal because it is not in the hunt or patrol state. It must count as a threat by how it moves and shows. `lurker.exposure` (item-221) is the visibility factor for a played ambusher: pass it as `Hunter.seen`.
 5. Longer balance runs, then a full test pass. Watch starvation (52 to 60 in the trial).
 
-Show Matt a video and paired figures for the hunters. Improve the animations around each new behavior along the way (Matt). Keep kills within about 25% of the figures above.
+Show Matt a video and paired figures for the hunters. Improve the animations around each new behavior along the way (Matt). Keep kills within about 25% of the figures in [prey-senses.md](prey-senses.md#measured).
 
 The plan is https://claude.ai/artifact/9QsNi56CiuNA7eKAbhSmdG . The measuring and filming scripts are in the project files, `animal-behavior/lab/`: `build.sh NAME REF` and `run.sh NAME` run 24 paired reserves in about a minute, `director.py` and `roll.sh` film one hunt under xvfb in a throwaway copy of the repository. Their paths assume `~/lab` and `~/film`.
 
 - `calls.hears` (item-219) can use `park.senses.soundRange` when it wants more than plain distance.
 - Rain does not hide sound yet.
-- Livestock use the same senses but not yet the extra hiding an Allosaurus gets from creeping low, freezing and standing among trees (`herd.notice`). That comes with stage 2.
 - Scent and sound are only searched out to the sight radius / 0.75, so a hunter running flat out can be audible farther than any animal looks for one.

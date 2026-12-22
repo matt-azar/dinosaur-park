@@ -12,6 +12,8 @@ pub const Wind = struct { x: f64 = 0, z: f64 = 0, strength: f64 = 0 };
 /// From this much notice an animal lifts its head and looks. At 1 it is
 /// alarmed.
 pub const uneasy = 0.75;
+/// The most that a scent or a sound too faint for others alarms a keen one.
+const hint_most = 0.99;
 /// Scent reaches this share of the sight radius straight downwind in the
 /// strongest wind.
 pub const scent_share = 0.85;
@@ -41,7 +43,22 @@ pub fn facing(heading: f64, dx: f64, dz: f64) f64 {
     return 1 - 0.5 * std.math.clamp((off - 1.4) / (std.math.pi - 1.4), 0, 1);
 }
 
-pub const Observer = struct { x: f64, eye: f64, z: f64, heading: f64 };
+/// How keen one species' senses are beside an ordinary animal's: the
+/// distance at which it sees, smells or hears the same hunter. A sharp nose
+/// or ear warns it earlier. It still runs only from what an ordinary animal
+/// would run from, or from what it sees.
+pub const Keen = struct { sight: f64 = 1, nose: f64 = 1, ears: f64 = 1 };
+
+pub const Observer = struct {
+    x: f64,
+    eye: f64,
+    z: f64,
+    /// The way its eyes point.
+    heading: f64,
+    /// `Keen.nose` and `Keen.ears`. Sight comes in as a distance.
+    nose: f64 = 1,
+    ears: f64 = 1,
+};
 pub const Hunter = struct {
     x: f64,
     /// The height of the part of its body that shows.
@@ -54,12 +71,16 @@ pub const Hunter = struct {
 };
 
 /// How clearly the observer notices the hunter. `sight` is how far it sees
-/// an animal in the open now, `nose` how far it smells one in a full wind.
+/// an animal in the open now, `nose` how far an
+/// ordinary animal smells one in a full wind.
 pub fn exposure(m: *const map_zig.Map, wind: Wind, a: Observer, h: Hunter, sight: f64, nose: f64) f64 {
     const dx = a.x - h.x;
     const dz = a.z - h.z;
     const gap = @max(0.1, std.math.hypot(dx, dz));
-    const other = @max(scentRange(wind, dx, dz, gap, nose), h.sound) / gap;
+    const scent = scentRange(wind, dx, dz, gap, nose) / gap;
+    const sound = h.sound / gap;
+    const keen = @max(scent * a.nose, sound * a.ears);
+    const other = if (@max(scent, sound) >= 1) keen else @min(keen, hint_most);
     const open = sight * h.seen * facing(a.heading, -dx, -dz) / gap;
     // The sight line costs most, so ask for it only when it can matter.
     if (open <= other or open < uneasy) return other;

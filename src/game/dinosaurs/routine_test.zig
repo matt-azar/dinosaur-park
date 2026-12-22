@@ -809,7 +809,7 @@ test "herd routine: a young grazer takes shelter, its guard intercepts the hunte
     try expect(enemy.hunt_rest < 90 and enemy.hunt_rest > 87 and ai.state(enemy) != .hunt);
 }
 
-test "herd routine: one sentinel calls 28 meters, with no echo and no alarm through a sealed fence" {
+test "herd routine: one sentinel sets off mates within 28 meters, farther ones look up, with no echo and no alarm through a sealed fence" {
     defer park.world.shutdown();
     const m = try fixture.habitat(61);
     for (0..61) |x| try expect(m.setEdge(0, @intCast(61 * 20 + x), park.map.FENCE_HIGH));
@@ -829,7 +829,7 @@ test "herd routine: one sentinel calls 28 meters, with no echo and no alarm thro
     try expect(try herd.live(&sentry, clock.TICK, true));
     try equal(.flee, ai.state(sentry.d));
     try equal(.flee, ai.state(b.kernel.dinoRow(close)));
-    try equal(.idle, ai.state(b.kernel.dinoRow(far)));
+    try equal(.watch, ai.state(b.kernel.dinoRow(far)));
     try equal(.idle, ai.state(b.kernel.dinoRow(sealed)));
     try equal(park.world.get().tick, b.plans[watch].wild.called);
 }

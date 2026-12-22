@@ -396,6 +396,8 @@ pub fn seize(b: *Batch, i: usize, blow: f64) bool {
         a.put(SF.SF_HEAD_DOWN, false);
         a.state = an.ST.ST_WATCH;
         b.kernel.scareNear(a.x, a.y, a.z, 30, 6);
+        // Held fast, it can't turn to look.
+        a.put(SF.SF_THREAT, false);
     } else {
         const o = b.kernel.dinoRow(q.row);
         // One that is sedated sleeps through it.

@@ -4,6 +4,9 @@ const std = @import("std");
 const park = @import("park");
 const ai = @import("behavior.zig");
 const herd = @import("herd.zig");
+const calls = @import("calls.zig");
+const Batch = @import("dinos.zig").DinoBatch;
+const an = park.animals;
 const sp = park.spatial;
 const hz = @import("../../integration/clock.zig").HZ;
 
@@ -100,22 +103,94 @@ pub fn thunder(turn: *ai.Turn, now: u64) !void {
     for (sources[0..n]) |at| try warnHerd(turn, at.id, at.x, at.z, 12);
 }
 
+/// How far a guard rouses its herd, and a giant's alarm carries to others.
+const rally_m = 28.0;
+const heed_m = 40.0;
+/// How far the call of a species that warns its herd carries.
+const call_m = 60.0;
+/// A needy animal still runs from a hunter this near.
+const near_m = 20.0;
+
+/// One armed adult has noticed a hunter at (x, z). The others near it turn
+/// to face it too, and the young get behind them.
+pub fn rally(turn: *ai.Turn, source: usize, x: f64, z: f64) !void {
+    const b = turn.batch;
+    const k = b.kernel;
+    const d = k.dinoRow(source);
+    var near = k.index.near(d.x, d.z, rally_m);
+    while (near.next()) |e| {
+        const i = e.row();
+        if (e.kind() != sp.DINO or i == source or b.plans[i].wild.species != b.plans[source].wild.species) continue;
+        if (!listens(b, i, source, rally_m)) continue;
+        const other = k.dinoRow(i);
+        var r = ai.Routine.init(turn, i, k.dino_region.items[i], park.world.get().tick);
+        if (other.armed != 0 and other.growth > 0.7) {
+            calls.look(&r, x, z);
+        } else if (turn.searches != 0) try fright(&r, x, z);
+    }
+}
+
+/// A giant sees a hunter at (x, z) from high up and calls. Smaller plant
+/// eaters of any kind look that way, and its own young come close.
+pub fn heed(turn: *ai.Turn, source: usize, x: f64, z: f64) !void {
+    const b = turn.batch;
+    const k = b.kernel;
+    const d = k.dinoRow(source);
+    var near = k.index.near(d.x, d.z, heed_m);
+    while (near.next()) |e| {
+        const i = e.row();
+        if (e.kind() != sp.DINO) {
+            const a = k.stockRow(i);
+            if (@as(i32, @intFromFloat(a.region)) == k.dino_region.items[source] and an.hyp(a.x - d.x, a.z - d.z) < heed_m)
+                _ = @import("../wildlife/stock_day.zig").uneasy(b, i, a, x, z);
+            continue;
+        }
+        if (i == source or e.flags & sp.CARNIVORE != 0 or !listens(b, i, source, heed_m)) continue;
+        var r = ai.Routine.init(turn, i, k.dino_region.items[i], park.world.get().tick);
+        const own = b.plans[i].wild.species == b.plans[source].wild.species;
+        if (!own) {
+            calls.look(&r, x, z);
+        } else if (k.dinoRow(i).growth < 0.7 and turn.searches != 0) try fright(&r, x, z);
+    }
+}
+
+/// A herd mate's alarm sends it running or to shelter. One that badly needs
+/// water or food only looks up while the hunter is far off.
+fn fright(r: *ai.Routine, x: f64, z: f64) !void {
+    const d = r.d;
+    if (herd.needy(r.turn.batch, d) and an.hyp(x - d.x, z - d.z) > near_m) return calls.look(r, x, z);
+    if (try herd.warned(r, x, z)) d.lease = 0;
+}
+
+/// Awake, on the ground, in the same region and within `reach`.
+fn listens(b: *const Batch, i: usize, source: usize, reach: f64) bool {
+    const k = b.kernel;
+    const d = k.dinoRow(source);
+    const other = k.dinoRow(i);
+    return !b.plans[i].wild.airborne and autonomous(other) and canStartle(other) and
+        an.hyp(d.x - other.x, d.z - other.z) < reach and k.dino_region.items[i] == k.dino_region.items[source];
+}
+
 /// Only a direct sighting or startle can issue an alarm. A neighbor
 /// hearing it may shelter or flee but does not start a second wave.
 pub fn warnHerd(turn: *ai.Turn, source: usize, x: f64, z: f64, reach: f64) !void {
     const b = turn.batch;
     const k = b.kernel;
     const d = k.dinoRow(source);
-    var near = k.index.near(d.x, d.z, reach);
+    const loud = b.plans[source].wild.kind.profile().calls;
+    var near = k.index.near(d.x, d.z, if (loud) @max(reach, call_m) else reach);
     while (near.next()) |e| {
         if (turn.searches == 0) return;
         if (e.kind() != sp.DINO or e.row() == source) continue;
         const i = e.row();
         if (b.plans[i].wild.species != b.plans[source].wild.species or b.plans[i].wild.airborne) continue;
         const other = k.dinoRow(i);
-        if (!autonomous(other) or !canStartle(other) or park.animals.hyp(d.x - other.x, d.z - other.z) >= reach) continue;
+        if (!autonomous(other) or !canStartle(other)) continue;
+        const gap = an.hyp(d.x - other.x, d.z - other.z);
+        if (gap >= reach and !(loud and gap < call_m)) continue;
         if (k.dino_region.items[i] != k.dino_region.items[source]) continue;
         var r = ai.Routine.init(turn, i, k.dino_region.items[i], park.world.get().tick);
-        if (try herd.warned(&r, x, z)) other.lease = 0;
+        // Out of the fright's own reach, a call only lifts their heads.
+        if (gap >= reach) calls.look(&r, x, z) else try fright(&r, x, z);
     }
 }

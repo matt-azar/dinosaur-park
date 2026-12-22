@@ -6,6 +6,8 @@ const park = @import("park");
 const Routine = @import("behavior.zig").Routine;
 const hunting = @import("hunting.zig");
 const SpeciesId = @import("ecology.zig").SpeciesId;
+const Batch = @import("dinos.zig").DinoBatch;
+const herd = @import("herd.zig");
 const water = @import("../wildlife/wild_water.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -33,7 +35,23 @@ const straight_m = 19.0;
 /// Watched from nearer than this it charges instead of freezing.
 const charge_m = 20.0;
 /// How much of an ordinary creeping hunter a low, slow stalker shows.
-pub const low_seen = 0.8;
+const low_seen = 0.8;
+/// A stalker that freezes shows at this share of its creeping distance.
+const still_seen = 0.6;
+
+/// The share of the sight radius at which a hunter's bearing shows: all of
+/// it running, less creeping, and less again low, still or among trees.
+pub fn shows(b: *const Batch, i: usize) f64 {
+    const d = b.kernel.dinoRow(i);
+    if (!d.has(sp.STALKING)) return 1;
+    var seen: f64 = b.kernel.tune.Dinosaur_STALK_SEEN;
+    if (b.plans[i].wild.kind.profile().stalks) seen *= low_seen;
+    if (d.speed < 0.05) seen *= still_seen;
+    const m = an.Ground.now().m;
+    const c = m.cellOf(d.x, d.z);
+    if (m.treeFraction(c.x, c.z, 1) > 0.3) seen *= 0.75;
+    return seen;
+}
 /// It freezes when watched from nearer than this.
 const freeze_m = 45.0;
 
@@ -58,7 +76,7 @@ fn watched(self: *const Routine, prey: hunting.Target, eye: Prey) bool {
         if (b.plans[entry.row()].wild.species != species) continue;
         const q = b.kernel.dinoRow(entry.row());
         if (q.state != an.DS.DS_WATCH or an.hyp(q.x - self.d.x, q.z - self.d.z) >= freeze_m) continue;
-        if (seenBy(self, q.x, q.z, .{ .heading = q.heading, .eye = q.y + water.head(&b.plans[entry.row()], q), .watching = true })) return true;
+        if (seenBy(self, q.x, q.z, .{ .heading = herd.eyes(b, entry.row()), .eye = q.y + water.head(&b.plans[entry.row()], q), .watching = true })) return true;
     }
     return false;
 }
@@ -67,7 +85,7 @@ fn look(self: *const Routine, prey: hunting.Target) Prey {
     const b = self.turn.batch;
     if (prey.kind == .quarry) {
         const q = b.kernel.dinoRow(prey.row);
-        return .{ .heading = q.heading, .eye = q.y + water.head(&b.plans[prey.row], q), .watching = q.state == an.DS.DS_WATCH };
+        return .{ .heading = herd.eyes(b, prey.row), .eye = q.y + water.head(&b.plans[prey.row], q), .watching = q.state == an.DS.DS_WATCH };
     }
     const a = b.kernel.stockRow(prey.row);
     return .{ .heading = a.heading, .eye = a.y + 0.8, .watching = a.state == an.ST.ST_WATCH };

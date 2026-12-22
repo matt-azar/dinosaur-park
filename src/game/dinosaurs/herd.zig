@@ -44,11 +44,31 @@ fn flee(self: *Routine, foe: *const an.Dino) !bool {
     return fleeFrom(self, foe.x, foe.z);
 }
 
+/// Which way it bolts from (x, z), by `Profile.flight`.
+pub fn flightHeading(self: *const Routine, x: f64, z: f64) f64 {
+    const d = self.d;
+    const w = &self.plan.wild;
+    const away = std.math.atan2(d.x - x, d.z - z);
+    switch (w.kind.profile().flight) {
+        .away => return away,
+        // Up to 40 degrees to a side of its own.
+        .scatter => return away + (@mod(d.number * 0.618034, 1) - 0.5) * 1.4,
+        // The way the middle of the herd would run, unless that leads one
+        // off to the side across the hunter's path.
+        .together => {
+            if (w.group_size < 2 or an.hyp(w.center_x - d.x, w.center_z - d.z) > 45 or
+                an.hyp(w.center_x - x, w.center_z - z) < 8) return away;
+            const off = park.map.wrapPi(std.math.atan2(w.center_x - x, w.center_z - z) - away);
+            return away + std.math.clamp(off, -0.9, 0.9);
+        },
+    }
+}
+
 pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
     const d = self.d;
     const w = &self.plan.wild;
     if (self.region < 0) return false;
-    const heading = std.math.atan2(d.x - x0, d.z - z0);
+    const heading = flightHeading(self, x0, z0);
     if (self.turn.batch.kernel.env.reserve) {
         const here = self.g.m.cellOf(d.x, d.z);
         // As in Dinosaur._flee_from, try the open line directly away
@@ -163,23 +183,55 @@ fn notice(r: *Routine, fi: usize, prowl: bool, lurking: ?f64, sight: f64, nose: 
     } else if (prowl) {
         seen = 0.6;
     } else if (hunter.has(sp.STALKING)) {
-        seen = r.turn.batch.kernel.tune.Dinosaur_STALK_SEEN;
-        seen *= attention(r);
-        if (r.turn.batch.plans[fi].wild.kind.profile().stalks) seen *= @import("stalking.zig").low_seen;
-        if (hunter.speed < 0.05) seen *= still_seen;
-        const c = m.cellOf(hunter.x, hunter.z);
-        if (m.treeFraction(c.x, c.z, 1) > 0.3) seen *= 0.75;
+        // One on the watch already looks farther (`alert`).
+        seen = @import("stalking.zig").shows(r.turn.batch, fi) * attention(r);
     }
     const d = r.d;
+    const keen = r.plan.wild.kind.profile().keen;
     return park.senses.exposure(m, r.turn.batch.kernel.env.wind, .{
         .x = d.x,
         .eye = d.y + @import("../wildlife/wild_water.zig").head(r.plan, d),
         .z = d.z,
-        .heading = d.heading,
+        .heading = eyes(r.turn.batch, r.id),
+        .nose = keen.nose,
+        .ears = keen.ears,
     }, lurker.shown(hunter, @min(1, seen)), sight, if (lurking) |share| nose * share else nose);
 }
-/// A stalker that freezes shows at this share of its creeping distance.
-const still_seen = 0.6;
+
+/// A grown tail fighter turns its tail toward a threat this near.
+const tail_m = 18.0;
+/// It stands this far round from the threat, with its head turned back to
+/// keep an eye on it.
+const tail_turn = 2.5;
+
+/// It holds its tail toward the carnivore it watches, not toward a guest or
+/// a herd mate it looks at.
+fn presents(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    const p = &b.plans[i];
+    if (state(d) != .watch or d.armed == 0 or d.growth <= 0.7 or p.routine.focus < 0 or
+        !@import("ecology.zig").Weapon.of(p.wild.kind).behind()) return false;
+    const m = an.Ground.now().m;
+    const at = m.cellCenter(@rem(p.routine.focus, m.n), @divTrunc(p.routine.focus, m.n));
+    if (an.hyp(at.x - d.x, at.z - d.z) >= tail_m) return false;
+    // It may have moved on since the last look.
+    var near = b.kernel.index.near(at.x, at.z, 8);
+    while (near.next()) |e| {
+        if (e.kind() == sp.DINO and e.flags & (sp.CARNIVORE | sp.DEAD | sp.CARRIED | sp.ASLEEP) == sp.CARNIVORE) return true;
+    }
+    return false;
+}
+
+/// The way an animal's eyes point. It is the way it faces, unless its tail
+/// is toward the threat it looks back at.
+pub fn eyes(b: *const Batch, i: usize) f64 {
+    const d = b.kernel.dinoRow(i);
+    if (!presents(b, i)) return d.heading;
+    const m = an.Ground.now().m;
+    const focus = b.plans[i].routine.focus;
+    const at = m.cellCenter(@rem(focus, m.n), @divTrunc(focus, m.n));
+    return std.math.atan2(at.x - d.x, at.z - d.z);
+}
 
 pub fn critical(b: *const @import("dinos.zig").DinoBatch, d: *const an.Dino) bool {
     const limit = b.kernel.tune.Dinosaur_DESPERATE;
@@ -234,6 +286,14 @@ fn chargeable(self: *Routine, i: usize) bool {
     return undersized(b, self.id, i) or (!brood.daunting(b, i, self.id) and brood.intruded(self, f.x, f.z, 0));
 }
 
+/// Seconds between a guard's or a calm giant's calls about a hunter.
+const heed_s = 20;
+
+/// Badly in need of water or food, an animal in a reserve takes more risks.
+pub fn needy(b: *const Batch, d: *const an.Dino) bool {
+    return b.kernel.env.reserve and @max(d.thirst, d.hunger) > 0.6;
+}
+
 fn alert(self: *Routine) !bool {
     const d = self.d;
     const b = self.turn.batch;
@@ -243,15 +303,20 @@ fn alert(self: *Routine) !bool {
     const watch = guard or state(d) == .watch or w.temperament(d.number) == .watchful;
     const reserve = b.kernel.env.reserve;
     const reach: f64 = if (reserve) (if (watch) @as(f64, 46) else 36) else if (watch) 25 else 16;
+    // Nothing hunts a healthy grown Brachiosaurus, so it carries on.
+    const serene = w.kind.profile().safe and d.growth >= 0.8 and d.health > 0.4;
     const dark: f64 = if (reserve and b.kernel.env.dark) b.kernel.tune.Dinosaur_NIGHT_SIGHT else 1;
     const desperate = critical(b, d);
     const nerve: f64 = if (desperate) 0.6 else 1;
-    const radius = reach * dark * nerve;
+    const keen = w.kind.profile().keen;
+    const radius = reach * dark * nerve * keen.sight;
+    const nose = reach * nerve;
     // A parent can see a raider farther than an ordinary prowler. Keep
     // the wide query for grown animals when an actual clutch is present.
     const brood_range: f64 = if (d.growth >= 1 and b.ecology.nests.items.len != 0) 53 else 24;
     // Notice carries past the sight radius: from `uneasy` an animal looks up.
-    const far = radius / park.senses.uneasy;
+    // Its best sense sets how far it can tell.
+    const far = @max(radius, nose * keen.nose * park.senses.scent_share, reach * nerve * keen.ears) / park.senses.uneasy;
     var near = b.kernel.index.near(d.x, d.z, @max(far, brood_range));
     var nearest: ?usize = null;
     var best = far;
@@ -319,8 +384,11 @@ fn alert(self: *Routine) !bool {
             continue;
         }
         if (gap >= best) continue;
-        const level = notice(self, fi, prowl, seen, radius, reach * nerve);
-        if (level < 1) {
+        const level = notice(self, fi, prowl, seen, radius, nose);
+        const kin = if (victim) |i| i == self.id or (b.plans[i].wild.species == w.species and
+            (distance(d, b.kernel.dinoRow(i)) < 24 or b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number)))) else false;
+        // A guard sees its own kind being hunted before it makes out the hunter.
+        if (level < @as(f64, if (guard and kin) park.senses.uneasy else 1)) {
             if (level >= hint_level) {
                 hint = fi;
                 hint_level = level;
@@ -330,11 +398,7 @@ fn alert(self: *Routine) !bool {
         nearest = fi;
         best = gap;
         defend = false;
-        if (guard and d.health >= 0.35) if (victim) |i| {
-            const q = b.kernel.dinoRow(i);
-            defend = i == self.id or (b.plans[i].wild.species == w.species and
-                (distance(d, q) < 24 or b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number))));
-        };
+        if (guard and d.health >= 0.35) defend = kin;
     }
     // A charge never replaces flight from a bigger hunter: it is taken
     // only when nothing else threatens, or when the nearest threat is
@@ -344,7 +408,7 @@ fn alert(self: *Routine) !bool {
         defend = true;
     };
     const foe = nearest orelse {
-        const i = stand orelse if (desperate or d.has(sp.CARNIVORE)) return false else hint orelse return false;
+        const i = stand orelse if (needy(b, d) or desperate or serene or d.has(sp.CARNIVORE)) return false else hint orelse return false;
         const f = b.kernel.dinoRow(i);
         watchAt(self, f.x, f.z);
         return true;
@@ -356,13 +420,21 @@ fn alert(self: *Routine) !bool {
         return true;
     }
     if (guard) {
+        const signals = @import("signals.zig");
+        const now = park.world.get().tick;
+        if (w.called == 0 or now -| w.called > heed_s * @import("../../integration/clock.zig").HZ) {
+            w.called = now;
+            if (serene) try signals.heed(self.turn, self.id, f.x, f.z) else try signals.rally(self.turn, self.id, f.x, f.z);
+        }
+        if (serene) return false;
         watchAt(self, f.x, f.z);
         return true;
     }
     if (!try warned(self, f.x, f.z)) return false;
     if (state(d) == .flee and !d.has(sp.CARNIVORE)) {
-        try @import("signals.zig").warnHerd(self.turn, self.id, f.x, f.z, if (watch) 28 else 12);
-        if (watch) w.called = park.world.get().tick;
+        const loud = w.kind.profile().calls;
+        try @import("signals.zig").warnHerd(self.turn, self.id, f.x, f.z, if (watch or loud) 28 else 12);
+        if (watch or loud) w.called = park.world.get().tick;
     }
     return true;
 }
@@ -471,7 +543,9 @@ fn turnTowards(self: *Routine, dt: f64) void {
     if (state(d) != .watch or focus < 0) return;
     const point = self.center(focus);
     if (an.hyp(point.x - d.x, point.z - d.z) < 0.1) return;
-    const angle = park.map.wrapPi(std.math.atan2(point.x - d.x, point.z - d.z) - d.heading);
+    var angle = park.map.wrapPi(std.math.atan2(point.x - d.x, point.z - d.z) - d.heading);
+    // Round to the nearer side, until the tail is where the nose would be.
+    if (presents(self.turn.batch, self.id)) angle -= std.math.copysign(@as(f64, tail_turn), angle);
     const step = @min(1.6 * dt, 0.24);
     if (@abs(angle) > 0.001) ai.orient(self.g, d, d.heading + std.math.clamp(angle, -step, step));
 }
