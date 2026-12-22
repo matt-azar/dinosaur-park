@@ -3,38 +3,13 @@
   "goal": "Dinosaurs lift, fold and place their feet instead of shuffling flat-footed",
   "accept": "Toe walkers bend at the hock, every foot peels off the ground, planted feet stay put and model checks pass",
   "rank": 20,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/dinosaur-ankles.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-steps",
-  "paths": [
-    "src/presentation/animation/dino_hock.zig",
-    "src/presentation/animation/dino_rig.zig",
-    "src/presentation/animation/dino_rig_test.zig",
-    "src/presentation/animation/dino_fall.zig",
-    "src/presentation/animation/dino_math.zig",
-    "tools/rigging/hock.py",
-    "tools/rigging/rig.py",
-    "data/targets.dpt",
-    "docs/models.md",
-    "docs/handoffs/dinosaur-ankles.md",
-    "assets/models/tyrannosaur.glb",
-    "assets/models/theropod.glb",
-    "assets/models/raptor.glb",
-    "assets/models/spinosaur.glb",
-    "assets/models/thescelosaur.glb",
-    "assets/models/hadrosaur.glb"
-  ],
   "risk": "graphics",
-  "next": "Matt's verdict in the game",
+  "next": "Matt's verdict on the new steps in the game",
   "checkpoint": {
     "revision": "a4fc50646161df444abd2a07c4b3740a39446ddc",
     "checks": "tools/models.sh --check 45 of 45, tests/changed.py with 1509 unit tests, tests/run_all.sh -q on the commit before the ankle length fix, filmed in a reserve"
-  },
-  "review": {
-    "by": "independent-reviewer",
-    "summary": "Two rounds compared old and new poses at 120 Hz. Knee jumps, ankle length and twist defects were found and fixed. The reviewer's harness confirms the last fixes.",
-    "revision": "a4fc50646161df444abd2a07c4b3740a39446ddc"
   }
 }
