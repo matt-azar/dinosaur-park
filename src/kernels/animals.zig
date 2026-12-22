@@ -502,6 +502,18 @@ pub const RF = struct {
     pub const RF_CALM = 1048576; // and that one is not hunting
 };
 
+/// A stomach holds this much more than it takes to be full, so an animal
+/// that has eaten or drunk its fill stays full for a while (Matt,
+/// 2026-12-22). A share of the whole span from filled to empty.
+pub const spare = 0.15;
+
+/// Hunger or thirst as the animal feels it and the player sees it: 0 full,
+/// 1 empty. The stored figure runs on evenly beneath, so a day's food is
+/// still a day's food.
+pub fn felt(need: f64) f64 {
+    return @max(0, (need - spare) / (1 - spare));
+}
+
 /// What an action call answers (`keepClear`, `makeRoom`, `rejoin`).
 pub const ACT = struct {
     pub const ACT_NONE = 0;
@@ -2157,11 +2169,11 @@ pub const Animals = struct {
         return best;
     }
 
-    /// The bank a goat or pig drinks at (`bank`): within Stock.WATER_REACH,
-    /// not the very same cell as the rest of its herd, not within two cells
-    /// of the one it gave up on.
-    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32) i64 {
-        return self.bank(.{ .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = self.tune.Stock_WATER_REACH, .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
+    /// The bank a goat or pig drinks at (`bank`): within `reach`
+    /// and Stock.WATER_REACH, not the very same cell as the rest of its herd,
+    /// not within two cells of the one it gave up on.
+    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32, reach: f64) i64 {
+        return self.bank(.{ .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = @min(reach, self.tune.Stock_WATER_REACH), .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
     }
 
     /// Stock._bank_near: the nearest bank of fresh water in its region within
@@ -2710,7 +2722,7 @@ pub const Animals = struct {
         return what | DE.DE_BLOCKED;
     }
 
-    fn walkStep(self: *Animals, d: *Dino, row: usize, dt: f64, g: Ground, so_far: i32) i32 {
+    pub fn walkStep(self: *Animals, d: *Dino, row: usize, dt: f64, g: Ground, so_far: i32) i32 {
         const t = &self.tune;
         var what = so_far;
         var want: f64 = 0.0;
@@ -2876,6 +2888,12 @@ pub const Animals = struct {
                     const radius = aim / (2.0 * @sin(bend));
                     want = @min(want, @max(turnCap(d, run, want) * radius, 0.15 * d.walk));
                 }
+                // A long animal beside the last point of its route would go
+                // round and round it at that pace. It turns nearly on the
+                // spot instead, in a circle smaller than the 0.8 m it
+                // arrives within.
+                if (d.route_n == 1 and !chase and aim < 3 and aim * turnCap(d, run, want) < 1.99 * want * @sin(bend))
+                    want = @min(want, @max(0.06, 0.4 * turnCap(d, run, 0))); // below 0.05 it counts as stuck
             }
         } else if (hyp(d.shy_x, d.shy_z) > 0.3 and (st == DS.DS_IDLE or st == DS.DS_WATCH or st == DS.DS_GREET)) {
             // Standing on top of another: turn away and take a few steps clear.

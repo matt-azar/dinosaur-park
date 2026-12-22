@@ -93,7 +93,7 @@ test "herd routine: mild thirst follows a drinking companion to the same pond on
     a.plan.wild.group_size = 2;
     a.d.thirst = 0.35;
     friend.d.thirst = 0.78;
-    try expect(try friend.goDrink(-1));
+    try expect(try friend.goDrink(-1, std.math.inf(f64)));
     for (0..32) |_| if (try herd.leisure(&a)) break;
     try equal(ai.State.to_water, ai.state(a.d));
     try expect(@rem(a.plan.goal, side) >= 12 and a.plan.goal != friend.plan.goal);

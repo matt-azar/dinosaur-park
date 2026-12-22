@@ -102,7 +102,7 @@ def events(name):
         # A release can find an animal walking over the spot at that tick
         # (the player is told to wait). Where animals happen to be is not
         # what this test checks.
-        if event["kind"] == "rejected" and event.get("detail") == "HatchSiteOccupied":
+        if event["kind"] in {"rejected", "hatch_failed"} and event.get("detail") == "HatchSiteOccupied":
             continue
         assert event["kind"] not in {"rejected", "overflow", "hatch_failed"}, event
     return result

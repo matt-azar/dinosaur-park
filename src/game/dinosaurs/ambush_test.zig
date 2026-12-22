@@ -28,7 +28,7 @@ fn floatAt(r: *ai.Routine, x: i32, z: i32) void {
     ai.pause(r.plan, r.d, .swim, 0);
     r.d.x, r.d.y, r.d.z = .{ at.x, at.y, at.z };
     r.d.heading = std.math.pi / 2.0;
-    r.d.hunger, r.d.thirst = .{ 0.42, 0.13 };
+    r.d.hunger, r.d.thirst = .{ 0.5, 0.13 };
     r.plan.think = 0;
     r.plan.wild.water = .{
         .version = r.turn.batch.ecology.survey.revision orelse 0,

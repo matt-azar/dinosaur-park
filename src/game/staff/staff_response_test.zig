@@ -828,10 +828,20 @@ test "staff response: a wild pig waits through both closed routes and goes to th
     const base = for (s.ops.actors.items) |a| {
         if (a.duty.post.role == .ranger) break a.duty.base;
     } else return error.NoRangers;
-    try s.submit(.{ .edit = &.{
-        .{ .tool = .fence, .x = 63, .z = 30, .axis = .z, .length = 22 },
-        .{ .tool = .gate, .x = 63, .z = 43, .axis = .z, .length = 2 },
-    } });
+    // The animals wander. Fence the pen once none stands on the line.
+    for (0..600) |_| {
+        s.submit(.{ .edit = &.{
+            .{ .tool = .fence, .x = 63, .z = 30, .axis = .z, .length = 22 },
+            .{ .tool = .gate, .x = 63, .z = 43, .axis = .z, .length = 2 },
+        } }) catch |err| switch (err) {
+            error.OccupiedByResident => {
+                try s.step();
+                continue;
+            },
+            else => return err,
+        };
+        break;
+    } else return error.OccupiedByResident;
     for ([_]u16{ 65, 57 }) |x| {
         const hunter = try @import("../dinosaurs/hatch.zig").spawn(&s.population.?, rates, .{ .species = "deinonychus", .x = x, .z = 37 });
         k.dinoRow(hunter.index).hunger = 0;

@@ -106,7 +106,7 @@ pub fn choose(r: *Routine) !bool {
     const slot = best orelse return false;
     const other = b.kernel.dinoRow(slot);
     if ((ai.state(other) == .to_water or ai.state(other) == .drink) and d.thirst > 0.26 and
-        b.plans[slot].goal >= 0 and try r.goDrink(b.plans[slot].goal)) return true;
+        b.plans[slot].goal >= 0 and try r.goDrink(b.plans[slot].goal, @import("std").math.inf(f64))) return true;
     if (!near(r, other)) return follow(r, slot, 20);
     if (meet(r, slot, true)) return true;
     if (d.growth >= 0.6 or other.growth < 0.8) return false;

@@ -30,7 +30,7 @@ fn site(g: an.Ground, index: i64) park.map.Point {
     return g.m.cellCenter(@rem(index, g.n()), @divTrunc(index, g.n()));
 }
 
-pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64) !bool {
+pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need: f64) !bool {
     const k = self.batch.kernel;
     const g = an.Ground.now();
     const data = &self.batch.stock.social[i];
@@ -50,8 +50,13 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64) !boo
         a.state = ST.ST_GRAZE;
     }
     data.rest = 0;
-    var bank = k.findWater(a, bad_x, bad_z);
-    if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000);
+    // The leader takes the herd to water, and not for every sip. Until it is
+    // badly off, any other drinks only close by: one that wanders off alone
+    // is easy prey, and one seldom beside a mate has fewer young.
+    const near = a.herd > 1 and a.thirst <= @as(f64, if (flags & RF.RF_LEAD != 0) 0.4 else 0.55);
+    const reach = @min(@as(f64, if (near) 20 else std.math.inf(f64)), @import("../dinosaurs/needs.zig").detour(need));
+    var bank = k.findWater(a, bad_x, bad_z, reach);
+    if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000, reach);
     if (bank < 0) return false;
     const q = site(g, bank);
     if (!try self.go(i, a, q.x, q.z, a.thirst > 0.8, ST.ST_WATER)) return false;
@@ -269,7 +274,7 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
     a.state = ST.ST_GRAZE;
     const down = a.has(SF.SF_HEAD_DOWN);
     if (down) {
-        const more = if (a.hunger > 0.1) crop(b, i, a, elapsed) else b.stock.crops[i].take(a.x, a.z, cropping.stock_reach, cropping.stock_s, elapsed) > 0;
+        const more = if (a.hunger > 0.02) crop(b, i, a, elapsed) else b.stock.crops[i].take(a.x, a.z, cropping.stock_reach, cropping.stock_s, elapsed) > 0;
         if (!more) data.rest = 0;
     }
     const seek = a.hunger > 0.4;

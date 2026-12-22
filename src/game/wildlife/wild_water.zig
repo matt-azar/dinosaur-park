@@ -655,6 +655,13 @@ pub fn live(self: *Routine, dt: f64) !bool {
     }
     if (state(d) == .to_swim) {
         if (!p.route.empty()) {
+            // It sees to a need on the way once or twice a second.
+            const tick = park.world.get().tick;
+            if ((tick +% self.id) % (@import("../../integration/clock.zig").HZ / 2) == 0 and try @import("../dinosaurs/needs.zig").passing(self)) {
+                w.bank = -1;
+                w.target = -1;
+                return true;
+            }
             // An older save can hold a walk across the island, and thirst
             // can outrun a slowed animal. It drops a swim it can't reach.
             if (b.kernel.env.reserve and distance(self, w.bank) > 1.25 * range(self)) stop(self);
@@ -698,7 +705,9 @@ pub fn live(self: *Routine, dt: f64) !bool {
         return true;
     }
     const lurks = !w.wading and b.ecology.species[p.wild.species].ambush and d.growth > 0.3;
-    if (lurks and d.hunger > 0.3 and w.rest <= 0) {
+    // Drinkers come often. It lets them be until it has room for the kill.
+    const keen = lurks and @import("../dinosaurs/needs.zig").felt(d.hunger) > 0.35;
+    if (keen and w.rest <= 0) {
         p.think = tm.sub(p.think, dt);
         if (p.think <= 0) {
             p.think = 0.5;
@@ -720,7 +729,7 @@ pub fn live(self: *Routine, dt: f64) !bool {
         if (p.timer <= 0) p.timer = if (w.wading) self.rng.range(5, 12) else if (lurks) self.rng.range(30, 70) else self.rng.range(8, 18);
         d.thirst = @max(0, d.thirst - dt / @as(f64, if (w.wading) 5 else 6));
         p.timer = tm.sub(p.timer, dt);
-        if (p.timer <= 0 and lurks and d.hunger > 0.3 and d.hunger <= 0.8) p.timer = self.rng.range(20, 40);
+        if (p.timer <= 0 and keen and d.hunger <= 0.8) p.timer = self.rng.range(20, 40);
         if (p.timer <= 0) try leave(self);
     }
     return true;

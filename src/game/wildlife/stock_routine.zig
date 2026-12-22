@@ -12,6 +12,7 @@ const ACT = an.ACT;
 const Herd = @import("../dinosaurs/hunting.zig").Herd;
 const damage = @import("../dinosaurs/dino_damage.zig");
 const herd = @import("../dinosaurs/herd.zig");
+const needs = @import("../dinosaurs/needs.zig");
 
 // Stock.gore counts as a defender's blow: a pig's tusks or a goat's front
 // hooves (Strike.stockStrength). The same retreat threshold applies
@@ -102,7 +103,12 @@ pub fn carrion(b: *Batch, a: *const an.Stock, player: bool) ?Target {
     const k = b.kernel;
     const g = an.Ground.now();
     const region = g.regionOf(a.x, a.z);
-    var best: f64 = if (player) 2 else k.tune.Stock_SENSE;
+    // A meal it has begun goes on until it is full.
+    var best: f64 = if (player) 2 else if (a.state == ST.ST_SCAVENGE and a.hunger > 0.02)
+        k.tune.Stock_SENSE
+    else
+        @min(k.tune.Stock_SENSE, needs.detour(needs.felt(a.hunger)));
+    if (best == 0) return null;
     var near = k.index.near(a.x, a.z, best + 8);
     var found: ?Target = null;
     while (near.next()) |entry| {
@@ -207,7 +213,7 @@ fn scavenge(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
 
 pub fn rejoin(self: *Herd, i: usize, a: *an.Stock, flags: u32, dt: f64) !bool {
     const k = self.batch.kernel;
-    if (a.kind == sp.PIG and a.mother < 0 and (a.hunger > 0.3 or a.state == ST.ST_SCAVENGE) and
+    if (a.kind == sp.PIG and a.mother < 0 and (needs.felt(a.hunger) > 0 or a.state == ST.ST_SCAVENGE) and
         (try scavenge(self, i, a, dt) or try raid(self, i, a, dt))) return true;
     if (a.has(SF.SF_GOAL) or a.hunger > 0.75 or a.thirst > 0.55) return false;
     if (a.herd <= 1 and a.band != 0 and a.state != ST.ST_REJOIN) {

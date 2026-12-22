@@ -3,6 +3,7 @@
 const std = @import("std");
 const clay = @import("../ui/clay.zig");
 const park = @import("park");
+const felt = park.animals.felt;
 const hud = @import("../ui/hud/hud.zig");
 const dev = @import("../ui/management/development.zig");
 const control = @import("../game/dinosaurs/animal_control.zig");
@@ -295,9 +296,9 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
         try c.button(x, y, 320, 30, try print(&mom_buf, "Suckled by {s} {d}", .{ if (goat) @as(Text, "Goat") else "Pig", mother }), .{ .livestock = .{ .mother = mother } }, false);
         y += 34;
     } else {
-        try bar(c, x, y, "Food", 1 - a.hunger);
+        try bar(c, x, y, "Food", 1 - felt(a.hunger));
         y += 26;
-        try bar(c, x, y, "Water", 1 - a.thirst);
+        try bar(c, x, y, "Water", 1 - felt(a.thirst));
         y += 26;
     }
     if (warning) |text| try wrapped(c, x, &y, text, if (a.hunger > 0.4) kit.warn else kit.bad);

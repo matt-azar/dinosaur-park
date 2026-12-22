@@ -11,6 +11,7 @@ const stalking = @import("stalking.zig");
 const flight = @import("../wildlife/wild_flight.zig");
 const water = @import("../wildlife/wild_water.zig");
 const habits = @import("habits.zig");
+const needs_of = @import("needs.zig");
 const tired = @import("rest.zig");
 const Registry = @import("../simulation/entities.zig").Registry;
 const leisure = @import("leisure.zig");
@@ -269,12 +270,15 @@ pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
 // A failed approach is bad from here. Other sides of the same feeder or
 // pond remain available. Retry after one minute, or once 10 m away.
 pub fn refuse(p: *dinos.Plan, d: *const animal.Dino) void {
-    if (p.goal < 0) return;
+    if (p.goal >= 0) passOver(p, d, p.goal);
+}
+
+pub fn passOver(p: *dinos.Plan, d: *const animal.Dino, goal: i32) void {
     var slot: usize = 0;
     for (p.refuse_s, 0..) |left, i| {
         if (left < p.refuse_s[slot]) slot = i;
     }
-    p.refused[slot] = p.goal;
+    p.refused[slot] = goal;
     p.refuse_s[slot] = 60;
     p.refuse_x[slot] = @floatCast(d.x);
     p.refuse_z[slot] = @floatCast(d.z);
@@ -372,19 +376,25 @@ pub const Routine = struct {
             }
         }
         switch (state(d)) {
-            .eat, .drink, .to_water => return,
+            .eat, .drink => return,
+            .to_water => {
+                _ = try needs_of.passing(self);
+                return;
+            },
             .to_food, .hunt => {
                 // Godot 0.3.1 breaks a food trip or chase only when thirst
                 // is both above 0.85 and above hunger.
-                if (d.thirst > 0.85 and d.thirst > d.hunger) _ = try self.goDrink(-1);
+                if (d.thirst > 0.85 and d.thirst > d.hunger and try self.goDrink(-1, std.math.inf(f64))) return;
+                _ = try needs_of.passing(self);
                 return;
             },
             else => {},
         }
+        if (try needs_of.passing(self)) return;
         if (try tired.first(self)) return;
-        const dry = d.thirst > @as(f64, if (habits.nightRest(self)) 0.8 else 0.55);
-        const first = dry and (d.thirst >= d.hunger or d.thirst > 0.8);
-        if (first and try self.goDrink(-1)) return;
+        const dry = needs_of.thirst(self.turn.batch, d, self.plan);
+        const first = d.thirst >= d.hunger or d.thirst > 0.8;
+        if (first and try self.seekWater(dry)) return;
         const hungry = habits.wantsFood(self);
         if (hungry) {
             if (d.has(sp.CARNIVORE)) {
@@ -392,7 +402,7 @@ pub const Routine = struct {
                 if (self.tooTiredToHunt()) return habits.seekBed(self);
             } else if (try self.goPlants()) return;
         }
-        if (dry and !first and try self.goDrink(-1)) return;
+        if (!first and try self.seekWater(dry)) return;
         if (try @import("../wildlife/wild_fence.zig").testFence(self)) return;
         const territory = @import("territory.zig");
         const desperate = hungry and social.critical(self.turn.batch, d);
@@ -556,7 +566,12 @@ pub const Routine = struct {
         self.turn.stats.rests += 1;
     }
 
-    pub fn goDrink(self: *Routine, companion: i32) !bool {
+    fn seekWater(self: *Routine, need: f64) !bool {
+        return needs_of.looks(need, &self.rng) and try self.goDrink(-1, needs_of.detour(need));
+    }
+
+    /// To a bank within `reach` meters, by a companion's if one is given.
+    pub fn goDrink(self: *Routine, companion: i32, reach: f64) !bool {
         const kernel = self.turn.batch.kernel;
         const d = self.d;
         // Account for nearby drinkers without a scan over the entire herd
@@ -579,6 +594,7 @@ pub const Routine = struct {
             .x = d.x,
             .z = d.z,
             .region = self.region,
+            .reach = reach,
             .body = straightBody(d, &shapes),
             .refused = &refused,
             .busy = busy[0..count],
@@ -675,7 +691,8 @@ pub const Routine = struct {
     fn goFeeder(self: *Routine) !bool {
         const d = self.d;
         var best: ?usize = null;
-        var best_dist = std.math.inf(f64);
+        const reach = needs_of.detour(needs_of.hunger(self.turn.batch, d, self.plan));
+        var best_dist = reach * reach;
         var shapes: [3]Shape = undefined;
         const body = straightBody(d, &shapes);
         const feeders = self.turn.batch.feeders;
@@ -841,7 +858,7 @@ pub const Routine = struct {
             const more = try plants.eat(self.turn.batch, d, p, dt);
             // A meal of grass goes on a few steps away until it is full, or
             // more thirsty than hungry.
-            if (!more and p.wild.food == .grass and d.hunger > 0.1 and (d.thirst < 0.55 or d.thirst < d.hunger) and
+            if (!more and p.wild.food == .grass and d.hunger > 0.02 and (d.thirst < 0.55 or d.thirst < d.hunger) and
                 !p.crop.fresh(d.x, d.z, cropping.dinosaurReach(d), cropping.dinosaur_s) and try self.stepOn()) return;
             if (!more or p.timer <= 0) pause(p, d, .idle, 0);
             return;
@@ -975,6 +992,8 @@ test {
     _ = @import("life_test.zig");
     _ = social;
     _ = habits;
+    _ = needs_of;
+    _ = @import("needs_test.zig");
     _ = tired;
     _ = @import("hunting.zig");
     _ = @import("strike.zig");

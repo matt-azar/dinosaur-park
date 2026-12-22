@@ -2,6 +2,7 @@
 //! the menu, status at lower left and the goals on the ground map.
 const std = @import("std");
 const park = @import("park");
+const felt = park.animals.felt;
 const clay = @import("../clay.zig");
 const field = @import("camp_hud.zig");
 const Rect = clay.Rect;
@@ -197,7 +198,7 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
     }
     if (played.target(s)) |t| if (t == .egg) return egg(c, s, t.egg, rows[1..4]);
     const left: played.Vigor = d.vigor orelse .{ .stamina = 0, .rest = null };
-    const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, left.stamina, left.rest orelse 0 };
+    const values = [_]f64{ d.health, 1 - felt(d.hunger), 1 - felt(d.thirst), left.stamina, left.rest orelse 0 };
     const names = [_]Text{ "Health", "Food", "Water", "Stamina", "Rest" };
     const colors = [_]u32{ 0xe45644, 0xf09e42, 0x53c7e8, 0xd9d45c, 0xa885eb };
     try field.meters(c, s, rows[1 .. needs + 1], names[0..needs], values[0..needs], colors[0..needs]);

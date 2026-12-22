@@ -16,6 +16,7 @@ const ACT = an.ACT;
 const water = @import("../wildlife/wild_water.zig");
 const lurker = @import("../wildlife/lurker.zig");
 const stalking = @import("stalking.zig");
+const needs = @import("needs.zig");
 const gone = 0.05; // Carcass.GONE, kg
 // Keep searches local on large maps. This covers a park exhibit and
 // matches the distance livestock will travel for water.
@@ -406,6 +407,12 @@ pub const Herd = struct {
         _ = k.setRoute(id, a, ids);
     }
 
+    fn keepOff(self: *Herd, id: usize, a: *an.Stock) !bool {
+        const act = self.batch.kernel.keepClear(id, a);
+        if (act & ACT.ACT_PLAN != 0) try self.plan(id, a);
+        return act != ACT.ACT_NONE;
+    }
+
     pub fn go(self: *Herd, id: usize, a: *an.Stock, x: f64, z: f64, trot: bool, next: u32) !bool {
         const result = self.batch.kernel.headFor(id, a, x, z, trot);
         if (result == 0) return false;
@@ -466,7 +473,8 @@ pub const Herd = struct {
         }
         if (sim and a.state == ST.ST_BUTT) return;
         if (sim and try routines.follow(self, id, a)) return;
-        if ((a.thirst > @as(f64, if (sim) 0.3 else 0.55) or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {
+        const dry = if (sim) needs.stockThirst(self.batch, a) else @max(0, a.thirst - 0.55);
+        if ((dry > 0 or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {
             k.giveUp(id, a);
             a.put(SF.SF_HEAD_DOWN, true);
             if (sim) self.batch.stock.social[id].rest = 0;
@@ -475,8 +483,13 @@ pub const Herd = struct {
             return;
         }
         const g = Ground.now();
-        if (sim and a.thirst > 0.55) {
-            if (try daily.water(self, id, a, flags, dt)) return;
+        // It minds a dinosaur close by before a drink that can wait.
+        const crowded = flags & RF.RF_DINO_NEAR != 0;
+        const can_wait = sim and a.thirst <= 0.55;
+        if (crowded and can_wait and try self.keepOff(id, a)) return;
+        if (sim) {
+            var look = park.rng.at(park.world.get().seed, @intFromFloat(a.number), tick, 0x7468697273);
+            if ((a.state == ST.ST_WATER or needs.looks(dry, &look)) and try daily.water(self, id, a, flags, dt, dry)) return;
         } else if (a.thirst > 0.55) {
             if (a.state == ST.ST_WATER and a.has(SF.SF_GOAL)) return;
             const bank = k.bank(.{
@@ -492,11 +505,7 @@ pub const Herd = struct {
                 if (try self.go(id, a, x, z, a.thirst > 0.8, ST.ST_WATER)) return;
             }
         }
-        if (flags & RF.RF_DINO_NEAR != 0) {
-            const act = k.keepClear(id, a);
-            if (act & ACT.ACT_PLAN != 0) try self.plan(id, a);
-            if (act != ACT.ACT_NONE) return;
-        }
+        if (crowded and !can_wait and try self.keepOff(id, a)) return;
         if (sim and try @import("../wildlife/stock_traffic.zig").avoid(self, id, a, flags, dt, tick)) return;
         if (sim and try daily.lead(self, id, a, flags, dt, tick)) return;
         if (sim and try routines.rejoin(self, id, a, flags, dt)) return;

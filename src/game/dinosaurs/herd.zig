@@ -580,6 +580,7 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
             return true;
         },
         .greet, .follow => {
+            if (thinking and state(d) == .follow and try @import("needs.zig").passing(self)) return true;
             try companions.step(self, dt);
             return true;
         },

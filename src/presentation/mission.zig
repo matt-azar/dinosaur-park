@@ -110,7 +110,7 @@ pub const Controls = struct {
             "Seawater. Find a lake or pond."
         else
             "Move closer to fresh water";
-        if (d.hunger < 0.001) return "Full";
+        if (park.animals.felt(d.hunger) == 0) return "Full";
         if (!v.pig) {
             const t = played.target(s) orelse return "Animal unavailable";
             const p = &s.population.?.herd;

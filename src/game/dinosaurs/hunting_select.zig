@@ -9,6 +9,7 @@ const stalking = @import("stalking.zig");
 const Target = hunting.Target;
 const an = park.animals;
 const sp = park.spatial;
+const needs = @import("needs.zig");
 const DS = an.DS;
 
 pub fn count(b: *Batch) void {
@@ -203,6 +204,8 @@ pub fn prowl(actor: *@import("behavior.zig").Routine) !bool {
     return true;
 }
 
+const least_chase = 5.0;
+
 pub const ambush_reach = 18.0;
 
 /// A lurker strikes the nearest living animal on its own bank. A carcass
@@ -236,20 +239,37 @@ pub fn ambush(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, home: i32) ?Ta
     return best;
 }
 
+/// The best meal for how hungry it is (`needs.zig`): carrion within its
+/// detour, living prey within the chase it is worth.
 pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target {
+    const need = needs.hunger(b, d, p);
+    const able = p.attack > 0 and d.hunt_rest <= 0 and (!b.kernel.env.reserve or d.growth > 0.3);
+    return within(b, d, p, r, needs.detour(need), if (able) needs.chase(b, need) else 0);
+}
+
+/// The nearest carcass it may eat within `reach` meters.
+pub fn carrion(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, reach: f64) ?Target {
+    return within(b, d, p, r, reach, 0);
+}
+
+/// `meat` is how far it goes for a carcass, `live` for living prey. Prey
+/// closer than `least_chase` alone is not worth calling a hunt.
+fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64, live: f64) ?Target {
     if (r < 0 and r != hunting.any) return null;
     const k = b.kernel;
     const reserve = k.env.reserve;
     const desperate = d.hunger >= 0.85;
+    // How far it senses a meal. `meat` and `live` say how much of that it is
+    // hungry enough to walk.
     const reach: f64 = if (!reserve) 240 else if (d.growth > 0.3 and d.hunger > k.tune.Dinosaur_DESPERATE) 140 else 70;
     const small = p.food_kg * (0.25 + 0.75 * d.growth) * d.meal < 60;
     const player = @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0;
     const way = stalking.of(p.wild.kind);
-    const active = !player and p.attack > 0 and d.hunt_rest <= 0 and (!reserve or d.growth > 0.3 and d.hunger > 0.25);
+    const active = !player and live > least_chase;
     const pack = if (active) gather(b, d, p, r) else Pack{ .limit = 0, .bite = 0 };
     const allow_dinos = reserve or desperate or !fed(b, r);
     const farthest = if (reserve and !player) @max(reach, way.nose_m) else reach;
-    var near = k.index.near(d.x, d.z, farthest);
+    var near = k.index.near(d.x, d.z, if (player) reach else @min(farthest, @max(meat, live)));
     var best: ?Target = null;
     var best_score = std.math.inf(f64);
     var priority: u8 = 4;
@@ -270,7 +290,8 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
             continue;
         }
         // A good nose finds what lies upwind from farther off.
-        const limit = if (reach < farthest and dist > reach and stalking.smells(b, d, p, t.x, t.z, dist)) farthest else reach;
+        const sensed = if (dist > reach and dist <= farthest and stalking.smells(b, d, p, t.x, t.z, dist)) farthest else reach;
+        const limit = @min(sensed, if (t.living()) live else meat);
         if (dist > limit or std.mem.findScalar(i32, &p.refused, t.cell) != null) continue;
         var score = dist;
         var rank: u8 = 2;

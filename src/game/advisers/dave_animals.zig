@@ -290,7 +290,7 @@ fn individual(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
             }
         } else {
             e.intent = .dino_health;
-            e.add(" has {d:.0}% health, {d:.0}% hunger, {d:.0}% thirst and {d:.0}% comfort. Age {d:.1} days, food {d:.1} kg a day.", .{ 100 * d.health, 100 * d.hunger, 100 * d.thirst, 100 * w.comfort, d.age, daily(p, d) });
+            e.add(" has {d:.0}% health, {d:.0}% hunger, {d:.0}% thirst and {d:.0}% comfort. Age {d:.1} days, food {d:.1} kg a day.", .{ 100 * d.health, 100 * park.animals.felt(d.hunger), 100 * park.animals.felt(d.thirst), 100 * w.comfort, d.age, daily(p, d) });
             if (sick(d)) e.add(" It is sick.", .{});
             if (w.loose) e.add(" It is loose.", .{});
             recommendation(s, e);
@@ -309,8 +309,8 @@ fn matches(s: *const Sim, i: usize, f: Focus) bool {
     return switch (f) {
         .all => true,
         .sick => sick(d),
-        .thirsty => d.thirst > 0.75,
-        .hungry => d.hunger > 0.75,
+        .thirsty => park.animals.felt(d.thirst) > 0.75,
+        .hungry => park.animals.felt(d.hunger) > 0.75,
         .injured => d.health < 0.4,
         .unhappy => w.comfort < 0.35,
         .sleeping => d.state == park.animals.DS.DS_SLEEP,
@@ -325,7 +325,7 @@ fn matches(s: *const Sim, i: usize, f: Focus) bool {
         .old => d.age > d.life * 0.9,
         .male => d.has(sp.MALE),
         .female => !d.has(sp.MALE),
-        .unwell => sick(d) or d.health < 0.4 or d.thirst > 0.75 or d.hunger > 0.75 or w.comfort < 0.35,
+        .unwell => sick(d) or d.health < 0.4 or park.animals.felt(d.thirst) > 0.75 or park.animals.felt(d.hunger) > 0.75 or w.comfort < 0.35,
         .dead => false,
     };
 }

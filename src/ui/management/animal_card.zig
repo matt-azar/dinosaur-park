@@ -4,6 +4,7 @@ const std = @import("std");
 const clay = @import("../clay.zig");
 const Rect = clay.Rect;
 const park = @import("park");
+const felt = park.animals.felt;
 const animal = @import("../../presentation/animal.zig");
 const dev = @import("development.zig");
 const hud = @import("../hud/hud.zig");
@@ -329,7 +330,7 @@ const Inspector = struct {
 
     fn meters(self: *Inspector, d: *const an.Dino, plan: *const Plan) !void {
         const names = [_]Text{ "Health", "Comfort", "Fed", "Watered", "Rested" };
-        const values = [_]f64{ d.health, plan.wild.comfort, 1 - d.hunger, 1 - d.thirst, 1 - plan.fatigue };
+        const values = [_]f64{ d.health, plan.wild.comfort, 1 - felt(d.hunger), 1 - felt(d.thirst), 1 - plan.fatigue };
         // Two wide bars, then the three needs.
         for ([_]usize{ 0, 2 }, [_]usize{ 2, 3 }) |at, count| {
             const y = self.sheet.take(29) orelse continue;

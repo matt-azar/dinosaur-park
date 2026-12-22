@@ -310,7 +310,8 @@ fn quarry(self: *Routine, outbound: bool) ?Target {
     const b = self.turn.batch;
     const d = self.d;
     const g = self.g;
-    const reach: f64 = if (outbound) 200 else 40;
+    const needs = @import("../dinosaurs/needs.zig");
+    const reach: f64 = if (outbound) @min(200, needs.chase(b, needs.hunger(b, d, self.plan))) else 40;
     var distance = reach;
     var best: ?Target = null;
     var scraps = false;

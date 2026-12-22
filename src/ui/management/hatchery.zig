@@ -3,6 +3,7 @@
 const std = @import("std");
 const clay = @import("../clay.zig");
 const park = @import("park");
+const felt = park.animals.felt;
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const dev = @import("development.zig");
 const hud = @import("../hud/hud.zig");
@@ -28,8 +29,8 @@ fn trouble(s: *const Simulation, i: usize) ?Text {
     if (w.loose) return "Loose";
     if (d.state == DS.DS_SLEEP) return "Asleep";
     if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0) return "Sick";
-    if (d.hunger > 0.75) return "Hungry";
-    if (d.thirst > 0.75) return "Thirsty";
+    if (felt(d.hunger) > 0.75) return "Hungry";
+    if (felt(d.thirst) > 0.75) return "Thirsty";
     if (d.health < 0.4) return "Injured";
     if (w.comfort < 0.35) return "Unhappy";
     if (d.age > d.life * 0.9) return "Old";
@@ -208,7 +209,7 @@ pub fn draw(c: Canvas, s: *Simulation) !void {
         if (hot) try c.box(28, y, 158, 35, 4, teal);
         const name = if (bio.label().len > 0) bio.label() else try print(&buf, "{s} #{d:.0}", .{ species.name, d.number });
         try c.centered(28, y + 11, 158, name, 13, if (hot) dev.paper else ink);
-        for ([_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, bio.comfort }, 0..) |v, j| try dev.progress(c, 191 + f(j) * 53, y + 14, 44, 9, v, if (v < 0.25) dev.red else dev.jade);
+        for ([_]f64{ d.health, 1 - felt(d.hunger), 1 - felt(d.thirst), bio.comfort }, 0..) |v, j| try dev.progress(c, 191 + f(j) * 53, y + 14, 44, 9, v, if (v < 0.25) dev.red else dev.jade);
         const issue = if (reserve) null else trouble(s, i);
         try c.centered(397, y + 11, 80, issue orelse activity(d), 12, if (issue != null) dev.red else ink);
         if (reserve) {
@@ -508,7 +509,7 @@ fn animalRow(c: Canvas, s: *const Simulation, i: usize, y: f32, shift: f32) !voi
     const name = if (bio.label().len > 0) bio.label() else try print(&name_buf, "{s} #{d:.0}", .{ s.catalog.?.data().species[bio.species].name, d.number });
     try dev.line(c, 36, y + 22 - kit.body, 152 - shift, if (!dead and d.growth < 1) try print(&buf, "{s}  (young)", .{name}) else name, kit.body, color);
     if (dead) return c.text(418 - shift, y + 22 - kit.body, "Dead", kit.body, kit.dim);
-    for ([_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, bio.comfort }, healthColumns(y + 13, shift)) |v, bar| try kit.miniBar(c, bar.x, bar.y, bar.w, bar.h, @floatCast(v), kit.needColor(@floatCast(v)));
+    for ([_]f64{ d.health, 1 - felt(d.hunger), 1 - felt(d.thirst), bio.comfort }, healthColumns(y + 13, shift)) |v, bar| try kit.miniBar(c, bar.x, bar.y, bar.w, bar.h, @floatCast(v), kit.needColor(@floatCast(v)));
     if (!confirm) try dev.line(c, 418 - shift, y + 22 - kit.body, 116, if (hot and problem != null) problem.? else activity(d), kit.body, kit.dim);
     if (s.isReserve()) return dev.line(c, 540 - shift, y + 22 - kit.body, 128, try print(&buf, "Group of {d}   •   {d} kills", .{ bio.group_size, bio.kills }), kit.body, teal);
     if (!confirm) {

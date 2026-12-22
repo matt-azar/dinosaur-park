@@ -153,6 +153,13 @@ test "herd habitat: in a reserve a swimmer enters a long lake where it stands an
     try expect(ai.state(away.d) != .to_swim);
 }
 
+/// The share of its decisions on which a grazer goes for a meal.
+pub fn appetite(r: *ai.Routine) f64 {
+    var yes: f64 = 0;
+    for (0..400) |_| yes += @floatFromInt(@intFromBool(@import("habits.zig").wantsFood(r)));
+    return yes / 400;
+}
+
 test "herd habitat: day species and the two night hunters have different resting and feeding windows" {
     const habits = @import("habits.zig");
     var p = try Scene.init(true);
@@ -167,19 +174,19 @@ test "herd habitat: day species and the two night hunters have different resting
     g.d.hunger = 0.4;
     g.plan.fatigue = 0.5;
     b.ecology.day_fraction = 0.15;
-    try expect(habits.wantsFood(&g) and !habits.timeToRest(&g));
+    try expect(appetite(&g) > 0.25 and !habits.timeToRest(&g));
     b.ecology.day_fraction = 0.50;
-    try expect(!habits.wantsFood(&g) and habits.timeToRest(&g));
+    try expect(appetite(&g) < 0.12 and habits.timeToRest(&g));
     b.ecology.day_fraction = 0.77;
-    try expect(habits.wantsFood(&g) and !habits.timeToRest(&g));
+    try expect(appetite(&g) > 0.25 and !habits.timeToRest(&g));
     b.ecology.storm = true;
     try expect(habits.timeToRest(&g));
     b.ecology.storm = false;
     b.ecology.day_fraction = 1;
     b.kernel.env.dark = true;
-    try expect(habits.nightRest(&g) and !habits.wantsFood(&g));
+    try expect(habits.nightRest(&g) and appetite(&g) == 0);
     g.d.hunger = 0.76;
-    try expect(habits.wantsFood(&g));
+    try expect(appetite(&g) > 0.25);
     for ([_]usize{ raptor.index, croc.index }) |i| {
         var hunter = at(&turn, i);
         hunter.d.hunger = 0.4;
@@ -266,17 +273,17 @@ test "herd habitat: thirsty grazers still flee a nearby patrol and a second-hand
     enemy.state = @backingInt(ai.State.patrol);
     d.hunger = 0.3;
     d.thirst = 0.81;
-    try expect(try actor.goDrink(-1));
+    try expect(try actor.goDrink(-1, std.math.inf(f64)));
     try equal(.to_water, ai.state(d));
     try expect(try herd.live(&actor, clock.TICK, true));
     try equal(.flee, ai.state(d));
     ai.pause(actor.plan, d, .idle, 0);
-    try expect(try actor.goDrink(-1));
+    try expect(try actor.goDrink(-1, std.math.inf(f64)));
     try equal(.to_water, ai.state(d));
     try signals.warnHerd(&turn, second.index, enemy.x, enemy.z, 28);
     try equal(.flee, ai.state(d));
     ai.pause(actor.plan, d, .idle, 0);
-    try expect(try actor.goDrink(-1));
+    try expect(try actor.goDrink(-1, std.math.inf(f64)));
     enemy.state = park.animals.DS.DS_HUNT;
     enemy.skip = @floatFromInt(first.index);
     try expect(try herd.live(&actor, clock.TICK, true));

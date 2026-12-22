@@ -3,32 +3,42 @@
 const park = @import("park");
 const Routine = @import("behavior.zig").Routine;
 const tired = @import("rest.zig");
+const needs = @import("needs.zig");
+const Batch = @import("dinos.zig").DinoBatch;
+const Plan = @import("dinos.zig").Plan;
 const sp = park.spatial;
 const Cell = park.map.Cell;
 const niche = @import("../wildlife/niche.zig");
 
 pub fn localTime(r: *Routine) f64 {
-    const d = r.d;
+    return timeOf(r.turn.batch, r.d);
+}
+
+pub fn timeOf(b: *const Batch, d: *const park.animals.Dino) f64 {
     // Derive the offset from the hatch number so a restart or rename can't
     // synchronize the entire herd. Keep it out of the movement stream.
     var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), 0, 0x646179);
-    return r.turn.batch.ecology.day_fraction + rng.range(-0.045, 0.045);
+    return b.ecology.day_fraction + rng.range(-0.045, 0.045);
 }
 
 pub fn nightRest(r: *Routine) bool {
-    const b = r.turn.batch;
-    return b.kernel.env.reserve and b.kernel.env.dark and !r.plan.wild.kind.profile().night;
+    return sleepsNow(r.turn.batch, r.plan);
 }
 
+/// Night in a reserve, for an animal that is up by day.
+pub fn sleepsNow(b: *const Batch, p: *const Plan) bool {
+    return b.kernel.env.reserve and b.kernel.env.dark and !p.wild.kind.profile().night;
+}
+
+/// Whether it goes looking for a meal now. A hunter always takes a look
+/// (`needs.detour` and `needs.chase` say how far), a grazer the more often
+/// the hungrier it is.
 pub fn wantsFood(r: *Routine) bool {
     const b = r.turn.batch;
-    if (nightRest(r)) return r.d.hunger > 0.75;
-    if (b.ecology.species.len == 0) return r.d.hunger > 0.5;
-    if (r.d.has(sp.CARNIVORE)) return r.d.hunger > @as(f64, if (b.kernel.env.reserve) 0.15 else 0.5);
-    if (r.d.hunger > 0.5) return true;
-    if (r.d.hunger <= 0.32) return false;
-    const t = localTime(r);
-    return t < 0.29 or (t > 0.66 and t < 0.89);
+    if (b.ecology.species.len == 0) return r.d.hunger > @as(f64, if (nightRest(r)) 0.75 else 0.5);
+    const need = needs.hunger(b, r.d, r.plan);
+    if (r.d.has(sp.CARNIVORE)) return need > 0;
+    return r.rng.float() < needs.eager(need);
 }
 
 pub fn timeToRest(r: *Routine) bool {
@@ -157,7 +167,6 @@ pub fn seekBed(r: *Routine) !void {
 test "a herd returns to nearby distinct beds, a hunter revisits its post and neither crosses a changed exhibit" {
     const std = @import("std");
     const t = std.testing;
-    const Batch = @import("dinos.zig").DinoBatch;
     const fixture = @import("behavior_test.zig");
     const ai = @import("behavior.zig");
     const side = fixture.side;
@@ -193,16 +202,17 @@ test "a herd returns to nearby distinct beds, a hunter revisits its post and nei
         var turn = ai.Turn{ .batch = &b };
         var animal = Routine.init(&turn, i, b.kernel.dino_region.items[i], 1);
         try t.expect(timeToRest(&animal));
-        animal.d.hunger = 0.72;
-        try t.expect(!wantsFood(&animal));
-        animal.d.hunger = 0.76;
-        try t.expect(wantsFood(&animal));
+        const appetite = @import("habitat_test.zig").appetite;
+        animal.d.hunger = 0.6;
+        try t.expectEqual(0, appetite(&animal));
+        animal.d.hunger = 0.85;
+        try t.expect(appetite(&animal) > 0.8);
         b.kernel.env.dark = false;
         animal.d.hunger = 0.4;
         b.ecology.day_fraction = 0.1;
-        try t.expect(wantsFood(&animal));
+        const morning = appetite(&animal);
         b.ecology.day_fraction = 0.5;
-        try t.expect(!wantsFood(&animal));
+        try t.expect(morning > 2 * appetite(&animal));
         b.kernel.env.dark = true;
         try seekBed(&animal);
         remembered = animal.plan.bed;

@@ -862,8 +862,8 @@ pub const Scene = struct {
             const d = p.herd.kernel.dinoRow(i);
             info.following = @intFromFloat(d.number);
             info.health = @floatCast(d.health);
-            info.hunger = @floatCast(d.hunger);
-            info.thirst = @floatCast(d.thirst);
+            info.hunger = @floatCast(park.animals.felt(d.hunger));
+            info.thirst = @floatCast(park.animals.felt(d.thirst));
         }
         info.can_build = w.catalog != null;
         if (w.economy) |*book| {
