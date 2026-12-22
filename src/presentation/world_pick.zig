@@ -41,6 +41,10 @@ pub const Found = struct {
     /// Without one, the body closest to the pointer within a few pixels.
     animal: ?Subject = null,
     other: ?Subject = null,
+    /// The first building the ray enters.
+    lot: ?u32 = null,
+    /// One it only grazes, past a roof's edge or over an open garden.
+    grazed: ?u32 = null,
 };
 
 /// How far from a body a click still counts, as a share of its distance.
@@ -284,6 +288,56 @@ fn covered(s: *const Sim, ray: Ray, depth: f32) bool {
     return false;
 }
 
+/// Find the first building under the pointer by its footprint and drawn
+/// height. The ground behind a tall one can lie on another lot. Roofs narrow
+/// upward, so near the top only the middle of the footprint counts.
+fn buildings(s: *const Sim, ray: Ray, limit: f32, found: *Found) void {
+    const catalog = if (s.catalog) |*c| c.data() else return;
+    const m = &park.world.get().map;
+    const step: f32 = @floatCast(0.4 * m.cellSize());
+    var last: ?u32 = null;
+    var id: ?u32 = null;
+    var top: f64 = 0;
+    var open = false;
+    var center: [2]f64 = undefined;
+    var half: [2]f64 = undefined;
+    var t: f32 = 0;
+    while (t < limit) : (t += step) {
+        const at = geo.add(ray.eye, geo.mul(ray.dir, t));
+        const c = m.cellOf(at[0], at[2]);
+        if (!m.inBounds(c.x, c.z)) continue;
+        const cell: u32 = @intCast(m.index(c.x, c.z));
+        if (last != cell) {
+            last = cell;
+            id = null;
+            if (!m.isBuilt(c.x, c.z)) continue;
+            const lot = s.buildings.at(catalog, @intCast(c.x), @intCast(c.z)) orelse continue;
+            const row = s.buildings.get(lot).?;
+            // A building site has not reached its height yet.
+            if (s.time.tick < row.ready) continue;
+            const def = row.definition(catalog);
+            id = lot;
+            top = @import("../game/player/owner_chase.zig").roofHeight(s, lot);
+            const w, const d = row.size(catalog);
+            half = .{ 0.5 * m.cellSize() * @as(f64, @floatFromInt(w)), 0.5 * m.cellSize() * @as(f64, @floatFromInt(d)) };
+            center = .{ m.cellSize() * @as(f64, @floatFromInt(row.site.x)) + half[0], m.cellSize() * @as(f64, @floatFromInt(row.site.z)) + half[1] };
+            open = def.balloon != null or switch (def.kind) {
+                .helipad, .decor, .rest, .play => true,
+                else => false,
+            };
+        }
+        const lot = id orelse continue;
+        const height = at[1] - m.groundY(at[0], at[2]);
+        if (height >= top) continue;
+        const middle = @abs(at[0] - center[0]) < 0.7 * half[0] and @abs(at[2] - center[1]) < 0.7 * half[1];
+        if (!open and (middle or height < 0.75 * top)) {
+            found.lot = lot;
+            return;
+        }
+        if (found.grazed == null) found.grazed = lot;
+    }
+}
+
 pub fn pick(s: *Sim, models: ?*const Library, ray: Ray, reach: f32) Found {
     if (s.population == null) return .{};
     const m = &park.world.get().map;
@@ -298,6 +352,7 @@ pub fn pick(s: *Sim, models: ?*const Library, ray: Ray, reach: f32) Found {
         crowd(&f, s, models, alpha);
     }
     var found = Found{};
+    buildings(s, ray, limit, &found);
     if (f.direct) |subject| if (!covered(s, ray, f.depth)) {
         found.direct = subject;
     };

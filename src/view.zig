@@ -2897,8 +2897,8 @@ pub const Scene = struct {
         return @import("ui/hud/minimap.zig").pointerRay(self.orbit, @floatFromInt(self.width), @floatFromInt(self.height), p[0] * self.ui.scale, p[1] * self.ui.scale);
     }
 
-    /// The animals, people and vehicles under the pointer, as drawn.
-    fn bodies(self: *Scene) world_pick.Found {
+    /// The animals, people, vehicles and building under the pointer, as drawn.
+    pub fn bodies(self: *Scene) world_pick.Found {
         const ray = self.pointerRay() orelse return .{};
         return world_pick.pick(self.world, self.models, ray, self.orbit.distance + 2 * self.orbit.extent + 50);
     }
@@ -2930,6 +2930,7 @@ pub const Scene = struct {
         const found = self.bodies();
         self.overviewMode();
         if (found.direct) |subject| return self.inspectBody(subject);
+        if (found.lot) |id| return if (found.animal) |subject| self.inspectBody(subject) else self.inspectLot(id);
         if (w.catalog != null) if (@import("presentation/animal.zig").pick(w, pos[0], pos[2])) |id| {
             _ = self.activate(.{ .animal_action = .{ .open_nests = id } }) catch false;
             return;
@@ -2941,6 +2942,7 @@ pub const Scene = struct {
                 return self.inspectLot(id);
             }
             if (found.other) |subject| return self.inspectBody(subject);
+            if (found.grazed) |id| return self.inspectLot(id);
             if (@import("ui/management/inspection.zig").pickFence(w, pos[0], pos[2])) |edge| {
                 self.ui.inspected = null;
                 self.ui.inspected_fence = edge;
@@ -3057,7 +3059,12 @@ pub const Scene = struct {
             // A head or a flyer against the sky has no ground behind it.
             if (ground == null) {
                 const found = self.bodies();
-                if (found.direct orelse found.animal orelse found.other) |subject| {
+                if (found.direct orelse found.animal) |subject| {
+                    self.overviewMode();
+                    self.inspectBody(subject);
+                } else if (found.lot orelse found.grazed) |id| {
+                    self.inspectLot(id);
+                } else if (found.other) |subject| {
                     self.overviewMode();
                     self.inspectBody(subject);
                 }
