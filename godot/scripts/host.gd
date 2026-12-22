@@ -117,6 +117,8 @@ var far_views_tex: ImageTexture
 var far_normals_tex: ImageTexture
 var far_tree_tex := ImageTexture.new()
 var far_tree_size := Vector2i.ZERO
+## Terrain chunks to bring in over the next frames: [index, key, rev].
+var terrain_waiting := []
 var far_tree_mm: MultiMesh
 var far_tree_mesh: QuadMesh
 var far_tree_mat: ShaderMaterial
@@ -144,8 +146,7 @@ var hud_mat: ShaderMaterial
 var atlas_serial := -1
 var minimap_serial := -1
 var pasture_serial := -1
-var atlas_img: Image
-var minimap_img: Image
+var minimap_tex: ImageTexture
 var atlas_tex: ImageTexture
 var pasture_tex: ImageTexture
 var audio_player: AudioStreamPlayer
@@ -715,6 +716,7 @@ func _exit_tree() -> void:
 	fixed_layer = null
 	scene_root = self
 	atlas_tex = null
+	minimap_tex = null
 	pasture_tex = null
 	audio_playback = null
 	if audio_player != null:
@@ -1586,31 +1588,28 @@ func _take_atlas() -> void:
 		var apx: PackedByteArray = host.atlas_pixels()
 		if apx.size() == info[1] * info[2] * 4:
 			atlas_serial = info[0]
-			atlas_img = Image.create_from_data(info[1], info[2], false, Image.FORMAT_RGBA8, apx)
-			if minimap_img != null and info[5] > 0 and info[4] >= 0 and info[4] + info[5] <= info[2] and info[5] <= info[1]:
-				atlas_img.blit_rect(minimap_img, Rect2i(0, 0, minimap_img.get_width(), minimap_img.get_height()), Vector2i(0, info[4]))
+			var atlas_img := Image.create_from_data(info[1], info[2], false, Image.FORMAT_RGBA8, apx)
 			atlas_img.generate_mipmaps()
 			if atlas_tex == null:
 				atlas_tex = ImageTexture.create_from_image(atlas_img)
 			else:
 				atlas_tex.set_image(atlas_img)
 			hud_mat.set_shader_parameter("atlas_tex", atlas_tex)
-	if info[3] != minimap_serial and info[5] > 0 and atlas_img != null:
+	# The map has a texture of its own: in the artwork atlas, every map
+	# change sent all 32 MB of the atlas again. zig_hud.gdshader draws it
+	# where the artwork's coordinates fall on the map's square.
+	if info[3] != minimap_serial and info[5] > 0 and info[1] > 0 and info[2] > 0:
 		var mpx: PackedByteArray = host.minimap_pixels()
-		if mpx.size() == info[5] * info[5] * 4 and info[4] >= 0 and info[4] + info[5] <= atlas_img.get_height() and info[5] <= atlas_img.get_width():
+		if mpx.size() == info[5] * info[5] * 4:
 			minimap_serial = info[3]
-			minimap_img = Image.create_from_data(info[5], info[5], false, Image.FORMAT_RGBA8, mpx)
-			if atlas_img.has_mipmaps():
-				atlas_img.clear_mipmaps()
-			atlas_img.blit_rect(minimap_img, Rect2i(0, 0, info[5], info[5]), Vector2i(0, info[4]))
-			atlas_img.generate_mipmaps()
-			if atlas_tex == null:
-				atlas_tex = ImageTexture.create_from_image(atlas_img)
-				hud_mat.set_shader_parameter("atlas_tex", atlas_tex)
-			elif atlas_tex.get_width() == atlas_img.get_width() and atlas_tex.get_height() == atlas_img.get_height():
-				atlas_tex.update(atlas_img)
+			var m_img := Image.create_from_data(info[5], info[5], false, Image.FORMAT_RGBA8, mpx)
+			m_img.generate_mipmaps()
+			if minimap_tex != null and minimap_tex.get_width() == info[5]:
+				minimap_tex.update(m_img)
 			else:
-				atlas_tex.set_image(atlas_img)
+				minimap_tex = ImageTexture.create_from_image(m_img)
+				hud_mat.set_shader_parameter("map_tex", minimap_tex)
+				hud_mat.set_shader_parameter("map_rect", Vector4(0.0, float(info[4]) / info[2], float(info[5]) / info[1], float(info[5]) / info[2]))
 	if info[6] != pasture_serial and info[7] > 0:
 		var ppx: PackedByteArray = host.pasture_pixels()
 		if ppx.size() == info[7] * info[7] * 2:
@@ -2109,6 +2108,7 @@ func _clear_terrain_chunks() -> void:
 		arr.clear()
 	cover_chunk_aabbs.clear()
 	chunk_nodes.clear()
+	terrain_waiting.clear()
 	terrain_vis_mode = -1
 	cover_boxes_dirty = true
 
@@ -2159,8 +2159,12 @@ func _take_terrain() -> void:
 			mat.set_shader_parameter("land_tex", land_tex)
 			mat.set_shader_parameter("shore_tex", shore_tex)
 	if serial == terrain_serial:
+		_take_waiting_chunks()
 		return
 	terrain_serial = serial
+	# The chunks still waiting have an old rev in chunk_nodes and come again.
+	terrain_waiting.clear()
+	var gradual: bool = host.terrain_gradual() != 0
 	ground_at = Vector2.INF
 	var t0 := Time.get_ticks_usec()
 	# Keep every chunk whose vertices did not change (same key, same rev):
@@ -2172,7 +2176,6 @@ func _take_terrain() -> void:
 	cover_chunk_aabbs.clear()
 	water_chunks.clear()
 	var chunk_count: int = host.terrain_chunk_count()
-	var attr_flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	for i in chunk_count:
 		var info: PackedInt32Array = host.terrain_chunk_info(i)
 		if info.size() < 6 or info[1] <= 0:
@@ -2184,21 +2187,14 @@ func _take_terrain() -> void:
 		var old: Array = chunk_nodes.get(key, [])
 		if not old.is_empty() and old[0] == info[5] and is_instance_valid(old[1]):
 			node = old[1]
+		elif gradual and layer != 1 and not old.is_empty() and is_instance_valid(old[1]):
+			node = old[1]
+			terrain_waiting.append([i, key, info[5]])
+			info[5] = old[0]
 		else:
-			var verts: PackedVector3Array = host.terrain_chunk_vec3(i, 0)
-			if verts.is_empty():
+			var m := _terrain_mesh(i, layer)
+			if m == null:
 				continue
-			var normals: PackedVector3Array = host.terrain_chunk_vec3(i, 1)
-			var colors: PackedFloat32Array = host.terrain_chunk_colors(i)
-			if normals.size() != verts.size() or colors.size() != verts.size() * 4:
-				continue
-			var m := ArrayMesh.new()
-			var arrays := []
-			arrays.resize(Mesh.ARRAY_MAX)
-			arrays[Mesh.ARRAY_VERTEX] = verts
-			arrays[Mesh.ARRAY_NORMAL] = normals
-			arrays[Mesh.ARRAY_CUSTOM0] = colors
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, attr_flags)
 			if not old.is_empty() and is_instance_valid(old[1]):
 				node = old[1]
 			else:
@@ -2207,15 +2203,7 @@ func _take_terrain() -> void:
 					node.custom_aabb = AABB(Vector3(-8000.0, -500.0, -8000.0), Vector3(16000.0, 1000.0, 16000.0))
 					node.extra_cull_margin = 16000.0
 				scene_root.add_child(node)
-			if layer == 1:
-				m.surface_set_material(0, cover_mat)
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			elif layer == 2:
-				m.surface_set_material(0, water_mat)
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			else:
-				m.surface_set_material(0, ground_mat)
-				node.cast_shadow = _terrain_cast()
+			node.cast_shadow = _terrain_cast() if layer == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.mesh = m
 			_terrain_layers(node)
 			built += 1
@@ -2240,6 +2228,45 @@ func _take_terrain() -> void:
 	cover_boxes_dirty = true
 	if args.has("verbose") or args.has("sculpt_bench") or args.has("edit_bench"):
 		print("TERRAIN chunks=%d rebuilt=%d ms=%.1f" % [chunk_count, built, (Time.get_ticks_usec() - t0) / 1000.0])
+
+
+## The mesh of one terrain chunk, null when it has none.
+func _terrain_mesh(i: int, layer: int) -> ArrayMesh:
+	var verts: PackedVector3Array = host.terrain_chunk_vec3(i, 0)
+	if verts.is_empty():
+		return null
+	var normals: PackedVector3Array = host.terrain_chunk_vec3(i, 1)
+	var colors: PackedFloat32Array = host.terrain_chunk_colors(i)
+	if normals.size() != verts.size() or colors.size() != verts.size() * 4:
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_CUSTOM0] = colors
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	m.surface_set_material(0, [ground_mat, cover_mat, water_mat][layer])
+	return m
+
+
+## A step of the lakes changes some 150 chunks of a Huge island by a few
+## centimeters of water. Bring them in over the next frames, `WAIT_US` of
+## each, instead of holding one frame for all of them.
+func _take_waiting_chunks() -> void:
+	const WAIT_US := 3000
+	var until := Time.get_ticks_usec() + WAIT_US
+	while not terrain_waiting.is_empty():
+		var next: Array = terrain_waiting.pop_back()
+		var key: Vector4i = next[1]
+		var node: MeshInstance3D = chunk_nodes[key][1]
+		var m := _terrain_mesh(next[0], key.x)
+		if m != null and is_instance_valid(node):
+			node.mesh = m
+			_terrain_layers(node)
+			chunk_nodes[key] = [next[2], node]
+		if Time.get_ticks_usec() >= until:
+			return
 
 
 func _update_terrain(c: PackedFloat32Array) -> void:

@@ -97,14 +97,23 @@ pub const Cache = struct {
     /// The map's ground inputs at the last build, to find the cells an
     /// edit changed (`compare`).
     last: Inputs = .{},
-    /// Cells whose ground inputs changed since the last build, or null for
-    /// all. Tiles and meadow patches far from them keep their vertices
-    /// without even computing their keys.
+    /// The box of the cells whose ground inputs changed since the last
+    /// build, or null for all. `last.moved` tells which blocks in it did: a
+    /// lake step changes small places all over the island. Tiles and meadow
+    /// patches far from them keep their vertices without even computing
+    /// their keys.
     changed: ?Cells = null,
     /// The world box of every vertex removed or added since the last build:
     /// rebuilt tiles and patches, and changed triangles of the rest of the
     /// static scene. Null when everything must be compared.
     touched: ?chunks.Box = null,
+    /// The boxes that make up `touched`, so that a change in many small
+    /// places does not count for all the ground between them. Past
+    /// `most_parts` they stop, and only `touched` holds.
+    parts: std.ArrayList(chunks.Box) = .empty,
+    parts_lost: bool = false,
+    /// The last build followed a step of the lakes.
+    lake_step: bool = false,
     /// Triangles of the static scene that no tile or patch makes (fences,
     /// scenery without a model, the open sea), as of the last build.
     rest: []Vertex = &.{},
@@ -161,6 +170,7 @@ pub const Cache = struct {
         self.runs.deinit(self.allocator);
         if (self.cover) |*c| c.deinit();
         self.last.deinit(self.allocator);
+        self.parts.deinit(self.allocator);
         self.allocator.free(self.rest);
         for (self.tiles) |*tile| tile.deinit(self.allocator);
         self.allocator.free(self.tiles);
@@ -171,9 +181,13 @@ pub const Cache = struct {
     fn prepare(self: *Cache, n: usize, start: usize, climate: Climate) !void {
         self.pending = false;
         if (self.tint.len != (n + 1) * (n + 1) or self.climate != climate.id()) {
-            const segmented = self.segmented;
+            // `compare` has just stored this map's inputs. Without them the
+            // first change after opening a park would rebuild like a new one.
+            var kept = Cache{ .allocator = self.allocator };
+            inline for (.{ "segmented", "last", "builds", "lake_step" }) |name| @field(kept, name) = @field(self, name);
+            self.last = .{};
             self.deinit();
-            self.segmented = segmented;
+            self.* = kept;
             const side = (n + tile_size - 1) / tile_size;
             self.tiles = try self.allocator.alloc(Tile, side * side);
             @memset(self.tiles, .{});
@@ -188,6 +202,9 @@ pub const Cache = struct {
         if (!self.finished) self.last.deinit(self.allocator);
         self.finished = false;
         self.builds += 1;
+        self.lake_step = self.last.n == @as(usize, @intCast(m.n)) and self.last.drop != m.lake_drop;
+        self.parts.clearRetainingCapacity();
+        self.parts_lost = false;
         self.changed = try self.last.update(self.allocator, m, seed);
         self.touched = if (self.changed == null) null else empty_box;
     }
@@ -206,6 +223,11 @@ pub const Cache = struct {
         return if (self.last.fences_moved) null else c;
     }
 
+    /// Which blocks of `mapCells` hold a changed cell, until the next build.
+    pub fn mapBlocks(self: *const Cache) Blocks {
+        return self.last.moved;
+    }
+
     pub fn finish(self: *Cache) void {
         self.finished = true;
     }
@@ -214,15 +236,23 @@ pub const Cache = struct {
     /// have changed since the last build.
     pub fn near(self: *const Cache, x0: usize, z0: usize, size: usize, margin: usize) bool {
         const c = self.changed orelse return true;
-        return c.x0 < x0 + size + margin and x0 < c.x1 + margin and c.z0 < z0 + size + margin and z0 < c.z1 + margin;
+        if (c.x0 >= x0 + size + margin or x0 >= c.x1 + margin or c.z0 >= z0 + size + margin or z0 >= c.z1 + margin) return false;
+        return self.last.moved.any(.{ .x0 = x0 -| margin, .z0 = z0 -| margin, .x1 = x0 + size + margin, .z1 = z0 + size + margin });
     }
 
     pub fn touch(self: *Cache, box: chunks.Box) void {
-        const t = &(self.touched orelse return);
-        inline for (0..3) |i| {
-            t.lo[i] = @min(t.lo[i], box.lo[i]);
-            t.hi[i] = @max(t.hi[i], box.hi[i]);
-        }
+        grow(&(self.touched orelse return), box);
+        if (self.parts.items.len < most_parts) self.parts.append(self.allocator, box) catch {
+            self.parts.clearAndFree(self.allocator);
+            self.parts_lost = true;
+        };
+    }
+
+    const most_parts = 4096;
+
+    /// The boxes in `touched`, or none when only `touched` can tell.
+    pub fn touchedParts(self: *const Cache) []const chunks.Box {
+        return if (self.parts_lost or self.parts.items.len >= most_parts) &.{} else self.parts.items;
     }
 
     /// After a build: compare the static scene's other triangles with the
@@ -285,6 +315,27 @@ pub const Cache = struct {
 
 pub const Cells = struct { x0: usize, z0: usize, x1: usize, z1: usize };
 
+/// One flag for each block of 8 by 8 cells.
+pub const Blocks = struct {
+    pub const size = 8;
+    side: usize = 0,
+    on: []bool = &.{},
+
+    fn mark(self: Blocks, c: Cells) void {
+        if (c.x0 >= c.x1 or c.z0 >= c.z1) return;
+        for (c.z0 / size..(c.z1 - 1) / size + 1) |z| @memset(self.on[z * self.side ..][c.x0 / size .. (c.x1 - 1) / size + 1], true);
+    }
+
+    /// Whether a marked block reaches into these cells.
+    fn any(self: Blocks, c: Cells) bool {
+        const x1 = @min(self.side, (c.x1 - 1) / size + 1);
+        for (c.z0 / size..@min(self.side, (c.z1 - 1) / size + 1)) |z| {
+            for (self.on[z * self.side ..][c.x0 / size .. x1]) |on| if (on) return true;
+        }
+        return false;
+    }
+};
+
 /// A cached run's identity: its kind, its place and the key of everything
 /// it was built from, so the same id always means the same vertices.
 pub fn segmentId(kind: u64, index: usize, key: u64) u64 {
@@ -292,6 +343,13 @@ pub fn segmentId(kind: u64, index: usize, key: u64) u64 {
     h.update(std.mem.asBytes(&index));
     h.update(std.mem.asBytes(&key));
     return h.final();
+}
+
+fn grow(box: *chunks.Box, other: chunks.Box) void {
+    inline for (0..3) |i| {
+        box.lo[i] = @min(box.lo[i], other.lo[i]);
+        box.hi[i] = @max(box.hi[i], other.hi[i]);
+    }
 }
 
 const empty_box = chunks.Box{ .lo = @splat(std.math.inf(f32)), .hi = @splat(-std.math.inf(f32)) };
@@ -325,8 +383,11 @@ const Inputs = struct {
     /// The fence and gate planes, end to end: only the minimap reads them.
     fences: []u8 = &.{},
     fences_moved: bool = true,
+    /// The blocks that `update` found changed cells in.
+    moved: Blocks = .{},
 
     fn deinit(self: *Inputs, a: std.mem.Allocator) void {
+        a.free(self.moved.on);
         a.free(self.fences);
         a.free(self.heights);
         a.free(self.deck);
@@ -345,6 +406,8 @@ const Inputs = struct {
             self.heights = try a.dupe(f32, m.field.heights);
             self.deck = try a.dupe(f32, m.deck);
             self.bytes = try a.alloc(u8, 4 * n * n);
+            const side = (n + Blocks.size - 1) / Blocks.size;
+            self.moved = .{ .side = side, .on = try a.alloc(bool, side * side) };
             try self.keepFences(a, &.{ m.fence_h, m.fence_v, m.gate_h, m.gate_v });
             self.fences_moved = true;
             self.n = n;
@@ -368,18 +431,19 @@ const Inputs = struct {
         }
         if (self.fences_moved) try self.keepFences(a, &parts);
         var box = Cells{ .x0 = n + 1, .z0 = n + 1, .x1 = 0, .z1 = 0 };
+        @memset(self.moved.on, false);
         if (self.drop != m.lake_drop) {
             self.drop = m.lake_drop;
             // The surface moves over every lake, wet cells changed or not.
             // Its banks dip under it too.
-            for (0..n) |z| for (0..n) |x| if (lakeAt(m, x, z)) widen(&box, x -| 1, z -| 1, @min(n, x + 2), @min(n, z + 2));
+            for (0..n) |z| for (0..n) |x| if (lakeAt(m, x, z)) self.widen(&box, x -| 1, z -| 1, @min(n, x + 2), @min(n, z + 2));
         }
         // Corner (x, z) touches cells x - 1 and x.
         for (0..n + 1) |z| {
             const was = self.heights[z * (n + 1) ..][0 .. n + 1];
             const now = m.field.heights[z * (n + 1) ..][0 .. n + 1];
             if (std.mem.eql(f32, was, now)) continue;
-            for (was, now, 0..) |p, q, x| if (p != q) widen(&box, x -| 1, z -| 1, @min(n, x + 1), @min(n, z + 1));
+            for (was, now, 0..) |p, q, x| if (p != q) self.widen(&box, x -| 1, z -| 1, @min(n, x + 1), @min(n, z + 1));
             @memcpy(was, now);
         }
         for (0..n) |z| {
@@ -392,7 +456,7 @@ const Inputs = struct {
                 var moved = self.deck[row + x] != m.deck[row + x];
                 inline for (.{ m.flags, m.tree, m.hole, m.bridge }, 0..) |field, k|
                     moved = moved or self.bytes[(k * n + z) * n + x] != field[row + x];
-                if (moved) widen(&box, x, z, x + 1, z + 1);
+                if (moved) self.widen(&box, x, z, x + 1, z + 1);
             }
             self.store(m, z, z + 1);
         }
@@ -417,7 +481,8 @@ const Inputs = struct {
             @memcpy(self.bytes[(k * n + z0) * n ..][0 .. (z1 - z0) * n], field[z0 * n .. z1 * n]);
     }
 
-    fn widen(box: *Cells, x0: usize, z0: usize, x1: usize, z1: usize) void {
+    fn widen(self: *Inputs, box: *Cells, x0: usize, z0: usize, x1: usize, z1: usize) void {
+        self.moved.mark(.{ .x0 = x0, .z0 = z0, .x1 = x1, .z1 = z1 });
         box.x0 = @min(box.x0, x0);
         box.z0 = @min(box.z0, z0);
         box.x1 = @max(box.x1, x1);
@@ -1138,7 +1203,9 @@ fn cachedTile(cache: *Cache, tile: *Tile, mesh: *Mesh, lakes: *Mesh, m: *const M
     const land = try Layer.copy(cache.allocator, mesh.vertices.items[start..]);
     errdefer cache.allocator.free(land.vertices);
     const water = try Layer.copy(cache.allocator, lakes.vertices.items[wet..]);
-    for ([_]Layer{ tile.land, tile.water, land, water }) |layer| if (layer.vertices.len != 0) cache.touch(layer.box);
+    var box = empty_box;
+    for ([_]Layer{ tile.land, tile.water, land, water }) |layer| if (layer.vertices.len != 0) grow(&box, layer.box);
+    if (box.lo[0] <= box.hi[0]) cache.touch(box);
     tile.deinit(cache.allocator);
     tile.* = .{ .key = key, .land = land, .water = water, .counts = counts };
     if (cache.segmented) {
@@ -1555,4 +1622,17 @@ test "a raised mountain turns to rock and a planted wood greens the savanna on t
     try t.expect(m.setHeights(&high, n, 2));
     const mountain = try look(&cache, m, soft);
     try t.expect(mountain[1] > 50);
+}
+
+test "changed blocks cover every cell near a change and none far away" {
+    const t = std.testing;
+    var on: [9]bool = @splat(false);
+    const blocks = Blocks{ .side = 3, .on = &on };
+    blocks.mark(.{ .x0 = 7, .z0 = 17, .x1 = 9, .z1 = 18 });
+    blocks.mark(.{ .x0 = 5, .z0 = 5, .x1 = 5, .z1 = 9 });
+    try t.expectEqualSlices(bool, &.{ false, false, false, false, false, false, true, true, false }, &on);
+    try t.expect(blocks.any(.{ .x0 = 0, .z0 = 10, .x1 = 1, .z1 = 17 }));
+    try t.expect(blocks.any(.{ .x0 = 15, .z0 = 23, .x1 = 90, .z1 = 90 }));
+    try t.expect(!blocks.any(.{ .x0 = 16, .z0 = 0, .x1 = 24, .z1 = 24 }));
+    try t.expect(!blocks.any(.{ .x0 = 0, .z0 = 0, .x1 = 24, .z1 = 16 }));
 }

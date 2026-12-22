@@ -1262,6 +1262,9 @@ const ParkHost = struct {
         slot.* = null;
         return out;
     }
+    pub fn terrainGradual(_: *ParkHost) i64 {
+        return @intFromBool(gpu.frame.terrain_gradual);
+    }
     pub fn terrainSerial(_: *ParkHost) i64 {
         return gpu.frame.terrain_serial;
     }
@@ -2239,6 +2242,7 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "new_textures", newTextures);
         gd.registerMethod(ParkHost, n, "texture_pixels", texturePixels);
         gd.registerMethod(ParkHost, n, "terrain_serial", terrainSerial);
+        gd.registerMethod(ParkHost, n, "terrain_gradual", terrainGradual);
         gd.registerMethod(ParkHost, n, "terrain_ranges", terrainRanges);
         gd.registerMethod(ParkHost, n, "terrain_chunk_count", terrainChunkCount);
         gd.registerMethod(ParkHost, n, "terrain_chunk_info", terrainChunkInfo);

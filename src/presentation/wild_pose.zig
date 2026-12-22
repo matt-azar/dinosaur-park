@@ -85,6 +85,18 @@ fn model(s: *Sim, i: usize) !*skins.Mesh {
     return s.survival.poses.models.get(bio.kind, species.model);
 }
 
+/// Load the hit model of every species that lives here, as the park opens.
+/// Each takes about 25 ms, and the first step on foot would load all those
+/// in view. A species that arrives later still loads when first needed.
+/// Nothing in the simulation depends on whether a model is loaded yet.
+pub fn prepare(s: *Sim) !void {
+    if (s.catalog == null) return;
+    const b = &(s.population orelse return).herd;
+    for (b.kernel.d_live, 0..) |live, i| if (live != 0) {
+        _ = try model(s, i);
+    };
+}
+
 const Registry = @import("../game/simulation/entities.zig").Registry;
 const geo = @import("rendering/mesh.zig");
 

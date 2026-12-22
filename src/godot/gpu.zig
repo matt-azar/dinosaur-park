@@ -102,6 +102,9 @@ pub const Record = struct {
     segments: std.AutoHashMapUnmanaged(u64, SegmentInfo) = .empty,
     segment_seen: u32 = 0,
     terrain_serial: u32 = 0,
+    /// The chunks changed by a step of the lakes, a few centimeters of
+    /// water: the host may bring them in over several frames.
+    terrain_gradual: bool = false,
     terrain_rev: u32 = 0,
     shore: ?Image = null,
     shore_serial: u32 = 0,
@@ -776,7 +779,7 @@ const SegmentInfo = struct {
 /// triangles all fall in one chunk, known by its id from the last builds,
 /// is placed whole without reading it, so an edit on a 768-cell island no
 /// longer walks two million triangles (item-179).
-fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32, segs: []const Segment, touched: ?Box) !void {
+fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32, segs: []const Segment, touched: ?Box, parts: []const Box) !void {
     const total: u32 = @intCast(verts.len);
     const Source = struct { verts: []const Vertex, layer: u8 };
     const sources = try alloc.alloc(Source, 3 + segs.len);
@@ -882,8 +885,10 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32,
         const x0 = @as(f32, @floatFromInt(c.cx)) * policy.CHUNK_SIZE;
         const z0 = @as(f32, @floatFromInt(c.cz)) * policy.CHUNK_SIZE;
         const slack = 0.5;
-        const clear = t.hi[0] < x0 - slack or t.lo[0] > x0 + policy.CHUNK_SIZE + slack or
-            t.hi[2] < z0 - slack or t.lo[2] > z0 + policy.CHUNK_SIZE + slack;
+        const clear = for (if (parts.len != 0) parts else &.{t}) |b| {
+            if (b.hi[0] >= x0 - slack and b.lo[0] <= x0 + policy.CHUNK_SIZE + slack and
+                b.hi[2] >= z0 - slack and b.lo[2] <= z0 + policy.CHUNK_SIZE + slack) break false;
+        } else true;
         keep.* = m != none and c.unbounded == 0 and clear;
     }
     // The pieces of each chunk in scene order.
@@ -991,6 +996,10 @@ pub const Renderer = struct {
     /// Set by Scene.load before `uploadStatic` (terrain.Cache `touched`
     /// and `builds`): see `buildTerrainChunks`.
     touched: ?Box = null,
+    /// The boxes that make up `touched`, or none when only it can tell.
+    touched_parts: []const Box = &.{},
+    /// The build follows a step of the lakes: see `Frame.terrain_gradual`.
+    lake_step: bool = false,
     build: u64 = 0,
     last_build: u64 = 0,
     /// Set with `build`: whether `uploadMap` has anything new to paint.
@@ -1001,6 +1010,10 @@ pub const Renderer = struct {
     /// trusted, for the next `uploadMap`.
     map_cells: ?@import("../presentation/terrain.zig").Cells = null,
     map_rect: ?@import("../presentation/terrain.zig").Cells = null,
+    /// The lakes' level moved, for the next `uploadMap`.
+    map_level: bool = false,
+    /// Set with `map_cells`: the blocks of it that changed.
+    map_blocks: @import("../presentation/terrain.zig").Blocks = .{},
     /// The last painted minimap (alpha 255) and shore (alpha height) of a
     /// map whose minimap is one pixel a cell, kept to repaint only the
     /// cells an edit changed.
@@ -1079,16 +1092,25 @@ pub const Renderer = struct {
         if (box) |c| {
             const x1 = @min(n, c.x1);
             const z1 = @min(n, c.z1);
-            if (c.x0 < x1 and c.z0 < z1) {
-                chart.paintRect(m, self.painted, c.x0, c.z0, x1, z1);
+            const size = land.Blocks.size;
+            const blocks = self.map_blocks;
+            if (c.x0 < x1 and c.z0 < z1) for (c.z0 / size..(z1 - 1) / size + 1) |bz| for (c.x0 / size..(x1 - 1) / size + 1) |bx| {
+                if (!blocks.on[bz * blocks.side + bx]) continue;
+                const left = bx * size;
+                const right = @min(n, left + size);
+                const top = bz * size;
+                const bottom = @min(n, top + size);
+                chart.paintRect(m, self.painted, left, top, right, bottom);
                 // The shore keeps the minimap's colors with the height as alpha.
-                for (c.z0..z1) |z| {
-                    const first = (n * n - z * n - x1) * 4;
-                    const last = (n * n - z * n - c.x0) * 4;
+                for (top..bottom) |z| {
+                    const first = (n * n - z * n - right) * 4;
+                    const last = (n * n - z * n - left) * 4;
                     @memcpy(self.shore_painted[first..last], self.painted[first..last]);
                 }
-                land.shoreRect(m, self.shore_painted, c.x0, c.z0, x1, z1);
-            }
+                if (!self.map_level) land.shoreRect(m, self.shore_painted, left, top, right, bottom);
+            };
+            // The shore holds heights above the water, dry land's too.
+            if (self.map_level) land.shoreHeights(m, self.shore_painted);
         } else {
             chart.paint(m, self.painted);
             @memcpy(self.shore_painted, self.painted);
@@ -1137,6 +1159,11 @@ pub const Renderer = struct {
         // failed build) compares everything.
         const trusted = self.build != 0 and self.build == self.last_build + 1;
         const touched = if (trusted) self.touched else null;
+        const parts = self.touched_parts;
+        const gradual = trusted and self.lake_step;
+        self.map_level = self.lake_step;
+        self.touched_parts = &.{};
+        self.lake_step = false;
         self.skip_map = trusted and !self.map_moved;
         self.map_rect = if (trusted) self.map_cells else null;
         self.map_cells = null;
@@ -1155,13 +1182,13 @@ pub const Renderer = struct {
         if (verify_chunks and touched != null) {
             // Test only (`--edit_bench`): the chunks kept unseen must be the
             // ones a full comparison gives, triangle for triangle.
-            if (!still) try buildTerrainChunks(vertices, cover_start, water_start, segs, touched);
+            if (!still) try buildTerrainChunks(vertices, cover_start, water_start, segs, touched, parts);
             const kept = chunkDigest();
-            try buildTerrainChunks(vertices, cover_start, water_start, segs, null);
+            try buildTerrainChunks(vertices, cover_start, water_start, segs, null, &.{});
             std.debug.print("CHUNK_VERIFY {s}{s}\n", .{ if (kept == chunkDigest()) "PASS" else "FAIL", if (still) " unchanged" else "" });
         } else if (still) {
             return;
-        } else try buildTerrainChunks(vertices, cover_start, water_start, segs, touched);
+        } else try buildTerrainChunks(vertices, cover_start, water_start, segs, touched, parts);
         // Cover keeps SDL's winding. Ground and water are turned to Godot's
         // while they are sorted into chunks. Cover patches, for the counts
         // by kind: the buffer's in runs of 192 triangles, a cached meadow
@@ -1181,6 +1208,7 @@ pub const Renderer = struct {
             break :blk list;
         };
         frame.terrain_serial +%= 1;
+        frame.terrain_gradual = gradual;
         std.heap.page_allocator.free(self.patches);
         self.patches = patches;
         self.cover_start = cover_at;

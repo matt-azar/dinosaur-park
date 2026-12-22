@@ -696,6 +696,21 @@ pub const Library = struct {
         return found;
     }
 
+    /// Small things that otherwise load in the middle of play, several at
+    /// once, when they first come into view: at the cut to an exhibit, on
+    /// the first step on foot, on climbing into a truck. They load with the
+    /// park instead. Only the first park of a session waits for them.
+    const seen_suddenly = [_]Text{
+        "camp/litter_napkin", "camp/litter_can",     "camp/litter_bottle",  "camp/litter_cup", "camp/litter_wrapper",
+        "camp/litter_box",    "camp/fishery_fish",   "camp/gull_body",      "camp/gull_arm",   "camp/gull_hand",
+        "camp/tire",          "camp/forage_fruit_a", "camp/forage_fruit_b", "camp/rifle_iron", "camp/cab_dash",
+        "camp/cab_wheel",     "camp/gauge_needle",
+    };
+
+    pub fn loadProps(self: *Library) !void {
+        for (seen_suddenly) |key| _ = try self.get(key);
+    }
+
     fn permanent(self: *Library, asset: *Asset, instance: draw.Instance, foliage: ?bounds.Foliage) !void {
         const sphere = bounds.Sphere.transformed(asset.extent, instance.world);
         const lane = self.fixed.items.len % bounds.lanes;

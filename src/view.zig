@@ -317,6 +317,8 @@ pub const Scene = struct {
     graph_version: ?u64 = null,
     /// A lake's surface can move and wet no other cell (world/lakes.zig).
     lake_drop: f64 = 0,
+    /// A step of the lakes waits a frame to be drawn.
+    lake_waited: bool = false,
     width: u32,
     height: u32,
 
@@ -665,6 +667,13 @@ pub const Scene = struct {
         self.orbit = Orbit.home(self.world, @floatCast(m.cellSize() * @as(f64, @floatFromInt(m.n))));
         if (staged) try title.loading(self, 0.78, "Planting forests");
         try self.load();
+        // The browser has little memory to spare and loads these as needed.
+        if (!@import("web/edition.zig").browser) {
+            const zone = park.trace.zone(@src(), "First-use models");
+            defer zone.end();
+            try @import("presentation/wild_pose.zig").prepare(self.world);
+            if (self.models) |lib| try lib.loadProps();
+        }
         files.close(self);
         self.ui = .{
             .settings = self.ui.settings,
@@ -799,9 +808,16 @@ pub const Scene = struct {
         try land.vertices.appendSlice(land.allocator, lakes.vertices.items);
         if (comptime @hasField(@TypeOf(self.renderer.*), "touched")) if (land.terrain_cache) |tiles| {
             self.renderer.touched = tiles.touched;
+            if (comptime @hasField(@TypeOf(self.renderer.*), "touched_parts")) {
+                self.renderer.touched_parts = tiles.touchedParts();
+                self.renderer.lake_step = tiles.lake_step;
+            }
             self.renderer.build = tiles.builds;
             self.renderer.map_moved = tiles.mapMoved();
-            if (comptime @hasField(@TypeOf(self.renderer.*), "map_cells")) self.renderer.map_cells = tiles.mapCells();
+            if (comptime @hasField(@TypeOf(self.renderer.*), "map_cells")) {
+                self.renderer.map_cells = tiles.mapCells();
+                self.renderer.map_blocks = tiles.mapBlocks();
+            }
         };
         const handed = if (comptime segmented) try self.uploadSegments(&land, cover_start, water_start) else false;
         if (!handed) try self.renderer.uploadStatic(land.vertices.items, cover_start, water_start);
@@ -948,7 +964,17 @@ pub const Scene = struct {
         self.observe();
         self.updateAwards();
         if (self.ui.modal(self.world)) self.overlay = true;
-        if (self.graph_version != self.world.input.graph_version or self.lake_drop != park.world.get().map.lake_drop) try self.load();
+        const version = self.world.input.graph_version;
+        const stepped = self.lake_drop != park.world.get().map.lake_drop;
+        // A step of the lakes already took a good part of this frame, and
+        // 5 cm of water can wait for the next one.
+        const lake_only = stepped and self.graph_version != null and self.graph_version.? + 1 == version;
+        if (lake_only and !self.lake_waited) {
+            self.lake_waited = true;
+        } else if (stepped or self.graph_version != version) {
+            self.lake_waited = false;
+            try self.load();
+        }
         self.mesh.clear();
         self.orbit.track(self.world);
         self.ui.range.update(self.world, &self.orbit);
