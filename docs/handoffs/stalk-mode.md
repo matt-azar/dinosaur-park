@@ -37,3 +37,4 @@ An independent review of 6e24a083 found four faults, all fixed: goats bolted fro
 ## Left
 
 - Matt's look in the game. Not seen on a real GPU.
+- `tests/run_all.sh -q` passed on 6f671288. The review fixes were checked by tests, not by a second review.
