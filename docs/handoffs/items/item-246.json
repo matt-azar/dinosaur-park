@@ -1,0 +1,20 @@
+{
+  "title": "Clutches, hatching and Deinonychus breeding",
+  "goal": "Every grown Deinonychus female breeds, Deinonychus lays 2-3 eggs, Thescelosaurus 2-4, and all eggs in nests hatch in 2-3 days",
+  "accept": "Unit tests cover each rule, old and new saves load, paired reserves compared before and after",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/reserve-breeding.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-breeding",
+  "paths": [
+    "src/game/dinosaurs/breeding.zig",
+    "src/game/dinosaurs/ecology.zig",
+    "src/game/dinosaurs/life_test.zig",
+    "src/ui/management/animal_parity_test.zig",
+    "src/game/advisers/dave_animals.zig",
+    "docs/engine-changes.md"
+  ],
+  "risk": "simulation"
+}
