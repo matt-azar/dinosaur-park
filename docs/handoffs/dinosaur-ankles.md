@@ -16,7 +16,7 @@ Matt, 2026-12-22: "Improve dinosaur animations". Bites belong to item-241.
 
 ## Review
 
-An independent review found knees that jumped when an animal lay down, got up or left the water, a bigger jump at the moment of death, and shots near a lower leg that can now hit or miss differently, because a shot is tested against the drawn pose. The jumps are fixed and "never jump" in `dino_rig_test.zig` watches for them. A second review, with the bites of item-241 merged, found the metatarsus stretching in sideways bites, shrinking while an animal got up, and twisting for one frame. All three are fixed. The reviewer's own measurements now show it at its modeled length throughout. Saved state does not depend on the legs.
+An independent review found knees that jumped when an animal lay down, got up or left the water, a bigger jump at the moment of death, and shots near a lower leg that can now hit or miss differently, because a shot is tested against the drawn pose. The jumps are fixed and "never jump" in `dino_rig_test.zig` watches for them. A second review, with the bites of item-241 merged, found the metatarsus stretching in sideways bites, shrinking while an animal got up, and twisting for one frame. All three are fixed. The reviewer rechecked a4fc5064 and accepted it. One small stretch is left: in a sideways, near-ground bite while walking, the leg runs out of reach and the metatarsus stretches 1.06 times at 1.08 times normal bite reach, the farthest the bite test goes (1.44 times at 1.2). The full suite passes on the pushed commit. Saved state does not depend on the legs.
 
 ## Choices made
 
