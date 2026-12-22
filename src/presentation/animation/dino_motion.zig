@@ -140,11 +140,13 @@ pub fn articulate(rig: *const dino.Rig, clock: *const pose.State, p: *pose.Pose,
 
     // The leading hip follows the reaching foot. The center of mass
     // passes over that side next, then the shoulder and head catch up.
-    const support = (swing * 0.97 - drive * 0.24) * step;
+    // On four legs the front foot of a side takes the load a quarter cycle
+    // after the hind one, so the weight crosses later, between the two.
+    const support = (if (biped) swing * 0.97 - drive * 0.24 else swing * 0.5 - drive * 0.87) * step;
     const lateral = style.transfer * support * (1 - 0.27 * run);
     const sway = swing * rig.profile.gait[2] * (pace + 0.35 * clock.backing);
     p.sway += rig.hip * (lateral - sway + 0.012 * rest);
-    const twist = if (biped) -drive else (swing - drive) * 0.71;
+    const twist = if (biped) -drive else -(swing + drive) * 0.71;
     const weight = (if (biped) @as(f64, 0.037) else 0.031) * support;
     const lead = -clock.neck_lag_y * p.awake;
     const yaw = style.twist * twist * step - p.body[1] + lead * 0.24;

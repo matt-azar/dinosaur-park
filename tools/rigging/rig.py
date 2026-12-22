@@ -147,13 +147,13 @@ SPINES = {
         (1, 0.91),
     ],
     "sauropod": [
-        (0.36, 0.34),
-        (0.45, 0.35),
-        (0.69, 0.42),
-        (0.8, 0.65),
-        (0.91, 0.93),
-        (0.932, 0.925),
-        (1, 0.92),
+        (0.40, 0.35),
+        (0.465, 0.39),
+        (0.66, 0.45),
+        (0.815, 0.66),
+        (0.945, 0.96),
+        (0.95, 0.947),
+        (1, 0.955),
     ],
     "theropod": [
         (0.50, 0.68),
@@ -219,7 +219,7 @@ FEET = {
     "ceratopsian": [(0.19, 0.435), (0.81, 0.435), (0.235, 0.675), (0.775, 0.675)],
     "stegosaur": [(0.19, 0.53), (0.85, 0.53), (0.244, 0.775), (0.777, 0.775)],
     "raptor": [(0.19, 0.66), (0.81, 0.66)],
-    "sauropod": [(0.17, 0.45), (0.83, 0.45), (0.197, 0.695), (0.778, 0.695)],
+    "sauropod": [(0.16, 0.469), (0.85, 0.469), (0.23, 0.665), (0.80, 0.665)],
     "theropod": [(0.18, 0.59), (0.82, 0.59)],
     "spinosaur": [(0.19, 0.545), (0.79, 0.545)],
     "crocodilian": [(0.14, 0.565), (0.86, 0.565), (0.14, 0.775), (0.86, 0.775)],
@@ -329,6 +329,10 @@ def skeleton(model, v):
 # Clip, half the stride as the leg's swing from the hip (radians), the share of
 # the cycle a foot is on the ground, and the speed factor DinoModel plays it at.
 GAITS = [("walk", 0.36, 0.63, 1.0), ("run", 0.63, 0.44, 2.0)]
+# A forty-ton animal never leaves the ground: it walks with longer stances and
+# only walks faster when it hurries. The rows match `walk` and `run` of its
+# Profile in src/presentation/animation/dino_rig.zig.
+OWN_GAITS = {"sauropod": [("walk", 0.39, 0.70, 1.0), ("run", 0.47, 0.58, 1.75)]}
 KEYS = 65
 # The body's rise and fall over a step, as DinoModel.animate() adds it
 # ("bob"): keep the two in step or planted feet sink and float.
@@ -355,7 +359,9 @@ def stride(times, tag, rest, amplitude, duty, speed, stride_hip, balance):
     is stretched to fit: its knee and ankle slide along the bones.
     """
     front = tag.startswith("front")
-    phase = (0 if tag.endswith("L") else 0.5) + (0.25 if front else 0)
+    # A front foot lands a quarter cycle after the hind foot on its side, the
+    # order elephants walk in and sauropod trackways show.
+    phase = (0 if tag.endswith("L") else 0.5) + (0.75 if front else 0)
     t = (times + phase) % 1
     drop = np.mean([r[0][1] - r[2][1] for r in rest.values()])  # hip above ankle
     # Mid-stance where the pair stands as modeled; bipeds halfway from there
@@ -441,6 +447,11 @@ KEEP = ("head", "jaw", "foot_", "forearm_")
 # Gamma on a source's color picture. These two came out so pale that the
 # park's noon sun washed their patterns out.
 TONE = {"ceratopsian": 1.4, "stegosaur": 1.25}
+# Red, green and blue gains on it. The park's blue shade turned a neutral gray
+# hide mauve, so a gray animal's picture has to lean toward olive.
+GAIN = {"sauropod": (0.98, 1.05, 0.80)}
+# Map size in pixels for hides that stretch over a giant (1536 otherwise).
+PICTURE = {"sauropod": 2048}
 
 
 def raster(uv, triangles, size):
@@ -557,6 +568,10 @@ def calm_hide(v, normals, uv, indices, keep, textures, smooth, blend, mute, fine
 # above it no more. Without it a step drags the spine, the plates and the
 # frill along (item-223).
 BACK_FREE = {"ceratopsian": 0.12, "hadrosaur": 0.14, "stegosaur": 0.12, "sauropod": 0.08}
+# And of the belly: skin above this height that lies farther from a leg than
+# (from, to), all as shares of the height and the length, stays with the body.
+# Without it every step tugs the belly between the legs up and down.
+BELLY_FREE = {"sauropod": (0.22, 0.045, 0.10)}
 # Bony parts that belong to the skull: everything ahead of this line, as
 # (z, y) fractions from the bottom up, and how wide it blends.
 SKULL = {"ceratopsian": ([(0.790, 0.56), (0.775, 0.62), (0.735, 0.76), (0.730, 1.0)], 0.012)}
@@ -574,6 +589,15 @@ def settle(model, joints, v, ids, weights):
             taken = full[:, i] * t * t * (3 - 2 * t)
             full[:, i] -= taken
             full[:, names.index("body")] += taken
+    if model in BELLY_FREE:
+        floor, near, far = BELLY_FREE[model]
+        for i, name in enumerate(names):
+            if name.startswith(("thigh_", "shin_")):
+                foot = joints["foot_" + name.split("_", 1)[1]][1]
+                t = np.clip((abs(v[:, 2] - foot[2]) / span[2] - near) / (far - near), 0, 1)
+                taken = full[:, i] * t * t * (3 - 2 * t) * np.clip(((v[:, 1] - lo[1]) / span[1] - floor) / 0.05, 0, 1)
+                full[:, i] -= taken
+                full[:, names.index("body")] += taken
     if model in SKULL:
         line, blend = SKULL[model]
         z, y = np.array(line).T
@@ -621,9 +645,11 @@ def write_model(model, path, output, rigged=False):
             textures[suffix] = Image.open(output / f"{model}_{suffix}.png").convert("RGB")
         else:
             img = Image.open(io.BytesIO(images[doc["textures"][tex["index"]]["source"]])).convert("RGB")
-            img.thumbnail((1536, 1536), Image.Resampling.LANCZOS)
+            img.thumbnail((PICTURE.get(model, 1536),) * 2, Image.Resampling.LANCZOS)
             if suffix == "albedo" and model in TONE:
                 img = Image.fromarray(np.uint8(255 * (np.asarray(img) / 255) ** TONE[model] + 0.5))
+            if suffix == "albedo" and model in GAIN:
+                img = Image.fromarray(np.uint8(np.clip(np.asarray(img) * np.array(GAIN[model]) + 0.5, 0, 255)))
             textures[suffix] = img
     # A model's hide is calmed once: the mark is kept in the GLB.
     marks = dict(doc["asset"].get("extras", {}))
@@ -731,7 +757,7 @@ def write_model(model, path, output, rigged=False):
     stride_hip = joints["thigh_" + legs[1]][1][1]  # the leg DinoModel sets its cadence by
     balance = center_of_mass(v + center, indices)[2] - joints["body"][1][2]
     print("%-12s hips %.2f m up, center of mass %+.2f m ahead of them" % (model, stride_hip, balance))
-    for clip, amplitude, duty, speed in GAITS:
+    for clip, amplitude, duty, speed in OWN_GAITS.get(model, GAITS):
         channels, samplers = [], []
 
         def track(name, path, keys):

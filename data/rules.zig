@@ -70,7 +70,7 @@ pub const profiles = [_]Profile{
     .{ .species = "ankylosaurus", .model = "ankylosaur", .life = .{ 64, 88 }, .hip = 1.6368801069259644, .head = 1.562476465702057, .body = .{ 3.05, 1.25, 1.25, 3.8, 0.75, 3.95, 0.8, 1.87, 1.05 } },
     .{ .species = "triceratops", .model = "ceratopsian", .life = .{ 64, 88 }, .hip = 2.307895231246948, .head = 2.154035549163819, .body = .{ 3.4, 1.7, 1.3, 5.4, 1.8, 3.85, 0.65, 1.57, 1.22 } },
     .{ .species = "quetzalcoatlus", .model = "pterosaur", .life = .{ 60, 80 }, .hip = 1.9223999691422062, .head = 4.4454076408163665, .body = .{ 2.9, 1.2, 1.2, 4.5, 0.65, 1.05, 0.7, 1.46, 0.31 } },
-    .{ .species = "brachiosaurus", .model = "sauropod", .life = .{ 100, 128 }, .hip = 4.046099615097046, .head = 10.75106469154358, .body = .{ 5.75, 2.25, 1.4, 11.3, 1.2, 7.85, 1.1, 3.16, 1.93 } },
+    .{ .species = "brachiosaurus", .model = "sauropod", .life = .{ 100, 128 }, .hip = 4.627139768600464, .head = 11.389882507324218, .body = .{ 5.75, 2.25, 1.4, 11.3, 1.2, 7.85, 1.1, 3.16, 1.93 } },
     .{ .species = "spinosaurus", .model = "spinosaur", .life = .{ 60, 80 }, .hip = 3.3822007656097415, .head = 4.948034453392029, .body = .{ 3.1, 1.2, 1.25, 6.85, 0.75, 8.05, 1.1, 2.34, 1.79 } },
     .{ .species = "tyrannosaurus", .model = "tyrannosaur", .life = .{ 64, 84 }, .hip = 2.7754898309007845, .head = 3.632626396326027, .body = .{ 2.95, 2.15, 1.85, 5.05, 0.9, 6.8, 0.95, 1.99, 1.82 }, .former = .{ 3.45, 2.15, 1.85, 6.45, 0.9, 5.4, 0.95, 2.16, 1.82 } },
 };

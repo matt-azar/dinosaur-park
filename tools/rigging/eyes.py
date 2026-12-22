@@ -14,7 +14,7 @@ from PIL import Image
 EYES = {
     "tyrannosaur": dict(at=(3.747, 3.815), radius=0.062, iris=(196, 122, 38)),
     "ceratopsian": dict(at=(3.753, 2.497), radius=0.052, iris=(134, 82, 36)),
-    "sauropod": dict(at=(8.823, 11.09), radius=0.088, iris=(92, 58, 34)),
+    "sauropod": dict(at=(8.95, 11.595), radius=0.058, iris=(70, 46, 28)),
 }
 PATCH = 64  # texels a side
 RINGS, AROUND = 4, 16

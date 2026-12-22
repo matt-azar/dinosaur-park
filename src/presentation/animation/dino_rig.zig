@@ -37,6 +37,21 @@ const Profile = struct {
     bill: Vec = .{ 0, -0.08, 0.35 },
     aquatic: bool = false,
     feet: enum { standard, broad, rear_toes, splayed_toes } = .standard,
+    walk: Step = .{ .reach = 0.36, .stance = 0.63 },
+    run: Step = .{ .reach = 0.63, .stance = 0.44 },
+};
+
+/// A clip's half stride, as the leg's swing from the hip in radians, and the
+/// share of the cycle each foot stands. Keep them with GAITS in
+/// tools/rigging/rig.py.
+const Step = struct {
+    reach: f64,
+    stance: f64,
+
+    /// Ground covered in one cycle, in hip heights.
+    pub fn stride(self: Step) f64 {
+        return 2 * @sin(self.reach) / self.stance;
+    }
 };
 
 const models = @import("content").model_index;
@@ -51,7 +66,16 @@ const profiles = [_]Profile{
     .{ .name = "ankylosaur", .graze = 0.2, .gait = .{ 0.86, 0.022, 0.018 } },
     .{ .name = "ceratopsian", .graze = 0.3, .gait = .{ 0.90, 0.016, 0.013 }, .bill = .{ 0, -0.15, 0.95 } },
     .{ .name = "pterosaur", .feet = .rear_toes, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ Bite.pterosaur, 0.24, 0.07, 0.26 } },
-    .{ .name = "sauropod", .graze = 0.25, .gait = .{ 0.87, 0.014, 0.012 }, .bill = .{ 0, -0.2, 1.0 } },
+    .{
+        .name = "sauropod",
+        .graze = 0.25,
+        .gait = .{ 1, 0.014, 0.012 },
+        .bill = .{ 0, -0.2, 1.0 },
+        // Too heavy to leave the ground: like an elephant it only walks
+        // faster, with two or three feet down at any time.
+        .walk = .{ .reach = 0.39, .stance = 0.70 },
+        .run = .{ .reach = 0.47, .stance = 0.58 },
+    },
     .{ .name = "spinosaur", .aquatic = true, .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ Bite.spinosaur, 0.50, 0.15, 0.14 }, .grip = 0.06, .ajar = 0.68, .bill = .{ 0, -0.85, 1.24 } },
     .{ .name = "tyrannosaur", .graze = 0.7, .gait = .{ 1, 0.015, 0.023 }, .hunt = .{ Bite.tyrannosaur, 0.62, 0.12, 0.17 }, .grip = 0.10, .ajar = 0.52, .bill = .{ 0, -0.48, 1.05 } },
 };
@@ -417,7 +441,9 @@ pub const Rig = struct {
                     .foot = foot,
                     .rest = global[foot].position,
                     .sole = global[foot].position[1],
-                    .offset = (if (left) 0.0 else 0.5) + (if (k < 2) 0.0 else 0.25),
+                    // Each front foot lands a quarter cycle after the hind foot
+                    // on its own side, as in elephants and sauropod trackways.
+                    .offset = (if (left) 0.0 else 0.5) + (if (k < 2) 0.0 else 0.75),
                 };
                 local[thigh].position[0] += hip * profile.gait[1] * (if (left) 1.0 else -1.0);
                 for ([_]u16{ thigh, shin, foot }, [_]f64{ -0.7, 1.5, -0.8 }, 0..) |id, tuck, j| {
@@ -500,7 +526,7 @@ pub const Rig = struct {
             .legs = legs,
             .hip = hip,
             .neck = neck,
-            .walk_stride = 2.0 * @as(f64, hip) * @sin(0.36) / 0.63,
+            .walk_stride = hip * profile.walk.stride(),
             .walk = walk,
             .run = run,
             .tracks = tracks,
@@ -770,6 +796,7 @@ pub const Rig = struct {
             .biped = if (self.legs.len == 2) 1 else 0,
             .hip = self.hip,
             .gait_x = self.profile.gait[0],
+            .run_stride = self.profile.run.stride() / self.profile.walk.stride(),
             .gait_z = self.profile.gait[2],
             .graze_pitch = self.profile.graze,
             .style_x = style[0],
@@ -1112,6 +1139,11 @@ pub const Rig = struct {
         for (chain) |id| joints[@intCast(id)].turn(base, counter);
     }
 
+    /// The share of the cycle a foot stands, between the walk and the run.
+    pub fn standing(self: *const Rig, running: f64) f64 {
+        return std.math.lerp(self.profile.walk.stance, self.profile.run.stance, running);
+    }
+
     /// DinoFeet.plant after the base pose. A contact belongs to one cycle
     /// in world space. A skipped swing or a reverse step can never reuse it.
     fn plant(self: *const Rig, state: *State, in: Input, p: *const pose.Pose, joints: []Joint, goals: *[4]Vec, dt: f64) void {
@@ -1137,7 +1169,9 @@ pub const Rig = struct {
         // jerk the hips down. Four-footed animals can settle farther.
         const descent = smooth(0.14, 0.66, -state.slope[2]);
         const ease: f32 = if (self.legs.len == 4) 0.1 else 0.4;
-        const lower = @min(0.12, math.length(grade) * 0.9) * (1 - amount * ease) + 0.13 * descent;
+        // A crocodilian already walks with its elbows bent. Lower would fold them.
+        const settle: f64 = if (self.profile.aquatic and self.legs.len == 4) 0 else 0.13;
+        const lower = @min(0.12, math.length(grade) * 0.9) * (1 - amount * ease) + settle * descent;
         const drop: f32 = @floatCast(lower * self.hip * fade * (1 - bank) * (1 - p.crouch));
         // Keep the clip's ankle targets in place while turning the body
         // about the hips. Each leg then solves from its new socket.
@@ -1169,7 +1203,7 @@ pub const Rig = struct {
             @as(f32, @floatCast(smooth(0.45, 1.05, grade_len))) * (1 - 1 / @sqrt(1 + grade_len * grade_len)) / (grade_len * grade_len)
         else
             0;
-        const duty = 0.63 - 0.19 * p.running;
+        const duty = self.standing(p.running);
         for (self.legs, state.contacts[0..self.legs.len], 0..) |leg, *c, k| {
             const ankle = &joints[leg.foot];
             var at = geo.local(pos, yaw, geo.mul(goals[k], size));

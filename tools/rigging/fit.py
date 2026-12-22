@@ -42,6 +42,83 @@ SPECS = {
     "spinosaurus": ("Spinosaurus", 13.76, "-x"),
 }
 TRIANGLES = 40000
+# The generator draws a Brachiosaurus with a low neck, short legs and a large
+# head, whatever it is asked for. Correct the mesh toward the skeleton, in the
+# source's own meters: `legs` (foot top, belly line, added length behind and
+# in front), `neck` (base and head end as (z, y), degrees raised, stretch) and
+# `head` (size of the head).
+SHAPES = {
+    "brachiosaurus": dict(legs=(0.35, 2.05, 0.75, 1.05), hips=(7.6, 11.0), neck=((11.6, 4.5), (16.6, 7.35)), raise_by=37, stretch=1.12, head=0.82),
+}
+
+
+def ease(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def shape(v, tri, normals, legs, hips, neck, raise_by, stretch, head):
+    """Lengthen the legs, raise the neck along its own curve and shrink the head."""
+    welded, inverse = np.unique(v.round(5), axis=0, return_inverse=True)
+    inverse = inverse.ravel()
+
+    def facing(points):
+        a, b, c = (points[inverse[tri[:, k]]] for k in range(3))
+        total = np.zeros_like(points)
+        for k in range(3):
+            np.add.at(total, inverse[tri[:, k]], np.cross(b - a, c - a))
+        return (total / np.maximum(np.linalg.norm(total, axis=1, keepdims=True), 1e-12))[inverse]
+
+    before = facing(welded)
+    p = welded.copy()
+    z0 = p[:, 2].min()
+    x, y, z = p[:, 0], p[:, 1].copy(), p[:, 2] - z0
+    # The neck first, in the source's own coordinates. Follow the middle of
+    # the neck from its base to the head, and turn each slice a little more
+    # than the one before, so no single joint kinks.
+    base, end = np.array(neck[0]), np.array(neck[1])
+    along = end - base
+    length = np.linalg.norm(along)
+    along /= length
+    q = np.column_stack((z, y))
+    s = (q - base) @ along / length
+    up = np.array([-along[1], along[0]])
+    out = (q - base) @ up
+    t = np.linspace(0, 1.3, 261)
+    # Bend over the lower half and level the head again at the top.
+    angle = np.radians(raise_by) * (ease(t / 0.5) - 0.85 * ease((t - 0.72) / 0.28))
+    step = (t[1] - t[0]) * length * stretch
+    heading = np.arctan2(along[1], along[0]) + angle
+    path = base + np.vstack(([0, 0], np.cumsum(step * np.column_stack((np.cos(heading), np.sin(heading)))[:-1], axis=0)))
+    at = np.clip(s, 0, 1.3)
+    turn = np.interp(at, t, heading)
+    size = 1 - (1 - head) * ease((at - 0.86) / 0.14)
+    middle = np.column_stack((np.interp(at, t, path[:, 0]), np.interp(at, t, path[:, 1])))
+    # Everything past the neck's end is the head: shrink it about that end.
+    beyond = np.maximum(at - 1, 0) * length
+    last = np.array([np.interp(1, t, path[:, 0]), np.interp(1, t, path[:, 1])])
+    level = np.interp(1, t, heading)
+    ahead = last + np.outer(beyond * head, [np.cos(level), np.sin(level)])
+    middle = np.where((at > 1)[:, None], ahead, middle)
+    turn = np.where(at > 1, level, turn)
+    raised = middle + (out * size)[:, None] * np.column_stack((-np.sin(turn), np.cos(turn)))
+    neckline = s > 0
+    q = np.where(neckline[:, None], raised, q)
+    x = np.where(neckline, x * size, x)
+    # Then the legs. All above the belly line rides up with them.
+    foot, belly, behind, front = legs
+    lift = np.interp(z, hips, (behind, front))
+    y = q[:, 1] + lift * np.clip((y - foot) / (belly - foot), 0, 1)
+    p = np.column_stack((x, y, q[:, 0] + z0))
+    after = facing(p)
+    # Turn the source's finer normals by as much as the surface turned.
+    axis = np.cross(before, after)
+    cos = (before * after).sum(1, keepdims=True)
+    n = normals * cos + np.cross(axis, normals) + axis * (axis * normals).sum(1, keepdims=True) / np.maximum(1 + cos, 0.05)
+    # The game refuses a normal of no length, which slivers can leave.
+    for other in (after, np.array([[0.0, 1.0, 0.0]])):
+        n = np.where(np.linalg.norm(n, axis=1, keepdims=True) > 1e-3, n, other)
+    return p[inverse], n / np.linalg.norm(n, axis=1, keepdims=True)
 
 
 def foot_samples(model, v):
@@ -80,6 +157,9 @@ def fit(stage, out, name):
     v, normals, uv = v[used], normals[used], uv[used]
     v = v * (length / np.ptp(v[:, 2]))
     v[:, 1] -= v[:, 1].min()
+    if name in SHAPES:
+        v, normals = shape(v, tri, normals, **SHAPES[name])
+        v *= length / np.ptp(v[:, 2])
     v[:, 0] -= (v[:, 0].min() + v[:, 0].max()) / 2
     assert len(v) < 65536, len(v)
     span = np.ptp(v, axis=0)

@@ -67,6 +67,8 @@ pub const Input = extern struct {
     biped: f64,
     hip: f64,
     gait_x: f64,
+    /// How much longer the run clip's stride is than the walk's.
+    run_stride: f64 = 2.4,
     gait_z: f64,
     graze_pitch: f64,
     style_x: f64,
@@ -276,7 +278,7 @@ pub fn animate(s: *State, i: Input) Pose {
     if (moving) {
         // Never cap stride distance. Without foot planting, use the clip's stride.
         const stride = if (i.floor_valid != 0) i.gait_x else 1;
-        s.phase += tau * dt * i.walk_cadence * i.speed_factor / (stride * lerp(1, 2.4, run));
+        s.phase += tau * dt * i.walk_cadence * i.speed_factor / (stride * lerp(1, i.run_stride, run));
     }
     // Lie down and stand up over a time that grows with the animal. Four
     // legs kneel in front first and rise from behind first, as cattle do.

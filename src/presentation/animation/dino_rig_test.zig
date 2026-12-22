@@ -180,9 +180,10 @@ const Report = struct {
         var state: dino.State = .{ .clock = .{ .stride = 1 } };
         const blend = std.math.clamp((speed / sp.walk_speed - 1) / 0.8, 0, 1);
         const running = blend * blend * (3 - 2 * blend);
-        const duty = 0.63 - 0.19 * running;
+        const duty = rig.standing(running);
         const height = rig.hip * sp.scale;
-        const clip_period = (1 + 1.4 * running) * (2 * height * @sin(0.36) / 0.63) / speed;
+        const walk = rig.profile.walk.stride();
+        const clip_period = std.math.lerp(walk, rig.profile.run.stride(), running) * height / speed;
         const period = clip_period * rig.profile.gait[0];
         const stance: f64 = if (speed < 0) -2 else 2;
         var first: [4]?data.Vec = @splat(null);
@@ -253,7 +254,7 @@ fn hillside(rig: *const Rig, sp: Species, grade: f32, palette: []data.Mat4) !voi
         const head = point(rig, palette, input, @intCast(rig.tracks.bones[3]));
         try t.expect(head[1] - map.roadY(head[0], head[2]) > 0.5 * height);
         for (rig.legs) |leg| {
-            if (@mod(state.clock.phase / tau + leg.offset, 1) > 0.63) continue;
+            if (@mod(state.clock.phase / tau + leg.offset, 1) > rig.standing(0)) continue;
             const foot = point(rig, palette, input, leg.foot);
             const knee = point(rig, palette, input, leg.shin);
             const thigh = point(rig, palette, input, leg.thigh);
@@ -314,7 +315,7 @@ fn bank(rig: *const Rig, model: *const data.Model, palette: []data.Mat4) !void {
         step.position[1] = @floatCast(map.roadY(step.position[0], step.position[2]));
         rig.sample(&state, step, palette);
         for (rig.legs) |leg| {
-            if (@mod(state.clock.phase / tau + leg.offset, 1) > 0.63) continue;
+            if (@mod(state.clock.phase / tau + leg.offset, 1) > rig.standing(0)) continue;
             const low = clearance(model, step, palette, leg.foot, leg.foot);
             worst_sole = @max(worst_sole, @abs(low));
         }
@@ -748,8 +749,9 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
         model.clips = &.{};
         try t.expectError(error.MissingDinosaurClip, Rig.init(a, &model, sp.model));
     }
-    // Maxima in the game's rigtest.log for these same speeds on all 12 rigs.
-    try t.expect(report.horizontal <= 0.0144 and report.vertical <= 0.0222);
+    // Meters. The largest are the Stegosaurus at a run and the Brachiosaurus,
+    // whose hips are 5.8 m up. Each case also has a limit by its own height.
+    try t.expect(report.horizontal <= 0.0175 and report.vertical <= 0.0237);
     std.debug.print("DINO GAIT {d} rigs, {d} cases, max horizontal {d:.3} mm, vertical {d:.3} mm\n", .{
         roster.value.species.len, report.cases, report.horizontal * 1000, report.vertical * 1000,
     });
