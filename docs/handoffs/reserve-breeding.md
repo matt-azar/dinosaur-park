@@ -24,6 +24,17 @@ Lab runs (cloud, dev `e6128d8a`, 256-cell islands 1 to 7, stock normal, 30 days 
 
 Letting every female lay with the old clutches gave 1.1 alive on day 29, keeping other carnivores off 0.6 and keeping them fed 0.3. A herbivore of a tonne or more charges any carnivore a quarter its size within 8 to 12 m (`herd.undersized`, item-167), and the Deinonychus does not react to the charge. Most were walking to water, following the pack or resting.
 
+## Before and after the clutch changes
+
+12 islands (7 before), same settings, mean alive on day 29:
+
+| | Before | After |
+| --- | --- | --- |
+| Deinonychus | 0.6 (gone on 6 of 7) | 1.9 (gone on 8 of 12) |
+| Thescelosaurus | 27.9 | 17.0 |
+| Herbivores | 160 | 128 |
+| Carnivores | 77 | 73 |
+
 ## Choices made
 
 - Quetzalcoatlus keeps the oldest-female rule, because Matt named only Deinonychus.
@@ -33,6 +44,7 @@ Letting every female lay with the old clutches gave 1.1 alive on day 29, keeping
 
 - `tests/changed.py`: 437 unit tests and the construction, park and year scenarios pass.
 - `tests/unit.py "herd life" "herd UI" nest`
+- `tests/run_all.sh -q` passes.
 
 ## Left
 
