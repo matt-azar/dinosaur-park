@@ -16,17 +16,22 @@
     "assets/standalone/environment/goat.glb",
     "assets/standalone/environment/goat.png",
     "assets/standalone/environment/pig.glb",
-    "assets/standalone/environment/pig.png"
+    "assets/standalone/environment/pig.png",
+    "src/model_contacts.zig",
+    "data/rules.zig",
+    "data/targets.dpt",
+    "assets/icons/build/dino_brachiosaurus.png",
+    "src/viewer/atlas.rgba"
   ],
   "risk": "graphics",
   "next": "Matt's verdict on the looks, a look and frame rate on dellpc",
   "checkpoint": {
-    "revision": "229bfa3c170d4bf15ab04800ed61ceb178511a5d",
-    "checks": "tests/run_all.sh, tools/models.sh --check (44 of 44), test_selection.py, Showcase and nine poses in Godot (software rendering)"
+    "revision": "fb56e08c938698d2ad209a374f422b1fe121decf",
+    "checks": "tests/run_all.sh -q, tools/models.sh --check (44 of 44), 15 rig tests, Showcase in Godot (software rendering)"
   },
   "review": {
     "by": "independent Claude subagent",
-    "summary": "Read-only graphics review of the models commit. Found the park drawing an Allosaurus for the Tyrannosaurus and three smaller faults, all fixed after it. The fixes and the Spinosaurus swimming depth were checked by tests and in game, not reviewed again.",
-    "revision": "d3415a724fd2a16e6aa1f1fafcd45e3248283d27"
+    "summary": "Read-only graphics review of the Brachiosaurus and four-legged walk commit. No broken clips. Smaller points fixed after it, except older body numbers listed in the handoff. The belly weights came after it and were checked by tests and by eye, not reviewed again.",
+    "revision": "c381a7d47b3f48adc69b8bae6b96299f96d4c989"
   }
 }

@@ -39,6 +39,7 @@ Matt, 2026-12-21: "Re-generate all the animal models whose models are lagging be
 - The swimming check in `dino_rig_test.zig` measures the tail's sweep against the tail's reach instead of the leg height. Old and new Spinosaurus sweep 0.242 and 0.245 of it.
 - An independent review of the Brachiosaurus and walk commit found no broken clips. Its smaller points are fixed, except the one under Left. The belly weights were changed after it and checked by the rig tests and by eye.
 - Seen in the Godot frontend in software rendering: the six in nine poses, and the Showcase park with Tyrannosaurus (asleep), goats and pigs at High, goats at Low. Pictures are in the project files under `agent-shots/2026-12-21-animal-models/`.
+- 2026-12-22, on the final Brachiosaurus and walk: `tests/run_all.sh -q` passed, `tools/models.sh --check` passed 44 of 44 before the last rebase and the 15 rig tests again after it. Seen standing and walking in the Showcase in software rendering. The final lying pose was seen only in an offline drawing. Pictures are under `agent-shots/2026-12-22-brachiosaurus/`.
 
 ## Left
 
