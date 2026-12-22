@@ -1,0 +1,26 @@
+{
+  "title": "Fix confirmed stalls from the 2026-12-22 performance audit",
+  "goal": "No long freeze on first walking, on map edits or on a lake step, and the web export builds again",
+  "accept": "Each audit finding confirmed in code, each fix measured before and after or proven byte-identical, web export passes its size check",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/audit-stalls.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-stalls",
+  "paths": [
+    "src/presentation/terrain.zig",
+    "src/presentation/models.zig",
+    "src/view.zig",
+    "src/godot.zig",
+    "godot/scripts/host.gd",
+    "godot/shaders/zig_hud.gdshader",
+    "src/world/generation/terrain.zig",
+    "src/world/generation/climate.zig",
+    "tools/godot-web.sh",
+    "src/world/world_patch.zig",
+    "src/world/lakes.zig",
+    "godot/scripts/upload.gd"
+  ],
+  "risk": "graphics"
+}

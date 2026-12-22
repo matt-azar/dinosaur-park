@@ -3,21 +3,16 @@
   "goal": "A played Deinosuchus hides, lunges, drags prey under and fishes",
   "accept": "Careless script survives four days in at most 3 of 12 reserves, hiding script in at least 9 of 12, and Matt plays it",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/deinosuchus-play.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-croc",
-  "paths": [
-    "docs/handoffs/deinosuchus-play.md"
-  ],
   "risk": "simulation",
   "review": {
     "by": "independent review agent",
     "summary": "Review of b375fe3e proved four bugs (dying in the jaws broke saves, lunge missed prey in water, two holders, lunge aim after a load), all fixed in 85d16b98 with tests",
     "revision": "85d16b98ae0b4493e6bf5d5877e626424c283a84"
   },
-  "next": "Matt plays it for 15 minutes and gives his verdict",
+  "next": "Claim by Claude@cloud-croc lapsed. Matt plays it for 15 minutes and gives his verdict",
   "checkpoint": {
     "revision": "85d16b98ae0b4493e6bf5d5877e626424c283a84",
     "checks": "tests/run_all.sh -q ENGINE PASS, test-uidiff diff=0, 12-reserve scripts: hide 12/12 alive, careless 2/12, prey within 16%"
