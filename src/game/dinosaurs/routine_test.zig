@@ -1021,7 +1021,7 @@ test "herd routine: large animals leave room for both torsos while sparring" {
     try expect(closest < 13 and peer.health == 1 and r.d.health == 1);
 }
 
-test "herd routine: a stalker triggers a shared rush at 45 seconds, later hunters join at a run and bite reach follows the victim's bulk" {
+test "herd routine: a stalker out of patience triggers a shared rush, later hunters join at a run and bite reach follows the victim's bulk" {
     defer park.world.shutdown();
     _ = try fixture.habitat(48);
     var pen = try Pen.init();
@@ -1045,7 +1045,8 @@ test "herd routine: a stalker triggers a shared rush at 45 seconds, later hunter
         prey.choose(f, &b.plans[i]);
         try expect(f.has(sp.STALKING));
     }
-    prey.pursue(b, d, a.plan, 44.9);
+    const patience = @import("stalking.zig").of(.deinonychus).patience_s;
+    prey.pursue(b, d, a.plan, patience - 0.1);
     try expect(d.has(sp.STALKING) and backup.has(sp.STALKING));
     prey.pursue(b, d, a.plan, 0.2);
     try expect(!d.has(sp.STALKING) and !backup.has(sp.STALKING));
