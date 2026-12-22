@@ -3,13 +3,18 @@
   "goal": "Animals weigh hunger and thirst from the first drop, against distance and effort, and stay full for a while",
   "accept": "A slightly hungry carnivore eats a carcass it passes, a slightly thirsty animal drinks at a pond it passes, reserves and parks lose no more animals",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/needs-drive.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-needs",
-  "paths": [
-    "docs/handoffs/needs-drive.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "two fresh review subagents",
+    "summary": "Two reviews of the change. Findings (wavering between water and carcass, half-eaten carcasses, labels, creeping at the bank) fixed and rechecked with tests. Second verdict: ok to land",
+    "revision": "c7406c113aa2c3aaf01f2dad0993f30f6d8f568f"
+  },
+  "checkpoint": {
+    "revision": "c7406c113aa2c3aaf01f2dad0993f30f6d8f568f",
+    "checks": "run_all.sh on dev e0006f7c, animal unit tests and four scenarios after the last rebase, 24 paired reserves, showcase park, same end file for 1 and 4 threads and a reload"
+  },
+  "completed_by": "Claude@cloud-needs"
 }
