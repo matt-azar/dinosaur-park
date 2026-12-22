@@ -13,7 +13,8 @@
 # Needs Godot 4.7's web_dlink_nothreads_release.zip in
 # ~/.local/share/godot/export_templates/4.7.stable/ (tools/setup.sh's tool
 # cache keeps one), the trial models.dp and showcase.save that tools/godot.sh
-# prepares, and libsndfile for the WAV sounds.
+# prepares, uv (or Python with numpy and Pillow), and libsndfile for the WAV
+# sounds.
 set -euo pipefail
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -33,7 +34,7 @@ while [ $# -gt 0 ]; do
 			shift 2
 			;;
 		--skip-native) SKIP_NATIVE=1; shift ;;
-		-h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+		-h|--help) sed -n '2,18p' "$0"; exit 0 ;;
 		*) echo "tools/godot-web.sh: unknown option $1" >&2; exit 64 ;;
 	esac
 done
@@ -53,6 +54,25 @@ if [ ! -s "$W/models.dp" ] || [ ! -s "$W/showcase.save" ]; then
 	exit 1
 fi
 
+stage_root="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-godot-web.XXXXXX")"
+cp "$ROOT/godot/boot.png" "$stage_root/boot.committed.png"
+trap 'cp "$stage_root/boot.committed.png" "$ROOT/godot/boot.png"; rm -rf -- "$stage_root"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# The browser's own copy of the model pack, before the long builds, so a pack
+# over itch.io's 200 MB a file stops here.
+if python3 -c 'import numpy, PIL' 2>/dev/null; then
+	python3 -B "$ROOT/tools/web_pack.py" "$W/models.dp" "$stage_root/models.dp"
+else
+	uv run --with numpy --with pillow python3 -B "$ROOT/tools/web_pack.py" "$W/models.dp" "$stage_root/models.dp"
+fi
+if [ "$(stat -c %s "$stage_root/models.dp")" -gt 200000000 ]; then
+	echo "tools/godot-web.sh: the browser's models.dp is over itch.io's 200 MB a file" >&2
+	exit 1
+fi
+
 if [ "$SKIP_NATIVE" -eq 0 ]; then
 	bash "$ROOT/tools/godot-native.sh" web
 fi
@@ -61,12 +81,6 @@ fi
 mkdir -p "$OUT" "$ROOT/godot/export"
 OUT="$(cd "$OUT" && pwd)"
 touch "$ROOT/godot/export/.gdignore"
-stage_root="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-godot-web.XXXXXX")"
-cp "$ROOT/godot/boot.png" "$stage_root/boot.committed.png"
-trap 'cp "$stage_root/boot.committed.png" "$ROOT/godot/boot.png"; rm -rf -- "$stage_root"' EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
 if python3 -c 'import PIL' 2>/dev/null; then
 	python3 "$ROOT/tools/godot-splash.py" --commit
@@ -136,7 +150,7 @@ else:
 PY
 
 # The game's own files, read by the Zig game and host.gd from /dinopark.
-cp "$W/models.dp" "$W/showcase.save" "$files/"
+cp "$stage_root/models.dp" "$W/showcase.save" "$files/"
 if [ -s "$W/starter.save" ]; then
 	cp "$W/starter.save" "$files/starter.save"
 elif [ -x "$W/bin/park" ]; then

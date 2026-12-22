@@ -1077,7 +1077,7 @@ fn weather(chunk: *Chunk, m: *const Map, climate: Climate, tint: []const f32, co
             const crest = std.math.clamp((1.0 - h) / 0.35, 0, 1);
             cover.y = @max(cover.y, @as(f32, @floatCast(crest)));
         }
-        const memo = &chunk.soils[@as(usize, @intFromFloat(@round(z - z0))) * (ground.CHUNK + 1) + @as(usize, @intFromFloat(@round(x - x0)))];
+        const memo = &chunk.soils[@as(usize, @intFromFloat(@round(z - z0))) * @as(usize, ground.CHUNK + 1) + @as(usize, @intFromFloat(@round(x - x0)))];
         if (memo.* == null) memo.* = soil.at(m, climate, x, z);
         const here = memo.*.?;
         // Red over blue carries the dryness, 0 to 0.16 (`ground.build`).
