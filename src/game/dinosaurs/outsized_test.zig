@@ -28,8 +28,6 @@ const Pair = struct {
         const b = &p.s.population.?.herd;
         b.kernel.env.wind = .{};
         b.kernel.env.dark = false;
-        // As many as an island holds, so that it is not spared as scarce.
-        b.ecology.totals[b.plans[c].wild.species] = outsized.scarce;
         return .{ .p = p, .big = a, .small = c };
     }
 
@@ -93,18 +91,18 @@ test "outsized: a hungry Tyrannosaurus hunts a Deinonychus, and an Allosaurus on
     try equal(w.small, w.meal(0.9).?);
 }
 
-test "outsized: the last few of a kind are spared until the hunter starves" {
+test "outsized: a Deinonychus too fast to run down is left alone unless it is near, asleep or hurt" {
     var w = try Pair.init("tyrannosaurus", "deinonychus");
     defer w.p.deinit();
     const b = w.batch();
-    b.ecology.totals[b.plans[w.small].wild.species] = outsized.scarce - 1;
-    try expect(w.meal(0.8) == null);
-    // Asleep or in an exhibit as well.
     const d = b.kernel.dinoRow(w.small);
+    try equal(w.small, w.meal(0.9).?);
+    d.z = b.kernel.dinoRow(w.big).z + 65;
+    try expect(w.meal(0.9) == null);
+    d.health = 0.4;
+    try equal(w.small, w.meal(0.9).?);
+    d.health = 1;
     ai.pause(&b.plans[w.small], d, .sleep, 60);
-    try expect(w.meal(0.8) == null);
-    b.kernel.env.reserve = false;
-    try expect(w.meal(0.8) == null);
     try equal(w.small, w.meal(0.9).?);
 }
 

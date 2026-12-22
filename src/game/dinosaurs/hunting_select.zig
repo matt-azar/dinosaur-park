@@ -125,14 +125,11 @@ fn takes(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, prey: usize, pack: 
     if (victim == d or w.species == p.wild.species or strength > pack.limit or victim.has(sp.DEAD | sp.CARRIED) or w.airborne) return false;
     const hunter = victim.has(sp.CARNIVORE);
     if (hunter and !outsized.tempts(b, d, p, prey)) return false;
-    // The last few of a kind are left alone until the hunter is desperate.
-    const spared = d.hunger < 0.85 and b.ecology.totals[w.species] < @as(u16, if (hunter) outsized.scarce else 10);
-    if (hunter and spared) return false;
     if (!b.kernel.env.reserve) return true;
     if (victim.state == DS.DS_SLEEP) return true;
     const hunter_hp = hp(b, d, p);
     if (w.kind.profile().safe and victim.growth >= 0.8 and victim.health > 0.4) return false;
-    if (spared) return false;
+    if (!hunter and b.ecology.totals[w.species] < 10 and d.hunger < 0.85) return false;
     const risk = guards(b, prey);
     if (risk >= 18 and d.health < 0.55 and d.hunger < 0.85) return false;
     return risk * strength * victim.health / @max(1, pack.bite) <= d.health * hunter_hp * @as(f64, if (d.hunger >= 0.85) 0.6 else 0.4);
@@ -317,7 +314,7 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
                     const victim = k.dinoRow(t.row);
                     const vw = &b.plans[t.row].wild;
                     const natural = vw.kind.profile().quarry;
-                    if (victim.has(sp.CARNIVORE)) score *= outsized.reluctance;
+                    if (victim.has(sp.CARNIVORE)) score *= outsized.trouble(d, victim);
                     if (natural) score *= @as(f64, if (quarryHunter(b, p, small)) 0.45 else 0.8);
                     if (easy) {
                         if (score >= 30 or (!natural and victim.growth >= 0.7 and victim.health >= 0.6 and victim.state != DS.DS_SLEEP)) continue;
@@ -325,7 +322,7 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
                         if (victim.growth < 0.7) score *= 0.6;
                         if (victim.growth > 0.7) score *= 1 + @as(f64, b.ecology.species[vw.species].defense) / 25;
                         if (victim.health < 0.6) score *= if (way.nose_m > 0) 0.4 else 0.7;
-                        score *= std.math.clamp(16 / @as(f64, @floatFromInt(@max(1, b.ecology.totals[vw.species]))), 1, 3);
+                        if (!victim.has(sp.CARNIVORE)) score *= std.math.clamp(16 / @as(f64, @floatFromInt(@max(1, b.ecology.totals[vw.species]))), 1, 3);
                     }
                 } else rank = 3;
             } else if (reserve) {

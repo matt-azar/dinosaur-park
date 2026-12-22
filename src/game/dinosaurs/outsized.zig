@@ -19,11 +19,8 @@ pub const most = 0.55;
 /// one of the heaviest. Meat that bites back comes after easier meals.
 const peckish = 0.55;
 const starving = 0.85;
-/// A carnivore of a kind with fewer than this many left is spared until the
-/// hunter starves. No kind of carnivore reaches the ten of the plant eaters.
-pub const scarce = 6;
 /// How much farther off such prey counts than a plant eater at that place.
-pub const reluctance = 1.5;
+const reluctance = 1.5;
 
 /// The prey's share of the hunter's mass. Null unless they are carnivores of
 /// two kinds and the prey is small enough.
@@ -42,6 +39,15 @@ pub fn menaces(b: *const Batch, foe: usize, i: usize) bool {
 pub fn tempts(b: *const Batch, d: *const an.Dino, p: *const Plan, prey: usize) bool {
     const ratio = share(d, p, b.kernel.dinoRow(prey), &b.plans[prey]) orelse return false;
     return d.hunger >= std.math.lerp(peckish, starving, ratio / most);
+}
+
+/// How much farther off this carnivore counts than an easy meal in the same
+/// place. A faster one gets away from a long run, so it is worth going for
+/// only near by, unless it is asleep or badly hurt.
+pub fn trouble(d: *const an.Dino, prey: *const an.Dino) f64 {
+    if (prey.has(sp.ASLEEP) or prey.state == an.DS.DS_SLEEP or prey.health < 0.5) return reluctance;
+    const faster = @max(1, prey.run / @max(0.1, d.run));
+    return reluctance * faster * faster;
 }
 
 test {

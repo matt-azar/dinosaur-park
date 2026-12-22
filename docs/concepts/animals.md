@@ -48,7 +48,7 @@ Item-167. Every animal has an attack, herbivores included (Matt, 2026-12-20). [s
 
 **Herbivores fight back** ([herd.zig](../../src/game/dinosaurs/herd.zig)). One grown past 0.6 and at least 1 t charges a carnivore that is under 1 t and at most a quarter of its mass, within 8 to 12 m if it hunts the animal or its kind. One that only passes is charged from 5 to 7 m, and only in two of three one-minute spells (item-246). It needs 40% health and 20 s since its last defense. A charge never replaces flight from a bigger hunter. Matt accepted that this upsets the balance for now. The small carnivore leaps aside at the last moment and runs (`dodge`), unless it is asleep, down or cornered. From behind it hears the charge only as it arrives.
 
-**Large carnivores eat and scare smaller ones** ([outsized.zig](../../src/game/dinosaurs/outsized.zig), item-247, Matt 2026-12-22). One of another kind up to 55% of the hunter's mass is prey to it once it is hungry enough, and keeps away from it. The last five of a kind are spared until the hunter starves. The same rule holds in exhibits. See the [handoff](../handoffs/carnivore-prey.md).
+**Large carnivores eat and scare smaller ones** ([outsized.zig](../../src/game/dinosaurs/outsized.zig), item-247, Matt 2026-12-22). One of another kind up to 55% of the hunter's mass is prey to it once it is hungry enough, and keeps away from it. It gives up on one that is faster unless it is near, asleep or hurt. The same rule holds in exhibits. See the [handoff](../handoffs/carnivore-prey.md).
 
 **Parents defend nests** ([brood.zig](../../src/game/dinosaurs/brood.zig)). A grown parent tending its nest rushes a carnivore of another species within 12 m of the clutch, up to 2.5 times its own mass. It only faces a bigger one.
 
@@ -171,7 +171,7 @@ These are the agents' choices. Matt has not confirmed them.
 
 - **Senses:** how sharp each species' senses are, and that goats scatter even though more of them die.
 - **Fighting:** which herbivores charge small hunters, how often, and how hard mothers defend. Raptors in a mixed exhibit get driven off again and again.
-- **Carnivores as prey:** the 55% of the mass, how hungry the hunter must be, and that fewer than six of a kind are spared.
+- **Carnivores as prey:** the 55% of the mass, how hungry the hunter must be, how far off it leaves faster prey alone, and the sharp eyes of Deinonychus and Quetzalcoatlus.
 - **Aiming:** how far and how wide a played attack reaches, and when a struck animal fights instead of running.
 - **Rest:** how fast animals tire and recover, that goats and pigs never tire or sprint, and the lower number of Triceratops in reserves.
 - **Sprint:** 1.4 times the run for 12.5 seconds.
