@@ -3,18 +3,18 @@
   "goal": "A grazer crops one spot only briefly and must step on to fresh ground",
   "accept": "AI and played herbivores, goats and pigs get nothing more from a spot after a few seconds, step on and still feed themselves in parks and reserves",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/grazing-steps.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-graze",
-  "paths": [
-    "docs/handoffs/grazing-steps.md"
-  ],
   "risk": "simulation",
   "review": {
     "by": "independent Claude subagent",
-    "summary": "Read the first commit in full: no save, crash or determinism bug. Its six smaller findings are fixed in ecec7231, checked by tests and 48 reserves.",
-    "revision": "ecec7231c03da923c2ff0f95e7947583a2c40f9a"
-  }
+    "summary": "Read the first commit in full: no save, crash or determinism bug. Its six smaller findings were fixed afterwards and checked by the parent with tests and 48 reserves.",
+    "revision": "22c3cb79473a9f36fb7da011a61e2ca7ddbdd588"
+  },
+  "checkpoint": {
+    "revision": "22c3cb79473a9f36fb7da011a61e2ca7ddbdd588",
+    "checks": "zig build test (ReleaseSafe) 1411 of 1411, scenario scripts, zig build godot before the last rebase, 48 paired reserves, same bytes on 1 and 4 threads with a reload"
+  },
+  "completed_by": "Claude@cloud-graze"
 }
