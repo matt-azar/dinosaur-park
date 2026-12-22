@@ -508,17 +508,12 @@ pub const Library = struct {
         // The first title dinosaur may need several large PNGs before the
         // next frame. Leave queued input for the normal event loop.
         if (@hasDecl(gpu.sdl, "SDL_PumpEvents")) gpu.sdl.SDL_PumpEvents();
-        var raw = try png.decode(self.a, entry.data);
-        defer raw.deinit(self.a);
         // Preserve the authored hide painting on desktop. Keep the browser
         // and the two auxiliary maps within the original upload budget.
         const hide = std.mem.startsWith(u8, name, dinosaur_dir) and std.mem.endsWith(u8, name, "_albedo.png");
         const limit: u32 = if (!@import("builtin").cpu.arch.isWasm() and hide) 1536 else 1024;
-        if (@max(raw.width, raw.height) > limit) {
-            const small = try png.resize(self.a, raw, limit);
-            raw.deinit(self.a);
-            raw = small;
-        }
+        var raw = try @import("../integration/quick_codec.zig").picture(self.a, entry.data, limit);
+        defer raw.deinit(self.a);
         if (tree) |b| {
             try b.near.build(raw);
             if (!@import("rendering/host.zig").page) b.cluster = try trees.cluster(b.near.arena, b.reduced, raw);

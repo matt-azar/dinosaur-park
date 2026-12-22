@@ -12,6 +12,10 @@
     "tools/film.sh",
     "godot/scripts/film.gd",
     "src/godot/film.zig",
-    ".claude/skills/park-playtest/"
+    ".claude/skills/park-playtest/",
+    "src/host_codec.zig",
+    "src/integration/quick_codec.zig",
+    "tools/environment/godot.sh",
+    "docs/build-speed.md"
   ]
 }

@@ -27,6 +27,7 @@ extends Node3D
 ##                              the picture, one part taken away at a time
 ##                              (scripts/gpu_cost.gd); hold the view still
 ##   --playbot FILE [--playbot_out DIR]  scripted play, steps in scripts/playbot.gd
+##   --film SUBJECT --film_out DIR  pictures of one subject (tools/film.sh)
 ##   --autosave_bench           with --benchmark: autosave every second, alternately
 ##                              in the frame and on the worker, and print each one's cost
 
@@ -81,10 +82,12 @@ const CompileWatchLib = preload("res://scripts/compile_watch.gd")
 const BenchmarkLib = preload("res://scripts/benchmark.gd")
 const GpuCostLib = preload("res://scripts/gpu_cost.gd")
 const PlaybotLib = preload("res://scripts/playbot.gd")
+const FilmLib = preload("res://scripts/film.gd")
 const OMNI_LIGHT_SLOTS := 7
 
 var host: Object
 var playbot: RefCounted # --playbot: scripted play (scripts/playbot.gd)
+var film: RefCounted # --film: pictures of one subject (scripts/film.gd)
 var diag = null # scripts/diagnostics.gd: the console's frame figures
 var shader_warm = ShaderWarmLib.new()
 ## The title's warm-up of every shader variant (scripts/shader_stage.gd),
@@ -404,6 +407,8 @@ func _bring_over_profiles(profile_dir: String) -> void:
 
 func _ready() -> void:
 	args = _parse(OS.get_cmdline_user_args())
+	if args.has("film"): # drives its own frames, as --shots does
+		args["shots"] = args.film_out
 	get_tree().set_auto_accept_quit(false)
 	scene_root = self
 	if args.has("fixed_size") and DisplayServer.get_name() != "headless":
@@ -573,6 +578,9 @@ func _ready() -> void:
 		Checks.run_m3_check.call_deferred(self)
 	elif args.has("rendercount"):
 		_rendercount.call_deferred()
+	elif args.has("film"):
+		film = FilmLib.new()
+		film.start.call_deferred(self)
 	elif args.has("shots"):
 		_shots.call_deferred()
 	elif args.has("playbot"):

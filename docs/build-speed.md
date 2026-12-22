@@ -36,6 +36,12 @@ pull that only touches `godot/` (GDScript, shaders) builds nothing in Zig.
   for checking UI, gameplay and art changes, never for frame rate. Switching
   back to a normal `./play` rebuilds ReleaseFast once.
 
+- **Checksums and textures in the Debug host** (2026-12-22): unpacking the model
+  pack took over 40 s in Debug before the first frame. A Debug host now links
+  that work as a small optimized object (`src/host_codec.zig`, called through
+  `src/integration/quick_codec.zig`), and the Showcase draws its first frame
+  about 15 s after launch in the cloud container. Other builds are unchanged.
+
 ## Tried and not taken
 
 - Zig's own backend in ReleaseFast (`use_llvm = false`): 4 s to build but about

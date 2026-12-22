@@ -43,7 +43,24 @@ Never open, copy over or save into `assets/parks/` personal saves or a real prof
 
 Useful flags for `tools/godot.sh`: `--showcase`, `--reserve`, `--save FILE`, `--quality low|medium|high|ultra`, `--morning`, `--noon`, `--evening`, `--light-time T`, `--size WxH --fixed-size`, `--room ID`, `--office`, `--mute`.
 
-## 4. Take pictures you can repeat
+## 4. Watch an animal, a person or a place
+
+One command finds a subject, follows it while the park runs and writes one sheet of nine stills, each stamped with the time and what the subject is doing. It needs no display or GPU, installs Godot if it is missing, and handles the profile, the light and a copy of the save itself, so it does not need the wrapper above.
+
+```sh
+tools/film.sh tyrannosaurus                              # nine stills over 8 s of park time
+tools/film.sh deinonychus --reserve --need hungry --when hunt,stalking
+tools/film.sh allosaurus --play --keys "1 +W; 6 -W; 6.5 F"   # as the player sees it
+tools/film.sh spinosaurus --reserve --clip --seconds 6   # also a video
+tools/film.sh welcome --angle front --stills 1           # a building
+tools/film.sh list                                       # what this park has
+```
+
+Open the `sheet.png` it names and look at it. A marker shows which animal is the subject. `--when` runs the park undrawn until one is doing that, `--need` makes it hungry, thirsty or tired first, `--save FILE` opens your own test park, and `--angle`, `--turn`, `--zoom` and `--size` frame it (`--help` lists the rest). Stills are the default because they are quick and you can read them. Add `--clip` when the motion itself is the question or Matt should see it. In a 4-core cloud container a sheet takes about 35 s and a 6 s clip about 75 s, plus about 10 s after a Zig edit. The first run on a new machine also builds, packs the models and compiles shaders, which takes a few minutes. The camera moves round trees, fences and hills, which can look like a jump between two stills.
+
+It uses the quick Debug host, so never read speed from it.
+
+## 5. Take pictures you can repeat
 
 Fixed camera, fixed light, fixed size, so a before and after differ only by your change:
 
@@ -58,7 +75,7 @@ $run --gpu claude ./view --shot park.save --output "$out/island.png" --size 1440
 
 Then open the PNGs and actually look at them. Compare against 0.3.1's look and [Living Paleoart](../../../docs/art-direction.md): light direction and color, silhouettes, materials, clipping, text that overflows.
 
-## 5. Play it from a script
+## 6. Play it from a script
 
 For anything interactive (a window, a tool, boarding a vehicle, walking), drive the Godot frontend:
 
@@ -83,7 +100,7 @@ The SDL3 viewer takes the same idea as `--inputbot='0.5:F3;1:mark;...;5:quit'` (
 
 On a desktop someone is using, do not take their screen or keyboard: run on a spare output (`hyprctl output create headless PLAYTEST`, then start the game on that output's workspace). Do not read other windows' titles.
 
-## 6. Cover the views that matter
+## 7. Cover the views that matter
 
 Before saying visible work is done, look at each that applies:
 
@@ -95,6 +112,6 @@ Before saying visible work is done, look at each that applies:
 - Game speeds 1x and 4x for anything animated or timed
 - The interface at the default scale, with text in place
 
-## 7. Report
+## 8. Report
 
 Say which build (`tools/standalone.sh version`), machine, frontend, preset, window size and scene you looked at, attach or name the pictures, and list the views you did not check. A software-rendered run proves correctness only: say so.

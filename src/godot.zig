@@ -23,6 +23,10 @@ const gpu = @import("godot/gpu.zig");
 const policy = @import("godot/policy.zig");
 const inputdiff = @import("godot/inputdiff.zig");
 const ground_hash = @import("godot/ground_hash.zig");
+const film = @import("godot/film.zig");
+
+/// A Debug host links src/host_codec.zig (build.zig, integration/quick_codec.zig).
+pub const quick_codec = true;
 const ModelSlots = @import("godot/model_slots.zig");
 const TerrainVis = @import("godot/terrain_vis.zig");
 const web_audio = @import("web/audio.zig");
@@ -1712,6 +1716,52 @@ const ParkHost = struct {
         }
     }
 
+    /// Test only (scripts/film.gd): picks what to picture and runs the park
+    /// undrawn, at most `ticks`, until it fits `when`. Returns the ticks it
+    /// took, -1 when nothing fits.
+    pub fn filmFind(_: *ParkHost, want: *const gd.PackedByteArray, when: *const gd.PackedByteArray, nth: i64, ticks: i64) i64 {
+        if (!booted or !scene.active) return -1;
+        scene.world.time.paused = false;
+        return film.wait(&scene, want.items(), when.items(), @intCast(@max(0, nth)), @intCast(@max(0, ticks))) catch -1;
+    }
+    pub fn filmRun(_: *ParkHost, ticks: i64) i64 {
+        if (!booted or !scene.active) return 1;
+        film.run(&scene, @intCast(@max(0, ticks))) catch |err| return fail(err);
+        return 0;
+    }
+    pub fn filmNeed(_: *ParkHost, what: *const gd.PackedByteArray) i64 {
+        return @intFromBool(booted and scene.active and film.need(&scene, what.items()));
+    }
+    pub fn filmTake(_: *ParkHost, first: i64) i64 {
+        if (!booted or !scene.active) return 1;
+        film.take(&scene, first != 0) catch |err| return fail(err);
+        return 0;
+    }
+    /// Angle (film.Angle), zoom, turn, light time, field of view, seconds.
+    pub fn filmFollow(_: *ParkHost, angle: i64, zoom: f64, turn: f64, light: f64, fov: f64, dt: f64) i64 {
+        if (!booted or !scene.active) return 0;
+        const from = std.enums.fromInt(film.Angle, angle) orelse .side;
+        return @intFromBool(film.follow(&scene, from, @max(0.05, zoom), turn, light, fov, dt));
+    }
+    /// The top of the subject, empty once it is gone.
+    pub fn filmTop(_: *ParkHost) gd.PackedFloat32Array {
+        const at = (if (booted and scene.active) film.top(&scene) else null) orelse return floats(0);
+        var out = floats(3);
+        out.itemsMut()[0..3].* = at;
+        return out;
+    }
+    pub fn filmText(_: *ParkHost) gd.PackedByteArray {
+        if (!booted or !scene.active) return bytesOf(&.{});
+        return bytesOf(film.describe(&scene));
+    }
+    pub fn filmCensus(_: *ParkHost) gd.PackedByteArray {
+        if (!booted or !scene.active) return bytesOf(&.{});
+        var out: std.Io.Writer.Allocating = .init(alloc);
+        defer out.deinit();
+        film.census(&scene, &out.writer) catch {};
+        return bytesOf(out.written());
+    }
+
     /// Test only (a shot's `"feeder"`): every Livestock Feeder with a release
     /// cell lets its next animal out within a second, to picture the lift.
     pub fn feederBench(_: *ParkHost, _: i64) i64 {
@@ -2220,6 +2270,14 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "benchmark_aim", benchmarkAim);
         gd.registerMethod(ParkHost, n, "sculpt_bench", sculptBench);
         gd.registerMethod(ParkHost, n, "feeder_bench", feederBench);
+        gd.registerMethod(ParkHost, n, "film_find", filmFind);
+        gd.registerMethod(ParkHost, n, "film_run", filmRun);
+        gd.registerMethod(ParkHost, n, "film_need", filmNeed);
+        gd.registerMethod(ParkHost, n, "film_take", filmTake);
+        gd.registerMethod(ParkHost, n, "film_follow", filmFollow);
+        gd.registerMethod(ParkHost, n, "film_top", filmTop);
+        gd.registerMethod(ParkHost, n, "film_text", filmText);
+        gd.registerMethod(ParkHost, n, "film_census", filmCensus);
         gd.registerMethod(ParkHost, n, "edit_bench", editBench);
         gd.registerMethod(ParkHost, n, "autosave_bench", autosaveBench);
         gd.registerMethod(ParkHost, n, "kind_report", kindReport);

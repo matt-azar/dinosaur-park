@@ -3,6 +3,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Sha256 = std.crypto.hash.sha2.Sha256;
+const codec = @import("quick_codec.zig");
 
 pub const magic = "DPASSET1";
 pub const Count = u32;
@@ -86,8 +87,8 @@ pub const Store = struct {
         if (!std.mem.eql(u8, bytes[0..magic.len], magic)) return error.UnknownPackVersion;
         const end = bytes.len - Sha256.digest_length;
         var actual: [Sha256.digest_length]u8 = undefined;
-        if (progress == null) {
-            Sha256.hash(bytes[0..end], &actual, .{});
+        if (progress == null or codec.linked) {
+            codec.sha256(bytes[0..end], &actual);
         } else {
             // Bound the time between window updates even in unoptimized builds.
             var hash = Sha256.init(.{});

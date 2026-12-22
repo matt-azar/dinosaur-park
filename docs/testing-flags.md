@@ -54,6 +54,8 @@ For a downgrade rehearsal, work on copies. Keep the older executable and its com
 
 ## Scripted play in the Godot frontend
 
+To picture one animal, person, building or spot, use `tools/film.sh SUBJECT` (`--help`). It writes a sheet of stamped stills, or a clip with `--clip`, without a display or GPU.
+
 To play the Godot game from a script and take pictures along the way, pass `--playbot FILE` after `--`, for example `tools/godot.sh --quality high --profile "$U/profile" -- --playbot play.bot --playbot_out "$out"`. Add `--reserve` before `--` to start in the reserve. The steps run in wall time while the game plays normally. They are listed in [playbot.gd](../godot/scripts/playbot.gd): `wait`, `key`, `hold`, `release`, `type`, `click`, `hit`, `hits`, `to`, `move`, `lclick`, `rmb+`, `wheel`, `shot`, `mark` and `quit`. `hits` prints every button on screen with its center, and `hit TEXT` presses the first one whose action contains TEXT, such as `hit .showcase` or `hit .id = .rex`. On a shared desktop, run the game on a spare headless output so it renders at full speed without taking the screen: `hyprctl output create headless PLAYTEST` and start it on that output's workspace.
 
 ## Viewer

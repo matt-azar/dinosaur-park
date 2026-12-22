@@ -96,6 +96,16 @@ pub fn build(b: *std.Build) void {
         },
     });
     host.addCSourceFile(.{ .file = b.path("src/ui/clay/layout.c") });
+    // A Debug host builds in seconds but would take over a minute to unpack
+    // the models. That part stays optimized (src/host_codec.zig).
+    if (optimize == .debug) host.addObject(b.addObject(.{ .name = "dinopark_codec", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/host_codec.zig"),
+        .target = target,
+        .optimize = .fast,
+        .link_libc = true,
+        .pic = true,
+        .strip = true,
+    }) }));
     // -Dtracy=true links the Tracy profiler client (docs/profiling.md).
     // Desktop Godot host only: the default build has no Tracy code.
     const tracy = b.option(bool, "tracy", "Build the Godot host with Tracy profiler zones (docs/profiling.md)") orelse false;
