@@ -17,7 +17,9 @@
     "docs/testing-flags.md",
     "build.zig",
     "tests/unit.py",
-    "tests/research.sh"
+    "tests/research.sh",
+    "AGENTS.md",
+    "docs/balance-runs.md"
   ],
   "risk": "architecture"
 }

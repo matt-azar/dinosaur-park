@@ -1,0 +1,42 @@
+# Faster checks and shared balance runs
+
+Status: open
+
+Matt, December 22, 2026: "Do all 5", points 1 and 3 of the coordinator's list. Item-238.
+
+## Done
+
+- `tests/engine.sh` compiles the unit tests and the simulator side by side, then shares the scenarios over the cores. A part that leaves no result counts as failed.
+- `tests/unit.py` runs the Zig unit tests in several processes over the pipe `zig build` itself uses. Words pick tests by name.
+- `tests/changed.py` picks and runs the checks for the files that changed.
+- The input diff is eight tests instead of one, and reads its checkpoint once a run instead of once a case.
+- `tests/research.sh` and `tests/year.sh` joined the suite. The research scenario expected two events one tick later than they come. It was already so at `6956e43e`, the oldest commit in a cloud clone, so the test was stale.
+- `tools/balance/reserve.py` compares two versions of the reserve and stores results. See [balance runs](../balance-runs.md).
+
+## Measured
+
+4-core cloud machine.
+
+| | Time |
+| --- | --- |
+| Suite after a source change | 5 min 50 s. Before, the same steps in a row come to about 9 minutes (parts timed separately, not one run) |
+| of which compiling the unit tests, optimized, on one core | about 5 min 20 s |
+| Suite, source unchanged | about 35 s |
+| `tests/changed.py` for one file in dinosaurs, HUD, weather | 41 s, 22 s, 50 s |
+| `tests/unit.py thirst` after an edit | about 10 s |
+
+## Choices made
+
+- The full suite keeps the optimized ReleaseSafe build it had. A Debug build compiles in seconds but its tests need about 15 minutes of processor time, so on 4 cores it is not much faster.
+- `tests/changed.py` leaves the input diff out unless keys, the player or its fixtures changed, and says so.
+
+## Tests
+
+- `tests/run_all.sh`: ENGINE PASS, 1,493 of 1,493 unit tests.
+- A failing unit test and a failing scenario each make `tests/unit.py` and `tests/changed.py` fail.
+- Balance: `--same` and 400 random splits for false alarms, `c7406c11^` against `c7406c11` (item-232) for a real change.
+
+## Left
+
+- `tests/unit.py` speaks the test protocol of Zig 0.17.1. Check it when the Zig version changes.
+- Not run on `dellpc` or `mjapc`.

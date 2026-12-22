@@ -14,8 +14,14 @@ tools/standalone.sh version
 
 ## Pick a check
 
+`tests/changed.py` picks and runs the checks for everything that differs from `origin/dev`. `--list` only says what it would run and why, and paths limit it to those files. It uses a Debug build, so the first run after an edit compiles in seconds. Unit tests come from the changed file, its folder and every file that imports it. Notes at the end of its list name what it left out, such as the Godot frontend.
+
+The single checks:
+
 | Change | Check |
 | --- | --- |
+| Unit tests by name | `tests/unit.py thirst picking`, or all of them with no word (about 4 minutes on 4 cores) |
+| Animal behavior, reserve balance | `tools/balance/reserve.py` ([balance runs](balance-runs.md)) |
 | Core | `zig build test-core` |
 | Simulation, save formats, kernels or shared viewer logic | `zig build test` or `tools/run.sh test` for ReleaseSafe |
 | Godot frontend: input, saves, title, lights, rooms | `tests/godot_host.sh` |
@@ -30,7 +36,7 @@ tools/standalone.sh version
 | Coordination changes | `python3 -B -m unittest discover -s tools/agents` uses local temporary repositories and fake agents |
 | Packaging | [Clean source build and verification](standalone-build.md) |
 
-On a shared dellpc run the full suite under `flock "$HOME/.cache/dinopark-agents/suite.lock" tests/run_all.sh -q`. Omit `-q` for detailed results. Use one GPU run at a time under `gpu.lock` and avoid concurrent load when measuring frame rates.
+On a shared dellpc run the full suite under `flock "$HOME/.cache/dinopark-agents/suite.lock" tests/run_all.sh -q`. Omit `-q` for detailed results. The suite compiles the unit tests and the simulator side by side, then shares the scenarios over the cores (`PARK_TEST_JOBS` sets how many). On a 4-core cloud machine it takes about 6 minutes after a source change, nearly all of it one compile, and about 35 seconds when the source is unchanged. Use one GPU run at a time under `gpu.lock` and avoid concurrent load when measuring frame rates.
 
 ## Deterministic run
 

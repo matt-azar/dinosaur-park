@@ -107,16 +107,17 @@ def main():
     # Debug and ReleaseSafe keep separate programs, so one never runs as the other.
     out.mkdir(parents=True, exist_ok=True)
     prefix = out / f"unit-{options.optimize}"
+    cache = out / "cache"
     began = time.monotonic()
     built = subprocess.run(["zig", "build", "test-programs", f"-Doptimize={options.optimize}",
-                            "--cache-dir", out / "cache", "--prefix", prefix], cwd=ROOT)
+                            "--cache-dir", cache, "--prefix", prefix], cwd=ROOT)
     if built.returncode:
         return built.returncode
     ready = time.monotonic()
 
     tests = []
     for name in PROGRAMS:
-        program = Program(prefix / "test" / name, out / "cache")
+        program = Program(prefix / "test" / name, cache)
         tests += [(name, i, test) for i, test in enumerate(program.names())]
         program.close()
     if options.names:
@@ -151,7 +152,7 @@ def main():
                     break
                 name, index, test = queue.popleft()
             if name not in programs:
-                programs[name] = Program(prefix / "test" / name, out / "cache", options.seed)
+                programs[name] = Program(prefix / "test" / name, cache, options.seed)
             program = programs[name]
             start = time.monotonic()
             try:

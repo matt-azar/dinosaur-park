@@ -11,6 +11,15 @@ Details and flags: [testing-flags.md](../../../docs/testing-flags.md). Run from 
 
 ## Pick the check
 
+Run this after each change:
+
+```sh
+tests/changed.py          # the checks for everything that differs from origin/dev
+tests/changed.py --list   # what it would run and why
+```
+
+It covers the rows below except the ones it names in its notes, runs them side by side in a Debug build and usually ends in under a minute. Unit tests by name: `tests/unit.py thirst picking`. The table is for a single check, or for what the notes leave to you.
+
 | What changed | Run |
 | --- | --- |
 | `src/core/` | `zig build test-core` |
@@ -18,14 +27,15 @@ Details and flags: [testing-flags.md](../../../docs/testing-flags.md). Run from 
 | A mechanic with a scenario | The matching script in `tests/` (`economy.sh`, `research.sh`, `visitors.sh`, `construction.sh`, ...) |
 | `data/source.json` or generated catalog | `python3 -B data/export.py --check` |
 | Embedded models, main model pack | `python3 -B data/models.py rebuild --check`, `tools/models.sh --check` |
-| Keys or bindings | `zig build test-inputdiff` (about two minutes) |
+| Keys or bindings | `tests/unit.py "input diff"` (about two minutes) |
+| Animal behavior, reserve balance | `tools/balance/reserve.py` against the commit you branched from ([balance runs](../../../docs/balance-runs.md)) |
 | Any interface view | `zig build test-uidiff` |
 | Godot frontend (`godot/`, `src/godot.zig`, `src/godot/`) | `tests/godot_host.sh`, and `tests/godot_shader_warm.sh` for materials or shaders |
 | Assignment records | `tools/agents/status.sh --check-claims` |
 | `tools/agents/` | `python3 -B -m unittest discover -s tools/agents` |
 | Build or packaging | The [clean source build](../../../docs/standalone-build.md) |
 | Documentation only | Check each changed link resolves and each quoted command exists |
-| Before closing a multi-commit item | `tests/run_all.sh -q` once |
+| Before closing a multi-commit item | `tests/run_all.sh -q` once (about 6 minutes on 4 cores after a source change) |
 
 Always run `zig fmt --check` on the Zig files you changed.
 
