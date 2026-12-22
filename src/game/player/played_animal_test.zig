@@ -387,6 +387,11 @@ test "played animal: every stalker creeps with the key, a sprint ends it at once
         try t.expect(!park.animals.creeping(e));
         try t.expectEqual(.stand, played.input(&p.s).stance);
         fast.stance = .stand;
+        // Let go within the same step, it stays up.
+        fast.sprint = false;
+        try p.s.submit(.{ .animal = .{ .input = fast } });
+        try t.expect(!park.animals.creeping(e));
+        fast.sprint = true;
         for (0..45) |_| {
             try p.s.submit(.{ .animal = .{ .input = fast } });
             try p.s.step();
@@ -473,4 +478,30 @@ test "played animal: prey makes out a stalking player as late as the AI's stalke
         scared = scared or a.scare_t > 0;
     }
     try t.expect(ran and scared);
+}
+
+test "played animal: a goat behind a fence stays calm when the player stalks past it" {
+    for ([_]bool{ false, true }) |fenced| {
+        errdefer std.debug.print("fenced {}\n", .{fenced});
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const h = try p.founder("allosaurus", 60, 60, false);
+        const goat = try stock.grown(&p.s.population.?.herd, sp.GOAT, 67, 60);
+        try settle(&p, true);
+        const m = &park.world.get().map;
+        const column = 64;
+        if (fenced) for (0..@intCast(m.n)) |z| {
+            _ = m.setEdge(1, @as(i64, @intCast(z)) * (m.n + 1) + column, park.map.FENCE_HIGH);
+        };
+        for (0..2) |_| try p.s.step();
+        try p.s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+        try p.s.submit(.{ .animal = .{ .input = .{ .forward = 1, .yaw = std.math.pi / 2.0, .ticks = 60, .stance = .crouch } } });
+        var scared = false;
+        for (0..60) |_| {
+            try p.s.step();
+            scared = scared or control.stockAt(&p.s, goat).?.scare_t > 0;
+        }
+        try t.expect(park.animals.creeping(p.s.population.?.herd.kernel.dinoRow(h.index)));
+        try t.expectEqual(!fenced, scared);
+    }
 }

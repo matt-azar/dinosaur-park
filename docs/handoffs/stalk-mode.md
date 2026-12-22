@@ -12,6 +12,8 @@ Matt (2026-12-22): "Stalking predators should have a stalk mode toggle button C 
 - Five stalking animations in `motion.prowl`, `tread`, `fold` and `caught` (`dino_motion.zig`), used by AI stalkers too. Allosaurus goes low like a big cat, Deinonychus is quick and nods, Tyrannosaurus rolls its weight, Spinosaurus sweeps a low neck, Quetzalcoatlus stays upright with its bill ready. Standing still, they freeze in mid step.
 - The eye goes down with the head in first person and half as far in third. The status line says "Stalking". The key card and the Controls page name the key.
 
+An independent review of 6e24a083 found four faults, all fixed: goats bolted from a stalker behind a fence, a sprint tapped within one step could leave the flag set until the next, C pressed while swimming took effect on the bank, and the Ridge Lift card left the key out.
+
 ## Measured
 
 - A 256-cell reserve without a player, seed 12345, 4,500 ticks: the save is byte for byte the one from before the change, on one and four threads and across a restart. So the balance is untouched and no balance run was needed.
@@ -23,7 +25,7 @@ Matt (2026-12-22): "Stalking predators should have a stalk mode toggle button C 
 - The walk or run key also ends it, at a run.
 - It lasts through bites, meals and drinks, until C or a sprint.
 - Prey that makes out a stalking player runs. From a calm one it walks off.
-- No stalk while swimming.
+- No stalk while swimming, and swimming ends one.
 - AI stalkers got the same new animations.
 
 ## Tests

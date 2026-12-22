@@ -86,8 +86,9 @@ const air = [_]Row{ one(.climb, "Take off or climb"), one(.descend, "Descend") }
 const stalk = [_]Row{one(.sink, "Stalk or stand up")};
 const stalker_rows = stalk ++ dinosaur_rows;
 const stalker_mission_rows = stalk ++ mission_rows;
-const flyer_rows = air ++ [_]Row{one(.sink, "Stalk (on the ground)")} ++ dinosaur_rows;
-const flyer_mission_rows = air ++ mission_rows;
+const flyer_stalk = [_]Row{one(.sink, "Stalk (on the ground)")};
+const flyer_rows = air ++ flyer_stalk ++ dinosaur_rows;
+const flyer_mission_rows = air ++ flyer_stalk ++ mission_rows;
 // One that hunts from the water (`wildlife/lurker.zig`).
 const lurker_rows = [_]Row{
     one(.sink, "Sink or rise"),

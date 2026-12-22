@@ -19,6 +19,7 @@ const egg = @import("played_egg.zig");
 const swoop = @import("played_swoop.zig");
 const calls = @import("../dinosaurs/calls.zig");
 const stalking = @import("../dinosaurs/stalking.zig");
+const lurker = @import("../wildlife/lurker.zig");
 
 /// An egg is named by its nest: the player is the clutch's first egg.
 pub const Target = union(enum) { dinosaur: Handle, stock: u32, egg: u32 };
@@ -207,8 +208,14 @@ pub fn creeping(s: *const Simulation) bool {
 pub fn steer(s: *Simulation, told: Input) !void {
     const t = target(s) orelse return error.PlayableAnimalRequired;
     var i = told;
-    // A sprint ends a stalk at once (Matt, 2026-12-22), and so does taking off.
-    if (t == .dinosaur and (flying(s) or canStalk(s) and (i.sprint or i.lift > 0 and flight.canFly(s, t.dinosaur)))) i.stance = .stand;
+    if (t == .dinosaur) {
+        const b = &s.population.?.herd;
+        // A sprint ends a stalk at once (Matt, 2026-12-22), and so does
+        // taking off or swimming.
+        if (flying(s) or canStalk(s) and (i.sprint or i.lift > 0 and flight.canFly(s, t.dinosaur) or
+            lurker.swims(b.kernel.dinoRow(t.dinosaur.index)))) i.stance = .stand;
+        b.ecology.crouched = i.stance == .crouch;
+    }
     const length = @max(1, std.math.hypot(i.forward, i.side));
     const x = (@sin(i.yaw) * i.forward - @cos(i.yaw) * i.side) / length;
     const z = (@cos(i.yaw) * i.forward + @sin(i.yaw) * i.side) / length;

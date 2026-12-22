@@ -1472,7 +1472,8 @@ pub const Animals = struct {
                 const dz = d.z - a.z;
                 const d2 = dx * dx + dz * dz;
                 // One after other prey only matters on the same ground.
-                if (df & sp.HUNTING != 0 and (df & sp.AFTER_STOCK != 0 or self.dino_region.items[e.row()] == region)) {
+                // The player's stalker is only near them, so a fence still counts.
+                if (df & sp.HUNTING != 0 and (df & sp.AFTER_STOCK != 0 and !creeping(d) or self.dino_region.items[e.row()] == region)) {
                     // A hunter is seen less far in the dark, and only from as near as its bearing shows.
                     const seen = self.dino_shows.items[e.row()] * (if (self.env.dark) t.Dinosaur_NIGHT_SIGHT else 1.0);
                     self.hunt.push(.{ .row = @intCast(e.row()), .d2 = d2, .seen = seen, .x = d.x, .z = d.z, .after = df & sp.AFTER_STOCK != 0 });
