@@ -1,6 +1,6 @@
 # Draw a lake step without holding a frame
 
-Status: open
+Status: done
 
 The coordinator (not Matt) chose to put this on `dev` on 2026-12-22, after the trial below. It continues [the audit's stalls](audit-stalls.md).
 
@@ -37,6 +37,7 @@ In the cloud, starting the thread takes about 5 ms of the frame and taking the r
 - Unit test "a fence in a lake is placed again at each step". The independent review found that such fences stayed at the old level, and that a fence edit in the same frame as a step could go undrawn. Fences, bridges and bollards are part of the key now.
 - Trial harness, not committed: over 70 forced steps in a row on Huge, a third with a tree cleared and a third with a second step while the thread ran. Ground, meadow and water equaled a cold build of the live map each time, and Godot's chunks and the minimap a full rebuild.
 - Pictures on High: at most 7 of 255 apart on under 1,300 of 518,400 pixels, from the shore fix.
+- `tests/changed.py` and `tests/run_all.sh -q` passed. `LAKE_VERIFY` and the chunk and minimap checks passed again on the final code.
 
 ## Left
 
