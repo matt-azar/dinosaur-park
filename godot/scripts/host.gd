@@ -115,8 +115,8 @@ var water_normal_tex: ImageTexture
 var ground_tex: Texture2DArray
 var far_views_tex: ImageTexture
 var far_normals_tex: ImageTexture
-var far_tree_tex := ImageTexture.new()
-var far_tree_size := Vector2i.ZERO
+## The distant trees' data texture for each height used in this park.
+var far_tree_texs := {}
 ## Terrain chunks to bring in over the next frames: [index, key, rev].
 var terrain_waiting := []
 var far_tree_mm: MultiMesh
@@ -664,7 +664,7 @@ func _exit_tree() -> void:
 	far_tree_mat = null
 	far_views_tex = null
 	far_normals_tex = null
-	far_tree_tex = null
+	far_tree_texs.clear()
 	if spot_light != null and is_instance_valid(spot_light):
 		if spot_light.get_parent() != null:
 			spot_light.get_parent().remove_child(spot_light)
@@ -2050,7 +2050,6 @@ func _setup_far_trees() -> void:
 	far_tree_mat.shader = far_tree_shader
 	far_tree_mat.set_shader_parameter("views_tex", far_views_tex)
 	far_tree_mat.set_shader_parameter("normals_tex", far_normals_tex)
-	far_tree_mat.set_shader_parameter("far_tree_tex", far_tree_tex)
 	far_tree_mat.set_shader_parameter("noise_tex", noise_tex)
 	far_tree_mesh.material = far_tree_mat
 	far_tree_mm = MultiMesh.new()
@@ -2068,12 +2067,37 @@ func _setup_far_trees() -> void:
 	scene_root.add_child(far_tree_inst)
 
 
+## Changing the size of a texture the graphics card may still be drawing
+## with made it wait 20 to 40 ms, each time the trees in view crossed a
+## multiple of 512. So each height keeps its own texture, filled again when
+## the height comes back. Past 32 rows (16,384 trees) heights go in steps of
+## eight, which bounds the memory. The shader reads by tree number and never
+## sees the empty rows.
+func _upload_far_trees(bytes: PackedByteArray) -> void:
+	const ROW := 1024 * 16
+	var rows := bytes.size() / ROW
+	if rows > 32:
+		rows = (rows + 7) / 8 * 8
+		bytes.resize(rows * ROW)
+	var img := Image.create_from_data(1024, rows, false, Image.FORMAT_RGBAF, bytes)
+	var tex: ImageTexture = far_tree_texs.get(rows)
+	if tex == null:
+		tex = ImageTexture.create_from_image(img)
+		far_tree_texs[rows] = tex
+	else:
+		tex.update(img)
+	far_tree_mat.set_shader_parameter("far_tree_tex", tex)
+
+
 func _draw_far_trees(c: PackedFloat32Array) -> void:
 	if far_tree_inst == null or far_tree_mm == null:
 		return
 	var at_title := c.size() > 60 and c[60] > 0.5
 	if c[58] < 0.5 or at_title:
 		far_tree_inst.visible = false
+		if at_title and not far_tree_texs.is_empty():
+			far_tree_mat.set_shader_parameter("far_tree_tex", null)
+			far_tree_texs.clear()
 		return
 	var xforms: PackedFloat32Array = host.far_tree_transforms()
 	var count := xforms.size() / 12
@@ -2082,8 +2106,7 @@ func _draw_far_trees(c: PackedFloat32Array) -> void:
 		return
 	var fbytes: PackedByteArray = host.far_tree_data()
 	if fbytes.size() > 0:
-		far_tree_size = _upload_float_image(far_tree_tex, 1024, fbytes, far_tree_size)
-		far_tree_mat.set_shader_parameter("far_tree_tex", far_tree_tex)
+		_upload_far_trees(fbytes)
 	if far_tree_mm.instance_count != count:
 		far_tree_mm.instance_count = count
 	far_tree_mm.buffer = xforms
