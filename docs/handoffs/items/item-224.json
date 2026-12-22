@@ -3,13 +3,18 @@
   "goal": "Each prey species, goats and pigs notice hunters with their own best sense and react in their own way",
   "accept": "24 paired reserves: kills within 25% of the baseline, starvation not clearly higher, Allosaurus stalks still work, and tests for each species' sense and response",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/prey-senses.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-prey",
-  "paths": [
-    "docs/handoffs/prey-senses.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent review subagent",
+    "summary": "Read the code of the commit before the fixes and found seven bugs, all fixed by the owner with tests. The fixes and the later goat figures (bunch 0, sight 1.2) were checked by tests, paired reserves and an identical replay, not read again by the reviewer.",
+    "revision": "800c3eb23ee33aa24407dcfb143f29e0afb97386"
+  },
+  "checkpoint": {
+    "revision": "800c3eb23ee33aa24407dcfb143f29e0afb97386",
+    "checks": "tests/run_all.sh -q pass, prey_test, 24 paired reserves, replay on 1 and 4 threads with a reload identical, stills in the Godot frontend"
+  },
+  "completed_by": "Claude@cloud-prey"
 }
