@@ -44,17 +44,17 @@ A Tyrannosaurus and a Spinosaurus now rush from farther off, which accounts for 
 
 The figures above are from `bc76e2c0`. After the review fixes and a pack that waits 30 s, on the same seeds: 823 kills, Deinonychus 137, Tyrannosaurus 140, Spinosaurus 117, Quetzalcoatlus 118, Allosaurus 291, starved 43. Raptor packs of two or more went in together 53 times, against 24 before the last change. A trail of wounded prey started 18 times.
 
-Measured again on `e0006f7c`, with grazing steps (item-228) and herbivores that keep away (item-231) on both sides. Before is that commit with this item reverted. Kills 858, now 844. Starved 28, now 29. Died of thirst 63, now 41. Carnivores 849, now 807. Herbivores 2576, now 2571. Livestock 673, now 747.
+Final figures, with items 228, 229, 231 and 232 on both sides. Before is that dev with this item reverted. Kills 999, now 1046. Starved and died of thirst together moved little. Carnivores 825, now 813. Herbivores 2488, now 2555. Livestock 623, now 562.
 
 | Species | Prey already fleeing at the rush | Kills |
 | --- | --- | --- |
-| Tyrannosaurus | 81%, now 18% | 137, now 136 |
-| Spinosaurus | 74%, now 23% | 116, now 135 |
-| Quetzalcoatlus | 77%, now 59% | 122, now 122 |
-| Deinonychus | 71%, now 60% | 146, now 113 |
-| Allosaurus | 41%, now 46% | 325, now 318 |
+| Tyrannosaurus | 78%, now 24% | 163, now 170 |
+| Spinosaurus | 74%, now 28% | 163, now 183 |
+| Quetzalcoatlus | 69%, now 58% | 109, now 132 |
+| Deinonychus | 63%, now 55% | 155, now 140 |
+| Allosaurus | 46%, now 42% | 401, now 408 |
 
-Livestock turning (item-229) landed after that run. Rushing from farther off explains part of the first column. A trial with a Spinosaurus rush at 11 m and a raptor rush at 11 m gave 124 and 107 kills, so neither was changed.
+Rushing from farther off explains part of the first column.
 
 One seed played for 20,000 ticks gives the same save with 1 thread, with 4 threads, and when saved and loaded halfway.
 
@@ -66,6 +66,8 @@ One seed played for 20,000 ticks gives the same save with 1 thread, with 4 threa
 
 An independent review of `89b78996` found no crash, no nondeterminism and no hunter stuck in one state. It found eight defects, all fixed with tests for the main ones: raptors called away from a rest or out of a Deinosuchus's jaws, mates that began to creep when the rush was already on, packs that split between two animals, a Tyrannosaurus trail that never started in real reserves, other hunters refusing to switch from wounded prey, nearly full raptors joining, and a Spinosaurus walking inland to prey it then refused.
 
+A second review of `8428893d` found five smaller defects, all fixed. A raptor whose pack turned to an animal beside it could give up at once. A Tyrannosaurus could rush again with no rest, and that rest is now `hunt_rest` in the save. A lone parent was called off its nest. Raptors in an exhibit all joined a hunt when barely hungry. A pack could switch prey back and forth, so now one member chooses.
+
 ## Choices made
 
 Not confirmed by Matt: every figure in the table of styles.
@@ -76,5 +78,4 @@ Not confirmed by Matt: every figure in the table of styles.
 
 ## Left
 
-1. Matt's verdict on the video.
-2. Measure again once item-232 (hunger and thirst) is on dev. Keep kills within about 25%. Deinonychus is the one to watch.
+Matt's verdict on the video. A change he asks for starts a new item.
