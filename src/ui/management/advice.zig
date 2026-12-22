@@ -874,6 +874,22 @@ test "covered medical incidents and automatic work stay in history, untreated ca
     try t.expect(ui.news.lines[6].level == .alert and ui.news.lines[6].life > 0);
     ui.news.advance(11);
 
+    // Births are listed without a pop-up or an unread mark, in every mode.
+    const unread = log.unread;
+    const mode = s.progress.mode;
+    for ([_]@TypeOf(mode){ .park, .reserve }) |each| {
+        s.progress.mode = each;
+        for ([_]@FieldType(Entry, "kind"){ .nest_hatched, .hatched, .hatchling_ready }) |kind| {
+            const listed = log.total;
+            s.events.emit(.{ .tick = s.time.tick, .kind = kind, .value = 2, .detail = "edmontosaurus" });
+            notify(&ui, &s);
+            try t.expectEqual(listed + 1, log.total);
+            try t.expectEqual(0, ui.news.lines[6].life);
+        }
+    }
+    try t.expectEqual(unread, log.unread);
+    s.progress.mode = mode;
+
     const dispatch = @import("../../game/staff/dispatch.zig");
     const venue = s.buildings.get(12).?;
     dispatch.breakdown(&s, venue);
