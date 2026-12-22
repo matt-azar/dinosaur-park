@@ -3,13 +3,18 @@
   "goal": "No animal of a reserve starts or sets off farther from a drink than it can walk",
   "accept": "On Huge reserves no Deinosuchus or Spinosaurus dies of thirst in nine days, every animal starts within a short walk of fresh water, balance measured before and after",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/water-starts.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-niche",
-  "paths": [
-    "docs/handoffs/water-starts.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "checkpoint": {
+    "revision": "ef71229fd19dda723094456c4fe611c49171db8f",
+    "checks": "tests/run_all.sh ENGINE PASS before the last rebase (drawing and clicking only), Huge and 256-cell reserves before and after in docs/handoffs/water-starts.md, same save on 1 and 4 threads with a restart"
+  },
+  "review": {
+    "by": "read-only review subagent",
+    "summary": "Findings fixed: park behavior unchanged, doomed walks in older saves dropped, mission clearance of 24 cells, cooldown checked before the scan. The fixes were tested but not reviewed again.",
+    "revision": "ef71229fd19dda723094456c4fe611c49171db8f"
+  },
+  "completed_by": "Claude@cloud-niche"
 }
