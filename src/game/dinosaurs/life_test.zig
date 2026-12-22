@@ -154,7 +154,7 @@ test "herd life: a family survives renaming, a birth, a death and a checkpoint w
     b.plans[mom.index].wild.breed_days = b.plans[mom.index].wild.kind.profile().every;
     for (0..clock.HZ) |_| try s.step();
     const nest = &b.ecology.nests.items[0];
-    try expect(nest.days == 1.5 and nest.mother == 1 and nest.sire == 2);
+    try expect(nest.days >= 2 and nest.days <= 3 and nest.mother == 1 and nest.sire == 2);
     nest.days = 1 / s.catalog.?.data().settings.day_length;
     try p.reload();
     try expect(s.population.?.registry.contains(mom) and s.population.?.registry.contains(dad));
@@ -365,12 +365,12 @@ test "herd life: a breeding decision distinguishes no mate, neutered, out of rea
     try expect(stock.census(b).eggs <= 1500 - 7);
 }
 
-test "herd life: only the dominant pack female breeds and prey scarcity spares a species with no young" {
+test "herd life: only the oldest Quetzalcoatlus female of a band lays" {
     var p = try Scene.init(true);
     defer p.deinit();
     const b = &p.s.population.?.herd;
-    for (0..6) |n| {
-        const h = try p.founder("deinonychus", @intCast(30 + n), 36, n == 1);
+    for (0..4) |n| {
+        const h = try p.founder("quetzalcoatlus", @intCast(30 + n), 36, n == 1);
         b.plans[h.index].wild.band = 1;
         b.kernel.dinoRow(h.index).age = @floatFromInt(15 - n);
         b.kernel.dinoRow(h.index).life = 45;
@@ -379,6 +379,61 @@ test "herd life: only the dominant pack female breeds and prey scarcity spares a
     try checkBlock(&p, 0, .ready);
     try equal(.subordinate, b.plans[2].wild.breeding);
     try @import("../../ui/management/animal_parity_test.zig").breedingCard(&p.s, 2, .subordinate);
+}
+
+test "herd life: every clutch holds its species' eggs, hatches in two to three days and survives a save" {
+    const Case = struct { name: []const u8, eggs: [2]u8 };
+    for ([_]Case{ .{ .name = "deinonychus", .eggs = .{ 2, 3 } }, .{ .name = "thescelosaurus", .eggs = .{ 2, 4 } } }) |case| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const b = &p.s.population.?.herd;
+        _ = try p.founder(case.name, 41, 42, false);
+        _ = try p.founder(case.name, 43, 42, true);
+        const nests = &b.ecology.nests;
+        var least: u8 = 255;
+        var most: u8 = 0;
+        var soonest: f64 = 9;
+        var latest: f64 = 0;
+        for (0..40) |_| {
+            nests.clearRetainingCapacity();
+            b.plans[0].wild.breed_days = b.plans[0].wild.kind.profile().every;
+            try p.census();
+            try equal(1, nests.items.len);
+            const nest = nests.items[0];
+            least = @min(least, nest.count);
+            most = @max(most, nest.count);
+            soonest = @min(soonest, nest.days);
+            latest = @max(latest, nest.days);
+        }
+        try equal(case.eggs, [2]u8{ least, most });
+        try expect(soonest >= 2 and soonest < 2.3 and latest > 2.7 and latest <= 3);
+        nests.items[0].days = 3;
+        try p.reload();
+        try equal(3, p.s.population.?.herd.ecology.nests.items[0].days);
+    }
+}
+
+test "herd life: every Deinonychus female of a pack breeds and prey scarcity spares a species with no young" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    for (0..6) |n| {
+        const h = try p.founder("deinonychus", @intCast(30 + n), 36, n == 1);
+        b.plans[h.index].wild.band = 1;
+        b.kernel.dinoRow(h.index).age = @floatFromInt(15 - n);
+        b.kernel.dinoRow(h.index).life = 45;
+        if (n != 4) continue;
+        // Four females and a male, too few for prey to matter: all four lay.
+        const mothers = [_]usize{ 0, 2, 3, 4 };
+        for (mothers) |i| b.plans[i].wild.breed_days = b.plans[i].wild.kind.profile().every;
+        try p.census();
+        try equal(mothers.len, b.ecology.nests.items.len);
+        for (b.ecology.nests.items, mothers) |nest, i| try equal(@as(u32, @intFromFloat(b.kernel.dinoRow(i).number)), nest.mother);
+        b.ecology.nests.clearRetainingCapacity();
+    }
+    b.ecology.next_band = 2;
+    try checkBlock(&p, 0, .ready);
+    for (2..6) |i| try equal(.ready, b.plans[i].wild.breeding);
     b.kernel.dinoRow(5).growth = 0.5;
     try checkBlock(&p, 0, .prey);
     b.kernel.dinoRow(5).growth = 1;

@@ -408,7 +408,7 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     if (d.hunger > max_hunger or d.thirst > 0.7) return .hungry;
     if (d.health < 0.5) return .injured;
     if (pen != null and w.comfort < 0.35) return .comfort;
-    if (hunter and profile.herd >= 4 and band.eldest != i) return .subordinate;
+    if (profile.one_mother and band.eldest != i) return .subordinate;
     const father = suitorFor(b, d, w.species, suitor) orelse sire(b, d, band) orelse {
         // With no male about her rest still counts, up to the half a
         // played male needs to court her (Matt, 2026-12-20).
@@ -435,7 +435,7 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
         .cell = site,
         .species = w.species,
         .count = eggs,
-        .days = profile.incubate,
+        .days = rng.range(eco.incubation[0], eco.incubation[1]),
         .band = w.band,
         .mother = @intFromFloat(d.number),
         .sire = @intFromFloat(k.dinoRow(father).number),

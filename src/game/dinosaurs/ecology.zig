@@ -14,11 +14,12 @@ pub const Profile = struct {
     grow: f64 = 5,
     brood: [2]u8 = .{ 2, 4 },
     every: f64 = 10,
-    incubate: f64 = 1.5,
     herd: u16 = 14,
     males: u16 = 99,
     spread: i32 = 7,
     territory: i32 = 0,
+    /// Only the oldest grown female of a band lays.
+    one_mother: bool = false,
     browse: f64 = 0,
     safe: bool = false,
     night: bool = false,
@@ -61,21 +62,25 @@ pub const SpeciesId = enum(u8) {
     pub fn profile(sp: SpeciesId) Profile {
         return switch (sp) {
             .edmontosaurus => .{ .browse = 0.25, .keen = .{ .ears = 1.4 }, .flight = .together, .calls = true },
-            .deinonychus => .{ .night = true, .grow = 4, .brood = .{ 3, 5 }, .every = 8, .herd = 6, .males = 3, .spread = 6, .territory = 22 },
-            .thescelosaurus => .{ .grow = 4, .brood = .{ 3, 5 }, .every = 8, .herd = 12, .spread = 6, .browse = 0.3, .quarry = true, .keen = .{ .sight = 1.15, .nose = 0.8, .ears = 1.3 }, .flight = .scatter },
+            .deinonychus => .{ .night = true, .grow = 4, .brood = .{ 2, 3 }, .every = 8, .herd = 6, .males = 3, .spread = 6, .territory = 22 },
+            .thescelosaurus => .{ .grow = 4, .brood = .{ 2, 4 }, .every = 8, .herd = 12, .spread = 6, .browse = 0.3, .quarry = true, .keen = .{ .sight = 1.15, .nose = 0.8, .ears = 1.3 }, .flight = .scatter },
             .triceratops => .{ .grow = 6, .brood = .{ 2, 3 }, .herd = 8, .keen = .{ .sight = 0.85, .nose = 1.4 } },
             .stegosaurus => .{ .grow = 6, .brood = .{ 1, 3 }, .every = 12, .herd = 6, .browse = 0.6, .keen = .{ .sight = 0.7, .nose = 1.3 } },
-            .allosaurus => .{ .grow = 6, .brood = .{ 2, 3 }, .every = 9, .incubate = 2, .herd = 3, .males = 1, .spread = 6, .territory = 28 },
+            .allosaurus => .{ .grow = 6, .brood = .{ 2, 3 }, .every = 9, .herd = 3, .males = 1, .spread = 6, .territory = 28 },
             .ankylosaurus => .{ .grow = 6, .brood = .{ 1, 3 }, .every = 12, .herd = 5, .browse = 0.15, .keen = .{ .sight = 0.7, .nose = 1.3 } },
-            .deinosuchus => .{ .night = true, .grow = 8, .every = 12, .incubate = 2, .herd = 3, .males = 1, .spread = 5, .territory = 20 },
-            .quetzalcoatlus => .{ .brood = .{ 1, 2 }, .incubate = 2, .herd = 4, .males = 2, .spread = 8, .territory = 40 },
-            .brachiosaurus => .{ .grow = 9, .brood = .{ 1, 2 }, .every = 18, .incubate = 2, .herd = 6, .spread = 9, .safe = true, .browse = 1, .keen = .{ .sight = 1.3, .nose = 0.8 } },
-            .spinosaurus => .{ .grow = 7, .brood = .{ 1, 3 }, .incubate = 2, .herd = 2, .males = 1, .spread = 8, .territory = 32, .run = 5 },
-            .tyrannosaurus => .{ .grow = 8, .brood = .{ 1, 3 }, .incubate = 2, .herd = 2, .males = 1, .spread = 8, .territory = 36, .run = 5 },
+            .deinosuchus => .{ .night = true, .grow = 8, .every = 12, .herd = 3, .males = 1, .spread = 5, .territory = 20 },
+            .quetzalcoatlus => .{ .brood = .{ 1, 2 }, .one_mother = true, .herd = 4, .males = 2, .spread = 8, .territory = 40 },
+            .brachiosaurus => .{ .grow = 9, .brood = .{ 1, 2 }, .every = 18, .herd = 6, .spread = 9, .safe = true, .browse = 1, .keen = .{ .sight = 1.3, .nose = 0.8 } },
+            .spinosaurus => .{ .grow = 7, .brood = .{ 1, 3 }, .herd = 2, .males = 1, .spread = 8, .territory = 32, .run = 5 },
+            .tyrannosaurus => .{ .grow = 8, .brood = .{ 1, 3 }, .herd = 2, .males = 1, .spread = 8, .territory = 36, .run = 5 },
             .other => .{},
         };
     }
 };
+/// Days a clutch takes to hatch, least and most, for every species (Matt,
+/// 2026-12-22). Each clutch rolls its own time. Eggs bought at a hatchery
+/// keep `settings.incubation`.
+pub const incubation = [2]f64{ 2, 3 };
 pub const species_count = @backingInt(SpeciesId.other) + 1;
 pub const Gene = struct {
     build: f64 = 1,
@@ -621,7 +626,7 @@ pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
         var nest: Nest = undefined;
         try decode(in, &nest);
         if (nest.id <= last or nest.id >= wild.next_nest or nest.cell >= limit or nest.count == 0 or nest.count > 5 or
-            nest.days < 0 or nest.days > 2 or !nest.genes[0].valid() or !nest.genes[1].valid()) return error.InvalidNest;
+            nest.days < 0 or nest.days > incubation[1] or !nest.genes[0].valid() or !nest.genes[1].valid()) return error.InvalidNest;
         wild.nests.appendAssumeCapacity(nest);
         last = nest.id;
     }
