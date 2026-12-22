@@ -438,6 +438,9 @@ def bind(v, triangles, segments):
 # Heads, hands and feet are left as they are (eyes, teeth, claws).
 HIDE = {}  # the first Tyrannosaurus: dict(smooth=10, blend=10, mute=0.2, fine=0.4, bump=0.4, rough=0.82)
 KEEP = ("head", "jaw", "foot_", "forearm_")
+# Gamma on a source's color picture. These two came out so pale that the
+# park's noon sun washed their patterns out.
+TONE = {"ceratopsian": 1.4, "stegosaur": 1.25}
 
 
 def raster(uv, triangles, size):
@@ -619,6 +622,8 @@ def write_model(model, path, output, rigged=False):
         else:
             img = Image.open(io.BytesIO(images[doc["textures"][tex["index"]]["source"]])).convert("RGB")
             img.thumbnail((1536, 1536), Image.Resampling.LANCZOS)
+            if suffix == "albedo" and model in TONE:
+                img = Image.fromarray(np.uint8(255 * (np.asarray(img) / 255) ** TONE[model] + 0.5))
             textures[suffix] = img
     # A model's hide is calmed once: the mark is kept in the GLB.
     marks = dict(doc["asset"].get("extras", {}))

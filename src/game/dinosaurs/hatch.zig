@@ -35,11 +35,29 @@ pub fn modelOf(growth: dinos.Growth) ?[]const u8 {
 /// present model, so its jaws and tail end where they are drawn.
 pub fn refit(growth: *dinos.Growth, d: *Dino) void {
     for (&profiles) |*pr| {
-        const former = pr.former orelse continue;
-        if (!std.mem.eql(f64, &former, &growth.body)) continue;
+        const older = if (pr.former) |*former| std.mem.eql(f64, former, &growth.body) else false;
+        if (!older and !std.mem.eql(f64, &pr.body, &growth.body)) continue;
+        if (!older and growth.girth == girth(pr)) return;
         growth.body = pr.body;
         growth.girth = girth(pr);
         return growth.resize(d);
+    }
+}
+
+test "animals from older saves take their species' present measurements once" {
+    for (&profiles) |*pr| {
+        var growth = dinos.Growth{ .scale = 1.1, .build = 0.95, .girth = 1, .body = pr.former orelse pr.body };
+        var d = park.animals.defaultDino();
+        d.growth = 0.5;
+        growth.resize(&d);
+        refit(&growth, &d);
+        try t.expectEqualStrings(pr.model, modelOf(growth).?);
+        var fresh = d;
+        growth.resize(&fresh);
+        try t.expectEqualDeep(fresh, d);
+        try t.expectApproxEqAbs(girth(pr) * 1.1 * 0.95 * 0.7, d.girth, 1e-9);
+        refit(&growth, &d);
+        try t.expectEqualDeep(fresh, d);
     }
 }
 

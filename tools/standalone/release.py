@@ -24,7 +24,7 @@ GENERATED = (
 )
 ASSETS = {
     "dave": {"bin", "md"}, "fonts": {"ttf", "txt"}, "icons/build": {"png"},
-    "licenses": {"txt"}, "models": {"glb", "hits", "md", "png"},
+    "licenses": {"txt"}, "models": {"glb", "md", "png"},
     "people": {"md", "png"}, "portraits": {"png"}, "sounds": {"ogg"},
     "speech": {"ogg", "json"}, "staff": {"json"},
     "standalone": {"glb", "png", "svg", "md", "json"},

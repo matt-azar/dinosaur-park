@@ -13,3 +13,5 @@ All twelve production GLBs were generated for this game with fal from our own de
 The Quetzalcoatlus walks and flies with one model: a Nano Banana 2 edit of our own reference with its wings spread, rigged by `tools/rigging/wings.py` (wings folded for the ground, a `fly` clip spreads them).
 
 Earlier models of Edmontosaurus, Triceratops, Stegosaurus, Brachiosaurus and Spinosaurus followed Wikimedia Commons illustrations by Connor Ashbridge, Fred Wierum and Levi bernardo. They and their menu pictures left the game on 2026-12-21. Releases up to `v0.4.0-beta.1` still contain them, with their credits.
+
+The `.hits` files are the old Godot hit shapes of the first models. Nothing reads them and release packages leave them out.

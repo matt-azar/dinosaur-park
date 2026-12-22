@@ -784,7 +784,7 @@ test "herd habitat: swimmers cross a deep pond, a wader goes round by the strip 
     const spino = try p.founder("spinosaurus", 34, 60, false);
     const croc = try p.founder("deinosuchus", 34, 66, false);
     const duck = try p.founder("edmontosaurus", 34, 72, false);
-    m.water_level = 3;
+    m.water_level = 4;
     try p.census();
     const all = [_]usize{ spino.index, croc.index, duck.index };
     const goals = [_]i32{ 60 * side + 68, 66 * side + 68, 72 * side + 68 };
@@ -817,7 +817,7 @@ test "herd habitat: swimmers cross a deep pond, a wader goes round by the strip 
         if (home[0] and home[1] and home[2]) break;
     }
     try expect(home[0] and home[1] and home[2] and blocked == 0);
-    // Both swimmers went straight across, the wader (3 m is over its head)
+    // Both swimmers went straight across, the wader (4 m is over its head)
     // round by the strip, dry.
     try expect(wet[0] > 0 and !north[0]);
     try expect(wet[1] > 0 and !north[1]);

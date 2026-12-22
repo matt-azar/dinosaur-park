@@ -79,8 +79,13 @@ def build(stage, name, turns=None):
     # One smooth normal per place: an animal has no hard edges.
     tree = cKDTree(pos)
     groups = tree.query_ball_point(pos, 1e-5)
-    norm = np.array([norm[g].sum(0) for g in groups])
-    norm /= np.maximum(np.linalg.norm(norm, axis=1, keepdims=True), 1e-9)
+    smooth = np.array([norm[g].sum(0) for g in groups])
+    # Where the two faces of a thin ear or a sliver cancel out, a point keeps its
+    # own direction. The game refuses a model with a normal of no length.
+    size = np.linalg.norm(smooth, axis=1, keepdims=True)
+    norm = np.where(size > 1e-3, smooth, norm)
+    size = np.linalg.norm(norm, axis=1, keepdims=True)
+    norm = np.where(size > 1e-3, norm / np.maximum(size, 1e-9), (0.0, 1.0, 0.0))
     pos = pos - np.array([(pos[:, 0].min() + pos[:, 0].max()) / 2, pos[:, 1].min(), 0])
     low = pos[pos[:, 1] < 0.15 * pos[:, 1].max()]
     mid = (low[:, 2].min() + low[:, 2].max()) / 2

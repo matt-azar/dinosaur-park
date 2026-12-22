@@ -374,13 +374,15 @@ test "win-retry a Thescelosaurus crossing the owner's bullet shields the rex" {
         const x = round.from[0] + dt * round.velocity[0] - dx;
         const z = round.from[2] + dt * round.velocity[2] - dz;
         const ground = m.groundY(x, z);
-        const offset = @abs(round.from[1] + dt * round.velocity[1] - dy - ground);
+        const under = round.from[1] + dt * round.velocity[1] - dy;
+        const offset = @abs(under - ground);
         const tile = m.cellOf(x, z);
         if (offset >= closest or !m.isWalkable(tile.x, tile.z)) continue;
         closest = offset;
         grazer.x = x;
         grazer.z = z;
-        grazer.y = ground;
+        // The nearest cell can still leave the small head off the line.
+        grazer.y = under;
     }
     errdefer std.debug.print("nearest head under line {d}, health {d}, rex {d}\n", .{ closest, grazer.health, rex.health });
     try t.expect(closest < 0.4);

@@ -2244,12 +2244,10 @@ title.credits	text:"Connor Ashbridge, Fred Wierum, Levi bern"	text	ref=Connor As
 title.credits	box#6	extra	ref=- zig=110.0,396.0 431.0x46.0
 title.credits	text:"we turned into animated dinosaurs. Each "	pos	ref=18.0,269.0 zig=18.0,255.0
 title.credits	text:"we turned into animated dinosaurs. Each "	text	ref=we turned into animated dinosaurs. Each model keeps the license of its source. zig=
-title.credits	text:""#2	extra	ref=- zig=
 title.credits	text:"Quaternius made the animation libraries "	pos	ref=18.0,313.0 zig=18.0,321.0
 title.credits	text:"Quaternius made the animation libraries "	text	ref=Quaternius made the animation libraries we used for the owner. We used Kokoro for the voices zig=Connor Ashbridge, Fred Wierum, Levi bernardo and Paleo lazo yt created the seven 
 title.credits	text:"and word data from Mixedbread and Robyn "	pos	ref=18.0,335.0 zig=18.0,343.0
 title.credits	text:"and word data from Mixedbread and Robyn "	text	ref=and word data from Mixedbread and Robyn Speer for Dave's answers. zig=illustrations we turned into animated dinosaurs. Each model keeps the license of its source.
-title.credits	text:""#3	extra	ref=- zig=
 title.credits	button:challenge#4	extra	ref=- zig=110.0,558.0 431.0x46.0
 title.credits	button:"Back"	missing	ref=8.0,555.0 640.0x30.0 zig=-
 title.credits	text:"Back"	pos	ref=312.0,575.0 zig=312.5,604.8

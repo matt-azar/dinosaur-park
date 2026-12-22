@@ -14,7 +14,7 @@ exe=${PARK_EXE:-$here/run.sh}
 cd "$root"
 files=(
     data/game.json
-    assets/licenses/credits.txt assets/models/{CREDITS.md,*.glb,*.hits,*.png}
+    assets/licenses/credits.txt assets/models/{CREDITS.md,*.glb,*.png}
     assets/fonts/*/{*.ttf,OFL.txt} assets/sounds/*.ogg
 )
 if [[ $1 != --check ]]; then

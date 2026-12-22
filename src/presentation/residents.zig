@@ -102,9 +102,9 @@ const Frame = struct {
     }
 };
 
-// The unscaled measurements in DinoModel.BODY survive growth and the
-// collision system's cap on sideways reach. Each model has a distinct
-// joint-to-nose endpoint (BODY[3], centimeters ahead of the origin).
+// The unscaled measurements in Growth survive growth and the collision
+// system's cap on sideways reach. Each model has a distinct joint-to-nose
+// endpoint (`body[3]` in the exported profiles).
 const Form = enum {
     hadrosaur,
     raptor,
@@ -120,23 +120,22 @@ const Form = enum {
     tyrannosaur,
 
     fn of(nose: f64, predator: bool) Form {
-        const cm: u32 = if (nose > 0 and nose < 100) @intFromFloat(@round(nose * 100)) else 0;
-        return switch (cm) {
-            465 => .hadrosaur,
-            350 => .raptor,
-            190 => .thescelosaur,
-            535 => .crocodilian,
-            400 => .stegosaur,
-            425 => .theropod,
-            380 => .ankylosaur,
-            540 => .ceratopsian,
-            450 => .pterosaur,
-            1130 => .sauropod,
-            685 => .spinosaur,
-            645 => .tyrannosaur,
-            else => if (predator) .theropod else .hadrosaur,
-        };
+        for (&noses.values, 0..) |known, i| {
+            if (@abs(nose - known) < 0.005) return @fromBackingInt(@as(u4, @intCast(i)));
+        }
+        return if (predator) .theropod else .hadrosaur;
     }
+
+    const noses = blk: {
+        const profiles = @import("content").rules.profiles;
+        var table: std.EnumArray(Form, f64) = .initUndefined();
+        if (profiles.len != std.enums.values(Form).len) @compileError("one drawn form per dinosaur profile");
+        for (profiles, 0..) |pr, i| {
+            for (profiles[0..i]) |prior| if (prior.body[3] == pr.body[3]) @compileError("two dinosaurs with one nose length");
+            table.set(@field(Form, pr.model), pr.body[3]);
+        }
+        break :blk table;
+    };
 
     fn biped(form: Form) bool {
         return switch (form) {
@@ -1101,8 +1100,9 @@ test "the twelve captured profiles produce finite limbs, outward hide normals an
     d.tail_back = 4.6;
     d.speed = 1.3;
     d.neck_bend = 0.14;
-    const noses = [_]f64{ 4.65, 3.5, 1.9, 5.35, 4.0, 4.25, 3.8, 5.4, 4.5, 11.3, 6.85, 6.45 };
-    for (noses, std.enums.values(Form)) |nose, form| {
+    for (@import("content").rules.profiles) |profile| {
+        const nose = profile.body[3];
+        const form = std.meta.stringToEnum(Form, profile.model).?;
         try t.expectEqual(form, Form.of(nose, false));
         d.head_front = nose;
         const before = d;
