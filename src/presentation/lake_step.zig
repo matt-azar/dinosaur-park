@@ -63,13 +63,35 @@ pub const Job = struct {
 
 /// Tells whether `Library.rebuild` would place the same things again.
 pub fn sceneryKey(s: anytype) u64 {
-    return if (able) std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(s.scenery.rows)) else 0;
+    return if (able) placedKey(std.mem.sliceAsBytes(s.scenery.rows), &park.world.get().map) else 0;
+}
+
+/// Scenery, bridges, bollards and fences. A fence over a lake stands on its
+/// surface, so the key changes as that moves.
+fn placedKey(rows: []const u8, m: *const Map) u64 {
+    var h = std.hash.Wyhash.init(0);
+    h.update(rows);
+    inline for (.{ "bridge", "deck", "fence_h", "fence_v", "gate_h", "gate_v" }) |name| h.update(std.mem.sliceAsBytes(@field(m, name)));
+    for (m.flags, 0..) |flags, i| if (flags & park.map.BOLLARD != 0) h.update(std.mem.asBytes(&i));
+    const n: usize = @intCast(m.n);
+    inline for (.{ "fence_h", "fence_v" }, .{ n, n + 1 }) |name, stride| {
+        const along = name[6] == 'h';
+        for (@field(m, name), 0..) |kind, i| if (kind != park.map.FENCE_NONE) {
+            const x = i % stride;
+            const z = i / stride;
+            for ([_][2]usize{ .{ x, z }, if (along) .{ x + 1, z } else .{ x, z + 1 } }) |c| {
+                const y = m.waterY(@as(f64, @floatFromInt(c[0])) * m.cellSize(), @as(f64, @floatFromInt(c[1])) * m.cellSize());
+                h.update(std.mem.asBytes(&@max(y, m.cornerHeight(@intCast(c[0]), @intCast(c[1])))));
+            }
+        };
+    }
+    return h.final();
 }
 
 /// Begin to work out the park as it stands, when only the lakes moved since
 /// the last build. False when `Scene.load` must do it.
 pub fn start(scene: anytype) bool {
-    if (!able) return false;
+    if (!able or scene.lake_job != null) return false;
     const lib = scene.models orelse return false;
     const tiles = &lib.batch.terrain;
     if (scene.ui.at_title or !tiles.settled() or sceneryKey(scene.world) != scene.scenery_seen) return false;
@@ -99,7 +121,8 @@ fn begin(scene: anytype, tiles: *terrain.Cache) !*Job {
     errdefer job.arena.deinit();
     const copy = job.arena.allocator();
     // The simulation goes on changing its own map. A layer that is not
-    // copied stays empty here, so a new reader of one fails at once.
+    // copied stays empty here, so in a Debug build a new reader of one fails
+    // at once.
     job.map.init();
     job.map.n = m.n;
     job.map.water_level = m.water_level;
@@ -190,4 +213,33 @@ fn verify(job: *Job) !void {
         wrong += @intFromBool(!same);
     }
     std.debug.print("LAKE_VERIFY {s} pieces={d} wrong={d} damp={d}\n", .{ if (wrong == 0 and was.len == now.len) "PASS" else "FAIL", was.len, wrong, damp });
+}
+
+test "a fence in a lake is placed again at each step, one on land is not" {
+    const t = std.testing;
+    const n = 16;
+    const m = try t.allocator.create(Map);
+    defer t.allocator.destroy(m);
+    m.init();
+    defer m.deinit();
+    var heights: [(n + 1) * (n + 1)]f32 = undefined;
+    for (&heights, 0..) |*h, i| h.* = if (i % (n + 1) < 8) -3 else 3;
+    var bed = park.storage.host.PackedFloat32Array.fromSlice(&heights);
+    defer bed.deinit();
+    try t.expect(m.setHeights(&bed, n, 2));
+    const empty: [n * n]u8 = @splat(0);
+    const deck: [n * n]f32 = @splat(0);
+    try t.expect(m.setCells(n, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    m.water_level = 0;
+    @memset(m.sea, 0);
+    for (m.flags, 0..) |*f, i| f.* = if (i % n < 7) park.map.WATER else 0;
+    for ([_]usize{ 12, 3 }) |x| {
+        const bare = placedKey("", m);
+        m.fence_h[5 * n + x] = park.map.FENCE_NONE + 1;
+        m.lake_drop = 0;
+        const full = placedKey("", m);
+        try t.expect(full != bare);
+        m.lake_drop = 0.05;
+        try t.expectEqual(x == 3, placedKey("", m) != full);
+    }
 }
