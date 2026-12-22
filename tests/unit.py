@@ -20,6 +20,8 @@ import json
 import os
 from pathlib import Path
 import random
+import re
+import shutil
 import signal
 import struct
 import subprocess
@@ -37,12 +39,15 @@ STATUS = ("pass", "fail", "skip")
 
 
 running = set()
+links = []
 
 
 def stop(*_):
     """Interrupted: leave no test process behind."""
     for process in list(running):
         process.kill()
+    for folder in links:
+        shutil.rmtree(folder, ignore_errors=True)
     os._exit(130)
 
 
@@ -133,7 +138,11 @@ def main():
 
     # Run private links to the programs: a build in another clone replaces the
     # shared ones, and its tests would then answer under these names.
+    for old in prefix.glob("run.*"):  # left by a run that was killed outright
+        if time.time() - old.stat().st_mtime > 86400:
+            shutil.rmtree(old, ignore_errors=True)
     private = tempfile.TemporaryDirectory(dir=prefix, prefix="run.")
+    links.append(private.name)
     programs_at = Path(private.name)
     for name in PROGRAMS:
         os.link(prefix / "test" / name, programs_at / name)
@@ -147,8 +156,13 @@ def main():
         program.close()
     if options.names:
         wanted = [line.split(":", 1) for line in Path(options.names).read_text().split()]
+        for program, start in wanted:
+            source = ROOT / "src" / (start[:-1].replace(".", "/") + ".zig")
+            if program == "game" and source.exists() and re.search(r"^test\b", source.read_text(), re.M) \
+                    and not any(t[0] == program and t[2].startswith(start) for t in tests):
+                print(f"note: no test program includes the tests in {source.relative_to(ROOT)}")
         if not any(t[0] == program and t[2].startswith(start) for t in tests for program, start in wanted):
-            print("UNIT PASS: these modules have no tests of their own")
+            print("UNIT PASS: no test program has tests for these modules, so none ran")
             return 0
         tests = [t for t in tests if any(t[0] == program and t[2].startswith(prefix) for program, prefix in wanted)]
     if options.words:

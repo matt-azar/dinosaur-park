@@ -59,7 +59,7 @@ wait "$unit" || true
 failed=()
 for name in unit "${parts[@]%% *}"; do
     echo "=== $name"
-    cat "$work/$name.log"
+    cat "$work/$name.log" 2>/dev/null || echo "(did not start)"
     # A part that left no result did not finish.
     [[ $(cat "$work/$name.code" 2>/dev/null) == 0 ]] || failed+=("$name")
 done

@@ -54,6 +54,8 @@ PLAYS = {
     "data/examples/": SCENARIOS,
 }
 
+KEYS_NOTE = 'The keyboard comparison did not run. If a key or a player state changed: tests/unit.py "input diff" (about 2 minutes).'
+
 
 def git(*words):
     return subprocess.run(["git", *words], cwd=ROOT, check=True, capture_output=True, text=True).stdout
@@ -61,7 +63,7 @@ def git(*words):
 
 def changed_files(since):
     base = git("merge-base", since, "HEAD").strip()
-    names = git("diff", "--name-only", base).split("\n")  # committed, staged and unstaged
+    names = git("diff", "--name-only", "--no-renames", base).split("\n")  # committed, staged and unstaged
     names += git("ls-files", "--others", "--exclude-standard").split("\n")
     return sorted({n for n in names if n})
 
@@ -143,7 +145,7 @@ def make_plan(files, all_units, work):
         if f.startswith(("src/ui/bindings", "src/view.zig", "src/game/player/", "src/integration/inputdiff", "src/integration/input_diff", "tests/fixtures/inputdiff/")):
             units.setdefault("game:integration.input_diff_test.", f)
         elif f.startswith(("src/ui/", "src/game/", "src/presentation/")):
-            plan.note('The keyboard comparison did not run. If a key or a player state changed: tests/unit.py "input diff" (about 2 minutes).')
+            plan.note(KEYS_NOTE)
         for prefix, plays in PLAYS.items():
             if f.startswith(prefix):
                 for s in plays:
@@ -181,13 +183,19 @@ def make_plan(files, all_units, work):
             plan.note("Something visible may have changed. Look at it in the game (the park-playtest skill).")
         if f.startswith(("tools/", "tests/")) and not f.startswith(("tools/agents/", "tests/fixtures/")) and f.endswith((".sh", ".py")):
             plan.note(f"Run {f} itself: only its syntax was checked.") if name not in SCENARIOS + ("unit", "engine", "run_all") else None
+        if f == "src/web.zig" or f.startswith("src/web/"):
+            plan.note("The browser build was not compiled (tools/web.sh).")
+        if f == "src/view.zig" or f.startswith("src/viewer/"):
+            plan.note("The standalone SDL3 viewer was not compiled (./view).")
         after = sum(len(why) for _, why in plan.checks.values()) + len(units) + len(scenarios) + len(plan.notes)
         if after == before and not covered and not f.endswith((".zig", ".md")):
             unchecked.append(f)
     if unchecked:
         plan.note("No check here covers: " + ", ".join(unchecked[:12]) + (f" and {len(unchecked) - 12} more" if len(unchecked) > 12 else ""))
     if whole or all_units:
-        skip = [] if keys else ["--skip", "input diff"]
+        skip = [] if keys or "game:integration.input_diff_test." in units else ["--skip", "input diff"]
+        if skip:
+            plan.note(KEYS_NOTE)
         plan.add("units", ["tests/unit.py", *skip], whole or "--all-units")
     elif units:
         listing = work / "units"
