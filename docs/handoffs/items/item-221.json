@@ -11,5 +11,15 @@
   "paths": [
     "docs/handoffs/deinosuchus-play.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent review agent",
+    "summary": "Review of b375fe3e proved four bugs (dying in the jaws broke saves, lunge missed prey in water, two holders, lunge aim after a load), all fixed in 85d16b98 with tests",
+    "revision": "85d16b98ae0b4493e6bf5d5877e626424c283a84"
+  },
+  "next": "Matt plays it for 15 minutes and gives his verdict",
+  "checkpoint": {
+    "revision": "85d16b98ae0b4493e6bf5d5877e626424c283a84",
+    "checks": "tests/run_all.sh -q ENGINE PASS, test-uidiff diff=0, 12-reserve scripts: hide 12/12 alive, careless 2/12, prey within 16%"
+  }
 }

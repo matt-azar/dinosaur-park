@@ -14,7 +14,7 @@ Plan for every species: <https://claude.ai/artifact/Qh2H7TacfqKjBakYsBw1Sq>. Mat
 
 Everything under What to build, in `src/game/wildlife/lurker.zig` (first pushed in `3bc88239`). The AI's Deinosuchus and the played one use the same sinking, lunge, grip and drowning.
 
-- **Sink.** C or Shift. Sunk and slower than 2 m/s, it shows at 12% of a watcher's sight radius, afloat at 55%, on land at 100%. In shallows it lies on the bottom, so banks from about 1.6 m of water hide it. `Hunter.seen` of the shared senses takes the figure. In the water it has no footfalls and its scent shrinks with what shows of it.
+- **Sink.** C. Shift is left for the sprint (Matt, 2026-12-22). Sunk and slower than 2 m/s, it shows at 12% of a watcher's sight radius, afloat at 55%, on land at 100%. In shallows it lies on the bottom, so banks from about 1.6 m of water hide it. `Hunter.seen` of the shared senses takes the figure. In the water it has no footfalls and its scent shrinks with what shows of it.
 - **Lunge.** Left click or G in the water, 18 m at most. A miss costs 5 s of breath.
 - **Grip.** Prey up to 1.1 times its own mass is held, wounded to a quarter of its health at most, and dragged the way the player steers. It drowns in 3 s (a goat) to 9 s (its own mass), slower while dragged along. On land it fights back and tears loose. A second press lets go. A held animal is `Manual.held` on its own row, renewed every step, so it comes loose by itself if its hunter is shot, sold or put to sleep.
 - **Fishing.** Eat in the water with no carcass in reach. Fish fill it to 40%.
@@ -67,9 +67,11 @@ The script and logs are in project files, `animal-survival/`. To run it, copy `p
 
 After, same seeds and days, on dev with items 215, 216 and 219 in:
 
-- Careless script alive: 1 of 12. Hide-and-lunge script alive: 12 of 12, with 34 kills.
+- Careless script alive: 2 of 12. Hide-and-lunge script alive: 12 of 12, with 35 kills.
 - First kill of the hide-and-lunge script: median 225 s from the start, travel to the first bank included, 92 to 632 s. More than half of its waits passed 3 minutes with no chance, because it picks a bank by the animals near it at one moment and never reads the herd.
-- Prey without a player: Edmontosaurus -15%, livestock -7%, Stegosaurus -7%, Triceratops -4%, Thescelosaurus +3%. All within the 25% limit. Part of that comes from the other items. Kills by the AI's Deinosuchus went from 35 to 47.
+- Prey without a player: Edmontosaurus -16%, livestock -5%, Stegosaurus -7%, Triceratops -1%, Thescelosaurus +3%. All within the 25% limit. Part of that comes from the other items. Kills by the AI's Deinosuchus went from 35 to 41.
+
+An independent review of `b375fe3e` proved four bugs, all fixed in `85d16b98` with tests: a goat dying of thirst in the jaws broke saving, a played lunge missed prey standing in the water, two hunters could hold one animal, and a lunge right after a load could aim differently. The figures above are from after the fixes.
 
 ## Choices made (not confirmed by Matt)
 
