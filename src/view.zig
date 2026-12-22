@@ -25,6 +25,7 @@ const Library = @import("presentation/models.zig").Library;
 const terrain = @import("presentation/terrain.zig");
 const landmarks = @import("presentation/landmarks.zig");
 const residents = @import("presentation/residents.zig");
+const world_pick = @import("presentation/world_pick.zig");
 const hud = @import("ui/hud/hud.zig");
 const Mesh = @import("presentation/rendering/mesh.zig").Mesh;
 const Orbit = @import("presentation/rendering/camera.zig").Orbit;
@@ -2891,99 +2892,61 @@ pub const Scene = struct {
         return @import("ui/hud/minimap.zig").pick(&park.world.get().map, self.orbit, @floatFromInt(self.width), @floatFromInt(self.height), p[0] * self.ui.scale, p[1] * self.ui.scale);
     }
 
+    fn pointerRay(self: *const Scene) ?@import("ui/hud/minimap.zig").Ray {
+        const p = self.ui.mouse;
+        return @import("ui/hud/minimap.zig").pointerRay(self.orbit, @floatFromInt(self.width), @floatFromInt(self.height), p[0] * self.ui.scale, p[1] * self.ui.scale);
+    }
+
+    /// The animals, people and vehicles under the pointer, as drawn.
+    fn bodies(self: *Scene) world_pick.Found {
+        const ray = self.pointerRay() orelse return .{};
+        return world_pick.pick(self.world, self.models, ray, self.orbit.distance + 2 * self.orbit.extent + 50);
+    }
+
+    fn inspectBody(self: *Scene, subject: world_pick.Subject) void {
+        self.ui.scroll = 0;
+        switch (subject) {
+            .dinosaur => |h| {
+                self.orbit.follow = h.index;
+                self.orbit.generation = h.generation;
+                self.orbit.tracking = false;
+            },
+            .stock => |number| self.ui.range.tracking = number,
+            .guest => |g| {
+                if (self.inspector == null) self.inspector = visits.Inspector.init(&self.orbit);
+                self.ui.guests.page = .guest;
+                self.inspector.?.in_place = true;
+                self.inspector.?.party_id = g.party;
+                self.inspector.?.handle = g.handle;
+            },
+            .crew => |h| self.roster = staff.Panel.inspect(&self.orbit, self.world, h) catch return,
+        }
+    }
+
     fn inspect(self: *Scene, pos: [3]f32) void {
         const w = self.world;
         const m = &park.world.get().map;
         const cell = m.cellOf(pos[0], pos[2]);
+        const found = self.bodies();
         self.overviewMode();
+        if (found.direct) |subject| return self.inspectBody(subject);
         if (w.catalog != null) if (@import("presentation/animal.zig").pick(w, pos[0], pos[2])) |id| {
             _ = self.activate(.{ .animal_action = .{ .open_nests = id } }) catch false;
             return;
         };
-        // Select the nearest visible animal within its projected body radius.
-        const p = &w.population.?;
-        const reg = &p.registry;
-        var nearest: f64 = std.math.inf(f64);
-        for (0..reg.slots(.dinosaur)) |i| {
-            const h = reg.handle(.dinosaur, i) orelse continue;
-            const d = reg.get(h).?;
-            if (!d.visible or d.vehicle != null) continue;
-            const delta = std.math.hypot(d.x - pos[0], d.z - pos[2]);
-            const body = p.herd.kernel.dinoRow(i);
-            if (body.has(park.spatial.GONE | park.spatial.CARRIED)) continue;
-            if (delta < nearest and delta <= @max(self.orbit.distance * 0.02, body.trunk_front + body.trunk_back)) {
-                nearest = delta;
-                self.orbit.follow = i;
-                self.orbit.generation = h.generation;
-            }
-        }
-        if (w.catalog != null) {
-            const livestock = @import("presentation/livestock.zig");
-            if (livestock.pick(w, pos[0], pos[2], self.orbit.distance)) |number| {
-                const target = livestock.position(w, number).?;
-                if (std.math.hypot(target[0] - pos[0], target[2] - pos[2]) < nearest) {
-                    self.orbit.follow = null;
-                    self.ui.range.tracking = number;
-                    return;
-                }
-            }
-        }
-        if (self.orbit.follow != null) {
-            self.orbit.tracking = false;
-            self.ui.scroll = 0;
-            return;
-        }
+        if (found.animal) |subject| return self.inspectBody(subject);
         if (w.catalog) |*catalog| {
             if (cell.x < 0 or cell.z < 0 or cell.x >= m.n or cell.z >= m.n) return;
             if (w.buildings.at(catalog.data(), @intCast(cell.x), @intCast(cell.z))) |id| {
                 return self.inspectLot(id);
             }
-            var best: f64 = @max(1.4, self.orbit.distance * 0.013);
-            var chosen: ?@import("game/simulation/entities.zig").Handle = null;
-            for ([_]@import("game/simulation/entities.zig").Kind{ .vehicle, .staff }) |k| {
-                for (0..reg.slots(k)) |i| {
-                    const h = reg.handle(k, i) orelse continue;
-                    const e = reg.read(h) orelse continue;
-                    if (!e.visible or e.vehicle != null) continue;
-                    // Flying helicopters were tested along the pointer ray.
-                    if (e.role == .helicopter) {
-                        const actor = w.ops.find(h) orelse continue;
-                        if (actor.flight.stage != .docked) continue;
-                    }
-                    const dist = std.math.hypot(e.x - pos[0], e.z - pos[2]) * if (k == .vehicle) @as(f64, 0.6) else 1;
-                    if (dist < best) {
-                        best = dist;
-                        chosen = h;
-                    }
-                }
-            }
-            for (w.visits.parties.items) |party| {
-                for (party.members[0..party.size]) |member| {
-                    const e = reg.get(member.handle) orelse continue;
-                    if (!e.visible or e.vehicle != null) continue;
-                    const dist = std.math.hypot(e.x - pos[0], e.z - pos[2]);
-                    if (dist < best) {
-                        best = dist;
-                        if (self.inspector == null) self.inspector = visits.Inspector.init(&self.orbit);
-                        self.ui.guests.page = .guest;
-                        self.ui.scroll = 0;
-                        self.inspector.?.in_place = true;
-                        self.inspector.?.party_id = party.id;
-                        self.inspector.?.handle = member.handle;
-                    }
-                }
-            }
-            if (self.inspector == null) if (chosen) |h| {
-                self.ui.scroll = 0;
-                self.roster = staff.Panel.inspect(&self.orbit, w, h) catch return;
-                return;
-            };
-            if (self.inspector == null) if (@import("ui/management/inspection.zig").pickFence(w, pos[0], pos[2])) |edge| {
+            if (found.other) |subject| return self.inspectBody(subject);
+            if (@import("ui/management/inspection.zig").pickFence(w, pos[0], pos[2])) |edge| {
                 self.ui.inspected = null;
                 self.ui.inspected_fence = edge;
                 self.ui.panel = .inspection;
                 self.ui.scroll = 0;
-            };
+            }
         }
     }
 
@@ -3085,13 +3048,21 @@ pub const Scene = struct {
         }
         const ground = self.terrainPoint();
         if (button == sdl.SDL_BUTTON_LEFT and !self.rotating and self.overlay and !ui.measuring and ui.relocating == null and !ui.placing_owner) {
-            const ray = @import("ui/hud/minimap.zig").pointerRay(self.orbit, @floatFromInt(self.width), @floatFromInt(self.height), ui.mouse[0] * ui.scale, ui.mouse[1] * ui.scale);
-            if (ray) |line| if (staff.pickFlight(self.world, line, ground)) |h| {
+            if (self.pointerRay()) |line| if (staff.pickFlight(self.world, line, ground)) |h| {
                 self.overviewMode();
                 self.ui.scroll = 0;
                 self.roster = try staff.Panel.inspect(&self.orbit, self.world, h);
                 return true;
             };
+            // A head or a flyer against the sky has no ground behind it.
+            if (ground == null) {
+                const found = self.bodies();
+                if (found.direct orelse found.animal orelse found.other) |subject| {
+                    self.overviewMode();
+                    self.inspectBody(subject);
+                }
+                return true;
+            }
         }
         const pos = ground orelse return true;
         if (ui.relocating) |which| {

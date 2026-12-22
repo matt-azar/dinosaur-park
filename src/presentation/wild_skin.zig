@@ -203,6 +203,27 @@ pub const Mesh = struct {
         }
     }
 
+    /// The smallest space between a line that misses the posed skin and its
+    /// vertices, with the distance along the line to that vertex.
+    pub fn clearance(self: *const Mesh, world: data.Mat4, line: Hit.Line) struct { gap: f32, depth: f32 } {
+        const transform = Matrix.of(world);
+        const size = @sqrt(dot(transform.x, transform.x));
+        const origin = transform.local(@as(Vec, @floatCast(line.origin)) - transform.origin);
+        const dir = scale(transform.local(@floatCast(line.dir)), size);
+        var gap = std.math.inf(f32);
+        var depth: f32 = 0;
+        for (self.scratch) |v| {
+            const offset = v - origin;
+            const along = dot(offset, dir);
+            const aside = offset - scale(dir, along);
+            const d = dot(aside, aside);
+            if (d >= gap) continue;
+            gap = d;
+            depth = along;
+        }
+        return .{ .gap = @sqrt(gap) * size, .depth = depth * size };
+    }
+
     /// Test both sides, including close shots from below and open wing
     /// membranes. Nearest triangle wins, with the largest barycentric weight
     /// deciding which zone is hit at a seam.

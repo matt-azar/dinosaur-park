@@ -44,19 +44,28 @@ pub fn pickFlight(w: *const Simulation, ray: @import("../ui/hud/minimap.zig").Ra
         if (!e.visible) continue;
         const base = residents.dutyPosition(e, w.time.alpha());
         const yaw: f32 = @floatCast(@import("../game/player/owner_ride.zig").yaw(w, h, e));
-        for ([_]f32{ 0.5, -1.5, -3.5 }, [_]f32{ 1.8, 1.2, 0.9 }) |along, radius| {
-            const center = geo.local(base, yaw, .{ 0, 1.2, along });
-            const offset = geo.sub(center, ray.eye);
-            const depth = geo.dot(offset, ray.dir);
-            if (depth <= 0 or depth >= best) continue;
-            const gap = geo.sub(offset, geo.mul(ray.dir, depth));
-            const reach = @max(radius, depth * 0.011);
-            if (geo.dot(gap, gap) > reach * reach) continue;
-            best = depth;
-            chosen = h;
-        }
+        const depth = airframe(ray, base, yaw) orelse continue;
+        if (depth >= best) continue;
+        best = depth;
+        chosen = h;
     }
     return chosen;
+}
+
+/// Distance along the ray to a helicopter's cabin or tail.
+pub fn airframe(ray: @import("../ui/hud/minimap.zig").Ray, base: geo.Vec, yaw: f32) ?f32 {
+    var best: ?f32 = null;
+    for ([_]f32{ 0.5, -1.5, -3.5 }, [_]f32{ 1.8, 1.2, 0.9 }) |along, radius| {
+        const center = geo.local(base, yaw, .{ 0, 1.2, along });
+        const offset = geo.sub(center, ray.eye);
+        const depth = geo.dot(offset, ray.dir);
+        if (depth <= 0 or depth >= best orelse std.math.inf(f32)) continue;
+        const gap = geo.sub(offset, geo.mul(ray.dir, depth));
+        const reach = @max(radius, depth * 0.011);
+        if (geo.dot(gap, gap) > reach * reach) continue;
+        best = depth;
+    }
+    return best;
 }
 
 pub const Worker = struct {

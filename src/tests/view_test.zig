@@ -42,6 +42,7 @@ test {
     _ = @import("../ui/management/designs_form.zig");
     _ = @import("../ui/management/scenario.zig");
     _ = @import("../game/missions/scenario_test.zig");
+    _ = @import("../presentation/world_pick_test.zig");
     _ = @import("../core/assets/png.zig");
     _ = @import("../core/assets/glb.zig");
     _ = @import("../presentation/rendering/bounds.zig");

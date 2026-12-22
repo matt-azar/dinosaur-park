@@ -676,6 +676,18 @@ pub const Library = struct {
         return self.get(try std.fmt.bufPrint(&name, "people/rigged_{d}", .{type_id}));
     }
 
+    /// Bounds at rest of a model already drawn, for a click on it (`world_pick`).
+    pub fn extentOf(self: *const Library, key: Text) ?data.Bounds {
+        const asset = (self.cache.get(key) orelse return null) orelse return null;
+        return asset.extent;
+    }
+
+    /// The pose state of a dinosaur as last drawn.
+    pub fn dinosaurState(self: *const Library, h: Entities.Handle) ?dino.State {
+        const a = self.herd.get(h.index) orelse return null;
+        return if (a.generation == h.generation) a.state else null;
+    }
+
     fn get(self: *Library, key: Text) !?*Asset {
         if (self.cache.get(key)) |hit| return hit;
         const name = try self.arena.allocator().dupe(u8, key);

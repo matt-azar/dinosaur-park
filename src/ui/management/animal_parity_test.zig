@@ -155,9 +155,13 @@ test "herd UI: name, follow and revisit both parents before and after a death th
 }
 
 fn aim(scene: *Scene, cell: u32, key: u8) !void {
+    return aimBeside(scene, cell, .{ 0, 0 }, key);
+}
+
+fn aimBeside(scene: *Scene, cell: u32, off: [2]f32, key: u8) !void {
     const m = &park.world.get().map;
     const q = m.cellCenter(cell % 128, cell / 128);
-    scene.orbit.target = .{ @floatCast(q.x), @floatCast(q.y), @floatCast(q.z) };
+    scene.orbit.target = .{ @as(f32, @floatCast(q.x)) + off[0], @floatCast(q.y), @as(f32, @floatCast(q.z)) + off[1] };
     scene.orbit.distance = 18;
     scene.orbit.topDown();
     scene.ui.mouse = .{ 640, 480 };
@@ -166,7 +170,12 @@ fn aim(scene: *Scene, cell: u32, key: u8) !void {
 }
 
 fn pickNest(scene: *Scene, id: u32, cell: u32) !void {
-    try aim(scene, cell, keys.SDL_BUTTON_LEFT);
+    // A parent beside the nest can cover part of it, and wins a click there.
+    const edge: f32 = 0.7;
+    for ([_][2]f32{ .{ 0, 0 }, .{ edge, 0 }, .{ -edge, 0 }, .{ 0, edge }, .{ 0, -edge } }) |off| {
+        try aimBeside(scene, cell, off, keys.SDL_BUTTON_LEFT);
+        if (scene.ui.panel == .dinosaurs) break;
+    }
     try expect(scene.ui.panel == .dinosaurs and scene.ui.animal.list);
     try equal(id, scene.ui.animal.selected);
     try expect(try animal.nests(canvas(scene), scene.world));

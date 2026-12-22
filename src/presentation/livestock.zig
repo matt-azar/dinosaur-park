@@ -69,22 +69,6 @@ pub fn position(s: *const Sim, n: u32) ?[3]f32 {
     return .{ @floatCast(e.x), @floatCast(e.y + 1), @floatCast(e.z) };
 }
 
-pub fn pick(s: *const Sim, x: f64, z: f64, range: f64) ?u32 {
-    const k = s.population.?.herd.kernel;
-    var best = std.math.clamp(range * 0.014, 1.1, 4.5);
-    var found: ?u32 = null;
-    for (k.s_live, 0..) |live, i| {
-        if (live == 0) continue;
-        const a = k.stockRow(i);
-        if (a.has(SF.SF_GONE) or a.number <= 0) continue;
-        const dist = an.hyp(a.x - x, a.z - z);
-        if (dist >= best) continue;
-        best = dist;
-        found = @intFromFloat(a.number);
-    }
-    return found;
-}
-
 fn activity(a: *const an.Stock) Text {
     if (a.has(SF.SF_CONTROLLED)) return "Under your control";
     return switch (@as(u8, @intFromFloat(a.state))) {

@@ -300,15 +300,23 @@ pub fn advance(s: *Sim) !void {
 
 /// Evaluate the same end-of-tick pose used by the viewer. Start from
 /// a copy, so extra traces or a different number of frames have no effect.
-pub fn sample(s: *Sim, i: usize) !struct { mesh: *skins.Mesh, world: Mat } {
+pub fn sample(s: *Sim, i: usize) !Body {
+    return shown(s, i, 1, null);
+}
+
+pub const Body = struct { mesh: *skins.Mesh, world: Mat };
+
+/// The body `alpha` of the way through the current tick, as a frame draws
+/// it. `drawn` is the viewer's own pose state for an animal it animates.
+pub fn shown(s: *Sim, i: usize, alpha: f64, drawn: ?rig.State) !Body {
     const b = &s.population.?.herd;
     const d = b.kernel.dinoRow(i);
-    const base = baseOf(s, i);
-    const yaw: f32 = @floatCast(d.heading);
+    const base = @import("residents.zig").dinosaurPosition(d, b.plans[i].growth.body[3], alpha);
+    const yaw: f32 = @floatCast(if (alpha == 1) d.heading else park.guests.lerpAngle(d.pheading, d.heading, alpha));
     const mesh = try model(s, i);
     if (b.plans[i].wild.airborne) {
         // The same rigged model in its gliding pose (one model walks and flies).
-        const bird = @import("wild_wings.zig").airborne(b, i, base, yaw, 1);
+        const bird = @import("wild_wings.zig").airborne(b, i, base, yaw, alpha);
         var wings: [art.max_bones]Mat = undefined;
         const r = &mesh.rig.?;
         r.fly(bird.stroke, bird.open, wings[0..r.bones.len]);
@@ -316,8 +324,9 @@ pub fn sample(s: *Sim, i: usize) !struct { mesh: *skins.Mesh, world: Mat } {
         return .{ .mesh = mesh, .world = r.flightWorld(bird.transform(), @TypeOf(bird).lead) };
     }
     const actor = s.survival.poses.find(@intFromFloat(d.number));
-    var state = if (actor) |a| a.current else rig.State{};
-    const input = inputs(s, i, base, yaw, 0, true);
+    var state = drawn orelse if (actor) |a| a.current else rig.State{};
+    var input = inputs(s, i, base, yaw, 0, true);
+    if (alpha != 1) input.alpha = alpha;
     var palette: [art.max_bones]Mat = undefined;
     const skin = palette[0..mesh.rig.?.bones.len];
     mesh.rig.?.sample(&state, input, skin);
