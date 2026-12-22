@@ -532,6 +532,49 @@ fn decide(pen: *Pen, turn: *ai.Turn, id: usize) !bool {
     return herd.live(&r, clock.TICK, true);
 }
 
+/// Moves the clock to a spell in which animal `i` would, or would not,
+/// charge a small carnivore that only passes.
+fn temper(b: *Batch, i: usize, foe: usize, wanted: bool) !void {
+    const world = park.world.get();
+    for (0..64) |_| {
+        if (herd.provoked(b, i, foe) == wanted) return;
+        world.tick += herd.temper_s * clock.HZ;
+    }
+    return error.NoSuchSpell;
+}
+
+test "herd routine: an unarmed herbivore charges a hunter of its herd from farther off, whatever its temper" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const big = try pen.add(.edmontosaurus, 8, 15);
+    const kin = try pen.add(.edmontosaurus, 8, 20);
+    const small = try pen.add(.deinonychus, 12, 15);
+    const b = &pen.b;
+    const grazer = b.kernel.dinoRow(big);
+    const raptor = b.kernel.dinoRow(small);
+    var turn: ai.Turn = undefined;
+    raptor.x = grazer.x + 8;
+    try expect(herd.undersized(b, big, small));
+    // Passing at 8 m, it is left alone in any temper.
+    try temper(b, big, small, true);
+    _ = try decide(&pen, &turn, big);
+    try expect(ai.state(grazer) != .defend);
+    // Hunting one of the herd 10 m away, it is charged in any temper.
+    try temper(b, big, small, false);
+    ai.pause(&b.plans[big], grazer, .idle, 0);
+    raptor.state = an.DS.DS_HUNT;
+    raptor.skip = @floatFromInt(kin);
+    try expect(try decide(&pen, &turn, big));
+    try equal(.defend, ai.state(grazer));
+    // Not when its prey is far from this animal.
+    b.kernel.dinoRow(kin).z = grazer.z + 40;
+    ai.pause(&b.plans[big], grazer, .idle, 0);
+    _ = try decide(&pen, &turn, big);
+    try expect(ai.state(grazer) != .defend);
+}
+
 test "herd routine: a grown herbivore charges a small carnivore instead of fleeing, drives it off and rests" {
     defer park.world.shutdown();
     _ = try fixture.habitat(41);
@@ -547,7 +590,16 @@ test "herd routine: a grown herbivore charges a small carnivore instead of fleei
     raptor.growth = 0.5;
     try expect(herd.undersized(b, big, small) and herd.undersized(b, grazer, small));
     var turn: ai.Turn = undefined;
-    // A young raptor 8 m away, only passing: the Triceratops goes for it.
+    // A young raptor 8 m away, only passing: the Triceratops lets it be.
+    try temper(b, big, small, true);
+    _ = try decide(&pen, &turn, big);
+    try expect(ai.state(trike) != .defend);
+    // So it does up close, unless it is in the temper to charge.
+    raptor.x = trike.x + 6;
+    try temper(b, big, small, false);
+    _ = try decide(&pen, &turn, big);
+    try expect(ai.state(trike) != .defend);
+    try temper(b, big, small, true);
     try expect(try decide(&pen, &turn, big));
     try equal(.defend, ai.state(trike));
     try equal(@as(f64, @floatFromInt(small)), trike.skip);
@@ -641,6 +693,8 @@ test "herd routine: a herbivore hunted by a big carnivore flees it, never chargi
     rex.x = edmonto.x + 60;
     ai.pause(&b.plans[grazer], edmonto, .idle, 0);
     edmonto.x = raptor.x;
+    raptor.z = edmonto.z - 5;
+    try temper(b, grazer, small, true);
     try expect(try decide(&pen, &turn, grazer));
     try equal(.defend, ai.state(edmonto));
 }

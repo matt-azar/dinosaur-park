@@ -35,7 +35,26 @@ Letting every female lay with the old clutches gave 1.1 alive on day 29, keeping
 | Herbivores | 160 | 128 |
 | Carnivores | 77 | 73 |
 
+## Charges
+
+Matt (2026-12-22): "Make big herbivores charge less often. The deinonychus should have to get closer than 8-12 meters." Built in `herd.zig`: `confrontRange` is 5 to 7 m for a carnivore that only passes, and `provoked` lets it pass in one of three one-minute spells. A carnivore hunting the animal or its kind within 24 m is charged as before, and so is one at a nest.
+
+12 islands, 30 days of 720 s, on top of the clutch changes. Means a reserve:
+
+| Charge | Deinonychus on day 29 (most) | Gone on | Deinonychus deaths | Thescelosaurus on day 29 |
+| --- | --- | --- | --- | --- |
+| 8-12 m, always | 1.9 (13) | 8 of 12 | 25 | 17.0 |
+| 5-7 m, always | 7.4 (17) | 3 of 12 | 24 | 9.8 |
+| 5-7 m, two spells in three (built) | 21.9 (55) | 0 | 21 | 9.5 |
+| 5-7 m, every second spell | 28.9 (51) | 0 | 18 | 7.6 |
+| 5-7 m, one spell in three | 33.9 (50) | 0 | 8 | 7.4 |
+| 8-12 m, always, and Deinonychus dodges a charge | 36.9 (59) | 0 | 9 | 7.5 |
+
+The dodge is not needed and was not built.
+
 ## Choices made
+
+- Two spells in three, the rarest charge cut that keeps Deinonychus alive on every island without the largest numbers.
 
 - Quetzalcoatlus keeps the oldest-female rule, because Matt named only Deinonychus.
 - The new hatching time applies to nests in every mode, not to eggs bought at a hatchery.

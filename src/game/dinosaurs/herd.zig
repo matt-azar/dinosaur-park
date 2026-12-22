@@ -261,10 +261,40 @@ pub fn undersized(b: *const Batch, i: usize, foe: usize) bool {
     return bold(b, i) and mass < bold_mass and mass <= 0.25 * damage.bodyMass(b, i);
 }
 
-/// How near an undersized carnivore must come before it is charged:
-/// 8 m, up to 12 m for a body of ten tonnes or more.
-pub fn confrontRange(b: *const Batch, i: usize) f64 {
-    return 8 + 4 * std.math.clamp(damage.bodyMass(b, i) / 10000, 0, 1);
+/// How near an undersized carnivore must come before it is charged, body
+/// to body from the middle. One that hunts it or its herd: 8 m, up to 12 m
+/// for ten tonnes or more. One that only passes: 5 m, up to 7 m (Matt,
+/// 2026-12-22: "The deinonychus should have to get closer than 8-12 meters").
+pub fn confrontRange(b: *const Batch, i: usize, foe: usize) f64 {
+    const heavy = std.math.clamp(damage.bodyMass(b, i) / 10000, 0, 1);
+    return if (hunts(b, i, foe)) 8 + 4 * heavy else 5 + 2 * heavy;
+}
+
+/// Whether carnivore `foe` is after animal `i` or one of its kind beside
+/// it. A played one that comes running counts.
+fn hunts(b: *const Batch, i: usize, foe: usize) bool {
+    const f = b.kernel.dinoRow(foe);
+    if (an.charging(f)) return true;
+    if (state(f) != .hunt or f.skip < 0 or f.has(sp.AFTER_STOCK)) return false;
+    const prey: usize = @intFromFloat(f.skip);
+    if (prey == i) return true;
+    return b.plans[prey].wild.species == b.plans[i].wild.species and distance(b.kernel.dinoRow(i), b.kernel.dinoRow(prey)) < 24;
+}
+
+/// The share of the time an animal is in a temper to charge a small
+/// carnivore that only passes, and how long each spell lasts (Matt,
+/// 2026-12-22: "Make big herbivores charge less often"). The spell follows
+/// from its number and the clock, so nothing is stored.
+pub const temper = 0.67;
+pub const temper_s = 60;
+
+/// Whether it would charge this undersized carnivore now.
+pub fn provoked(b: *const Batch, i: usize, foe: usize) bool {
+    if (hunts(b, i, foe)) return true;
+    const world = park.world.get();
+    const spell = world.tick / (temper_s * @import("../../integration/clock.zig").HZ);
+    var rng = park.rng.at(world.seed, @intFromFloat(b.kernel.dinoRow(i).number), spell, 0x74656d706572);
+    return rng.float() < temper;
 }
 
 /// Whether a defender keeps after a carnivore that is not hunting: an
@@ -275,7 +305,7 @@ fn pressed(self: *Routine, i: usize, gap: f64) bool {
     if (state(f) == .flee or self.d.health < 0.4) return false;
     // A played animal that struck it (`strike.struck`) is fought while it stays near.
     if (@as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0 and gap < 16) return true;
-    if (undersized(b, self.id, i) and gap < confrontRange(b, self.id) + 4) return true;
+    if (undersized(b, self.id, i) and gap < confrontRange(b, self.id, i) + 4) return true;
     return !brood.daunting(b, i, self.id) and brood.intruded(self, f.x, f.z, 6);
 }
 
@@ -332,7 +362,6 @@ fn alert(self: *Routine) !bool {
     var stand: ?usize = null;
     var stand_gap = std.math.inf(f64);
     const ready = d.fight_cool <= 0 and d.health >= 0.4;
-    const reach_bold = confrontRange(b, self.id);
     while (near.next()) |entry| {
         if (entry.kind() != sp.DINO or entry.row() == self.id or entry.flags & (sp.CARNIVORE | sp.DEAD | sp.CARRIED) != sp.CARNIVORE) continue;
         const fi = entry.row();
@@ -359,7 +388,7 @@ fn alert(self: *Routine) !bool {
                     stand = fi;
                     stand_gap = gap;
                 }
-            } else if (small and gap < reach_bold) {
+            } else if (small and gap < confrontRange(b, self.id, fi) and provoked(b, self.id, fi)) {
                 rush = fi;
                 rush_gap = gap;
             }
