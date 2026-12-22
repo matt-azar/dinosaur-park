@@ -6,6 +6,7 @@ const dinos = @import("dinos.zig");
 const Batch = dinos.DinoBatch;
 const hunting = @import("hunting.zig");
 const stalking = @import("stalking.zig");
+const outsized = @import("outsized.zig");
 const Target = hunting.Target;
 const an = park.animals;
 const sp = park.spatial;
@@ -122,12 +123,13 @@ fn takes(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, prey: usize, pack: 
     const w = &plan.wild;
     const strength = hp(b, victim, plan);
     if (victim == d or w.species == p.wild.species or strength > pack.limit or victim.has(sp.DEAD | sp.CARRIED) or w.airborne) return false;
-    if (!b.kernel.env.reserve) return !victim.has(sp.CARNIVORE);
+    const hunter = victim.has(sp.CARNIVORE);
+    if (hunter and !outsized.tempts(b, d, p, prey)) return false;
+    if (!b.kernel.env.reserve) return true;
     if (victim.state == DS.DS_SLEEP) return true;
     const hunter_hp = hp(b, d, p);
-    if (victim.has(sp.CARNIVORE) and (strength > hunter_hp * 0.4 or d.hunger < 0.85)) return false;
     if (w.kind.profile().safe and victim.growth >= 0.8 and victim.health > 0.4) return false;
-    if (b.ecology.totals[w.species] < 10 and d.hunger < 0.85) return false;
+    if (b.ecology.totals[w.species] < @as(u16, if (hunter) outsized.scarce else 10) and d.hunger < 0.85) return false;
     const risk = guards(b, prey);
     if (risk >= 18 and d.health < 0.55 and d.hunger < 0.85) return false;
     return risk * strength * victim.health / @max(1, pack.bite) <= d.health * hunter_hp * @as(f64, if (d.hunger >= 0.85) 0.6 else 0.4);
@@ -312,6 +314,7 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
                     const victim = k.dinoRow(t.row);
                     const vw = &b.plans[t.row].wild;
                     const natural = vw.kind.profile().quarry;
+                    if (victim.has(sp.CARNIVORE)) score *= outsized.reluctance;
                     if (natural) score *= @as(f64, if (quarryHunter(b, p, small)) 0.45 else 0.8);
                     if (easy) {
                         if (score >= 30 or (!natural and victim.growth >= 0.7 and victim.health >= 0.6 and victim.state != DS.DS_SLEEP)) continue;

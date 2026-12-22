@@ -1,4 +1,5 @@
-//! Herbivores keep their distance from a carnivore that is not after them.
+//! Herbivores keep their distance from a carnivore that is not after them, and
+//! so does a carnivore from one big enough to eat it (`outsized.zig`).
 //! They let it pass far off, walk away as it comes near, and run once it is
 //! on top of them (Matt, 2026-12-22: "Herbivores should be more avoidant of
 //! predators"). Hunts and other open threats stay in `herd.alert`, which
@@ -11,6 +12,7 @@ const herd = @import("herd.zig");
 const stalking = @import("stalking.zig");
 const tired = @import("rest.zig");
 const damage = @import("dino_damage.zig");
+const outsized = @import("outsized.zig");
 const lurker = @import("../wildlife/lurker.zig");
 const niche = @import("../wildlife/niche.zig");
 const Batch = @import("dinos.zig").DinoBatch;
@@ -75,6 +77,7 @@ fn waits(b: *const Batch, i: usize) bool {
 
 /// Too small a carnivore to give way to, or nothing that would dare.
 fn harmless(b: *const Batch, i: usize, fi: usize) bool {
+    if (b.kernel.dinoRow(i).has(sp.CARNIVORE)) return !outsized.menaces(b, fi, i);
     return herd.undersized(b, i, fi) or damage.bodyMass(b, fi) < 0.1 * damage.bodyMass(b, i);
 }
 
@@ -82,7 +85,7 @@ fn wanting(d: *const an.Dino) bool {
     return @max(d.hunger, d.thirst) > need;
 }
 
-/// How far this herbivore wants to be from that carnivore. `busy` when it is
+/// How far this animal wants to be from that carnivore. `busy` when it is
 /// at its food or water, or on the way there.
 fn room(b: *const Batch, i: usize, fi: usize, busy: bool) f64 {
     const d = b.kernel.dinoRow(i);
@@ -105,7 +108,12 @@ const Foe = struct { x: f64, z: f64, gap: f64, room: f64, walking: f64 };
 pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
     const d = self.d;
     const b = self.turn.batch;
-    if (d.has(sp.CARNIVORE) or self.plan.routine.errand == .ranger or tired.dropped(d, self.plan) or !@import("signals.zig").canStartle(d)) return false;
+    // Who eats first at a carcass is settled there (`carcass_rank`).
+    if (d.has(sp.CARNIVORE)) switch (ai.state(d)) {
+        .to_food, .eat, .yield => return false,
+        else => {},
+    };
+    if (self.plan.routine.errand == .ranger or tired.dropped(d, self.plan) or !@import("signals.zig").canStartle(d)) return false;
     // In an exhibit there may be no other water or food.
     if (!b.kernel.env.reserve and @max(d.hunger, d.thirst) > 0.85) return false;
     const busy = switch (ai.state(d)) {

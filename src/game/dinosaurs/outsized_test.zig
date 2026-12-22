@@ -1,0 +1,139 @@
+//! A hungry large carnivore hunts a smaller one, and the smaller one keeps
+//! away from it, on a flat known field.
+const std = @import("std");
+const t = std.testing;
+const expect = t.expect;
+const equal = t.expectEqual;
+const park = @import("park");
+const an = park.animals;
+const ai = @import("behavior.zig");
+const herd = @import("herd.zig");
+const outsized = @import("outsized.zig");
+const select = @import("hunting_select.zig");
+const Batch = @import("dinos.zig").DinoBatch;
+const Scene = @import("life_test.zig").Scene;
+const clock = @import("../../integration/clock.zig");
+
+const Pair = struct {
+    p: Scene,
+    big: usize,
+    small: usize,
+
+    fn init(big: []const u8, small: []const u8) !Pair {
+        var p = try Scene.init(true);
+        errdefer p.deinit();
+        const a = (try p.founder(big, 40, 40, true)).index;
+        const c = (try p.founder(small, 40, 45, true)).index;
+        try p.census();
+        const b = &p.s.population.?.herd;
+        b.kernel.env.wind = .{};
+        b.kernel.env.dark = false;
+        // As many as an island holds, so that it is not spared as scarce.
+        b.ecology.totals[b.plans[c].wild.species] = outsized.scarce;
+        return .{ .p = p, .big = a, .small = c };
+    }
+
+    fn batch(self: *Pair) *Batch {
+        return &self.p.s.population.?.herd;
+    }
+
+    /// The big one's meal of choice, `hunger` hungry.
+    fn meal(self: *Pair, hunger: f64) ?usize {
+        const b = self.batch();
+        const d = b.kernel.dinoRow(self.big);
+        d.hunger = hunger;
+        d.thirst = 0;
+        b.kernel.buildIndex();
+        const prey = select.pick(b, d, &b.plans[self.big], b.kernel.dino_region.items[self.big]) orelse return null;
+        return prey.row;
+    }
+
+    /// What the small one does about the big one `gap` m ahead of it.
+    fn meet(self: *Pair, gap: f64, doing: ai.State) !ai.State {
+        const b = self.batch();
+        const d = b.kernel.dinoRow(self.small);
+        const f = b.kernel.dinoRow(self.big);
+        d.hunger = 0.2;
+        d.thirst = 0.2;
+        d.heading = 0;
+        b.plans[self.small].refused = @splat(-1);
+        ai.pause(&b.plans[self.small], d, .idle, 0);
+        ai.pause(&b.plans[self.big], f, doing, 60);
+        if (doing == .hunt) f.skip = @floatFromInt(self.small);
+        f.x = d.x;
+        f.z = d.z + gap;
+        return self.look();
+    }
+
+    fn look(self: *Pair) !ai.State {
+        const b = self.batch();
+        b.kernel.buildIndex();
+        var turn = ai.Turn{ .batch = b };
+        var r = ai.Routine.init(&turn, self.small, b.kernel.dino_region.items[self.small], park.world.get().tick);
+        _ = try herd.live(&r, clock.TICK, true);
+        return ai.state(r.d);
+    }
+};
+
+test "outsized: a hungry Tyrannosaurus hunts a Deinonychus, and an Allosaurus only when it starves" {
+    for ([_]bool{ true, false }) |reserve| {
+        var w = try Pair.init("tyrannosaurus", "deinonychus");
+        defer w.p.deinit();
+        const b = w.batch();
+        b.kernel.env.reserve = reserve;
+        try expect(w.meal(0.5) == null);
+        try equal(w.small, w.meal(0.65).?);
+        // It never works the other way round.
+        std.mem.swap(usize, &w.big, &w.small);
+        try expect(w.meal(0.95) == null);
+    }
+    var w = try Pair.init("tyrannosaurus", "allosaurus");
+    defer w.p.deinit();
+    try expect(w.meal(0.7) == null);
+    try equal(w.small, w.meal(0.9).?);
+}
+
+test "outsized: the last few of a kind are spared until the hunter starves" {
+    var w = try Pair.init("tyrannosaurus", "deinonychus");
+    defer w.p.deinit();
+    const b = w.batch();
+    b.ecology.totals[b.plans[w.small].wild.species] = outsized.scarce - 1;
+    try expect(w.meal(0.8) == null);
+    try equal(w.small, w.meal(0.9).?);
+}
+
+test "outsized: its own kind and one about its own size are neither food nor feared" {
+    for ([_][2][]const u8{ .{ "tyrannosaurus", "tyrannosaurus" }, .{ "tyrannosaurus", "spinosaurus" } }) |kinds| {
+        var w = try Pair.init(kinds[0], kinds[1]);
+        defer w.p.deinit();
+        try expect(!outsized.menaces(w.batch(), w.big, w.small));
+        try expect(w.meal(0.95) == null);
+        try equal(.idle, try w.meet(12, .idle));
+    }
+}
+
+test "outsized: a Deinonychus walks off from a calm Tyrannosaurus and runs when it is close or hunting" {
+    var w = try Pair.init("tyrannosaurus", "deinonychus");
+    defer w.p.deinit();
+    try equal(.idle, try w.meet(45, .idle));
+    try equal(.wander, try w.meet(20, .idle));
+    try equal(.wander, try w.meet(20, .patrol));
+    try equal(.flee, try w.meet(6, .idle));
+    try equal(.flee, try w.meet(20, .hunt));
+    // Its own hunt is not broken off for one that only passes.
+    const b = w.batch();
+    _ = try w.meet(20, .idle);
+    const d = b.kernel.dinoRow(w.small);
+    ai.pause(&b.plans[w.small], d, .hunt, 0);
+    try equal(.hunt, try w.look());
+    // A played one at a run counts as a hunter.
+    const f = b.kernel.dinoRow(w.big);
+    f.dflags = an.DF.DF_CONTROLLED;
+    f.speed = f.run;
+    try equal(.flee, try w.meet(20, .idle));
+    // The big one does not mind the small one.
+    f.dflags = 0;
+    f.speed = 0;
+    std.mem.swap(usize, &w.big, &w.small);
+    try equal(.idle, try w.meet(6, .idle));
+}

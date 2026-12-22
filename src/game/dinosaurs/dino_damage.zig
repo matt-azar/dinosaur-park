@@ -8,8 +8,12 @@ const sp = park.spatial;
 const DS = an.DS;
 
 pub fn bodyMass(b: *const Batch, i: usize) f64 {
-    const size = 0.4 + 0.6 * b.kernel.dinoRow(i).growth;
-    return b.plans[i].mass_kg * size * size * size;
+    return massOf(b.kernel.dinoRow(i), &b.plans[i]);
+}
+
+pub fn massOf(d: *const an.Dino, p: *const @import("dinos.zig").Plan) f64 {
+    const size = 0.4 + 0.6 * d.growth;
+    return p.mass_kg * size * size * size;
 }
 
 pub fn health(b: *const Batch, i: usize) f64 {

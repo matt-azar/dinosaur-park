@@ -10,6 +10,7 @@ const companions = @import("companions.zig");
 const rivalry = @import("rivalry.zig");
 const brood = @import("brood.zig");
 const damage = @import("dino_damage.zig");
+const outsized = @import("outsized.zig");
 const an = park.animals;
 const sp = park.spatial;
 const DS = an.DS;
@@ -402,7 +403,13 @@ fn alert(self: *Routine) !bool {
                 break;
             }
         }
-        if (raiding or (d.has(sp.CARNIVORE) and !(victim == self.id and d.growth < 0.6))) continue;
+        if (raiding) continue;
+        // A carnivore fears one that hunts it or its kind, or that is played,
+        // if it is big enough. The rest it only gives way to (`wary.zig`).
+        if (d.has(sp.CARNIVORE) and !(victim == self.id and d.growth < 0.6)) {
+            const after = if (victim) |i| i == self.id or (b.plans[i].wild.species == w.species and distance(d, b.kernel.dinoRow(i)) < 24) else false;
+            if (!(after or seen != null or an.charging(f)) or !outsized.menaces(b, fi, self.id)) continue;
+        }
         if (!guard and ready and undersized(b, self.id, fi)) {
             // It never flees a carnivore a quarter its size while it is fit
             // to fight: it stands and watches. Hurt or resting from a
@@ -439,7 +446,7 @@ fn alert(self: *Routine) !bool {
     };
     const foe = nearest orelse {
         if ((stand == null or undersized(b, self.id, stand.?)) and !desperate and !serene and try @import("wary.zig").giveWay(self, radius, nose)) return true;
-        const i = stand orelse if (needy(b, d) or desperate or serene or d.has(sp.CARNIVORE)) return false else hint orelse return false;
+        const i = stand orelse if (needy(b, d) or desperate or serene or (d.has(sp.CARNIVORE) and !@import("signals.zig").canStartle(d))) return false else hint orelse return false;
         const f = b.kernel.dinoRow(i);
         watchAt(self, f.x, f.z);
         return true;
