@@ -1,0 +1,32 @@
+{
+  "title": "Stalk mode for played predators",
+  "goal": "C toggles a stalk for every played hunter that stalks, with stalking animations of its own",
+  "accept": "The five stalkers creep with C, prey judges them as it does the AI's stalkers, sprint ends it at once, each looks right on film",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/stalk-mode.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-stalkmode",
+  "paths": [
+    "src/game/dinosaurs/stalking.zig",
+    "src/game/dinosaurs/wary.zig",
+    "src/game/dinosaurs/herd.zig",
+    "src/game/dinosaurs/animal_control.zig",
+    "src/game/dinosaurs/hunting.zig",
+    "src/game/dinosaurs/control_test.zig",
+    "src/game/player/played_animal.zig",
+    "src/game/player/played_animal_test.zig",
+    "src/presentation/mission.zig",
+    "src/presentation/animal_play.zig",
+    "src/presentation/animation",
+    "src/kernels/pose.zig",
+    "src/kernels/animals.zig",
+    "src/ui/hud/key_hints.zig",
+    "src/ui/bindings.zig",
+    "src/ui/management/controls_table.zig",
+    "src/view.zig",
+    "docs/concepts/animals.md"
+  ],
+  "risk": "simulation"
+}
