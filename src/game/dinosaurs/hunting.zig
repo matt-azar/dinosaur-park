@@ -15,6 +15,7 @@ const RF = an.RF;
 const ACT = an.ACT;
 const water = @import("../wildlife/wild_water.zig");
 const lurker = @import("../wildlife/lurker.zig");
+const stalking = @import("stalking.zig");
 const gone = 0.05; // Carcass.GONE, kg
 // Keep searches local on large maps. This covers a park exhibit and
 // matches the distance livestock will travel for water.
@@ -58,6 +59,7 @@ pub const Target = struct {
     cell: i32,
     fleeing: bool,
     bulk: f64 = 0,
+    health: f64 = 1,
 
     pub fn living(self: Target) bool {
         return self.kind == .alive or self.kind == .quarry;
@@ -99,14 +101,19 @@ pub const Target = struct {
         const id: f64 = @floatFromInt(self.row);
         if (self.kind == .dinosaur or self.kind == .quarry) {
             d.skip = id;
-            if (self.living() and !self.fleeing and self.distance(d) > 10 + reach(d, p))
+            if (self.living() and !self.fleeing and self.distance(d) > rushFrom(d, p))
                 d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.STALKING);
             return;
         }
         d.target = id;
         var flags = @as(u32, @intFromFloat(d.flags)) | sp.AFTER_STOCK;
-        if (self.living() and !self.fleeing and self.distance(d) > 10 + reach(d, p)) flags |= sp.STALKING;
+        if (self.living() and !self.fleeing and self.distance(d) > rushFrom(d, p)) flags |= sp.STALKING;
         d.flags = @floatFromInt(flags);
+    }
+
+    /// From inside this distance a hunter of its kind runs in.
+    fn rushFrom(d: *const an.Dino, p: *const dinos.Plan) f64 {
+        return stalking.of(p.wild.kind).rush_m + reach(d, p);
     }
 
     fn run(d: *an.Dino) void {
@@ -114,7 +121,9 @@ pub const Target = struct {
     }
 
     pub fn rush(self: Target, d: *an.Dino, p: *const dinos.Plan) void {
-        if (d.has(sp.STALKING) and (self.fleeing or self.distance(d) < 10 + reach(d, p))) run(d);
+        if (!d.has(sp.STALKING)) return;
+        if (self.fleeing and stalking.trails(self, d, p)) return;
+        if (self.fleeing or self.distance(d) < rushFrom(d, p)) run(d);
     }
 
     /// Only a change of phase needs a neighborhood query. A hunter
@@ -151,7 +160,7 @@ pub const Target = struct {
     pub fn pursue(self: Target, b: *Batch, d: *an.Dino, p: *dinos.Plan, dt: f64) void {
         p.timer = tm.add(p.timer, dt);
         if (!d.has(sp.STALKING)) return;
-        if (p.timer >= @import("stalking.zig").patience(p.wild.kind)) run(d) else self.rush(d, p);
+        if (p.timer >= stalking.of(p.wild.kind).patience_s) run(d) else self.rush(d, p);
         if (!d.has(sp.STALKING)) self.spring(b, d, p);
     }
 
@@ -197,6 +206,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
     var z: f64 = undefined;
     var fleeing = false;
     var bulk: f64 = 0;
+    var health: f64 = 1;
     if (stock) {
         const a = k.stockAt(@intCast(row)) orelse return null;
         if (a.has(SF.SF_GONE) or @import("../wildlife/wild_flight.zig").aloft(batch, row)) return null;
@@ -205,6 +215,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
         x = a.x;
         z = a.z;
         fleeing = a.state == ST.ST_FLEE;
+        health = a.health;
     } else {
         const other = k.dinoAt(@intCast(row)) orelse return null;
         if (other.has(sp.CARRIED) or batch.plans[row].wild.airborne) return null;
@@ -214,6 +225,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
             if (batch.ecology.species.len == 0) return null;
             kind = .quarry;
             fleeing = other.state == an.DS.DS_FLEE or other.state == an.DS.DS_DEFEND;
+            health = other.health;
             bulk = batch.ecology.species[batch.plans[row].wild.species].bulk * (0.4 + 0.6 * other.growth);
         }
         x = other.x;
@@ -223,7 +235,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
     if (region == any) {
         if (!g.m.inBounds(at.x, at.z)) return null;
     } else if (region < 0 or g.m.regionOf(at.x, at.z) != region) return null;
-    return .{ .row = row, .kind = kind, .x = x, .z = z, .cell = @intCast(g.m.index(at.x, at.z)), .fleeing = fleeing, .bulk = bulk };
+    return .{ .row = row, .kind = kind, .x = x, .z = z, .cell = @intCast(g.m.index(at.x, at.z)), .fleeing = fleeing, .bulk = bulk, .health = health };
 }
 
 pub fn current(batch: *Batch, d: *const an.Dino, region: i32) ?Target {
@@ -514,7 +526,7 @@ pub fn move(batch: *Batch, tick: u64, dt: f64) !void {
     const date = if (k.env.reserve) @import("../survival/reserve.zig").daytimeTick(tick, @max(1, day)) else tick;
     k.pasture.clock += dt * @import("../../world/weather.zig").growthRate(date, @max(1, day));
     for (k.d_live, 0..) |live, id| {
-        if (live != 0) k.dino_shows.items[id] = @import("stalking.zig").shows(batch, id);
+        if (live != 0) k.dino_shows.items[id] = stalking.shows(batch, id);
     }
     k.stockSense(dt);
     if (k.stock.used == 0) return;

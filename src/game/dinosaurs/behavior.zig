@@ -395,6 +395,7 @@ pub const Routine = struct {
         const territory = @import("territory.zig");
         const desperate = hungry and social.critical(self.turn.batch, d);
         if (state(d) != .idle and !desperate) return;
+        if (hungry and try stalking.keepWatch(self)) return;
         if (hungry and d.has(sp.CARNIVORE) and try @import("hunting_select.zig").prowl(self)) return;
         if (desperate and try territory.rangeFar(self)) return;
         if (state(d) != .idle) return;
@@ -696,6 +697,7 @@ pub const Routine = struct {
         if (prey.living()) {
             prey.rally(self.turn.batch, self.d);
             self.turn.stats.hunts += 1;
+            try stalking.muster(self, prey);
         }
         return true;
     }
@@ -739,6 +741,7 @@ pub const Routine = struct {
             // Keep the standalone park's recovery interval after a
             // spent rush, even if the chase spans several new routes.
             if (!d.has(sp.STALKING) and p.timer > rules.chase) {
+                if (stalking.trails(prey, d, p)) return stalking.trail(d, p);
                 d.hunt_rest = rules.hunt_rest;
                 return pause(p, d, .idle, 0);
             }

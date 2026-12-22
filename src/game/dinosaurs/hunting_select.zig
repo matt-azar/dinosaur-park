@@ -5,6 +5,7 @@ const park = @import("park");
 const dinos = @import("dinos.zig");
 const Batch = dinos.DinoBatch;
 const hunting = @import("hunting.zig");
+const stalking = @import("stalking.zig");
 const Target = hunting.Target;
 const an = park.animals;
 const sp = park.spatial;
@@ -242,10 +243,12 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
     const reach: f64 = if (!reserve) 240 else if (d.growth > 0.3 and d.hunger > k.tune.Dinosaur_DESPERATE) 140 else 70;
     const small = p.food_kg * (0.25 + 0.75 * d.growth) * d.meal < 60;
     const player = @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0;
+    const way = stalking.of(p.wild.kind);
     const active = !player and p.attack > 0 and d.hunt_rest <= 0 and (!reserve or d.growth > 0.3 and d.hunger > 0.25);
     const pack = if (active) gather(b, d, p, r) else Pack{ .limit = 0, .bite = 0 };
     const allow_dinos = reserve or desperate or !fed(b, r);
-    var near = k.index.near(d.x, d.z, reach);
+    const farthest = if (reserve and !player) @max(reach, way.nose_m) else reach;
+    var near = k.index.near(d.x, d.z, farthest);
     var best: ?Target = null;
     var best_score = std.math.inf(f64);
     var priority: u8 = 4;
@@ -265,18 +268,21 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
             }
             continue;
         }
-        if (dist > reach or std.mem.findScalar(i32, &p.refused, t.cell) != null) continue;
+        // A good nose finds what lies upwind from farther off.
+        const limit = if (reach < farthest and dist > reach and stalking.smells(b, d, p, t.x, t.z, dist)) farthest else reach;
+        if (dist > limit or std.mem.findScalar(i32, &p.refused, t.cell) != null) continue;
         var score = dist;
         var rank: u8 = 2;
         if (!t.living()) {
             if (@import("carcass_rank.zig").shuns(b, d, p, t)) continue;
             rank = if (t.kind == .dinosaur) 0 else 1;
         } else {
+            if (reserve and !desperate and !stalking.fromHere(d, way, t, dist)) continue;
             const easy = reserve and d.hunger <= 0.5;
             if (reserve) {
                 const y = if (t.kind == .quarry) k.dinoRow(t.row).y else k.stockRow(t.row).y;
                 score = an.hyp(dist, y - d.y);
-                if (score >= reach) continue;
+                if (score >= limit) continue;
             }
             if (t.kind == .quarry) {
                 if (!allow_dinos or !takes(b, d, p, t.row, pack)) continue;
@@ -290,7 +296,7 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
                     } else {
                         if (victim.growth < 0.7) score *= 0.6;
                         if (victim.growth > 0.7) score *= 1 + @as(f64, b.ecology.species[vw.species].defense) / 25;
-                        if (victim.health < 0.6) score *= 0.7;
+                        if (victim.health < 0.6) score *= if (way.nose_m > 0) 0.4 else 0.7;
                         score *= std.math.clamp(16 / @as(f64, @floatFromInt(@max(1, b.ecology.totals[vw.species]))), 1, 3);
                     }
                 } else rank = 3;
@@ -307,7 +313,7 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
             // The sense radius is the initial score to beat as well as a
             // physical limit. Otherwise an isolated scarce animal anywhere
             // in the circle always wins despite its rarity penalty.
-            if (reserve and !easy and score >= reach) continue;
+            if (reserve and !easy and score >= limit) continue;
         }
         if (rank > priority or (rank == priority and score >= best_score)) continue;
         priority = rank;

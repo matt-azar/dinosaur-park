@@ -133,14 +133,14 @@ pub const Input = struct {
         };
     }
 
-    /// A species built to stalk goes right down. The others only duck.
+    /// How low it goes is part of the way its species hunts.
     /// Two animals sizing each other up share the stalk's head but not
     /// its low body.
     fn creep(self: Input) f64 {
         const d = self.dino orelse return 1;
         if (!d.has(park.spatial.STALKING)) return 0;
         const plan = self.plan orelse return 1;
-        return if (plan.wild.kind.profile().stalks) 1 else 0.35;
+        return @import("../../game/dinosaurs/stalking.zig").of(plan.wild.kind).low;
     }
 
     fn wary(self: Input) f64 {

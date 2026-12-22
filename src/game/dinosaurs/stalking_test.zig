@@ -1,7 +1,10 @@
-//! Senses on real ground, and an Allosaurus stalking real prey rows.
+//! Senses on real ground, and each hunter's own way of stalking real prey rows.
 const std = @import("std");
 const park = @import("park");
 const dinos = @import("dinos.zig");
+const stalking = @import("stalking.zig");
+const hunting = @import("hunting.zig");
+const SpeciesId = @import("ecology.zig").SpeciesId;
 const Batch = dinos.DinoBatch;
 const an = park.animals;
 const sp = park.spatial;
@@ -66,6 +69,10 @@ const Stage = struct {
 
     /// A hungry Allosaurus `cells` behind a grazing goat.
     fn init(cells: i32) !Stage {
+        return with(.allosaurus, cells);
+    }
+
+    fn with(kind: SpeciesId, cells: i32) !Stage {
         _ = try fixture.habitat(side);
         var b = try Batch.empty(&.{});
         errdefer b.deinit();
@@ -76,7 +83,7 @@ const Stage = struct {
         d.walk = 2;
         d.run = 8;
         d.thirst_rate = 0;
-        const hunter = try b.add(d, .{ .attack = 80, .food_kg = 100, .wild = .{ .kind = .allosaurus } });
+        const hunter = try b.add(d, .{ .attack = 80, .food_kg = 100, .wild = .{ .kind = kind } });
         const at = fixture.at(line, line);
         var a = an.defaultStock();
         a.number = 17;
@@ -186,7 +193,11 @@ test "a nearer animal turning up late in a stalk gets a full rush" {
     try expect(d.state == an.DS.DS_HUNT and s.b.plans[s.hunter].timer < 2 and d.hunt_rest == 0);
 }
 
-test "a stalk resumes identically from a checkpoint" {
+test "every hunter's stalk resumes identically from a checkpoint" {
+    for ([_]SpeciesId{ .allosaurus, .tyrannosaurus, .deinonychus, .spinosaurus, .quetzalcoatlus }) |kind| try resumes(kind);
+}
+
+fn resumes(kind: SpeciesId) !void {
     defer park.world.shutdown();
     var saved = std.Io.Writer.Allocating.init(testing.allocator);
     defer saved.deinit();
@@ -195,8 +206,13 @@ test "a stalk resumes identically from a checkpoint" {
     const first = 40;
     const rest = 300;
     {
-        var s = try Stage.init(17);
+        var s = try Stage.with(kind, 14);
         defer s.b.deinit();
+        // A mate beside it, for the pack.
+        var second = s.b.kernel.dinoRow(s.hunter).*;
+        second.number = 15;
+        second.x += 6;
+        _ = try s.b.add(second, s.b.plans[s.hunter]);
         _ = try run(&s.b, first);
         try expect(s.b.kernel.dinoRow(s.hunter).has(sp.STALKING));
         try s.b.writeState(&saved.writer);
@@ -211,4 +227,101 @@ test "a stalk resumes identically from a checkpoint" {
     defer actual.deinit();
     try b.writeState(&actual.writer);
     try testing.expectEqualSlices(u8, expected.written(), actual.written());
+}
+
+fn sideOf(s: *Stage, i: usize) f64 {
+    const d = s.b.kernel.dinoRow(i);
+    const a = s.b.kernel.stockRow(s.prey);
+    return std.math.atan2(d.x - a.x, d.z - a.z);
+}
+
+test "a Tyrannosaurus smells prey upwind and trails only what it has wounded" {
+    defer park.world.shutdown();
+    var s = try Stage.with(.tyrannosaurus, 20);
+    defer s.b.deinit();
+    const d = s.b.kernel.dinoRow(s.hunter);
+    const p = &s.b.plans[s.hunter];
+    s.b.kernel.env.wind = .{ .z = -1, .strength = 1 };
+    // The prey is on the +z side, so its smell blows to the hunter.
+    try expect(stalking.smells(&s.b, d, p, d.x, d.z + 110, 110));
+    try expect(!stalking.smells(&s.b, d, p, d.x, d.z - 110, 110));
+    try expect(!stalking.smells(&s.b, d, p, d.x, d.z + 130, 130));
+    p.wild.kind = .allosaurus;
+    try expect(!stalking.smells(&s.b, d, p, d.x, d.z + 110, 110));
+    p.wild.kind = .tyrannosaurus;
+    s.b.kernel.env.wind = .{};
+
+    try s.hold(false, 10);
+    try expect(d.has(sp.STALKING));
+    const a = s.b.kernel.stockRow(s.prey);
+    // Wounded and running far ahead, it is followed at a walk.
+    a.health = 0.5;
+    for (0..30) |_| {
+        a.state = an.ST.ST_FLEE;
+        _ = try run(&s.b, 1);
+        try expect(d.state == an.DS.DS_HUNT and d.has(sp.STALKING) and d.go != an.GO.GO_RUN);
+    }
+    // Unhurt, it is let go.
+    a.health = 1;
+    for (0..15) |_| {
+        a.state = an.ST.ST_FLEE;
+        _ = try run(&s.b, 1);
+    }
+    try expect(!d.has(sp.STALKING) and d.hunt_rest > 0);
+}
+
+test "a pack of Deinonychus spreads round its prey and goes in together" {
+    defer park.world.shutdown();
+    var s = try Stage.with(.deinonychus, 17);
+    defer s.b.deinit();
+    var second = s.b.kernel.dinoRow(s.hunter).*;
+    second.number = 15;
+    second.x += 2;
+    second.z -= 6;
+    const mate = try s.b.add(second, s.b.plans[s.hunter]);
+    const one = s.b.kernel.dinoRow(s.hunter);
+    const two = s.b.kernel.dinoRow(mate);
+    var together = false;
+    for (0..900) |_| {
+        try s.hold(false, 1);
+        if (one.has(sp.STALKING) and two.has(sp.STALKING)) continue;
+        if (one.state != an.DS.DS_HUNT) continue;
+        // Both start running in the same instant, from different sides.
+        together = !one.has(sp.STALKING) and !two.has(sp.STALKING) and two.state == an.DS.DS_HUNT;
+        break;
+    }
+    try expect(together);
+    const apart = @abs(map.wrapPi(sideOf(&s, s.hunter) - sideOf(&s, mate)));
+    try expect(apart > 0.7);
+}
+
+test "a Quetzalcoatlus strolls past prey that watches it, where others freeze" {
+    defer park.world.shutdown();
+    var s = try Stage.with(.quetzalcoatlus, 13);
+    defer s.b.deinit();
+    const d = s.b.kernel.dinoRow(s.hunter);
+    try s.hold(false, 10);
+    try expect(d.has(sp.STALKING));
+    const x = d.x;
+    const z = d.z;
+    const was = s.gap();
+    try s.hold(true, 60);
+    try expect(d.has(sp.STALKING));
+    try expect(an.hyp(d.x - x, d.z - z) > 3);
+    try expect(s.gap() > was - 5);
+}
+
+test "a Spinosaurus leaves prey far from water alone until it is starving" {
+    defer park.world.shutdown();
+    var s = try Stage.with(.spinosaurus, 10);
+    defer s.b.deinit();
+    const d = s.b.kernel.dinoRow(s.hunter);
+    const way = stalking.of(.spinosaurus);
+    const region = an.Ground.now().regionOf(d.x, d.z);
+    const prey = hunting.lookup(&s.b, s.prey, true, region).?;
+    d.hunger = 0.6;
+    try expect(!stalking.fromHere(d, way, prey, 20));
+    try expect(stalking.fromHere(d, stalking.of(.tyrannosaurus), prey, 20));
+    d.hunger = 0.8;
+    try expect(stalking.fromHere(d, way, prey, 20));
 }

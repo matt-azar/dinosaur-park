@@ -1,42 +1,166 @@
-//! How a stalking species closes on its prey: from downwind, behind hills
-//! and trees, frozen while the prey looks its way. The rush, the chase and
-//! the kill stay in hunting.zig. Species opt in with `Profile.stalks`.
+//! How each hunter closes on its prey: from downwind, behind hills and
+//! trees, frozen while the prey looks its way, or by its species' own
+//! variation on that (`Style`). The rush, the chase and the kill stay in
+//! hunting.zig.
 const std = @import("std");
 const park = @import("park");
-const Routine = @import("behavior.zig").Routine;
+const behavior = @import("behavior.zig");
+const Routine = behavior.Routine;
 const hunting = @import("hunting.zig");
 const SpeciesId = @import("ecology.zig").SpeciesId;
 const Batch = @import("dinos.zig").DinoBatch;
+const Plan = @import("dinos.zig").Plan;
 const herd = @import("herd.zig");
 const water = @import("../wildlife/wild_water.zig");
+const land = @import("../../world/land.zig");
 const an = park.animals;
 const sp = park.spatial;
 const senses = park.senses;
+const rest = @import("rest.zig");
 
-/// Seconds a hunter creeps before it rushes from wherever it is.
-pub fn patience(kind: SpeciesId) f64 {
-    return if (kind.profile().stalks) 100 else 45;
+/// How one species gets close to its prey. Every hunter runs the same
+/// stalk with figures of its own. The defaults are a hunter with no way of
+/// its own: it walks up and runs in when it is seen.
+pub const Style = struct {
+    /// It picks its way from post to post, and lets prey go that spots it
+    /// from too far off.
+    posts: bool = true,
+    /// Seconds it stalks before it rushes from wherever it is.
+    patience_s: f64 = 45,
+    /// It runs in from this near, and its own reach.
+    rush_m: f64 = 10,
+    /// Inside this distance it goes straight for the prey.
+    straight_m: f64 = 19,
+    /// Watched from nearer than this it charges.
+    charge_m: f64 = 20,
+    /// Watched from nearer than this it freezes, or drifts aside.
+    freeze_m: f64 = 45,
+    /// Spotted farther off than this it lets the prey go.
+    lost_m: f64 = 30,
+    /// The share of an ordinary creeping hunter that shows.
+    seen: f64 = 1,
+    /// How low it carries itself (0 upright, 1 right down).
+    low: f64 = 0.35,
+    /// What trees are worth on the way, less than 0 to keep out of them.
+    cover: f64 = 0.4,
+    /// What being near water is worth on the way.
+    shore: f64 = 0,
+    /// It never freezes. Watched, it strolls past instead of coming on.
+    strolls: bool = false,
+    /// It smells prey and carrion upwind from this far, and trails prey it
+    /// has wounded.
+    nose_m: f64 = 0,
+    /// Each of a pack comes from a side of its own and waits for the rest.
+    pack: bool = false,
+};
+
+pub fn of(kind: SpeciesId) Style {
+    return switch (kind) {
+        // An ambusher: low, slow and patient, among trees.
+        .allosaurus => .{ .patience_s = 100, .seen = 0.8, .low = 1 },
+        // Too big to hide for long. It finds prey by its nose, comes from
+        // downwind behind trees and covers the last stretch at a sprint.
+        .tyrannosaurus => .{ .patience_s = 120, .rush_m = 18, .straight_m = 24, .charge_m = 30, .freeze_m = 60, .lost_m = 34, .low = 0.5, .cover = 0.9, .nose_m = 140 },
+        // Small and quick. The pack spreads round the prey first.
+        .deinonychus => .{ .patience_s = 80, .rush_m = 9, .straight_m = 10, .charge_m = 15, .freeze_m = 30, .lost_m = 40, .seen = 0.6, .low = 0.8, .pack = true },
+        // Along the water's edge, with little to hide it on land.
+        .spinosaurus => .{ .patience_s = 90, .rush_m = 14, .charge_m = 26, .lost_m = 30, .seen = 0.9, .low = 0.6, .cover = 0.2, .shore = 0.9 },
+        // Walks the open upright like a stork, and picks up what is small.
+        .quetzalcoatlus => .{ .patience_s = 70, .rush_m = 9, .straight_m = 14, .charge_m = 14, .freeze_m = 32, .lost_m = 26, .seen = 0.65, .low = 0, .cover = -0.6, .strolls = true },
+        else => .{ .posts = false },
+    };
 }
 
-/// A stalker spotted farther off than this lets the prey go.
-pub const lost_m = 30.0;
-/// Seconds before it looks for prey again.
+/// Seconds before a hunter that let its prey go looks for prey again.
 pub const regroup_s = 15.0;
+/// Wounded below this, prey is trailed by its blood.
+const bleeding = 0.75;
+
+/// It follows this prey at a walk instead of running after it: wounded,
+/// and too far ahead to catch now.
+pub fn trails(prey: hunting.Target, d: *const an.Dino, p: *const Plan) bool {
+    const way = of(p.wild.kind);
+    return way.nose_m > 0 and prey.health < bleeding and prey.distance(d) > way.lost_m;
+}
+
+/// Back to following it, after a chase that did not catch it.
+pub fn trail(d: *an.Dino, p: *Plan) void {
+    d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.STALKING);
+    p.timer = 0;
+}
+
+/// Meters from which a shore hunter takes prey on, and cells from the
+/// water that prey can be.
+const shore_reach_m = 45.0;
+const shore_cells = 12;
+
+/// Whether this prey is where a hunter of its kind hunts. A shore hunter
+/// leaves animals far from the water alone until it is starving.
+pub fn fromHere(d: *const an.Dino, way: Style, prey: hunting.Target, gap: f64) bool {
+    if (way.shore == 0 or d.hunger >= 0.75) return true;
+    if (gap > shore_reach_m) return false;
+    const m = an.Ground.now().m;
+    const at = m.cellOf(prey.x, prey.z);
+    return land.waterWithin(m, at.x, at.z, shore_cells, true) < shore_cells;
+}
+
+/// A shore hunter with nothing in reach stands at a drinking place that
+/// others use, still enough that they do not take fright, and lets them
+/// come. True when it does.
+pub fn keepWatch(self: *Routine) !bool {
+    const d = self.d;
+    const b = self.turn.batch;
+    if (of(self.plan.wild.kind).shore == 0 or !b.kernel.env.reserve or d.growth < 0.5 or d.hunger >= 0.75 or
+        d.hunt_rest > 0 or behavior.state(d) != .idle or self.rng.float() < 0.4) return false;
+    const m = self.g.m;
+    const here = m.cellOf(d.x, d.z);
+    if (self.g.byWater(@intCast(here.x), @intCast(here.z), true) and company(self, d.x, d.z) > 0) {
+        behavior.pause(self.plan, d, .watch, self.rng.range(12, 25));
+        return true;
+    }
+    const info = m.regionInfo(self.region) orelse return false;
+    if (info.fresh.len == 0) return false;
+    var best: ?i32 = null;
+    var top: f64 = 0;
+    for (0..12) |_| {
+        const cell = info.fresh[@intCast(self.rng.below(info.fresh.len))];
+        const c = self.center(cell);
+        const far = an.hyp(c.x - d.x, c.z - d.z);
+        if (far > 120 or self.refuses(cell)) continue;
+        const score = company(self, c.x, c.z) - far / 40;
+        if (score <= top) continue;
+        top = score;
+        best = cell;
+    }
+    return try self.routeTo(best orelse return false, .patrol);
+}
+
+/// How many plant eaters are near a place.
+fn company(self: *const Routine, x: f64, z: f64) f64 {
+    var count: f64 = 0;
+    var near = self.turn.batch.kernel.index.near(x, z, shore_reach_m);
+    while (near.next()) |e| {
+        if (e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or (e.kind() == sp.DINO and e.flags & sp.CARNIVORE != 0)) continue;
+        if (an.hyp(e.x - x, e.z - z) < shore_reach_m) count += 1;
+    }
+    return count;
+}
 
 /// This stalk is over too far from the prey for a rush to be worth it.
 pub fn hopeless(self: *const Routine, prey: hunting.Target, dt: f64) bool {
-    const kind = self.plan.wild.kind;
-    if (!self.d.has(sp.STALKING) or !kind.profile().stalks) return false;
-    return (prey.fleeing or self.plan.timer + dt >= patience(kind)) and prey.distance(self.d) > lost_m;
+    const way = of(self.plan.wild.kind);
+    if (!self.d.has(sp.STALKING) or !way.posts or prey.distance(self.d) <= way.lost_m) return false;
+    return self.plan.timer + dt >= way.patience_s or (prey.fleeing and !trails(prey, self.d, self.plan));
 }
 
-/// Inside this distance it goes straight in.
-const straight_m = 19.0;
-/// Watched from nearer than this it charges instead of freezing.
-const charge_m = 20.0;
-/// How much of an ordinary creeping hunter a low, slow stalker shows.
-const low_seen = 0.8;
-/// A stalker that freezes shows at this share of its creeping distance.
+/// Whether the wind brings the smell of an animal at (x, z) to a hunter
+/// `gap` m away.
+pub fn smells(b: *const Batch, d: *const an.Dino, p: *const Plan, x: f64, z: f64, gap: f64) bool {
+    const nose = of(p.wild.kind).nose_m;
+    return nose > gap and senses.scentRange(b.kernel.env.wind, d.x - x, d.z - z, @max(0.1, gap), nose) >= gap;
+}
+
+/// A stalker that stands still shows at this share of its creeping distance.
 const still_seen = 0.6;
 
 /// The share of the sight radius at which a hunter's bearing shows: all of
@@ -44,16 +168,13 @@ const still_seen = 0.6;
 pub fn shows(b: *const Batch, i: usize) f64 {
     const d = b.kernel.dinoRow(i);
     if (!d.has(sp.STALKING)) return 1;
-    var seen: f64 = b.kernel.tune.Dinosaur_STALK_SEEN;
-    if (b.plans[i].wild.kind.profile().stalks) seen *= low_seen;
+    var seen: f64 = b.kernel.tune.Dinosaur_STALK_SEEN * of(b.plans[i].wild.kind).seen;
     if (d.speed < 0.05) seen *= still_seen;
     const m = an.Ground.now().m;
     const c = m.cellOf(d.x, d.z);
     if (m.treeFraction(c.x, c.z, 1) > 0.3) seen *= 0.75;
     return seen;
 }
-/// It freezes when watched from nearer than this.
-const freeze_m = 45.0;
 
 const Prey = struct { heading: f64, eye: f64, watching: bool };
 
@@ -66,16 +187,17 @@ fn seenBy(self: *const Routine, x: f64, z: f64, eye: Prey) bool {
 
 /// The prey or one of its herd is looking this way.
 fn watched(self: *const Routine, prey: hunting.Target, eye: Prey) bool {
-    if (prey.distance(self.d) < freeze_m and seenBy(self, prey.x, prey.z, eye)) return true;
+    const far = of(self.plan.wild.kind).freeze_m;
+    if (prey.distance(self.d) < far and seenBy(self, prey.x, prey.z, eye)) return true;
     if (prey.kind != .quarry) return false;
     const b = self.turn.batch;
     const species = b.plans[prey.row].wild.species;
-    var near = b.kernel.index.near(self.d.x, self.d.z, freeze_m);
+    var near = b.kernel.index.near(self.d.x, self.d.z, far);
     while (near.next()) |entry| {
         if (entry.kind() != sp.DINO or entry.row() == prey.row or entry.flags & (sp.DEAD | sp.CARRIED | sp.CARNIVORE) != 0) continue;
         if (b.plans[entry.row()].wild.species != species) continue;
         const q = b.kernel.dinoRow(entry.row());
-        if (q.state != an.DS.DS_WATCH or an.hyp(q.x - self.d.x, q.z - self.d.z) >= freeze_m) continue;
+        if (q.state != an.DS.DS_WATCH or an.hyp(q.x - self.d.x, q.z - self.d.z) >= far) continue;
         if (seenBy(self, q.x, q.z, .{ .heading = herd.eyes(b, entry.row()), .eye = q.y + water.head(&b.plans[entry.row()], q), .watching = true })) return true;
     }
     return false;
@@ -95,35 +217,141 @@ fn look(self: *const Routine, prey: hunting.Target) Prey {
 pub fn approach(self: *Routine, prey: hunting.Target, thinking: bool) !bool {
     const d = self.d;
     const p = self.plan;
-    if (!p.wild.kind.profile().stalks) return false;
+    const way = of(p.wild.kind);
+    if (!way.posts) return false;
     const gap = prey.distance(d);
+    // On the trail of wounded prey, it comes on once the prey settles.
+    if (prey.fleeing) {
+        if (gap > way.freeze_m) return false;
+        return stand(p);
+    }
     const eye = look(self, prey);
-    if (watched(self, prey, eye)) {
+    const found = watched(self, prey, eye);
+    if (found) {
         // Found out this near, it goes at once.
-        if (gap < charge_m) {
+        if (gap < way.charge_m) {
             prey.spring(self.turn.batch, d, p);
             return false;
         }
-        p.route.clear();
-        p.goal = -1;
-        return true;
+        if (!way.strolls) return stand(p);
     }
-    if (gap < straight_m) return false;
+    var round: f64 = 0;
+    var aside: Aside = if (found) .past else .no;
+    if (way.pack) if (mates(self, prey)) |pack| {
+        round = pack.turn;
+        if (gap < pack_m) {
+            if (pack.placed) {
+                prey.spring(self.turn.batch, d, p);
+                return false;
+            }
+            if (@abs(round) < pack_slack) return stand(p);
+            aside = .round;
+        }
+    };
+    if (gap < way.straight_m and aside == .no) return false;
     if (!p.route.empty()) {
         if (!thinking) return true;
-        // Keep to a chosen post while it still leads closer.
+        // Keep to a chosen post while it still leads closer, or round.
         if (p.goal >= 0) {
             const at = self.center(p.goal);
             const left = an.hyp(at.x - prey.x, at.z - prey.z);
-            if (p.goal != prey.cell and left > 8 and left < gap) return true;
+            if (p.goal != prey.cell and left > 8 and (if (aside == .no) left < gap else left > gap - aside_m)) return true;
         }
     }
     if (self.turn.searches == 0) return true;
-    const goal = post(self, prey, eye, gap) orelse return false;
+    const goal = post(self, prey, eye, gap, round, aside) orelse return aside != .no and stand(p);
     const elapsed = p.timer;
     if (!try self.routeTo(goal, .hunt)) return false;
     p.timer = elapsed;
     return true;
+}
+
+/// It keeps its distance: past prey that watches it, or round to its own
+/// side of the prey.
+const Aside = enum { no, past, round };
+/// Meters nearer that a post on the way past can be.
+const aside_m = 1.5;
+
+fn stand(p: *Plan) bool {
+    p.route.clear();
+    p.goal = -1;
+    return true;
+}
+
+/// A pack holds this near its prey until the rest are in place.
+const pack_m = 21.0;
+/// Radians between neighbors as a pack spreads round its prey.
+const pack_spread = 1.2;
+/// This near its own place is near enough.
+const pack_slack = 0.35;
+/// It waits this long at most.
+const pack_wait_s = 60.0;
+
+const Pack = struct {
+    /// Everyone still on the way is close enough, or has taken too long.
+    placed: bool,
+    /// How far round this one goes from the side it is on.
+    turn: f64,
+};
+
+/// Fed this well, a pack mate does not come along.
+const pack_appetite = 0.05;
+
+/// One of a pack has picked its prey. Its band comes along.
+pub fn muster(self: *Routine, prey: hunting.Target) !void {
+    const w = &self.plan.wild;
+    if (!of(w.kind).pack) return;
+    const b = self.turn.batch;
+    const k = b.kernel;
+    var near = k.index.near(self.d.x, self.d.z, 60);
+    while (near.next()) |e| {
+        if (self.turn.searches == 0) return;
+        const i = e.row();
+        if (e.kind() != sp.DINO or i == self.id or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE | sp.ASLEEP) != 0) continue;
+        const other = &b.plans[i];
+        const d = k.dinoRow(i);
+        if (other.wild.species != w.species or other.wild.band != w.band or d.growth < 0.5 or d.hunger < pack_appetite or
+            d.thirst > 0.75 or d.health < 0.5 or k.dino_region.items[i] != self.region or
+            @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0 or rest.isWinded(d)) continue;
+        switch (behavior.state(d)) {
+            .idle, .wander, .patrol, .watch, .investigate, .follow, .to_rest => {},
+            else => continue,
+        }
+        var mate = Routine.init(self.turn, i, self.region, park.world.get().tick);
+        if (!try mate.routeTo(prey.cell, .hunt)) continue;
+        prey.choose(d, other);
+        d.lease = 0;
+        d.hunt_rest = 0;
+        self.turn.stats.hunts += 1;
+    }
+}
+
+/// The others stalking the same prey, if any.
+fn mates(self: *const Routine, prey: hunting.Target) ?Pack {
+    const d = self.d;
+    const b = self.turn.batch;
+    var pack = Pack{ .placed = true, .turn = 0 };
+    var count: usize = 0;
+    var near = b.kernel.index.near(prey.x, prey.z, 60);
+    while (near.next()) |e| {
+        if (e.kind() != sp.DINO or e.row() == self.id or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+        const other = b.kernel.dinoRow(e.row());
+        if (other.state != an.DS.DS_HUNT or !other.has(sp.STALKING) or other.target != d.target or other.skip != d.skip or
+            b.plans[e.row()].wild.species != self.plan.wild.species) continue;
+        const gap = prey.distance(other);
+        if (gap > 60) continue;
+        count += 1;
+        if (gap > pack_m + 3) pack.placed = false;
+        // Away from each neighbor on the ring, less from one farther round.
+        const off = park.map.wrapPi(std.math.atan2(d.x - prey.x, d.z - prey.z) - std.math.atan2(other.x - prey.x, other.z - prey.z));
+        const side: f64 = if (@abs(off) > 0.05) std.math.sign(off) else if (d.number > other.number) 1 else -1;
+        pack.turn += side * @max(0, pack_spread - @abs(off));
+    }
+    if (count == 0) return null;
+    if (@abs(pack.turn) >= pack_slack) pack.placed = false;
+    if (self.plan.timer > pack_wait_s) pack.placed = true;
+    pack.turn = std.math.clamp(pack.turn, -1.4, 1.4);
+    return pack;
 }
 
 /// Another member of the herd can stand closer than the one it picked, and
@@ -132,28 +360,34 @@ pub fn approach(self: *Routine, prey: hunting.Target, thinking: bool) !bool {
 pub fn nearer(self: *Routine, prey: hunting.Target) hunting.Target {
     const d = self.d;
     const p = self.plan;
-    if (!d.has(sp.STALKING) or !p.wild.kind.profile().stalks) return prey;
+    if (!d.has(sp.STALKING) or !of(p.wild.kind).posts) return prey;
     const other = hunting.nearest(self.turn.batch, d, p, self.region) orelse return prey;
     if (!other.living() or other.fleeing or (other.kind == prey.kind and other.row == prey.row) or
-        other.distance(d) > prey.distance(d) - 4) return prey;
+        other.distance(d) > prey.distance(d) - 4 or prey.health < bleeding) return prey;
     other.choose(d, p);
     if (!d.has(sp.STALKING)) other.spring(self.turn.batch, d, p);
     return other;
 }
 
+/// Cells from the water that count as the shore.
+const bank_cells = 8;
+
 /// The best place to creep to next, closer to the prey than now: near on
-/// foot, out of its scent and sight, and among trees.
-fn post(self: *Routine, prey: hunting.Target, eye: Prey, gap: f64) ?i32 {
+/// foot, out of its scent and sight, and on the ground its kind hunts from.
+/// `round` radians from the side it is on.
+fn post(self: *Routine, prey: hunting.Target, eye: Prey, gap: f64, round: f64, aside: Aside) ?i32 {
     const d = self.d;
     const m = self.g.m;
     const wind = self.turn.batch.kernel.env.wind;
-    const bearing = std.math.atan2(d.x - prey.x, d.z - prey.z);
+    const way = of(self.plan.wild.kind);
+    const bearing = std.math.atan2(d.x - prey.x, d.z - prey.z) + round;
     const nose = 40.0;
     var best: ?i32 = null;
     var low = std.math.inf(f64);
-    for ([_]f64{ 0.75, 0.5 }) |share| {
+    for (@as([2]f64, if (aside != .no) .{ 1, 1.1 } else .{ 0.75, 0.5 })) |share| {
         const ring = @max(14, gap * share);
         for ([_]f64{ 0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1 }) |turn| {
+            if (aside == .past and @abs(turn) < 0.3) continue;
             const x = prey.x + ring * @sin(bearing + turn);
             const z = prey.z + ring * @cos(bearing + turn);
             const at = m.cellOf(x, z);
@@ -168,7 +402,9 @@ fn post(self: *Routine, prey: hunting.Target, eye: Prey, gap: f64) ?i32 {
             var cost = (an.hyp(c.x - d.x, c.z - d.z) + left) / gap;
             cost += 1.5 * @min(1, senses.scentRange(wind, dx, dz, left, nose) / left);
             cost += m.sight(senses.point(prey.x, eye.eye, prey.z), senses.point(c.x, y, c.z)) * senses.facing(eye.heading, -dx, -dz);
-            cost -= 0.4 * @min(1, m.treeFraction(at.x, at.z, 1) * 3);
+            cost -= way.cover * @min(1, m.treeFraction(at.x, at.z, 1) * 3);
+            if (way.shore != 0) cost += way.shore * land.waterWithin(m, at.x, at.z, bank_cells, true) / bank_cells;
+            if (round != 0) cost += 0.6 * @abs(turn);
             if (cost < low) {
                 low = cost;
                 best = cell;
