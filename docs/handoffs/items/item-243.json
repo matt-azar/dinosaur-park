@@ -30,7 +30,7 @@
     "src/game/wildlife/wildlife.zig",
     "src/game/wildlife/lurker.zig",
     "src/presentation/wild_pose.zig",
-    "docs/game-guide.md",
+    "docs/game-guide.md"
   ],
   "risk": "simulation"
 }
