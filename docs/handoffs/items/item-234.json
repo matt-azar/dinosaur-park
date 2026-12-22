@@ -1,0 +1,15 @@
+{
+  "title": "Animals start near water and swimmers stay by it",
+  "goal": "No animal of a reserve starts or sets off farther from a drink than it can walk",
+  "accept": "On Huge reserves no Deinosuchus or Spinosaurus dies of thirst in nine days, every animal starts within a short walk of fresh water, balance measured before and after",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/water-starts.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-niche",
+  "paths": [
+    "docs/handoffs/water-starts.md"
+  ],
+  "risk": "simulation"
+}
