@@ -3,24 +3,18 @@
   "goal": "Run the headless suite's independent parts side by side, pick checks from changed files, and share one reserve balance command with stored before results",
   "accept": "The suite checks everything it did, faster. One command runs the checks for changed files. Balance runs compare paired seeds and print the chance spread",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/fast-checks.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-tests",
-  "paths": [
-    "tests/run_all.sh",
-    "tests/engine.sh",
-    "tests/changed.py",
-    "tools/balance/",
-    ".claude/skills/park-verify/",
-    "docs/testing-flags.md",
-    "build.zig",
-    "tests/unit.py",
-    "tests/research.sh",
-    "AGENTS.md",
-    "docs/balance-runs.md",
-    "tests/godot_host.sh"
-  ],
-  "risk": "architecture"
+  "risk": "architecture",
+  "review": {
+    "by": "independent Claude subagent, read-only",
+    "summary": "Reviewed 5239802c and rechecked 147f4966. Defects resolved, no suite check lost. The small leftovers it named were fixed after that and tested by the author.",
+    "revision": "07a4417a22b52a6233b1b57ab82d375c820f9f9d"
+  },
+  "checkpoint": {
+    "revision": "07a4417a22b52a6233b1b57ab82d375c820f9f9d",
+    "checks": "tests/run_all.sh -q ENGINE PASS, godot_host.sh --g2a-only PASS, balance A/A and item-232 comparison"
+  },
+  "completed_by": "Claude@cloud-tests"
 }
