@@ -461,7 +461,8 @@ pub const Herd = struct {
         if (sim and flags & RF.RF_UNEASY != 0) {
             const x = rec[@backingInt(an.Rec.R_HUNTER_X)];
             const z = rec[@backingInt(an.Rec.R_HUNTER_Z)];
-            if ((flags & RF.RF_CALM != 0 and try daily.giveWay(self, id, a, x, z)) or daily.uneasy(self.batch, id, a, x, z)) return;
+            // With nowhere to go from a calm one, it gets on with its day.
+            if (if (flags & RF.RF_CALM != 0) try daily.giveWay(self, id, a, x, z) else daily.uneasy(self.batch, id, a, x, z)) return;
         }
         if (sim and a.state == ST.ST_BUTT) return;
         if (sim and try routines.follow(self, id, a)) return;

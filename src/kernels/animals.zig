@@ -1461,7 +1461,7 @@ pub const Animals = struct {
                     const rush = charging(d);
                     const seen = self.dino_shows.items[e.row()] * (if (self.env.dark) t.Dinosaur_NIGHT_SIGHT else 1.0);
                     const calm = calm_m * @as(f64, if (self.env.reserve) 1 else pen_share);
-                    if (rush or d2 < calm * calm) self.hunt.push(.{ .row = @intCast(e.row()), .d2 = d2, .seen = if (rush) 1 else seen, .x = d.x, .z = d.z, .after = rush or (self.env.reserve and d2 < calm_bolt_m * calm_bolt_m), .calm = true });
+                    if (rush or d2 < calm * calm) self.hunt.push(.{ .row = @intCast(e.row()), .d2 = d2, .seen = if (rush) self.dino_shows.items[e.row()] else seen, .x = d.x, .z = d.z, .after = rush or (self.env.reserve and d2 < calm_bolt_m * calm_bolt_m), .calm = true });
                 }
                 if (df & (sp.ASLEEP | sp.IN_WATER) == 0 and d2 <= 26.0 * 26.0) rf |= RF.RF_DINO_NEAR;
                 // A grown plant-eater in sight is company (it sees a hunter

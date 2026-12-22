@@ -169,7 +169,8 @@ fn passes(a: *const an.Stock, x: f64, z: f64) f64 {
 pub fn giveWay(herd: *Herd, i: usize, a: *an.Stock, x: f64, z: f64) !bool {
     const reserve = herd.batch.kernel.env.reserve;
     const gap = an.hyp(a.x - x, a.z - z);
-    if (!heeds(a) or gap >= an.calm_m * @as(f64, if (reserve) 1 else an.pen_share)) return false;
+    // One that drinks finishes first, or it would be back for each sip.
+    if (!heeds(a) or a.state == ST.ST_DRINK or gap >= an.calm_m * @as(f64, if (reserve) 1 else an.pen_share)) return false;
     // Already on its way to somewhere clear of it.
     if (a.has(SF.SF_GOAL) and an.hyp(a.goal_x - x, a.goal_z - z) > gap + 2 and passes(a, x, z) > gap - 1) return true;
     const away = std.math.atan2(a.x - x, a.z - z);

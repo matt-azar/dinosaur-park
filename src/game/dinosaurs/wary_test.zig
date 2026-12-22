@@ -147,6 +147,73 @@ test "wary: a Spinosaurus waiting at the water is not given away" {
     try equal(.wander, try w.meet(16, .idle));
 }
 
+test "wary: a herbivore on its way to grass takes what it takes at a meal" {
+    var w = try Field.init("edmontosaurus", "tyrannosaurus");
+    defer w.p.deinit();
+    const b = w.batch();
+    _ = try w.meet(45, .idle);
+    var turn = ai.Turn{ .batch = b };
+    var r = ai.Routine.init(&turn, w.prey, b.kernel.dino_region.items[w.prey], park.world.get().tick);
+    try expect(try r.routeTo(41 * 128 + 42, .to_food));
+    b.kernel.dinoRow(w.foe).z = r.d.z + 24;
+    try equal(.to_food, try w.look());
+    // The same gap is too near for one with nothing to do.
+    try equal(.wander, try w.meet(24, .idle));
+}
+
+test "wary: a way out never leads up to a second carnivore" {
+    var w = try Field.init("edmontosaurus", "tyrannosaurus");
+    defer w.p.deinit();
+    const other = (try w.p.founder("tyrannosaurus", 40, 20, true)).index;
+    try w.p.census();
+    const b = w.batch();
+    b.kernel.env.wind = .{};
+    b.kernel.env.dark = false;
+    const d = b.kernel.dinoRow(w.prey);
+    const o = b.kernel.dinoRow(other);
+    ai.pause(&b.plans[other], o, .idle, 60);
+    var left: usize = 0;
+    for (0..20) |_| {
+        o.x = d.x;
+        o.z = d.z - 13;
+        if (try w.meet(12, .idle) != .wander) continue;
+        left += 1;
+        const m = &park.world.get().map;
+        const cell = b.plans[w.prey].goal;
+        const at = m.cellCenter(@rem(cell, m.n), @divTrunc(cell, m.n));
+        try expect(an.hyp(at.x - o.x, at.z - o.z) >= 13);
+        try expect(w.goal() > 12);
+    }
+    try expect(left > 0);
+}
+
+test "wary: a mother stays at her clutch as a carnivore comes near" {
+    var w = try Field.init("edmontosaurus", "tyrannosaurus");
+    defer w.p.deinit();
+    w.prey = (try w.p.founder("edmontosaurus", 44, 40, false)).index;
+    try w.p.census();
+    const b = w.batch();
+    b.kernel.env.wind = .{};
+    b.kernel.env.dark = false;
+    const d = b.kernel.dinoRow(w.prey);
+    const m = &park.world.get().map;
+    const c = m.cellOf(d.x, d.z);
+    try equal(.flee, try w.meet(7, .idle));
+    try b.ecology.nests.append(park.storage.host.allocator, .{
+        .id = b.ecology.next_nest,
+        .cell = @intCast(m.index(c.x, c.z - 9)),
+        .species = b.plans[w.prey].wild.species,
+        .count = 2,
+        .days = 0,
+        .band = 1,
+        .mother = @intFromFloat(d.number),
+        .sire = 0,
+        .genes = @splat(.{}),
+    });
+    const now = try w.meet(7, .idle);
+    try expect(now != .flee and now != .wander);
+}
+
 test "wary: animals sharing an exhibit with a fed carnivore keep off without panic, and still drink" {
     var w = try Field.init("edmontosaurus", "tyrannosaurus");
     defer w.p.deinit();
@@ -231,4 +298,38 @@ test "wary: a goat walks off from a carnivore that comes near and runs from one 
         try equal(charged, fled);
         try expect(an.hyp(a.x - f.x, a.z - f.z) > 13);
     }
+}
+
+test "wary: a cornered goat grazes on, and one at the water drinks its fill" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const k = b.kernel;
+    _ = try birth.grown(b, sp.GOAT, 40, 40);
+    const a = k.stockRow(k.stock.used - 1);
+    const foe = (try p.founder("allosaurus", 40, 60, true)).index;
+    Scene.fence(39, 42);
+    try p.census();
+    k.env.wind = .{};
+    k.env.reserve = false;
+    const f = k.dinoRow(foe);
+    f.speed = 0;
+    const daily = @import("../wildlife/stock_day.zig");
+    var herd_of = @import("hunting.zig").Herd{ .batch = b };
+    a.state = an.ST.ST_DRINK;
+    try expect(!try daily.giveWay(&herd_of, k.stock.used - 1, a, a.x + 3, a.z));
+    a.state = an.ST.ST_GRAZE;
+    a.hunger = 0.5;
+    a.thirst = 0.1;
+    var watched: usize = 0;
+    for (0..10 * clock.HZ) |_| {
+        a.x, a.z = .{ 79, 79 };
+        f.x, f.z = .{ 82.5, 82.5 };
+        p.s.time.tick += 1;
+        park.world.get().tick = p.s.time.tick;
+        k.buildIndex();
+        try @import("hunting.zig").move(b, p.s.time.tick, clock.TICK);
+        if (a.state == an.ST.ST_WATCH) watched += 1;
+    }
+    try expect(watched * 2 < 10 * clock.HZ);
 }

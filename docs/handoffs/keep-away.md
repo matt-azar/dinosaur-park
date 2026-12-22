@@ -12,6 +12,8 @@ Overlap: item-142 claims `src/`. This item edits there under rule 13. Item-226 k
 
 ## Done
 
+Commit `e0006f7c`.
+
 `src/game/dinosaurs/wary.zig`, asked by `herd.alert` when nothing alarms the animal:
 
 - A herbivore lets a calm carnivore be far off, walks away once it comes within 30 m (armed species 20 m), and an unarmed one runs from 8 m. An exhibit halves the distances and there it only walks.
@@ -36,7 +38,9 @@ Overlap: item-142 claims `src/`. This item edits there under rule 13. Item-226 k
 | Carnivores, herbivores, livestock left | 849, 2719, 972 | 830, 2545, 889 |
 | Tyrannosaurus, Allosaurus stalks that end close | 77%, 52% | 83%, 51% |
 
-Births fell 14% (standard error about 4 points), mostly Edmontosaurus, Thescelosaurus and pigs, because herds spread more and lose more eggs. Populations still grow. Tick cost: 45,000 ticks of one reserve on one thread took 2.45 to 2.48 s before and 2.66 to 2.70 s after, about 8% more.
+Births fell 14% (standard error about 4 points), mostly Edmontosaurus, Thescelosaurus and pigs, because herds spread more and lose more eggs. Tick cost: 45,000 ticks of one reserve on one thread took 2.45 to 2.48 s before and 2.66 to 2.70 s after, about 8% more.
+
+Again on dev `4644f137`, which has item-228's grazing (before, after): within 5 m 4.0%, 1.2%. Within 10 m 9.6%, 4.1%. Stalk kills 809, 833. Starved 44, 31. Thirst 64, 42. Born 2517, 2217 (-12%). Carnivores 840, 809, herbivores 2831, 2597 (-8%), livestock 822, 763. The tick cost was not measured again there.
 
 ## Review
 
@@ -54,4 +58,6 @@ Not confirmed by Matt: all distances above, the lower birth rate, and that exhib
 
 ## Left
 
+- Births are lower than before. If Matt minds, keep herds closer together while they walk off.
+- Review of the fixes by someone who did not write them.
 - Livestock do not move their herd's grazing ground when a carnivore settles there, so they may come back and walk off again.
