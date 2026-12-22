@@ -1,0 +1,21 @@
+{
+  "title": "Longer meals and drinks, and carcasses that spoil",
+  "goal": "A drink or a meal takes long enough to be a risk, and a kill does not feed a hunter for days",
+  "accept": "Drinks and meals last several times longer for wild and played animals, carcasses spoil, and the effect of each on deaths is measured",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/meals-and-carcasses.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-meals",
+  "paths": [
+    "src/game/dinosaurs/needs.zig",
+    "src/game/dinosaurs/needs_test.zig",
+    "src/game/dinosaurs/animal_carrion.zig",
+    "src/game/dinosaurs/behavior.zig",
+    "src/game/wildlife/wild_plants.zig",
+    "src/game/wildlife/wild_water.zig",
+    "src/game/simulation/population.zig"
+  ],
+  "risk": "simulation"
+}
