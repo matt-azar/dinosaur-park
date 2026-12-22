@@ -14,6 +14,7 @@ const tired = @import("rest.zig");
 const damage = @import("dino_damage.zig");
 const outsized = @import("outsized.zig");
 const lurker = @import("../wildlife/lurker.zig");
+const flight = @import("../wildlife/wild_flight.zig");
 const niche = @import("../wildlife/niche.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const Routine = ai.Routine;
@@ -91,8 +92,9 @@ fn room(b: *const Batch, i: usize, fi: usize, busy: bool) f64 {
     const d = b.kernel.dinoRow(i);
     // The young of an armed kind stay with their guards.
     var reach: f64 = if (d.armed != 0) armed_space_m else space_m;
-    // A hunter that easily outruns this one lets it come nearer.
-    if (d.has(sp.CARNIVORE)) reach /= std.math.clamp(d.run / @max(0.1, b.kernel.dinoRow(fi).run), 1, 2);
+    // A hunter that easily outruns this one, or can take off, lets it come
+    // nearer.
+    if (d.has(sp.CARNIVORE)) reach /= if (flight.ready(b, i)) 2 else std.math.clamp(d.run / @max(0.1, b.kernel.dinoRow(fi).run), 1, 2);
     if (!b.kernel.env.reserve) reach *= pen_share;
     if (wanting(d)) return reach * need_share;
     const settled = switch (ai.state(b.kernel.dinoRow(fi))) {

@@ -130,6 +130,18 @@ test "outsized: a parched Deinonychus drinks beside a Tyrannosaurus, and one cre
     try equal(.flee, try w.look());
 }
 
+test "outsized: a Quetzalcoatlus takes off from a Tyrannosaurus after it, and the hunt ends" {
+    var w = try Pair.init("tyrannosaurus", "quetzalcoatlus");
+    defer w.p.deinit();
+    const b = w.batch();
+    try equal(.idle, try w.meet(18, .idle));
+    try equal(.wander, try w.meet(12, .idle));
+    try equal(.flee, try w.meet(18, .hunt));
+    try expect(b.plans[w.small].wild.airborne);
+    const row = b.kernel.dinoRow(w.big);
+    try expect(@import("hunting.zig").current(b, row, b.kernel.dino_region.items[w.big]) == null);
+}
+
 test "outsized: its own kind and one about its own size are neither food nor feared" {
     for ([_][2][]const u8{ .{ "tyrannosaurus", "tyrannosaurus" }, .{ "tyrannosaurus", "spinosaurus" } }) |kinds| {
         var w = try Pair.init(kinds[0], kinds[1]);

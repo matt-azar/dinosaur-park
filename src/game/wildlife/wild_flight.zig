@@ -21,6 +21,14 @@ fn flies(self: *Routine) bool {
     return defs.len != 0 and self.d.growth >= 0.5 and defs[self.plan.wild.species].flies;
 }
 
+/// Whether it could take off from danger now.
+pub fn ready(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    const p = &b.plans[i];
+    return b.ecology.species.len != 0 and d.growth >= 0.5 and b.ecology.species[p.wild.species].flies and tired.canLaunch(d, p) and
+        p.wild.foray < 0 and !p.wild.airborne and p.wild.air.rest <= 0;
+}
+
 fn canLeave(self: *Routine) bool {
     const p = self.plan;
     const m = self.g.m;
@@ -94,15 +102,24 @@ fn begin(self: *Routine, goal: i32, why: Stray) void {
     self.turn.batch.kernel.footwork.items[self.id] = .{};
 }
 
+/// The shortest way worth a takeoff when it flees.
+const flush_m = 12.0;
+
 pub fn route(self: *Routine, goal: i32) void {
     if (!flies(self) or !tired.canLaunch(self.d, self.plan) or self.plan.wild.foray >= 0 or self.plan.wild.airborne) return;
     switch (state(self.d)) {
-        .hunt, .flee, .fight, .defend => return,
+        .hunt, .fight, .defend => return,
         else => {},
     }
     const b = self.turn.batch;
     const to = self.center(goal);
-    if (an.hyp(to.x - self.d.x, to.z - self.d.z) < @as(f64, if (b.kernel.env.reserve) 36 else 50)) return;
+    const far = an.hyp(to.x - self.d.x, to.z - self.d.z);
+    // It takes wing from danger rather than run.
+    if (state(self.d) == .flee) {
+        if (far >= flush_m and self.plan.wild.air.rest <= 0) begin(self, goal, .none);
+        return;
+    }
+    if (far < @as(f64, if (b.kernel.env.reserve) 36 else 50)) return;
     if (b.ecology.storm and canLeave(self) and self.rng.float() < @as(f64, if (b.ecology.severe) 0.5 else 0.3)) {
         if (stray(self, .storm)) |destination| return begin(self, destination, .storm);
     }
@@ -480,7 +497,8 @@ pub fn falling(b: *Batch, i: usize, dt: f64) void {
     a.velocity = @splat(0);
     a.danger = @splat(0);
     p.wild.airborne = false;
-    p.wild.air = .{};
+    // Just brought down, it runs from danger instead of taking off again.
+    p.wild.air = .{ .rest = 20 };
     const home = p.wild.foray;
     if (home >= 0 and routine.region == m.regionAt(@rem(home, m.n), @divTrunc(home, m.n))) p.wild.foray = -1;
     p.think = 0;
