@@ -1,6 +1,6 @@
 # Faster checks and shared balance runs
 
-Status: open
+Status: done
 
 Matt, December 22, 2026: "Do all 5", points 1 and 3 of the coordinator's list. Item-238.
 
@@ -41,6 +41,8 @@ Matt, December 22, 2026: "Do all 5", points 1 and 3 of the coordinator's list. I
 ## Review
 
 An independent read-only subagent reviewed `5239802c`. Fixed: G2a in `tests/godot_host.sh` read the old single input diff table, test programs could be replaced by another clone's build halfway, an interrupted suite left its build running, leaks in skipped tests passed, `tests/changed.py` missed or failed on some files, and the balance store ignored how results are measured. It found no suite check lost and no failure reported as a pass otherwise.
+
+Its second look at `147f4966` found the defects resolved and a few small leftovers, fixed in the next commit and tested by the author (suite passed, an interrupted suite leaves nothing behind).
 
 ## Left
 
