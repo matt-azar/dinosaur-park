@@ -1,6 +1,6 @@
 # Herbivores move while they graze (item-228)
 
-Status: open
+Status: done
 
 Matt, 2026-12-22: "Herbivores shouldn't be able to eat in the same spot on the ground for extended periods of time. They should be forced to move around like actual herbivores."
 
@@ -19,7 +19,7 @@ It builds on the pasture that already is eaten down and grows back (`animals.Pas
 
 ## Measured
 
-Reserves of 256 cells, 90,000 ticks (12.5 game days), 48 seeds (100 to 147), ReleaseSafe in the cloud. Before is `8cafb154`, after is that plus this work.
+Reserves of 256 cells, 90,000 ticks (12.5 game days), 48 seeds (100 to 147), ReleaseSafe in the cloud. Before is `8cafb154`, after is that plus this work. Not repeated on top of item-226 and item-230, which landed meanwhile.
 
 | | Before | After |
 | --- | --- | --- |
