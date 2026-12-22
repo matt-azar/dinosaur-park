@@ -839,7 +839,7 @@ fn giant(mesh: *Mesh, frame: Frame, m: *const @import("../game/missions/moby.zig
     const base = Vec{ f(m.x), f(y), f(m.z) };
     if (models != null and try models.?.moby(m, base)) return;
     // Use the same procedural rig as the rest of the park when the model
-    // pack is unavailable. The authored head joint stands at 4.315 m.
+    // pack is unavailable.
     var d = std.mem.zeroes(park.animals.Dino);
     d.x, d.y, d.z = .{ m.x, y, m.z };
     d.px, d.py, d.pz = .{ d.x, d.y, d.z };
@@ -848,7 +848,7 @@ fn giant(mesh: *Mesh, frame: Frame, m: *const @import("../game/missions/moby.zig
     d.flags = @floatFromInt(sp.CARNIVORE | if (m.mode == .dying) sp.DEAD else 0);
     for (@import("content").rules.profiles) |profile| {
         if (!std.mem.eql(u8, profile.model, "tyrannosaur")) continue;
-        const growth = @import("../game/dinosaurs/dinos.zig").Growth{ .scale = 10.2 / 4.315084, .girth = 0.55 * profile.hip, .body = profile.body };
+        const growth = @import("../game/dinosaurs/dinos.zig").Growth{ .scale = 10.2 / profile.head, .girth = 0.55 * profile.hip, .body = profile.body };
         growth.resize(&d);
         try dinosaur(frame.animal(mesh, &d, base, 1), frame, &d, profile.body[3], true, 0);
         return;

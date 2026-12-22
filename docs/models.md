@@ -16,6 +16,12 @@ literal dictionaries so the wrapper can read them without NumPy installed.
 | quetzalcoatlus | Quetzalcoatlus.glb | pterosaur |
 | deinonychus | Deinonychus.glb | raptor |
 | allosaurus | Allosaurus.glb | theropod |
+| tyrannosaurus | T-rex.glb | tyrannosaur |
+| triceratops | Triceratops.glb | ceratopsian |
+| edmontosaurus | Edmontosaurus.glb | hadrosaur |
+| stegosaurus | Stegosaurus.glb | stegosaur |
+| brachiosaurus | Brachiosaurus.glb | sauropod |
+| spinosaurus | Spinosaurus.glb | spinosaur |
 
 From the project root with meshoptimizer configured and a dense
 `ankylosaurus.glb` in the stage, run the first command. Check the landmarks
@@ -71,8 +77,7 @@ done
 uv run --offline --with numpy --with scipy --with pillow python tools/rigging/inspect_bind.py thescelosaur assets/models/thescelosaur.glb "$out/foot.png" --joint foot_R
 ```
 
-The picture shows a fresh bind of the supplied rest mesh. For Tyrannosaurus
-use the installed mesh after hide smoothing. The inspector draws every
+The picture shows a fresh bind of the supplied rest mesh. The inspector draws every
 segment through the skin, even on the far side. Gold dots show low sample
 medians projected onto the ground. Each vertex blends four bone colors
 by weight. A single joint uses a blue to gold scale from zero to one.
@@ -96,34 +101,23 @@ timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" tools/godot.sh --save 
 
 Inspect walk, run, turning, idle and grazing poses. Watch near feet on a slope, crease lines at knees, skin movement at UV seams and silhouettes at the detail transition. Compare [fixed views](perf/standalone-visual.md) before and after. Follow the [animation review](handoffs/animation-overhaul.md) for open checks.
 
+## Eyes, backs and frills
+
+Item-223. A generated head often comes with a blank or smeared eye. [`eyes.py`](../tools/rigging/eyes.py) sets a dome with a painted iris, pupil and glint into the Tyrannosaurus, Triceratops and Brachiosaurus. `EYES` holds each place in GLB meters. `rig.py` calls it before the mouth step.
+
+Binding by distance lets a stepping leg drag the spine, the plates and the frill along. `settle` in `rig.py` takes the back from the legs (`BACK_FREE`) and gives a bony frill to the skull (`SKULL`). Both are set per model, so the other rigs stay as they are.
+
+## Body measurements
+
+`data/export.py` reads the hip and head heights of each GLB into `data/rules.zig`. The wading depth, the point guests look at and the scale of the giant tyrannosaur follow them. The nine `body` numbers in `data/source.json` are by hand: where the trunk, nose and tail end from the hip, in GLB meters. A save records them for each animal. When a new mesh changes them, move the old list to `former`, and `hatch.refit` gives animals from older saves the new body.
+
+## Livestock
+
+`tools/environment/livestock.py STAGE goat` (or `pig`) reduces the dense source to 6,000 triangles, paints a 1,024 px picture and writes the GLB and PNG into `assets/standalone/environment/`. It prints the three numbers the shader needs, which go into `livestock` in `src/presentation/models.zig`. The belly between the legs and a hanging tail carry no leg swing. The dense sources are in the project files under `art-sources/`. Then rebuild the detail levels below: goats and pigs have 2,400, 900 and 320 triangle levels.
+
 ## Painted hides
 
-Codex@dellpc, 2026-12-15, item-16. Edmontosaurus has an ochre and cream
-band over the hip, Allosaurus has swept bars with russet centers, and
-Brachiosaurus has staggered umber patches that narrow up the neck.
-These are color changes only. The creature shader, rig, mesh, normal
-and ORM maps and hit shapes stay the same.
-
-Rebuild from the unpainted installed textures and their matching meshes
-at the item-16 claim commit. Start from those sources each time so the pigment
-never accumulates. From the repository root in Bash, run
-
-```bash
-work=$(mktemp -d) || exit 1
-git archive 96e0d7a assets/models/{hadrosaur,theropod,sauropod,raptor,thescelosaur,spinosaur,tyrannosaur}{.glb,_albedo.png} | tar -x -C "$work"
-uv run --with numpy --with scipy --with pillow python tools/rigging/hides.py "$work/assets/models" "$work/result"
-for file in "$work"/result/*.png; do cmp "$file" "assets/models/${file##*/}" || exit 1; done
-```
-
-The Quetzalcoatlus (`pterosaur`) left this bake on 2026-12-20. Its one
-walking and flying model carries the madder crest in its own fal texture
-(see [one-pterosaur](handoffs/one-pterosaur.md)).
-
-For a new design, copy the changed result PNGs into `assets/models/` in
-place of the comparison and rebuild the pack. The bake uses `rig.raster` to find
-each texel's position on the rest mesh. The patterns use Z toward the
-nose and Y above the ground in meters, so the same stroke continues on
-both sides of a UV cut. Check the landmarks again if the mesh changes.
+`tools/rigging/hides.py` painted patterns on six of the first models. Only the Thescelosaurus still carries its bake. The other models now have their patterns in their own generated texture, so do not run the bake on them. The [earlier recipe](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/models.md) repeats it.
 
 ## Dinosaur detail levels
 

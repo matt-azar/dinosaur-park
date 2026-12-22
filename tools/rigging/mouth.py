@@ -31,16 +31,18 @@ from PIL import Image
 #           animals whose teeth would show), and how far inside the lip
 MOUTHS = {
     "tyrannosaur": dict(
-        hinge=(4.50, 4.30),
-        line=[(5.17, 4.22), (5.30, 4.15), (5.45, 4.07), (5.60, 4.04), (5.90, 3.98), (6.2, 3.95)],
+        hinge=(3.389, 3.327),
+        line=[(3.696, 3.367), (3.981, 3.286), (4.322, 3.122), (4.549, 3.122), (5.118, 3.143)],
     ),
     "spinosaur": dict(
-        hinge=(4.55, 3.97),
-        line=[(4.97, 3.975), (5.2, 4.02), (5.5, 4.05), (6.1, 4.11)],
+        hinge=(4.307, 4.729),
+        line=[(4.651, 4.729), (4.885, 4.698), (5.298, 4.541), (5.710, 4.384), (6.536, 4.384)],
     ),
     "sauropod": dict(
-        hinge=(9.30, 9.93),
-        line=[(9.66, 9.93), (9.80, 9.83), (9.90, 9.70), (10.1, 9.6)],
+        hinge=(8.488, 10.693),
+        line=[(8.664, 10.728), (8.805, 10.705), (8.981, 10.682), (9.069, 10.630), (9.157, 10.583), (9.333, 10.514), (9.509, 10.474), (9.633, 10.479), (10.038, 10.462)],
+        throat=(0.45, 1.0),
+        closed=True,
     ),
     "raptor": dict(
         hinge=(2.05, 3.09),
@@ -70,27 +72,21 @@ MOUTHS = {
         closed=True,
     ),
     "hadrosaur": dict(
-        hinge=(3.45, 2.47),
-        line=[
-            (3.70, 2.49), (3.80, 2.47), (3.90, 2.44), (4.00, 2.385), (4.06, 2.32), (4.10, 2.24), (4.17, 2.15),
-            (4.34, 2.11), (4.36, 1.95), (4.6, 1.7),
-        ],
-        tip=4.33,
+        hinge=(3.942, 3.310),
+        line=[(4.435, 3.396), (4.599, 3.349), (4.709, 3.302), (4.796, 3.231), (4.873, 3.184), (4.960, 3.152), (5.015, 3.140), (5.059, 2.995), (5.475, 2.364)],
+        tip=4.982,
         closed=True,
     ),
     "ceratopsian": dict(
-        hinge=(3.15, 1.86),
-        line=[
-            (3.42, 1.80), (3.55, 1.71), (3.66, 1.655), (3.76, 1.59), (3.85, 1.50), (3.905, 1.41), (3.925, 1.20),
-            (4.4, 0.9),
-        ],
-        tip=3.90,
+        hinge=(3.594, 1.808),
+        line=[(3.903, 1.750), (4.097, 1.719), (4.185, 1.654), (4.273, 1.616), (4.361, 1.577), (4.449, 1.519), (4.493, 1.496), (4.520, 1.346), (4.934, 0.769)],
+        tip=4.475,
         closed=True,
     ),
     "stegosaur": dict(
-        hinge=(3.20, 1.86),
-        line=[(3.33, 1.84), (3.40, 1.81), (3.50, 1.78), (3.60, 1.715), (3.70, 1.655), (3.825, 1.603), (3.845, 1.50), (4.0, 1.3)],
-        tip=3.82,
+        hinge=(3.366, 1.760),
+        line=[(3.581, 1.693), (3.694, 1.697), (3.780, 1.709), (3.840, 1.723), (3.884, 1.717), (3.914, 1.709), (3.935, 1.564), (4.229, 1.173)],
+        tip=3.909,
         closed=True,
     ),
     "ankylosaur": dict(
@@ -110,7 +106,7 @@ MOUTHS = {
     ),
 }
 THROAT, GUM, TOOTH = (46, 17, 18), (104, 50, 47), (214, 202, 172)
-PATCH = 32  # texels a side for each paint, in a part of the texture nothing uses
+PATCH = 32  # texels a side at most (tight layouts leave less) for each paint, in a part of the texture nothing uses
 RINGS = [0.0, 0.15, 0.5, 1.0]  # from the lip to the middle of the mouth
 
 
@@ -330,21 +326,21 @@ def paint(uv, faces, textures):
     free = np.pad(owner < 0, 1)[1:-1, 1:-1]
     free[[0, -1]] = free[:, [0, -1]] = False
     room = distance_transform_cdt(free, "chessboard")
-    half = PATCH // 2
     spots = []
     # One patch fades from the throat to the gums, one is ivory.
     for ends in ((THROAT, GUM), (TOOTH, TOOTH)):
         y, x = np.unravel_index(room.argmax(), room.shape)
-        if room[y, x] <= half + 2:
+        half = min(PATCH // 2, int(room[y, x]) - 2)
+        if half < 8:
             raise SystemExit(f"no room in the texture for the mouth ({room[y, x]} texels)")
-        inside = np.clip((np.arange(PATCH) - 4) / (PATCH - 9), 0, 1)[None, :, None]
+        inside = np.clip((np.arange(2 * half) - 4) / (2 * half - 9), 0, 1)[None, :, None]
         fade = np.array(ends[0]) + (np.array(ends[1]) - ends[0]) * inside
         for name, rgb in (("albedo", fade), ("normal", (128, 128, 255)), ("orm", (255, 120, 0))):
-            block = np.broadcast_to(np.round(rgb), (PATCH, PATCH, 3)).astype(np.uint8)
+            block = np.broadcast_to(np.round(rgb), (2 * half, 2 * half, 3)).astype(np.uint8)
             textures[name].paste(Image.fromarray(block), (x - half, y - half))
         free[y - half : y + half, x - half : x + half] = False
         room = distance_transform_cdt(free, "chessboard")
-        spots += [np.array((x - half + at + 0.5, y + 0.5)) / size for at in (4, PATCH - 5)]
+        spots += [np.array((x - half + at + 0.5, y + 0.5)) / size for at in (4, 2 * half - 5)]
     return spots[0], spots[1], spots[2]
 
 

@@ -43,13 +43,12 @@ test {
     _ = distant_scenery;
 }
 
-// DinoModel's per-animal value steps and species warmth are linear
-// multipliers. Convert once for the same SDR space as the shader.
-fn hideTint(form: Text, number: u32) data.Vec4 {
+// DinoModel's per-animal value steps are linear multipliers. Convert once
+// for the same SDR space as the shader.
+fn hideTint(number: u32) data.Vec4 {
     const variants = [_]Vec{ @splat(1), .{ 0.84, 0.82, 0.80 }, .{ 1.10, 1.08, 1.04 } };
-    const warmth: Vec = if (std.mem.eql(u8, form, "hadrosaur")) .{ 1.08, 1, 0.82 } else if (std.mem.eql(u8, form, "sauropod")) .{ 1.07, 1, 0.84 } else if (std.mem.eql(u8, form, "ceratopsian")) .{ 1.04, 1, 0.90 } else if (std.mem.eql(u8, form, "stegosaur")) .{ 1.05, 1, 0.86 } else @splat(1);
     var result: data.Vec4 = @splat(1);
-    for (warmth, variants[number % variants.len], 0..) |t, v, i| result[i] = @sqrt(t * v);
+    for (variants[number % variants.len], 0..) |v, i| result[i] = @sqrt(v);
     return result;
 }
 
@@ -65,12 +64,10 @@ test "rigged people go to the nearest candidates" {
 
 test "herd painting follows animal number independently of the camera" {
     const t = std.testing;
-    const plain = hideTint("raptor", 0);
+    const plain = hideTint(0);
     try t.expectEqual(@as(data.Vec4, @splat(1)), plain);
-    try t.expectEqual(hideTint("sauropod", 1), hideTint("sauropod", 4));
-    const warm = hideTint("ceratopsian", 0);
-    try t.expect(warm[0] > 1 and warm[2] < 1 and warm[3] == 1);
-    try t.expect(hideTint("raptor", 1)[0] < plain[0] and hideTint("raptor", 2)[0] > plain[0]);
+    try t.expectEqual(hideTint(1), hideTint(4));
+    try t.expect(hideTint(1)[0] < plain[0] and hideTint(2)[0] > plain[0]);
 }
 
 // A patch of trees shares a broad temperature shift, with individual
@@ -1370,7 +1367,7 @@ pub const Library = struct {
         const diagonal = geo.sub(asset.extent.max, asset.extent.min);
         try self.batch.poseLevel(asset.group, .{
             .world = rig.flightWorld(transform, @TypeOf(bird).lead),
-            .tint = hideTint("pterosaur", bird.number),
+            .tint = hideTint(bird.number),
             .look = .{ std.math.clamp(28 * diagonal[2], 110, 500), 0, 0, 0 },
         }, skin, sphere, level);
         return true;
@@ -1451,7 +1448,7 @@ pub const Library = struct {
         }
         try self.batch.poseLevel(asset.group, .{
             .world = transform,
-            .tint = hideTint(form, @intFromFloat(d.number)),
+            .tint = hideTint(@intFromFloat(d.number)),
             // Identify a hide independently of the general skinned path
             // used by the ranger, vehicles and birds.
             .look = .{ std.math.clamp(28 * diagonal[2], 110, 500), 0, 0, 0 },
@@ -1538,9 +1535,9 @@ pub const Library = struct {
             .world = transform,
             .kind = .livestock,
             .gait = o[16..20].*,
-            .look = if (goat) .{ 0.3501, 0.5951, 0.2468, fall } else .{ 0.4082, 0.6123, 0.3623, fall },
+            .look = if (goat) .{ 0.3501, 0.5952, 0.2473, fall } else .{ 0.4088, 0.6132, 0.3637, fall },
             .spare = .{ @intFromFloat(row.number), @bitCast(swim) },
-        }, sphere, false);
+        }, sphere, distance2 > 25 * 25);
         return true;
     }
 

@@ -42,18 +42,18 @@ const Profile = struct {
 const models = @import("content").model_index;
 const rig_index = models.order(profiles, "name", &.{});
 const profiles = [_]Profile{
-    .{ .name = "hadrosaur", .feet = .broad, .graze = 0.6, .gait = .{ 0.88, 0.012, 0.014 } },
+    .{ .name = "hadrosaur", .feet = .broad, .graze = 0.6, .gait = .{ 0.88, 0.012, 0.014 }, .bill = .{ 0, -0.1, 1.0 } },
     .{ .name = "raptor", .feet = .splayed_toes, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ Bite.raptor, 0.55, 0.18, 0.22 }, .grip = 0.10, .ajar = 0.38, .bill = .{ 0, -0.33, 0.7 } },
     .{ .name = "thescelosaur", .graze = 0.65, .gait = .{ 0.98, 0.005, 0.016 } },
     .{ .name = "crocodilian", .aquatic = true, .graze = 0.12, .gait = .{ 0.84, 0.025, 0.025 }, .hunt = .{ Bite.crocodilian, 0.45, 0.28, 0.035 }, .bill = .{ 0, -0.52, 0.63 } },
-    .{ .name = "stegosaur", .graze = 0.25, .gait = .{ 0.78, 0.018, 0.016 } },
+    .{ .name = "stegosaur", .graze = 0.25, .gait = .{ 0.78, 0.018, 0.016 }, .bill = .{ 0, -0.05, 0.5 } },
     .{ .name = "theropod", .graze = 0.75, .gait = .{ 0.99, 0.010, 0.018 }, .hunt = .{ Bite.theropod, 0.60, 0.15, 0.19 }, .grip = 0.10, .ajar = 0.50, .bill = .{ 0, -0.5, 0.8 } },
     .{ .name = "ankylosaur", .graze = 0.2, .gait = .{ 0.86, 0.022, 0.018 } },
-    .{ .name = "ceratopsian", .graze = 0.3, .gait = .{ 0.90, 0.016, 0.013 } },
+    .{ .name = "ceratopsian", .graze = 0.3, .gait = .{ 0.90, 0.016, 0.013 }, .bill = .{ 0, -0.15, 0.95 } },
     .{ .name = "pterosaur", .feet = .rear_toes, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ Bite.pterosaur, 0.24, 0.07, 0.26 } },
-    .{ .name = "sauropod", .graze = 0.25, .gait = .{ 0.87, 0.014, 0.012 }, .ajar = 0.36 },
-    .{ .name = "spinosaur", .aquatic = true, .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ Bite.spinosaur, 0.50, 0.15, 0.14 }, .grip = 0.06, .ajar = 0.20, .bill = .{ 0, -0.35, 0.48 } },
-    .{ .name = "tyrannosaur", .graze = 0.7, .gait = .{ 1, 0.015, 0.023 }, .hunt = .{ Bite.tyrannosaur, 0.62, 0.12, 0.17 }, .grip = 0.10, .ajar = 0.36 },
+    .{ .name = "sauropod", .graze = 0.25, .gait = .{ 0.87, 0.014, 0.012 }, .bill = .{ 0, -0.2, 1.0 } },
+    .{ .name = "spinosaur", .aquatic = true, .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ Bite.spinosaur, 0.50, 0.15, 0.14 }, .grip = 0.06, .ajar = 0.68, .bill = .{ 0, -0.85, 1.24 } },
+    .{ .name = "tyrannosaur", .graze = 0.7, .gait = .{ 1, 0.015, 0.023 }, .hunt = .{ Bite.tyrannosaur, 0.62, 0.12, 0.17 }, .grip = 0.10, .ajar = 0.52, .bill = .{ 0, -0.48, 1.05 } },
 };
 
 pub fn sizeOf(d: *const Dino, growth: @import("../../game/dinosaurs/dinos.zig").Growth) f64 {

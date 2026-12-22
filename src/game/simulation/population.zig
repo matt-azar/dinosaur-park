@@ -84,6 +84,9 @@ pub const Population = struct {
         errdefer registry.deinit();
         var herd = if (input.kind == .save) try dinos.DinoBatch.restore(input.dinos) else try dinos.DinoBatch.init(input.dinos);
         errdefer herd.deinit();
+        if (input.kind == .save) for (herd.kernel.d_live, 0..) |live, id| {
+            if (live != 0) @import("../dinosaurs/hatch.zig").refit(&herd.plans[id].growth, herd.kernel.dinoRow(id));
+        };
         var result = Population{ .registry = registry, .herd = herd };
         try result.validate(batch);
         return result;

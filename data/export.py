@@ -35,7 +35,9 @@ def symbol(key):
     return key
 
 
-def hip_height(model):
+def joint_heights(model):
+    """The rest Y of the hip and the head joint, which size the body, the
+    wading depth and the point guests look at."""
     # The twelve shipped rigs place the thigh directly under the body.
     # Fail on a rig change instead of silently exporting a local coordinate.
     path = HERE.parent / "assets/models" / f"{model}.glb"
@@ -44,11 +46,20 @@ def hip_height(model):
         if (magic, version, kind) != (b"glTF", 2, b"JSON") or size > 16 * 1024 * 1024:
             raise ValueError(f"unexpected GLB header in {path}")
         nodes = json.loads(f.read(size))["nodes"]
-    body, = (n for n in nodes if n.get("name") == "body")
-    thigh, = (nodes[i] for i in body["children"] if nodes[i].get("name") in ("thigh_L", "thigh_hind_L"))
-    if any(k in body for k in ("rotation", "scale", "matrix")) or "matrix" in thigh:
-        raise ValueError(f"check rest transforms for {model}")
-    return number(body["translation"][1]) + number(thigh.get("translation", [0, 0, 0])[1])
+    parent = {child: i for i, node in enumerate(nodes) for child in node.get("children", [])}
+
+    def height(*names):
+        i, = (i for i, node in enumerate(nodes) if node.get("name") in names)
+        y = 0
+        while i is not None:
+            above = parent.get(i)
+            if "matrix" in nodes[i] or above is not None and any(k in nodes[above] for k in ("rotation", "scale")):
+                raise ValueError(f"check rest transforms for {model}")
+            y += number(nodes[i].get("translation", [0, 0, 0])[1])
+            i = above
+        return y
+
+    return height("thigh_L", "thigh_hind_L"), height("head")
 
 
 def rules(data, sim):
@@ -75,7 +86,12 @@ def rules(data, sim):
             raise ValueError(f"invalid staff role {role!r}")
         lines.append(f"    .{symbol(role)} = Post{{ .count = {count}, .wage = {json.dumps(wage)}, "
                      f".permanent = {json.dumps(entry['permanent'])}, .unique = {json.dumps(entry['unique'])} }},")
-    lines += ["};", "", "pub const Profile = struct { model: []const u8, life: [2]f64, hip: f32, body: [9]f64 };",
+    lines += ["};", "", "pub const Profile = struct {",
+              "    species: []const u8,", "    model: []const u8,", "    life: [2]f64,",
+              "    /// Rest heights of the hip and head joints in the model, in meters.",
+              "    hip: f32,", "    head: f64,", "    body: [9]f64,",
+              "    /// The body of an earlier model, as older saves record it.",
+              "    former: ?[9]f64 = null,", "};",
               "pub const profiles = [_]Profile{"]
     seen = set()
     profiles = sim["profiles"]
@@ -88,11 +104,13 @@ def rules(data, sim):
         seen.add(model)
         profile = profiles[species["id"]]
         lo, hi = map(number, profile["life"])
-        if not 0 < lo <= hi or len(profile["body"]) != 9:
+        if not 0 < lo <= hi or any(len(profile[k]) != 9 for k in ("body", "former") if k in profile):
             raise ValueError(f"invalid profile for {model}")
-        body = ", ".join(str(number(v)) for v in profile["body"])
-        lines.append(f'    .{{ .model = "{model}", .life = .{{ {lo}, {hi} }}, '
-                     f'.hip = {hip_height(model)}, .body = .{{ {body} }} }},')
+        body, former = (", ".join(str(number(v)) for v in profile.get(k, ())) for k in ("body", "former"))
+        hip, head = joint_heights(model)
+        lines.append(f'    .{{ .species = "{species["id"]}", .model = "{model}", .life = .{{ {lo}, {hi} }}, '
+                     f'.hip = {hip}, .head = {head}, .body = .{{ {body} }}'
+                     + (f", .former = .{{ {former} }}" if former else "") + " },")
     return ("\n".join(lines) + "\n};\n").encode("utf-8")
 
 

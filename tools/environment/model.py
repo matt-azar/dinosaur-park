@@ -262,6 +262,8 @@ def build(run, name, stage, rig=None):
     if k == "dino":
         stem, key = rig
         fitted = stage / "rig-sources" / f"{stem}.glb"
+    elif k == "livestock":
+        fitted = ROOT / "assets/standalone/environment" / f"{asset}.glb"
     print(f"\n== {name} ({k}), stage {stage}")
     new_ref = paid_step(run, stage, name, "ref", ref, glb)
     if new_ref and not a.yes and not a.only:
@@ -284,7 +286,7 @@ def build(run, name, stage, rig=None):
         receipt = stage / ".model" / f"{name}.fit.json"
         record = read_record(receipt)
         inputs = fit_inputs(stage, name, glb, ref, a) if not (a.dry_run and new_mesh) else {}
-        texture = None if k == "dino" else ROOT / "assets/environment" / (asset + (".png" if k == "tree" else ".jpg"))
+        texture = None if k in ("dino", "livestock") else ROOT / "assets/environment" / (asset + (".png" if k == "tree" else ".jpg"))
         current = fit_current(record, inputs, fitted, texture) and not (a.dry_run and new_mesh)
         # Recreate the original before repeating or undoing a destructive clean.
         if record.get("cleaned") and (a.no_clean or (clean and "clean" in a.redo)):

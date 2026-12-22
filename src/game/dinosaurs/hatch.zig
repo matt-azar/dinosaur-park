@@ -31,6 +31,22 @@ pub fn modelOf(growth: dinos.Growth) ?[]const u8 {
     return null;
 }
 
+/// Give an animal from an older save the measurements of its species'
+/// present model, so its jaws and tail end where they are drawn.
+pub fn refit(growth: *dinos.Growth, d: *Dino) void {
+    for (&profiles) |*pr| {
+        const former = pr.former orelse continue;
+        if (!std.mem.eql(f64, &former, &growth.body)) continue;
+        growth.body = pr.body;
+        growth.girth = girth(pr);
+        return growth.resize(d);
+    }
+}
+
+fn girth(pr: *const Profile) f64 {
+    return std.math.clamp(@as(f64, pr.hip) * 0.55, 0.45, 2.6);
+}
+
 fn profile(model: []const u8) !*const Profile {
     for (&profiles) |*pr| if (std.mem.eql(u8, pr.model, model)) return pr;
     return error.UnknownDinoModel;
@@ -207,7 +223,7 @@ fn prepare(p: *Population, data: *const Data, req: Request, origin: Origin) !Bab
         .growth = .{
             .scale = s.scale,
             .build = build,
-            .girth = std.math.clamp(@as(f64, pr.hip) * 0.55, 0.45, 2.6),
+            .girth = girth(pr),
             .body = pr.body,
         },
     };

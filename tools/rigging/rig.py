@@ -25,6 +25,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial.transform import Rotation
 
+import eyes
 import mouth
 
 FILES = {
@@ -101,40 +102,40 @@ def read_mesh(path):
 # Tail root, pelvis, shoulder, mid-neck, skull base, jaw hinge, snout.
 SPINES = {
     "hadrosaur": [
-        (0.43, 0.67),
-        (0.59, 0.72),
-        (0.77, 0.61),
-        (0.83, 0.67),
-        (0.89, 0.78),
-        (0.90, 0.72),
-        (1, 0.64),
+        (0.36, 0.68),
+        (0.53, 0.7),
+        (0.735, 0.62),
+        (0.8, 0.68),
+        (0.865, 0.87),
+        (0.89, 0.84),
+        (1, 0.83),
     ],
     "tyrannosaur": [
-        (0.30, 0.65),
-        (0.46, 0.67),
-        (0.65, 0.64),
-        (0.73, 0.70),
-        (0.80, 0.83),
-        (0.83, 0.76),
-        (1, 0.72),
+        (0.47, 0.66),
+        (0.58, 0.68),
+        (0.755, 0.7),
+        (0.81, 0.77),
+        (0.865, 0.89),
+        (0.878, 0.815),
+        (1, 0.9),
     ],
     "ceratopsian": [
-        (0.28, 0.48),
-        (0.42, 0.61),
-        (0.60, 0.56),
-        (0.66, 0.57),
-        (0.72, 0.59),
-        (0.77, 0.51),
-        (0.91, 0.39),
+        (0.3, 0.55),
+        (0.44, 0.6),
+        (0.68, 0.55),
+        (0.76, 0.53),
+        (0.81, 0.56),
+        (0.835, 0.48),
+        (0.97, 0.45),
     ],
     "stegosaur": [
-        (0.42, 0.55),
-        (0.55, 0.53),
-        (0.74, 0.42),
-        (0.81, 0.44),
-        (0.91, 0.51),
-        (0.93, 0.48),
-        (1, 0.46),
+        (0.4, 0.55),
+        (0.54, 0.52),
+        (0.765, 0.45),
+        (0.845, 0.46),
+        (0.905, 0.475),
+        (0.93, 0.45),
+        (1, 0.45),
     ],
     "raptor": [
         (0.56, 0.62),
@@ -146,13 +147,13 @@ SPINES = {
         (1, 0.91),
     ],
     "sauropod": [
-        (0.32, 0.25),
-        (0.43, 0.27),
-        (0.61, 0.37),
-        (0.75, 0.58),
-        (0.91, 0.91),
-        (0.94, 0.93),
-        (1, 0.94),
+        (0.36, 0.34),
+        (0.45, 0.35),
+        (0.69, 0.42),
+        (0.8, 0.65),
+        (0.91, 0.93),
+        (0.932, 0.925),
+        (1, 0.92),
     ],
     "theropod": [
         (0.50, 0.68),
@@ -164,13 +165,13 @@ SPINES = {
         (1, 0.87),
     ],
     "spinosaur": [
-        (0.43, 0.41),
-        (0.56, 0.44),
-        (0.73, 0.47),
-        (0.82, 0.56),
-        (0.87, 0.76),
-        (0.90, 0.79),
-        (1, 0.85),
+        (0.42, 0.53),
+        (0.555, 0.54),
+        (0.73, 0.56),
+        (0.8, 0.64),
+        (0.855, 0.79),
+        (0.868, 0.755),
+        (1, 0.81),
     ],
     "crocodilian": [
         (0.52, 0.66),
@@ -213,18 +214,26 @@ SPINES = {
 # Foot centers for the negative and positive X sides respectively. Each tuple
 # gives lateral and longitudinal fractions, separately for legs in different poses.
 FEET = {
-    "hadrosaur": [(0.23, 0.58), (0.77, 0.58), (0.24, 0.77), (0.75, 0.77)],
-    "tyrannosaur": [(0.21, 0.50), (0.80, 0.36)],
-    "ceratopsian": [(0.18, 0.39), (0.81, 0.38), (0.20, 0.62), (0.81, 0.61)],
-    "stegosaur": [(0.18, 0.55), (0.86, 0.54), (0.26, 0.77), (0.79, 0.69)],
+    "hadrosaur": [(0.19, 0.505), (0.80, 0.505), (0.232, 0.728), (0.771, 0.728)],
+    "tyrannosaur": [(0.17, 0.585), (0.83, 0.585)],
+    "ceratopsian": [(0.19, 0.435), (0.81, 0.435), (0.235, 0.675), (0.775, 0.675)],
+    "stegosaur": [(0.19, 0.53), (0.85, 0.53), (0.244, 0.775), (0.777, 0.775)],
     "raptor": [(0.19, 0.66), (0.81, 0.66)],
-    "sauropod": [(0.22, 0.36), (0.76, 0.45), (0.34, 0.59), (0.71, 0.68)],
+    "sauropod": [(0.17, 0.45), (0.83, 0.45), (0.197, 0.695), (0.778, 0.695)],
     "theropod": [(0.18, 0.59), (0.82, 0.59)],
-    "spinosaur": [(0.27, 0.51), (0.73, 0.58)],
+    "spinosaur": [(0.19, 0.545), (0.79, 0.545)],
     "crocodilian": [(0.14, 0.565), (0.86, 0.565), (0.14, 0.775), (0.86, 0.775)],
     "ankylosaur": [(0.22, 0.515), (0.78, 0.515), (0.23, 0.775), (0.77, 0.775)],
     "thescelosaur": [(0.30, 0.58), (0.70, 0.58)],
     "pterosaur": [(0.27, 0.18), (0.73, 0.18), (0.09, 0.59), (0.92, 0.59)],
+}
+
+
+# Shoulder, elbow and hand of the bipeds whose arms are not where the default
+# lengths put them, as (z, y) fractions like SPINES.
+ARMS = {
+    "tyrannosaur": [(0.755, 0.60), (0.742, 0.53), (0.765, 0.44)],
+    "spinosaur": [(0.715, 0.50), (0.705, 0.42), (0.735, 0.28)],
 }
 
 
@@ -305,6 +314,13 @@ def skeleton(model, v):
             shoulder = point(z, y, x)
             elbow = point(z - 0.018, y * 0.70, x)
             hand = point(z + 0.025, y * 0.38, x)
+            if model in ARMS:
+                placed = []
+                for z, y in ARMS[model]:
+                    near = unit[(abs(unit[:, 2] - z) < 0.012) & (abs(unit[:, 1] - y) < 0.03), 0]
+                    near = near[(near - x) * direction > -0.2]
+                    placed.append(point(z, y, np.median(np.sort(near * direction)[-max(len(near) // 3, 1) :]) * direction))
+                shoulder, elbow, hand = placed
             bone("arm_" + side, "body", shoulder, elbow)
             bone("forearm_" + side, "arm_" + side, elbow, hand)
     return joints, segments, legs
@@ -420,7 +436,7 @@ def bind(v, triangles, segments):
 #   bump    what is left of the normal map's strength
 #   rough   least roughness
 # Heads, hands and feet are left as they are (eyes, teeth, claws).
-HIDE = {"tyrannosaur": dict(smooth=10, blend=10, mute=0.2, fine=0.4, bump=0.4, rough=0.82)}
+HIDE = {}  # the first Tyrannosaurus: dict(smooth=10, blend=10, mute=0.2, fine=0.4, bump=0.4, rough=0.82)
 KEEP = ("head", "jaw", "foot_", "forearm_")
 
 
@@ -533,6 +549,40 @@ def calm_hide(v, normals, uv, indices, keep, textures, smooth, blend, mute, fine
     return v, normals, out
 
 
+# Quadrupeds whose legs let go of the back: at the height of the hip or
+# shoulder joint the leg carries the skin, this share of the animal's height
+# above it no more. Without it a step drags the spine, the plates and the
+# frill along (item-223).
+BACK_FREE = {"ceratopsian": 0.12, "hadrosaur": 0.14, "stegosaur": 0.12, "sauropod": 0.08}
+# Bony parts that belong to the skull: everything ahead of this line, as
+# (z, y) fractions from the bottom up, and how wide it blends.
+SKULL = {"ceratopsian": ([(0.790, 0.56), (0.775, 0.62), (0.735, 0.76), (0.730, 1.0)], 0.012)}
+
+
+def settle(model, joints, v, ids, weights):
+    """Take the back from the legs and give the frill to the head."""
+    names = list(joints)
+    full = np.zeros((len(v), len(names)))
+    np.put_along_axis(full, ids.astype(int), weights, axis=1)
+    lo, span = v.min(0), np.ptp(v, axis=0)
+    for i, name in enumerate(names):
+        if name.startswith("thigh_") and model in BACK_FREE:
+            t = np.clip((v[:, 1] - joints[name][1][1]) / (BACK_FREE[model] * span[1]), 0, 1)
+            taken = full[:, i] * t * t * (3 - 2 * t)
+            full[:, i] -= taken
+            full[:, names.index("body")] += taken
+    if model in SKULL:
+        line, blend = SKULL[model]
+        z, y = np.array(line).T
+        unit = (v - lo) / span
+        t = np.clip((unit[:, 2] - np.interp(unit[:, 1], y, z)) / blend + 0.5, 0, 1) * (unit[:, 1] > y[0])
+        full *= 1 - t[:, None]
+        full[:, names.index("head")] += t
+    top = np.argsort(-full, axis=1)[:, :4]
+    w = np.take_along_axis(full, top, axis=1)
+    return top, w / w.sum(1, keepdims=True)
+
+
 def bind_rest(model, v, indices):
     """Center grounded vertices in place. Joints and segments stay in source coordinates."""
     joints, segments, legs = skeleton(model, v)
@@ -541,6 +591,8 @@ def bind_rest(model, v, indices):
     center[1] = 0
     v -= center
     ids, weights = bind(v + center, indices, segments)
+    if model in BACK_FREE or model in SKULL:
+        ids, weights = settle(model, joints, v + center, ids, weights)
     return joints, segments, legs, center, ids, weights
 
 
@@ -610,6 +662,11 @@ def write_model(model, path, output, rigged=False):
         v -= center
     else:
         joints, segments, legs, center, ids, weights = bind_rest(model, v, indices)
+    if model in eyes.EYES:
+        v, normals, uv, faces, ids, weights = eyes.add_eyes(
+            model, list(joints), v, normals, uv, indices.reshape(-1, 3), ids, weights, textures, marks
+        )
+        indices = faces.reshape(-1, 1)
     if model in mouth.MOUTHS:
         # Joints are in source coordinates here, the mesh is centered.
         placed = {name: p - center for name, (_, p) in joints.items()}

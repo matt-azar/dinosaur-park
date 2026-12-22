@@ -102,14 +102,15 @@ def shaft(positions, order, tolerance):
     return tri[keep].ravel(), reached
 
 
-def bake(blob, error_m, *, person=False, far=False, panel=False, post=False, skin_target=None, measured=False, target=None, uv_weight=None):
+def bake(blob, error_m, *, person=False, far=False, panel=False, post=False, skin_target=None, measured=False, target=None, uv_weight=None, gait=False):
     """With `measured`, the payload records twice the error the simplifier
     reached instead of the `error_m` budget it was given. The near and far
     dinosaur budgets sit about twice above what they reach, so every level
     switches in with the same margin. `panel` with `measured` bakes a panel's
     `sheet`, and `post` a post's `shaft`, recording the depth they flattened
     or the parts they dropped. `target` sets the triangle count of each
-    simplified surface. A dinosaur keeps its texture seams whole unless
+    simplified surface. `gait` keeps livestock's leg and head weights with
+    the shape. A dinosaur keeps its texture seams whole unless
     `uv_weight` says what crossing one costs."""
     budget = error_m
     meta, binary = models.glb(blob)
@@ -170,7 +171,7 @@ def bake(blob, error_m, *, person=False, far=False, panel=False, post=False, ski
         elif len(order) >= (36 if far else 200) and material.get("alphaMode", "OPAQUE") == "OPAQUE":
             normals = read(attributes["NORMAL"], "VEC3")
             uv = read(attributes["TEXCOORD_0"], "VEC2")
-            rig = read(attributes["TEXCOORD_1"], "VEC2") if person else None
+            rig = read(attributes["TEXCOORD_1"], "VEC2") if person or gait else None
             goal = target or max(12, len(order) // (20 if far else 5))
             order = simplify(positions, normals, uv, order, goal, max_error=error_m,
                              rig=rig, prune_small=far, reached=reached)
@@ -199,7 +200,7 @@ def build(park, check):
         sources += [models.ART / "environment" / f"{kind}_post.glb" for kind in ("basic", "tall")]
         sources += sorted((models.ART / "people").glob("*.glb"))
         errors = {"buildings": 0.08, "environment": 0.04, "people": 0.055}
-        # Leave animated gates, animals and plant sheets alone. Vehicle
+        # Leave animated gates and plant sheets alone. Vehicle
         # bodies reduce per surface, so doors and rotors keep their bones,
         # and the wheel recess only moves vertices the levels still index.
         extras = ("basic_panel", "tall_panel", "bollard")
@@ -243,6 +244,19 @@ def build(park, check):
             before += full
             after += reduced
             written += 1
+        # A park can hold hundreds of goats and pigs, most of them small on
+        # screen. They follow the dinosaurs' rule: the error each reaches
+        # says how far away it may stand in.
+        for kind in ("goat", "pig"):
+            files = {}
+            models.add_model(files, "environment", models.ART / "environment" / f"{kind}.glb")
+            for prefix, target in (("", 2400), ("far", 900), ("far2", 320)):
+                payload, full, reduced = bake(files[f"environment/{kind}.glb"], 0.05, target=target, gait=True, measured=True)
+                dest = stage / prefix / "environment" / kind
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                dest.write_bytes(payload)
+                error = struct.unpack_from("<f", payload, 32)[0]
+                print(f"{kind} {target} target, {full} -> {reduced} triangles, {error * 100:.1f} cm")
         for path in sorted((models.ASSETS / "models").glob("*.glb")):
             files = {}
             models.add_model(files, "assets/models", path)

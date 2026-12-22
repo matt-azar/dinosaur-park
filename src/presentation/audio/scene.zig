@@ -442,7 +442,9 @@ pub const Observer = struct {
         }
         // The fallback rig has no clock. Use the same scale and distance
         // threshold as a regular animal while the model is out of view.
-        const scale = 10.2 / 4.315084;
+        const scale = comptime for (@import("content").rules.profiles) |pr| {
+            if (std.mem.eql(u8, pr.model, "tyrannosaur")) break 10.2 / pr.head;
+        } else unreachable;
         if (if (phase != null) st.step == null or st.step == phase else mix.squared(p, st.step_pos.?) < scale * scale * 1.2) return;
         const odd = if (phase) |step| @mod(step, 2) != 0 else st.alternate;
         const side: f64 = if (odd) -0.35 * scale else 0.35 * scale;

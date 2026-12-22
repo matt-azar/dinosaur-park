@@ -1,19 +1,15 @@
 # Dinosaur model credits
 
-The production GLBs are rigged, animated adaptations of the approved generated meshes. The image-guided models use the following artwork. Each adaptation retains the indicated license.
+All twelve production GLBs were generated for this game with fal from our own descriptions: a reference picture with Nano Banana 2, then a mesh with Hunyuan 3D 3.1 Pro. `tools/rigging/fit.py` reduces them and `rig.py` skins and animates them. No outside artwork was used.
 
-| Species | Reference and artist | License |
+| Species | Made | Sources in the project files |
 | --- | --- | --- |
-| Edmontosaurus | [Edmontosaurus annectens](https://commons.wikimedia.org/wiki/File:Edmontosaurus_annectens.png) by Connor Ashbridge | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Triceratops | [Triceratops horridus.png](https://commons.wikimedia.org/wiki/File:Triceratops_horridus.png) by Connor Ashbridge | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| Stegosaurus | [Stegosaurus stenops Life Reconstruction.png](https://commons.wikimedia.org/wiki/File:Stegosaurus_stenops_Life_Reconstruction.png) by Fred Wierum | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| Brachiosaurus | [Brachiosaurus althi.jpg](https://commons.wikimedia.org/wiki/File:Brachiosaurus_althi.jpg) by Levi bernardo | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
-| Spinosaurus | [Spinosaurus aegyptiacus life reconstruction.png](https://commons.wikimedia.org/wiki/File:Spinosaurus_aegyptiacus_life_reconstruction.png) by Connor Ashbridge | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Deinosuchus, Ankylosaurus | 2026-12-10 | `art-sources/` |
+| Thescelosaurus | 2026-12-11 | `art-sources/` |
+| Quetzalcoatlus | 2026-12-20 | `art-sources/quetzalcoatlus-one/` |
+| Deinonychus, Allosaurus | 2026-12-21 | `art-sources/dinosaur-jaws/` |
+| Tyrannosaurus, Triceratops, Edmontosaurus, Stegosaurus, Brachiosaurus, Spinosaurus | 2026-12-21 | `art-sources/animal-models/` |
 
-The Tyrannosaurus uses the separately approved text-generated T-rex mesh; its mesh and textures have also been smoothed (`HIDE` in `tools/rigging/rig.py`). All six have been oriented, scaled, skinned and animated for the game.
+The Quetzalcoatlus walks and flies with one model: a Nano Banana 2 edit of our own reference with its wings spread, rigged by `tools/rigging/wings.py` (wings folded for the ground, a `fly` clip spreads them).
 
-Deinosuchus and Ankylosaurus (2026-12-10) were generated for this game with fal (a reference picture from our own description with Nano Banana 2, then a mesh with Hunyuan 3D 3.1 Pro), reduced by `tools/rigging/fit.py` and rigged like the rest. No outside artwork was used for them.
-
-Thescelosaurus and Quetzalcoatlus (2026-12-11) were made the same way. On 2026-12-20 the Quetzalcoatlus was replaced by one model that both walks and flies: a Nano Banana 2 edit of our own reference with its wings spread, a Hunyuan 3D 3.1 Pro mesh from it, rigged by `tools/rigging/wings.py` (wings folded for the ground, a `fly` clip spreads them). The separate flight model is gone. Sources are in the project files under `art-sources/quetzalcoatlus-one/`.
-
-Deinonychus and Allosaurus (2026-12-21) were replaced by meshes made the same way from our own descriptions. No outside artwork was used for them. The earlier Wikimedia-based models are gone. Sources are in the project files under `art-sources/dinosaur-jaws/`.
+Earlier models of Edmontosaurus, Triceratops, Stegosaurus, Brachiosaurus and Spinosaurus followed Wikimedia Commons illustrations by Connor Ashbridge, Fred Wierum and Levi bernardo. They and their menu pictures left the game on 2026-12-21. Releases up to `v0.4.0-beta.1` still contain them, with their credits.

@@ -65,14 +65,19 @@ DINO = ("Single isolated 3D game asset reference render of {subject}. Three-quar
  "and from the body, feet flat, head level and looking straight ahead, mouth closed, tail held straight out behind and clear of the ground. "
  "Scientifically accurate life reconstruction with full muscles and soft tissue, matte dry skin. "
  "Paint along muscles and scale rows, countershading from umber, olive, slate or ochre to a cream belly. " + LOOK)
-DINOS = {'deinosuchus', 'ankylosaurus', 'thescelosaurus', 'quetzalcoatlus', 'deinonychus', 'allosaurus'}
+DINOS = {'deinosuchus', 'ankylosaurus', 'thescelosaurus', 'quetzalcoatlus', 'deinonychus', 'allosaurus',
+ 'tyrannosaurus', 'spinosaurus', 'triceratops', 'edmontosaurus', 'stegosaurus', 'brachiosaurus'}
 # Bipeds (Thescelosaurus, 2026-12-11): the DINO wording asks for four legs.
 BIPED = DINO.replace("all four legs clearly apart from each other and from the body, feet flat",
  "both hind legs straight under the hips, clearly apart from each other, feet flat, small arms held clear of the body")
-BIPEDS = {'thescelosaurus', 'deinonychus', 'allosaurus'}
+BIPEDS = {'thescelosaurus', 'deinonychus', 'allosaurus', 'tyrannosaurus', 'spinosaurus'}
 # Hunters open their mouths wide: the mesh needs a real mouth inside (item-218).
-GAPING = {'deinonychus', 'allosaurus'}
+GAPING = {'deinonychus', 'allosaurus', 'tyrannosaurus', 'spinosaurus'}
 GAPE = BIPED.replace("mouth closed", "mouth open about thirty degrees")
+# item-223, 2026-12-21: references came out as ink drawings, and the outlines ended up in the hide.
+MAQUETTE = (" Rendered as a finely sculpted, hand-painted museum maquette with real three-dimensional volume and soft even light. "
+ "Absolutely no ink lines, no dark contour lines around the shapes, not a drawing, not a cartoon.")
+MAQUETTES = {'tyrannosaurus', 'spinosaurus', 'edmontosaurus', 'stegosaurus', 'brachiosaurus'}
 # Trees seen from the side, the whole height in frame, a clean silhouette for foliage.py to slice into layers.
 TREE = ("Single isolated 3D game asset reference render of {subject}. Seen straight from the side with the camera at half the tree's height, "
  "the whole tree from the base of the trunk to the very top in frame with margin, centered, perfectly upright, on a plain flat light-gray studio "
@@ -306,7 +311,7 @@ def fetch(url, path):
 
 
 def ref_request(name, prompts):
-    return ('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else CROWD if name in CROWDS else PROP if name in PROPS else TREE if name in TREES else GAPE if name in GAPING else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else NATURE if name in NATURALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
+    return ('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else CROWD if name in CROWDS else PROP if name in PROPS else TREE if name in TREES else GAPE if name in GAPING else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else NATURE if name in NATURALS else STYLE).format(subject=prompts[name]) + (MAQUETTE if name in MAQUETTES else ''), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'})
 
 

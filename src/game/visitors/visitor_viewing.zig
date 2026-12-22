@@ -97,26 +97,16 @@ fn vantage(m: *const park.map.Map, data: *const catalog.Data, cell: i32, venue: 
 
 // The rest Y of the head joint in each GLB, before Growth.resize.
 // As in Dinosaur.sight_height the guest looks four fifths of the way up.
-const heads = std.StaticStringMap(f64).initComptime(.{
-    .{ "ankylosaur", 1.5624765 },
-    .{ "ceratopsian", 2.2470644 },
-    .{ "crocodilian", 1.5707508 },
-    .{ "hadrosaur", 2.7215036 },
-    .{ "pterosaur", 4.4419405 },
-    .{ "raptor", 3.1793426 },
-    .{ "sauropod", 9.5153465 },
-    .{ "spinosaur", 3.5548766 },
-    .{ "stegosaur", 1.8966897 },
-    .{ "theropod", 3.5245377 },
-    .{ "thescelosaur", 1.8566835 },
-    .{ "tyrannosaur", 4.315084 },
-});
+fn headHeight(model: []const u8) ?f64 {
+    for (&@import("content").rules.profiles) |*pr| if (std.mem.eql(u8, pr.model, model)) return pr.head;
+    return null;
+}
 
 pub fn headPoint(data: *const catalog.Data, herd: *const dinos.DinoBatch, slot: usize) ?Vector3 {
     const d = herd.kernel.dinoRow(slot);
     const p = &herd.plans[slot];
     const index = arrivals.speciesIndex(data, p.growth) orelse return null;
-    const head = heads.get(data.species[index].model) orelse return null;
+    const head = headHeight(data.species[index].model) orelse return null;
     var target = point(d.x, d.y, d.z);
     target.y += @floatCast(0.8 * head * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth));
     return target;
@@ -202,7 +192,7 @@ fn bestSight(world: ?*const Simulation, data: *const catalog.Data, herd: *const 
         const potential = wow * (1 - dist / v.range) * show;
         const weight = if (d.has(sp.CARNIVORE)) diet[0] else diet[1];
         if (potential <= 0.25 or (fresh == best_new and potential * weight < best_gain)) continue;
-        const head = heads.get(s.model) orelse continue;
+        const head = headHeight(s.model) orelse continue;
         const height = 0.8 * head * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
         var view: park.guests.ExhibitView = .{
             .origin = v.origin,
@@ -382,7 +372,7 @@ fn watchFrom(s: *Simulation, p: *Party, group: Viewers, elapsed: u8) !void {
         const plan = &herd.plans[id];
         const species = arrivals.speciesIndex(data, plan.growth) orelse continue;
         const def = &data.species[species];
-        const head = heads.get(def.model) orelse continue;
+        const head = headHeight(def.model) orelse continue;
         const height = 0.8 * head * plan.growth.scale * plan.growth.build * (0.4 + 0.6 * d.growth);
         const show = exhibits.spectacle(herd, id);
         var flags: u32 = if (plan.wild.comfort < 0.35) 8 else 0;
@@ -599,7 +589,7 @@ test "only live exhibited animals with a recognized model can be watched" {
     var book = try catalog.Catalog.defaults(t.allocator);
     defer book.deinit();
     const data = book.data();
-    for (data.species) |s| try t.expect(heads.get(s.model) != null);
+    for (data.species) |s| try t.expect(headHeight(s.model) != null);
     var p = try exhibit(data);
     defer p.deinit();
     const d = p.herd.kernel.dinoRow(0);

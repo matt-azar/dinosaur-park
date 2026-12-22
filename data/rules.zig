@@ -49,18 +49,28 @@ pub const posts = .{
     .lab = Post{ .count = 1, .wage = 300, .permanent = true, .unique = true },
 };
 
-pub const Profile = struct { model: []const u8, life: [2]f64, hip: f32, body: [9]f64 };
+pub const Profile = struct {
+    species: []const u8,
+    model: []const u8,
+    life: [2]f64,
+    /// Rest heights of the hip and head joints in the model, in meters.
+    hip: f32,
+    head: f64,
+    body: [9]f64,
+    /// The body of an earlier model, as older saves record it.
+    former: ?[9]f64 = null,
+};
 pub const profiles = [_]Profile{
-    .{ .model = "hadrosaur", .life = .{ 60, 80 }, .hip = 2.5121571350097653, .body = .{ 3.6, 1.75, 1.15, 4.65, 0.6, 6.65, 0.9, 1.97, 1.75 } },
-    .{ .model = "raptor", .life = .{ 48, 64 }, .hip = 2.2117166065034413, .body = .{ 2.1, 1.35, 1.5, 3.5, 3.85, 7.6, 0.95, 1.36, 1.67 } },
-    .{ .model = "thescelosaur", .life = .{ 32, 44 }, .hip = 1.2853962922096251, .body = .{ 1.15, 0.75, 0.55, 1.9, 0.35, 2.35, 0.35, 0.68, 0.64 } },
-    .{ .model = "crocodilian", .life = .{ 80, 104 }, .hip = 1.57075083732605, .body = .{ 3.8, 1.55, 1.6, 5.35, 0.8, 7.05, 1.25, 2.54, 0.6 } },
-    .{ .model = "stegosaur", .life = .{ 60, 80 }, .hip = 1.9710696744918825, .body = .{ 2.85, 1.35, 1.0, 4.0, 0.6, 5.0, 1.4, 1.63, 1.11 } },
-    .{ .model = "theropod", .life = .{ 60, 80 }, .hip = 2.6629840087890626, .body = .{ 2.1, 1.45, 0.9, 4.25, 0.65, 6.4, 1.4, 1.33, 1.94 } },
-    .{ .model = "ankylosaur", .life = .{ 64, 88 }, .hip = 1.6368801069259644, .body = .{ 3.05, 1.25, 1.25, 3.8, 0.75, 3.95, 0.8, 1.87, 1.05 } },
-    .{ .model = "ceratopsian", .life = .{ 64, 88 }, .hip = 2.323236079216003, .body = .{ 3.4, 1.7, 1.3, 5.4, 1.8, 3.85, 0.65, 1.57, 1.22 } },
-    .{ .model = "pterosaur", .life = .{ 60, 80 }, .hip = 1.9223999691422062, .body = .{ 2.9, 1.2, 1.2, 4.5, 0.65, 1.05, 0.7, 1.46, 0.31 } },
-    .{ .model = "sauropod", .life = .{ 100, 128 }, .hip = 2.823234672546387, .body = .{ 5.75, 2.25, 1.4, 11.3, 1.2, 7.85, 1.1, 3.16, 1.93 } },
-    .{ .model = "spinosaur", .life = .{ 60, 80 }, .hip = 2.0580864715576173, .body = .{ 3.1, 1.2, 1.25, 6.85, 0.75, 8.05, 1.1, 2.34, 1.79 } },
-    .{ .model = "tyrannosaur", .life = .{ 64, 84 }, .hip = 3.483260593414307, .body = .{ 3.45, 2.15, 1.85, 6.45, 0.9, 5.4, 0.95, 2.16, 1.82 } },
+    .{ .species = "edmontosaurus", .model = "hadrosaur", .life = .{ 60, 80 }, .hip = 2.758122873306274, .head = 3.4279527139663695, .body = .{ 3.6, 1.75, 1.15, 5.3, 0.6, 6.0, 0.9, 2.24, 1.75 }, .former = .{ 3.6, 1.75, 1.15, 4.65, 0.6, 6.65, 0.9, 1.97, 1.75 } },
+    .{ .species = "deinonychus", .model = "raptor", .life = .{ 48, 64 }, .hip = 2.2117166065034413, .head = 3.179342621848697, .body = .{ 2.1, 1.35, 1.5, 3.5, 3.85, 7.6, 0.95, 1.36, 1.67 } },
+    .{ .species = "thescelosaurus", .model = "thescelosaur", .life = .{ 32, 44 }, .hip = 1.2853962922096251, .head = 1.856683533191681, .body = .{ 1.15, 0.75, 0.55, 1.9, 0.35, 2.35, 0.35, 0.68, 0.64 } },
+    .{ .species = "deinosuchus", .model = "crocodilian", .life = .{ 80, 104 }, .hip = 1.57075083732605, .head = 1.57075083732605, .body = .{ 3.8, 1.55, 1.6, 5.35, 0.8, 7.05, 1.25, 2.54, 0.6 } },
+    .{ .species = "stegosaurus", .model = "stegosaur", .life = .{ 60, 80 }, .hip = 2.0333958053588868, .head = 1.8574288606643676, .body = .{ 2.85, 1.35, 1.0, 4.0, 0.6, 5.0, 1.4, 1.63, 1.11 } },
+    .{ .species = "allosaurus", .model = "theropod", .life = .{ 60, 80 }, .hip = 2.6629840087890626, .head = 3.5245376586914063, .body = .{ 2.1, 1.45, 0.9, 4.25, 0.65, 6.4, 1.4, 1.33, 1.94 } },
+    .{ .species = "ankylosaurus", .model = "ankylosaur", .life = .{ 64, 88 }, .hip = 1.6368801069259644, .head = 1.562476465702057, .body = .{ 3.05, 1.25, 1.25, 3.8, 0.75, 3.95, 0.8, 1.87, 1.05 } },
+    .{ .species = "triceratops", .model = "ceratopsian", .life = .{ 64, 88 }, .hip = 2.307895231246948, .head = 2.154035549163819, .body = .{ 3.4, 1.7, 1.3, 5.4, 1.8, 3.85, 0.65, 1.57, 1.22 } },
+    .{ .species = "quetzalcoatlus", .model = "pterosaur", .life = .{ 60, 80 }, .hip = 1.9223999691422062, .head = 4.4454076408163665, .body = .{ 2.9, 1.2, 1.2, 4.5, 0.65, 1.05, 0.7, 1.46, 0.31 } },
+    .{ .species = "brachiosaurus", .model = "sauropod", .life = .{ 100, 128 }, .hip = 4.046099615097046, .head = 10.75106469154358, .body = .{ 5.75, 2.25, 1.4, 11.3, 1.2, 7.85, 1.1, 3.16, 1.93 } },
+    .{ .species = "spinosaurus", .model = "spinosaur", .life = .{ 60, 80 }, .hip = 3.3822007656097415, .head = 4.948034453392029, .body = .{ 3.1, 1.2, 1.25, 6.85, 0.75, 8.05, 1.1, 2.34, 1.79 } },
+    .{ .species = "tyrannosaurus", .model = "tyrannosaur", .life = .{ 64, 84 }, .hip = 2.7754898309007845, .head = 3.632626396326027, .body = .{ 2.95, 2.15, 1.85, 5.05, 0.9, 6.8, 0.95, 1.99, 1.82 }, .former = .{ 3.45, 2.15, 1.85, 6.45, 0.9, 5.4, 0.95, 2.16, 1.82 } },
 };

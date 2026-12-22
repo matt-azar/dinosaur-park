@@ -33,6 +33,13 @@ SPECS = {
     # Fitted like the models they replace: the raptor before rig.py scales it up.
     "deinonychus": ("Deinonychus", 3.69),
     "allosaurus": ("Allosaurus", 10.26),
+    # 2026-12-21 (item-223): the first models, made again. Same lengths, so saves and sizes keep.
+    "tyrannosaurus": ("T-rex", 11.373),
+    "triceratops": ("Triceratops", 8.81),
+    "edmontosaurus": ("Edmontosaurus", 10.95),
+    "stegosaurus": ("Stegosaurus", 8.63),
+    "brachiosaurus": ("Brachiosaurus", 17.61),
+    "spinosaurus": ("Spinosaurus", 13.76, "-x"),
 }
 TRIANGLES = 40000
 
@@ -66,7 +73,8 @@ def fit(stage, out, name):
     doc, v, normals, uv, indices, images = read_mesh(path)
     if facing == "-x":  # a quarter turn about Y so the head points to +Z
         v, normals = v[:, [2, 1, 0]] * np.array([1, 1, -1]), normals[:, [2, 1, 0]] * np.array([1, 1, -1])
-    tri = simplify(v, normals, uv, indices, TRIANGLES)
+    # Merging across texture seams left shards of unrelated hide in the eyes and frills.
+    tri = simplify(v, normals, uv, indices, TRIANGLES, keep_seams=True)
     used, inverse = np.unique(tri, return_inverse=True)
     tri = inverse.reshape(-1, 3)
     v, normals, uv = v[used], normals[used], uv[used]

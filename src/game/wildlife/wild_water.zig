@@ -21,23 +21,13 @@ pub fn size(p: *const Plan, d: *const an.Dino) f64 {
 }
 // Rest heights of the head joint in the twelve shipped models. The depth
 // limit follows the animal's own growth and size variation.
+const heads = blk: {
+    var table = std.EnumArray(@FieldType(@FieldType(Plan, "wild"), "kind"), f64).initFill(2);
+    for (@import("content").rules.profiles) |pr| table.set(@field(@FieldType(@FieldType(Plan, "wild"), "kind"), pr.species), pr.head);
+    break :blk table;
+};
 pub fn head(p: *const Plan, d: *const an.Dino) f64 {
-    const height: f64 = switch (p.wild.kind) {
-        .edmontosaurus => 2.7215035,
-        .deinonychus => 2.7399199,
-        .thescelosaurus => 1.8566835,
-        .deinosuchus => 1.5707508,
-        .stegosaurus => 1.8966897,
-        .allosaurus => 2.5439744,
-        .ankylosaurus => 1.5624765,
-        .triceratops => 2.2470644,
-        .quetzalcoatlus => 4.4419403,
-        .brachiosaurus => 9.5153465,
-        .spinosaurus => 3.5548766,
-        .tyrannosaurus => 4.315084,
-        .other => 2,
-    };
-    return size(p, d) * height;
+    return size(p, d) * heads.get(p.wild.kind);
 }
 /// The water animal `id` can cross on an ordinary route (Matt, 2026-12-19:
 /// "all animals should be able to route themselves through water they can

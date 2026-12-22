@@ -2,8 +2,6 @@
 
 Uses Godot Engine for rendering, (c) Godot Engine contributors, MIT license (godotengine.org/license). Includes Zig/musl (MIT) and Ogg Vorbis (BSD).
 
-Dinosaur models adapted from illustrations by Connor Ashbridge, Fred Wierum and Levi bernardo (CC BY / CC BY-SA, Wikimedia Commons).
-
 Crowd motion: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu).
 
 Word list for Ask Dave: wordfreq by Robyn Speer (CC BY-SA 4.0). Fonts: Fraunces and Source Sans 3 (SIL OFL 1.1).

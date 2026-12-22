@@ -1,31 +1,3 @@
-## Dinosaur models
-
-We used these illustrations to generate 3D models, then scaled, rigged and animated them.
-
-Edmontosaurus · Connor Ashbridge · CC BY 4.0
-Edmontosaurus annectens
-https://commons.wikimedia.org/wiki/File:Edmontosaurus_annectens.png
-
-Triceratops · Connor Ashbridge · CC BY-SA 4.0
-Triceratops horridus.png
-https://commons.wikimedia.org/wiki/File:Triceratops_horridus.png
-
-Stegosaurus · Fred Wierum · CC BY-SA 4.0
-Stegosaurus stenops Life Reconstruction.png
-https://commons.wikimedia.org/wiki/File:Stegosaurus_stenops_Life_Reconstruction.png
-
-Brachiosaurus · Levi bernardo · CC BY-SA 3.0
-Brachiosaurus althi.jpg
-https://commons.wikimedia.org/wiki/File:Brachiosaurus_althi.jpg
-
-Spinosaurus · Connor Ashbridge · CC BY 4.0
-Spinosaurus aegyptiacus life reconstruction.png
-https://commons.wikimedia.org/wiki/File:Spinosaurus_aegyptiacus_life_reconstruction.png
-
-CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
-CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
-CC BY-SA 3.0 · https://creativecommons.org/licenses/by-sa/3.0/
-
 ## Motion capture
 
 The park crowd walks with 14 walking and running takes from subjects 2, 7, 8, 16, 35 and 91 of the CMU Graphics Lab Motion Capture Database, in Bruce Hahne's BVH conversion. We retargeted them to our skeleton.
