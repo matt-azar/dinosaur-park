@@ -2,6 +2,8 @@
 //! clock. Keep a small working set around the player's view. Other animals
 //! still use their full geometry, settled in their current activity.
 const std = @import("std");
+const bite = @import("../game/dinosaurs/bite.zig");
+const strike = @import("../game/dinosaurs/strike.zig");
 const lurker = @import("../game/wildlife/lurker.zig");
 const park = @import("park");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
@@ -219,6 +221,59 @@ test "a return stroke survives losing the fishing bank and stops on land" {
     try t.expect(!afloat(&d, false, 1.1));
 }
 
+pub const Victim = struct { row: usize, stock: bool };
+
+/// The animal a carnivore is snapping at, or the carcass it pulls at, null
+/// when it is not biting one.
+pub fn victim(b: *const @import("../game/dinosaurs/dinos.zig").DinoBatch, i: usize) ?Victim {
+    const k = b.kernel;
+    const d = k.dinoRow(i);
+    const p = &b.plans[i];
+    const doing = @import("../game/dinosaurs/behavior.zig").state(d);
+    const eats = (doing == .eat or doing == .to_food) and p.wild.food != .eggs;
+    if (!d.has(park.spatial.CARNIVORE) or (p.wild.manual.action != .strike and !eats)) return null;
+    var it: Victim = .{ .row = 0, .stock = d.target >= 0 };
+    if (!eats and @as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_CONTROLLED != 0) {
+        const hit = strike.marked(b, i, false, p.wild.manual, d.heading) orelse return null;
+        it = .{ .row = hit.row(), .stock = hit.kind() != park.spatial.DINO };
+    } else {
+        const id = if (it.stock) d.target else d.skip;
+        if (id < 0 or p.wild.pursuit >= 0) return null;
+        it.row = @intFromFloat(id);
+    }
+    const live = if (it.stock) k.s_live else k.d_live;
+    return if (it.row < live.len and live[it.row] != 0) it else null;
+}
+
+/// Where a carnivore's jaws close: the nearest part of the body it bites
+/// (`bite.spot`), as high as its own head where the body is that tall, or
+/// the owner it hunts. Null out of reach: it snaps at the air.
+fn bitten(s: *const Sim, i: usize, base: art.Vec) ?art.Vec {
+    const b = &s.population.?.herd;
+    const k = b.kernel;
+    const d = k.dinoRow(i);
+    const p = &b.plans[i];
+    if (d.has(park.spatial.CARNIVORE) and p.wild.pursuit >= 0 and p.wild.manual.action == .strike and s.owner.exposed()) {
+        const o = &s.owner;
+        return .{ @floatCast(o.x), @floatCast(o.y + 1.1), @floatCast(o.z) };
+    }
+    const it = victim(b, i) orelse return null;
+    const row = it.row;
+    const stock = it.stock;
+    const at = bite.spot(b, d, p, row, stock);
+    if (!bite.holds(d, p, at)) return null;
+    const own = 1.9 * d.girth;
+    const y = if (stock) blk: {
+        const a = k.stockRow(row);
+        break :blk a.y + @as(f64, if (a.has(park.animals.SF.SF_DEAD)) 0.2 else 0.5) * std.math.lerp(k.tune.Stock_YOUNG_SIZE, 1, a.growth);
+    } else blk: {
+        const f = k.dinoRow(row);
+        const tall = 1.8 * f.girth * @as(f64, if (f.has(park.spatial.DEAD)) 0.5 else 1);
+        break :blk f.y + std.math.clamp(own + base[1] - f.y, 0.5 * tall, 0.95 * tall);
+    };
+    return .{ @floatCast(at.x), @floatCast(y), @floatCast(at.z) };
+}
+
 pub fn inputs(s: *const Sim, i: usize, base: art.Vec, yaw: f32, elapsed: f64, near: bool) rig.Input {
     const b = &s.population.?.herd;
     const p = &b.plans[i];
@@ -240,6 +295,7 @@ pub fn inputs(s: *const Sim, i: usize, base: art.Vec, yaw: f32, elapsed: f64, ne
         .swim_seconds = (@as(f64, @floatFromInt(s.time.tick)) + 1) * dt,
         .near = near,
         .focus = focus(s, i, base, near),
+        .bite = if (near) bitten(s, i, base) else null,
     };
 }
 

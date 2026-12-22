@@ -234,6 +234,7 @@ test "herd habitat: a played pig diving mid-lunge stays the same quarry until th
     try equal(0, r.plan.wild.water.rest);
     try equal(39 * side + 44, r.plan.wild.pursuit);
     for (0..4 * clock.HZ) |_| {
+        try @import("strike.zig").dinoTick(&turn, croc.index, clock.TICK);
         try expect(try owner.live(&r, clock.TICK));
         owner.contact(&p.s);
         if (pig.health < 1) break;

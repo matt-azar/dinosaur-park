@@ -335,6 +335,33 @@ pub fn swimmer(mesh: *Mesh, s: *const Sim, a: *const park.animals.Stock) !void {
     try bowWake(mesh, at, f(a.heading), 0.32, f(a.speed), seconds);
 }
 
+/// A few drops fly from the teeth when a bite lands, and only then: the
+/// prey is jerking from it (`dino_damage.recoil`), or hurt, or dead.
+fn blood(mesh: *Mesh, b: *const @import("../game/dinosaurs/dinos.zig").DinoBatch, i: usize, mouth: Vec, alpha: f64) !void {
+    const strike = @import("../game/dinosaurs/strike.zig");
+    if (b.plans[i].wild.manual.action != .strike) return;
+    const it = @import("wild_pose.zig").victim(b, i) orelse return;
+    const tick = @import("../integration/clock.zig").TICK;
+    const length = strike.period(b, i);
+    const age = f(length * (1 - strike.impact) - b.plans[i].wild.manual.remaining - (1 - alpha) * tick);
+    if (age < 0 or age > 0.5) return;
+    if (it.stock) {
+        if (b.kernel.stockRow(it.row).health >= 1) return;
+    } else if (b.plans[it.row].impact.flinch <= 0 and !b.kernel.dinoRow(it.row).has(park.spatial.DEAD)) return;
+    const d = b.kernel.dinoRow(i);
+    const power = std.math.clamp(f(d.girth), 0.45, 1.7);
+    const m = &park.world.get().map;
+    for (0..9) |n| {
+        const seed = f(@as(f64, @floatFromInt(n)) + @mod(d.number, 7));
+        const out = power * (0.05 + age * (0.7 + 0.5 * @sin(seed * 5.1)));
+        const up = age * (1.1 + 0.9 * @cos(seed * 2.8)) * @sqrt(power) - 4.9 * age * age;
+        const at = geo.local(mouth, seed * 2.39996, .{ 0, up, out });
+        if (at[1] < f(m.roadY(at[0], at[2]))) continue;
+        const size = 0.055 * power * (1 - 1.3 * age) * (0.7 + 0.3 * @cos(seed * 3.7));
+        try mesh.box(at, .{ size, size * 1.5, size }, seed, if (n % 3 == 0) 0x8c1a14 else 0x5e0f0d);
+    }
+}
+
 pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle: ?Vec, seconds: f64) !void {
     const b = &s.population.?.herd;
     const p = &b.plans[i];
@@ -345,6 +372,7 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
     const caught = w.water.catch_kg > 0 and last <= s.time.tick and s.time.tick - last < 18;
     if (!mesh.effects and !caught) return;
     if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) return;
+    if (muzzle) |mouth| if (mesh.effects) try blood(mesh, b, i, mouth, s.time.alpha());
     const m = &park.world.get().map;
     const swims = @import("wild_pose.zig").afloat(d, w.water.wading, m.waterY(base[0], base[2]) - base[1]);
     if (!caught and !swims and state != .drink and state != .spar and state != .wallow and !@import("../game/wildlife/wild_water.zig").moving(d)) return;

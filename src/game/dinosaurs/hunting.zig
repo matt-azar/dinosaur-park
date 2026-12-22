@@ -87,13 +87,9 @@ pub const Target = struct {
         return gap;
     }
 
+    /// Whether it can eat this carcass. Living prey is `bite.inReach`.
     pub fn canTouch(self: Target, d: *const an.Dino, p: *const dinos.Plan) bool {
-        const limit = switch (self.kind) {
-            .dinosaur => 6,
-            .livestock => reach(d, p) + 2,
-            .alive => reach(d, p) + 1.2,
-            .quarry => reach(d, p) + 1.2 + 1.5 * self.bulk,
-        };
+        const limit = if (self.kind == .dinosaur) 6 else reach(d, p) + 2;
         return self.distance(d) < limit and Ground.now().clear(d.x, d.z, self.x, self.z);
     }
 

@@ -1,0 +1,216 @@
+//! A hunter's bite (Matt, 2026-12-22: "I want the bites to drive the
+//! damage"). Prey loses health only when jaws close on it. The hunter runs
+//! until its snout is at the nearest part of the body, snaps
+//! (`strike.start`, the same move a played animal makes), and the wound
+//! lands at `strike.impact` of the snap if the body is still there. After a
+//! snap it draws breath before the next. `dino_rig` aims the jaws at the
+//! same point of the body (`spot`).
+const std = @import("std");
+const park = @import("park");
+const an = park.animals;
+const sp = park.spatial;
+const eco = @import("ecology.zig");
+const Batch = @import("dinos.zig").DinoBatch;
+const Plan = @import("dinos.zig").Plan;
+const ai = @import("behavior.zig");
+const hunting = @import("hunting.zig");
+const damage = @import("dino_damage.zig");
+const strike = @import("strike.zig");
+const rivalry = @import("rivalry.zig");
+
+/// Between two bites, as a share of the snap itself.
+const breath = 0.5;
+/// From this near it runs at the animal itself and leaves its route.
+const rush_m = 14.0;
+/// It turns its head this far to bite: the cosine to its heading.
+const turn = 0.35;
+
+/// Seconds of its attack (the catalog's damage a second) in one bite. The
+/// time between bites counts, so steady contact costs what it always has.
+pub fn seconds(kind: eco.SpeciesId) f64 {
+    return eco.Bite.period(kind) * (1 + breath);
+}
+
+/// What one bite of this hunter takes, in the catalog's health.
+pub fn force(d: *const an.Dino, p: *const Plan) f64 {
+    return p.attack * (0.4 + 0.6 * d.growth) * seconds(p.wild.kind);
+}
+
+/// The nearest part of a body to a hunter's neck, and how far it is.
+pub const Spot = struct { x: f64, z: f64, distance: f64 };
+
+/// Where the neck leaves the body: the head turns about this point.
+fn neck(d: *const an.Dino) [2]f64 {
+    return .{ d.x + @sin(d.heading) * d.neck_at, d.z + @cos(d.heading) * d.neck_at };
+}
+
+/// `half` wide from `back` to `front` of the middle, along its heading.
+fn nearest(from: [2]f64, x: f64, z: f64, heading: f64, back: f64, front: f64, half: f64) Spot {
+    const fx = @sin(heading);
+    const fz = @cos(heading);
+    const along = std.math.clamp((from[0] - x) * fx + (from[1] - z) * fz, -back, front);
+    const cx = x + fx * along;
+    const cz = z + fz * along;
+    const gap = an.hyp(from[0] - cx, from[1] - cz);
+    const edge = @min(half, gap);
+    const k = if (gap > 1e-6) edge / gap else 0;
+    return .{ .x = cx + (from[0] - cx) * k, .z = cz + (from[1] - cz) * k, .distance = gap - edge };
+}
+
+/// Where this hunter's jaws meet the animal: its flank, neck or rump, or
+/// the thick half of its tail when they reach no farther.
+pub fn spot(b: *const Batch, d: *const an.Dino, p: *const Plan, row: usize, stock: bool) Spot {
+    const from = neck(d);
+    if (stock) {
+        const a = b.kernel.stockRow(row);
+        const size = std.math.lerp(b.kernel.tune.Stock_YOUNG_SIZE, 1.0, a.growth);
+        return nearest(from, a.x, a.z, a.heading, 0.5 * size, 0.5 * size, 0.25 * size);
+    }
+    const f = b.kernel.dinoRow(row);
+    // Without a mapped body, a circle.
+    if (f.trunk_front <= 0) return nearest(from, f.x, f.z, f.heading, 0, 0, @max(0.5, f.girth));
+    const trunk = nearest(from, f.x, f.z, f.heading, f.trunk_back, f.trunk_front, f.trunk_half);
+    const tail = 0.5 * f.tail_back;
+    if (tail <= f.trunk_back or trunk.distance <= reach(d, p) + lunge(d, p)) return trunk;
+    return nearest(from, f.x, f.z, f.heading, tail, f.trunk_front, f.trunk_half);
+}
+
+/// From the base of a hunter's neck to its snout.
+fn reach(d: *const an.Dino, p: *const Plan) f64 {
+    return if (d.head_front > d.neck_at) d.head_front - d.neck_at else 3.4 * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
+}
+
+/// How far the body lunges after the head in a snap.
+fn lunge(d: *const an.Dino, p: *const Plan) f64 {
+    return 0.2 + 0.25 * reach(d, p);
+}
+
+fn ahead(d: *const an.Dino, at: Spot) bool {
+    const from = neck(d);
+    const dx = at.x - from[0];
+    const dz = at.z - from[1];
+    return dx * @sin(d.heading) + dz * @cos(d.heading) >= turn * an.hyp(dx, dz);
+}
+
+/// Whether the jaws can get to `at` at all, a lunge and a half away.
+pub fn holds(d: *const an.Dino, p: *const Plan, at: Spot) bool {
+    return at.distance <= reach(d, p) + 1.6 * lunge(d, p) and ahead(d, at);
+}
+
+/// Whether a snap that starts now would close on the animal.
+pub fn inReach(b: *const Batch, d: *const an.Dino, p: *const Plan, row: usize, stock: bool) bool {
+    const at = spot(b, d, p, row, stock);
+    return at.distance <= reach(d, p) + lunge(d, p) and ahead(d, at) and an.Ground.now().clear(d.x, d.z, at.x, at.z);
+}
+
+/// The hunter snaps at `x, z` if it has got its breath back.
+pub fn snap(b: *Batch, row: usize, x: f64, z: f64) void {
+    const d = b.kernel.dinoRow(row);
+    const manual = &b.plans[row].wild.manual;
+    if (manual.action != .none or manual.remaining > 0) return;
+    _ = strike.start(manual, x - d.x, z - d.z, d.heading, strike.period(b, row));
+}
+
+/// The pause after a bite, kept in the idle move's `remaining`.
+pub fn rest(b: *const Batch, row: usize) eco.Manual {
+    return .{ .remaining = breath * strike.period(b, row) };
+}
+
+/// The jaws close. True if this was a hunter's or a rival's bite, whether
+/// or not it landed. Any other blow is `strike.defend`'s.
+pub fn land(t: *ai.Turn, row: usize) !bool {
+    const b = t.batch;
+    const d = b.kernel.dinoRow(row);
+    const p = &b.plans[row];
+    if (!d.has(sp.CARNIVORE)) return false;
+    if (p.wild.pursuit >= 0 and b.ecology.traveler.active) {
+        // The owner, or a played animal in the water (`hunting_owner.contact`).
+        b.ecology.traveler.bites.set(row);
+        return true;
+    }
+    switch (ai.state(d)) {
+        .hunt => {
+            const prey = hunting.current(b, d, hunting.any) orelse return true;
+            if (!prey.living()) return true;
+            const stock = prey.kind == .alive;
+            // It holds on to what it has its teeth in a little farther out
+            // than it starts a snap.
+            const at = spot(b, d, p, prey.row, stock);
+            if (!holds(d, p, at) or !an.Ground.now().clear(d.x, d.z, at.x, at.z)) return true;
+            const hold = seconds(p.wild.kind);
+            const killed = if (stock) prey.bite(b, d, p, hold) else damage.bite(b, row, prey.row, hold);
+            if (killed and stock) {
+                t.stats.kills += 1;
+                p.wild.kills +|= 1;
+            }
+            return true;
+        },
+        .fight => {
+            const i: usize = if (d.skip >= 0) @intFromFloat(d.skip) else return true;
+            const f = b.kernel.dinoAt(@intCast(i)) orelse return true;
+            if (f.has(sp.DEAD | sp.CARRIED) or an.hyp(f.x - d.x, f.z - d.z) > d.girth + f.girth + 3) return true;
+            const blow = rivalry.strength(b, row) * seconds(p.wild.kind);
+            if (damage.hurt(b, i, blow, row)) {
+                var self = ai.Routine.init(t, row, b.kernel.dino_region.items[row], park.world.get().tick);
+                try rivalry.resolve(&self, i);
+            } else damage.recoil(b, i, blow / damage.health(b, i), d.x, d.z);
+            return true;
+        },
+        else => return false,
+    }
+}
+
+/// The part of its living prey a hunter runs straight at, once that is near
+/// with a clear way there. Before that it follows its route.
+pub fn quarry(b: *Batch, row: usize) ?struct { at: Spot, prey: hunting.Target } {
+    const d = b.kernel.dinoRow(row);
+    const p = &b.plans[row];
+    if (d.has(sp.STALKING)) return null;
+    const prey = hunting.current(b, d, hunting.any) orelse return null;
+    if (!prey.living()) return null;
+    const at = spot(b, d, p, prey.row, prey.kind == .alive);
+    const g = an.Ground.now();
+    if (at.distance - reach(d, p) > rush_m or g.regionOf(at.x, at.z) != b.kernel.dino_region.items[row] or !g.clear(d.x, d.z, at.x, at.z)) return null;
+    return .{ .at = at, .prey = prey };
+}
+
+/// Close to its prey a hunter runs straight at the nearest part of the
+/// body and pulls up with its jaws there, at the prey's own pace. True when
+/// it has moved this way and needs no route.
+pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
+    const k = b.kernel;
+    const d = k.dinoRow(row);
+    const p = &b.plans[row];
+    const target = quarry(b, row) orelse return false;
+    const prey = target.prey;
+    const at = target.at;
+    const stock = prey.kind == .alive;
+    const gap = at.distance - reach(d, p);
+    const g = an.Ground.now();
+    p.route.clear();
+    const away: [2]f64 = if (stock) blk: {
+        const a = k.stockRow(prey.row);
+        break :blk .{ a.speed, a.heading };
+    } else blk: {
+        const f = k.dinoRow(prey.row);
+        break :blk .{ f.speed, f.heading };
+    };
+    const yaw = std.math.atan2(at.x - d.x, at.z - d.z);
+    const closing = d.speed - away[0] * @cos(away[1] - yaw);
+    // Near enough, or on top of it: stand and turn to it.
+    if (gap <= 0 or an.hyp(at.x - d.x, at.z - d.z) < 1.3) {
+        const most = an.Animals.turnCap(d, true, d.speed) * dt;
+        ai.orient(g, d, d.heading + std.math.clamp(park.map.wrapPi(yaw - d.heading), -most, most));
+        b.stand(row);
+        return true;
+    }
+    const brake = 6.0; // m/s2, about what the walker manages
+    const go = if (closing > 0 and closing * closing > 2 * brake * gap) 0 else run;
+    p.route.pts.push(.{ .x = @floatCast(at.x), .z = @floatCast(at.z) });
+    b.go(row, go);
+    return true;
+}
+
+test {
+    _ = @import("bite_test.zig");
+}

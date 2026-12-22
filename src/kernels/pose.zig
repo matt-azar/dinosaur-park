@@ -85,6 +85,8 @@ pub const Input = extern struct {
     creep: f64 = 0,
     /// Prey with its head up, sure that something is out there.
     wary: f64 = 0,
+    /// Where a bite closes: 1 at the ground, 0 level with the head.
+    bite_low: f64 = 1,
 };
 
 /// How far a full creep lowers the body, in hip heights. The feet stay on
@@ -160,6 +162,21 @@ const Aim = struct {
     }
 };
 
+/// How firmly the jaws are on what they bite, over a snap of 0 to 1. They
+/// arrive as it lands (`impact`), hold on for a tug and let go.
+pub fn hold(t: f64) f64 {
+    return smoothstep(0.1, impact, t) * (1 - smoothstep(0.62, 0.95, t));
+}
+
+/// The same at a carcass: a shake where it fell, then a grip low down
+/// between two swallows. `t` counts snaps, as in `hunter`.
+pub fn tear(kill: bool, feed: bool, t: f64) f64 {
+    if (kill) return 1 - smoothstep(0.8, 1.2, t);
+    if (!feed) return 0;
+    const phase = @mod(t * 0.5, 1.0);
+    return 1 - smoothstep(0.24, 0.42, phase) * (1 - smoothstep(0.75, 1, phase));
+}
+
 fn hunter(i: Input, stage: Hunt, yaw: f64) Aim {
     const dip = i.graze_pitch * 1.22;
     const t = i.hunt_s / i.style_x;
@@ -173,7 +190,7 @@ fn hunter(i: Input, stage: Hunt, yaw: f64) Aim {
             const open = smoothstep(0, 0.17, phase) * (1 - smoothstep(0.23, 0.36, phase));
             const strike = smoothstep(0.13, 0.34, phase) * (1 - smoothstep(0.48, 0.85, phase));
             const pull = smoothstep(0.34, 0.56, phase) * (1 - smoothstep(0.58, 0.95, phase));
-            return Aim.huntPose(aim - 0.24 * open + (dip * 0.86 - aim) * strike, i.style_y * open + i.grip * strike, yaw + i.style_z * pull, i.style_w * (strike - open) * 0.45);
+            return Aim.huntPose(aim - 0.24 * open + (dip * 0.86 * i.bite_low - aim) * strike, i.style_y * open + i.grip * strike, yaw + i.style_z * pull, i.style_w * (strike - open) * 0.45);
         },
         .kill => {
             const wrench = @sin(t * tau) * (1 - smoothstep(0.55, 1, t));

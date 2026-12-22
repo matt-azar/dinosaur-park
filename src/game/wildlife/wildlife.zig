@@ -840,7 +840,7 @@ test "wildlife hunters spare a rare species until starving and a kill records th
     try t.expectEqual(victim.index, hunting.nearest(b, hunter, plan, region).?.row);
     prey.health = 0.001;
     plan.think = 0;
-    for (0..4) |_| try s.step();
+    for (0..45) |_| if (!prey.has(sp.DEAD)) try s.step();
     try t.expect(prey.has(sp.DEAD));
     try t.expect(plan.wild.killed_tick != 0 and plan.wild.kill_x == prey.x and plan.wild.kill_z == prey.z);
     try t.expectEqual(1, s.dinosaur_stats.deaths);
@@ -1208,7 +1208,8 @@ test "survival nearby carnivores notice an exposed owner and leave a treatable w
     const where = park.world.get().map.cellCenter(64, 7);
     _ = try hatch.founder(&s.population.?, s.catalog.?.data(), .{ .species = "tyrannosaurus", .x = 64, .z = 8 }, true);
     try s.submit(.{ .owner = .{ .place = .{ .x = where.x, .z = where.z } } });
-    try s.step();
+    // The jaws take a moment to close.
+    for (0..15) |_| if (s.owner.health == 1) try s.step();
     try t.expect(s.owner.health < 1 and s.owner.maulings == 1 and s.survival.life.bleed > 0);
     try s.submit(.{ .survival = .bandage });
     try t.expectEqual(0, s.survival.life.bleed);

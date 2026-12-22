@@ -10,6 +10,7 @@ const ai = @import("behavior.zig");
 const water = @import("../wildlife/wild_water.zig");
 const rules = @import("content").rules;
 const hunting = @import("hunting.zig");
+const bite = @import("bite.zig");
 const Plan = @import("dinos.zig").Plan;
 const an = park.animals;
 const sp = park.spatial;
@@ -60,6 +61,8 @@ pub const Traveler = struct {
     hunter: u32 = 0,
     // One tick only. Contact runs after the herd has finished moving.
     strikes: std.StaticBitSet(@import("dinos.zig").max_slots) = .empty,
+    /// Hunters whose jaws closed this tick (`bite.land`).
+    bites: std.StaticBitSet(@import("dinos.zig").max_slots) = .empty,
 
     fn gap(t: *const Traveler, d: *const an.Dino) f64 {
         return an.hyp(d.x - t.x, d.z - t.z);
@@ -419,6 +422,11 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
     return true;
 }
 
+/// The most of full health one bite takes from the owner, or from the
+/// animal the player steers in the water, so that the first from a big carnivore
+/// still leaves a moment to get away.
+const worst = 0.7;
+
 pub fn contact(s: *Sim) void {
     const b = &s.population.?.herd;
     const t = &b.ecology.traveler;
@@ -436,6 +444,8 @@ pub fn contact(s: *Sim) void {
         const p = &b.plans[i];
         const strike = t.strikes.isSet(i);
         if (strike) t.strikes.unset(i);
+        const closed = t.bites.isSet(i);
+        if (closed) t.bites.unset(i);
         if ((t.fire != null and d.hunger < 0.9) or !d.has(sp.CARNIVORE) or
             (!strike and (ai.state(d) == .ambush or t.gap(d) > 12 or !inReach(d, p, t))) or
             !interested(d, p, t, b.kernel.env.dark)) continue;
@@ -443,8 +453,14 @@ pub fn contact(s: *Sim) void {
             const prey = b.kernel.stockRow(row);
             if (prey.has(an.SF.SF_DEAD | an.SF.SF_GONE)) return;
             if (p.wild.pursuit < 0) continue;
+            if (!closed) {
+                bite.snap(b, i, t.x, t.z);
+                continue;
+            }
             const target = hunting.Target{ .kind = .alive, .row = row, .cell = t.cell, .x = t.x, .z = t.z, .fleeing = false };
-            if (target.bite(b, d, p, clock.TICK)) {
+            const hp = b.stock.kinds[@intFromFloat(prey.kind)].hp * (0.4 + 0.6 * prey.growth);
+            const whole = bite.force(d, p);
+            if (target.bite(b, d, p, bite.seconds(p.wild.kind) * @min(1, worst * hp / whole))) {
                 b.ecology.kills += 1;
                 p.wild.kills +|= 1;
                 d.hunt_rest = 5;
@@ -457,8 +473,12 @@ pub fn contact(s: *Sim) void {
             d.hunt_rest = 5;
             return;
         }
-        const duration: f64 = if (strike) 2.5 else clock.TICK;
-        @import("../survival/survival_health.zig").bite(s, i, p.attack * (0.4 + 0.6 * d.growth) * duration / 60);
+        if (!strike and !closed) {
+            bite.snap(b, i, t.x, t.z);
+            continue;
+        }
+        const share = if (strike) p.attack * (0.4 + 0.6 * d.growth) * 2.5 / 60 else @min(worst, bite.force(d, p) / 60);
+        @import("../survival/survival_health.zig").bite(s, i, share);
         if (s.owner.dead) {
             d.hunger = @max(0, d.hunger - 0.25);
             d.hunt_rest = 5;

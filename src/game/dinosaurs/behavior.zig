@@ -7,6 +7,7 @@ const park = @import("park");
 const tm = park.timers;
 const dinos = @import("dinos.zig");
 const hunting = @import("hunting.zig");
+const bite = @import("bite.zig");
 const stalking = @import("stalking.zig");
 const flight = @import("../wildlife/wild_flight.zig");
 const water = @import("../wildlife/wild_water.zig");
@@ -164,7 +165,8 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
             else => {},
         }
         // A defending or bitten animal lands its blow beside its routine.
-        if (batch.plans[id].wild.manual.action == .strike) try @import("strike.zig").dinoTick(&turn, id, due[i + 1]);
+        // So does a hunter its bite, and it waits a moment after it.
+        try @import("strike.zig").dinoTick(&turn, id, due[i + 1]);
         var routine = Routine.init(&turn, id, kernel.dino_region.items[id], tick);
         try routine.live(due[i + 1]);
         if (routine.plan.wild.airborne or water.moving(d) or flight.afloat(&routine)) {
@@ -181,6 +183,7 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
             .defend, .fight, .play => animal.GO.GO_RUN,
             else => 0,
         };
+        if (state(d) == .hunt and @import("bite.zig").close(batch, id, go, due[i + 1])) continue;
         batch.go(id, go);
     }
     _ = try batch.finishMove(dt);
@@ -779,19 +782,11 @@ pub const Routine = struct {
                 return pause(p, d, .watch, 3);
             }
             prey.pursue(batch, d, p, dt);
-            if (prey.canTouch(d, p)) {
+            if (bite.inReach(batch, d, p, prey.row, prey.kind == .alive)) {
+                // `bite.land` does the damage when the jaws close. Until
+                // then and after it, it keeps up (`bite.close`).
                 p.timer = 0;
-                p.route.clear();
-                self.facePoint(prey.x, prey.z);
-                const killed = if (prey.kind == .quarry) @import("dino_damage.zig").bite(batch, self.id, prey.row, dt) else prey.bite(batch, d, p, dt);
-                if (killed) {
-                    if (prey.kind != .quarry) {
-                        self.turn.stats.kills += 1;
-                        p.wild.kills +|= 1;
-                    }
-                    d.state = @backingInt(State.to_food);
-                    p.timer = 0;
-                }
+                bite.snap(batch, self.id, prey.x, prey.z);
                 return;
             }
             // Keep the standalone park's recovery interval after a
@@ -801,6 +796,7 @@ pub const Routine = struct {
                 d.hunt_rest = rules.hunt_rest;
                 return pause(p, d, .idle, 0);
             }
+            if (bite.quarry(batch, self.id) != null) return;
             if (d.has(sp.STALKING) and try stalking.approach(self, prey, thinking)) return;
         } else if (prey.canTouch(d, p)) {
             if (prey.kind == .livestock and p.wild.foray >= 0) return flight.retrieve(self, prey);

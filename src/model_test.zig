@@ -5,6 +5,7 @@ test {
     _ = @import("presentation/wild_skin.zig");
     _ = @import("presentation/wild_wings.zig");
     _ = @import("presentation/animation/dino_rig_test.zig");
+    _ = @import("presentation/animation/dino_bite_test.zig");
 }
 
 const std = @import("std");

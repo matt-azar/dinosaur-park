@@ -18,14 +18,17 @@
     "src/game/dinosaurs/hunting_test.zig",
     "src/game/dinosaurs/bite.zig",
     "src/game/dinosaurs/bite_test.zig",
-    "src/game/dinosaurs/ecology.zig",
-    "src/game/wildlife/wild_impact.zig",
     "src/kernels/pose.zig",
-    "src/presentation/animation/",
     "src/presentation/wild_pose.zig",
-    "src/presentation/bite_blood.zig",
     "docs/handoffs/bites.md",
-    "src/godot/film.zig"
+    "src/game/dinosaurs/herd.zig",
+    "src/game/dinosaurs/routine_test.zig",
+    "src/presentation/wild_splash.zig",
+    "src/presentation/animation/dino_rig.zig",
+    "src/presentation/animation/dino_bite_test.zig",
+    "src/game/wildlife/wildlife.zig",
+    "src/game/dinosaurs/ambush_test.zig",
+    "src/model_test.zig"
   ],
   "risk": "simulation"
 }

@@ -1,4 +1,5 @@
 //! Health and reactions shared by natural attacks, defense and rivalry.
+const std = @import("std");
 const park = @import("park");
 const hunting = @import("hunting.zig");
 const Batch = @import("dinos.zig").DinoBatch;
@@ -71,11 +72,27 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     return true;
 }
 
+/// It jerks away from the teeth and loses a step, more for a deeper wound
+/// (`share` of its health). `x, z`: where the biter stands.
+pub fn recoil(b: *Batch, i: usize, share: f64, x: f64, z: f64) void {
+    const d = b.kernel.dinoRow(i);
+    if (d.has(sp.DEAD | sp.CARRIED)) return;
+    const a = &b.plans[i].impact;
+    const dx = d.x - x;
+    const dz = d.z - z;
+    a.flinch = 1;
+    a.power = @max(a.power, std.math.clamp(0.3 + 2 * share, 0.3, 1));
+    a.side = std.math.clamp((dx * @cos(d.heading) - dz * @sin(d.heading)) / @max(0.001, an.hyp(dx, dz)), -1, 1);
+    d.stagger = @max(d.stagger, std.math.clamp(2.5 * share, 0, 0.9));
+}
+
+/// One bite, worth `dt` seconds of the predator's attack.
 pub fn bite(b: *Batch, predator: usize, prey: usize, dt: f64) bool {
     const a = b.kernel.dinoRow(predator);
     const plan = &b.plans[predator];
     const strength = plan.attack * (0.4 + 0.6 * a.growth) * dt;
     if (hurt(b, prey, strength, predator)) return true;
+    recoil(b, prey, strength / health(b, prey), a.x, a.z);
     // The bitten animal strikes back with its own weapon. Strike.retaliation
     // keeps the old damage a second of contact. A played animal strikes
     // only when the player does.

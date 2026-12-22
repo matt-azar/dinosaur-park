@@ -105,6 +105,8 @@ pub const Input = struct {
     sunk: f64 = 0,
     swim_seconds: ?f64 = null, // interpolated frame or fixed-step end for the shot mesh
     focus: ?Vec = null, // world-space point of interest, never kept across frames
+    /// The part of its prey a snap closes on, in the world (`wild_pose.bitten`).
+    bite: ?Vec = null,
     sniff: bool = false, // a played animal inspecting `focus` (animal_sniff.zig)
     // For model inspection without a simulation row. Travel is signed m/s.
     speed: f64 = 0,
@@ -219,13 +221,8 @@ pub const Input = struct {
                 // A played animal commits to the whole motion even when
                 // it misses and has no AI target.
                 if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_CONTROLLED != 0) break :blk .bite;
-                if (d.has(park.spatial.STALKING)) break :blk .stalk;
-                // Routine.hunt clears the route for each bite. Finish closing
-                // the jaws even if the target escapes on the following tick.
-                if (state.hunt == .bite and state.hunt_s < 0.45 * bite_s) break :blk .bite;
-                // Stock uses target and a dinosaur uses skip. Both
-                // chase paths end with the same contact animation.
-                break :blk if ((d.target >= 0 or d.skip >= 0) and d.route_n == 0) .bite else .rush;
+                // The snap itself is a strike, above.
+                break :blk if (d.has(park.spatial.STALKING)) .stalk else .rush;
             },
             .to_food, .eat => blk: {
                 if (d.has(park.spatial.CARNIVORE)) {
@@ -753,6 +750,9 @@ pub const Rig = struct {
         if (hunt != state.hunt) state.hunt_s = 0;
         state.hunt = hunt;
         state.hunt_s += dt;
+        // The jaws close when the simulation lands the bite.
+        const snap = self.snapPhase(in, action);
+        if (snap) |at| state.hunt_s = at * style[0];
 
         // Fractions of the nose swing due to neck2 and head. The mapped
         // body provides DinoModel.BODY's nose and pivot at the current size.
@@ -812,6 +812,7 @@ pub const Rig = struct {
             .kneel = if (self.lie == null) 0 else if (self.legs.len == 2) 0.09 else 0.17,
             .creep = if (action == .stalk) in.creep() else 0,
             .wary = if (action == .watch) in.wary() else 0,
+            .bite_low = if (snap != null) self.lowered(in) else 1,
         });
         var swim: motion.Swim = .{};
         if (action == .swim or (in.afloat and grapple.covers(action))) {
@@ -855,6 +856,9 @@ pub const Rig = struct {
         }
         p.jaw_open -= self.profile.ajar;
         const reach = self.strikePose(state, in, action, &p, dt);
+        const held: f64 = if (snap) |at| pose.hold(at) else if (in.dino != null) pose.tear(hunt == .kill, hunt == .feed, state.hunt_s / @max(style[0], 1e-6)) else 0;
+        // It tips over its feet to bite low.
+        if (held > 0 and in.bite != null) p.body[0] += 0.3 * self.lowered(in) * held;
         grapple.apply(state, in, action, &p, dt + settle);
         bend(state, in, &p, dt + settle);
 
@@ -896,6 +900,7 @@ pub const Rig = struct {
         for (self.bones, joints) |bone, *j| if (bone.parent) |parent| {
             j.* = joints[parent].child(j.*);
         };
+        if (held > 0) self.seize(in, joints, held);
 
         // The same bend plane applies to planted, swinging and distant
         // limbs. During a tuck the torso lowers by 45% of hip height, so
@@ -936,6 +941,91 @@ pub const Rig = struct {
         self.finish(state, in, joints, out);
     }
 
+    /// How far through a strike of this length the frame is, 0 to 1.
+    fn strikeAt(in: Input, period: f64) f64 {
+        const tick = @import("../../integration/clock.zig").TICK;
+        const behind = (1 - std.math.clamp(in.alpha, 0, 1)) * tick;
+        return std.math.clamp(1 - (in.plan.?.wild.manual.remaining + behind) / period, 0, 1);
+    }
+
+    /// The phase of a bite the simulation is making, null for any other move.
+    fn snapPhase(self: *const Rig, in: Input, action: Action) ?f64 {
+        const plan = in.plan orelse return null;
+        if (action != .bite or self.profile.hunt[0] <= 0 or plan.wild.manual.action != .strike) return null;
+        return strikeAt(in, strike.periodOf(true, plan.wild.kind));
+    }
+
+    /// The place its jaws close on, in the model's own space.
+    fn aimAt(in: Input) ?Vec {
+        const at = in.bite orelse return null;
+        const d = geo.sub(at, in.position);
+        const s: f32 = @floatCast(@sin(in.heading));
+        const c: f32 = @floatCast(@cos(in.heading));
+        const k: f32 = @floatCast(1 / in.size);
+        return .{ (d[0] * c - d[2] * s) * k, d[1] * k, (d[0] * s + d[2] * c) * k };
+    }
+
+    /// The same place, kept clear of the chest where the neck cannot fold.
+    fn goalOf(self: *const Rig, in: Input) ?Vec {
+        var at = aimAt(in) orelse return null;
+        const root = self.neck[0];
+        const least = 0.5 * (self.profile.bill[2] + self.neck[2] - root);
+        const ahead = at[2] - root;
+        const away = @sqrt(at[0] * at[0] + ahead * ahead);
+        if (away < least) {
+            const k = if (away > 1e-4 and ahead > 0) least / away else 0;
+            at[0] *= k;
+            at[2] = root + (if (k > 0) ahead * k else least);
+        }
+        return at;
+    }
+
+    /// 1 for a bite at the ground, 0 for one level with the head.
+    fn lowered(self: *const Rig, in: Input) f64 {
+        const at = aimAt(in) orelse return 1;
+        return std.math.clamp(1 - at[1] / self.head_height, 0, 1);
+    }
+
+    /// Bring the jaws to the bite: the neck and the head turn, joint by
+    /// joint, and the body lunges over its planted feet for the rest.
+    fn seize(self: *const Rig, in: Input, joints: []Joint, weight: f64) void {
+        const goal = self.goalOf(in) orelse return;
+        const jaw: usize = @intCast(self.tracks.bones[4]);
+        const from = joints[jaw].point(self.profile.bill);
+        const target = geo.add(from, geo.mul(geo.sub(goal, from), @floatCast(weight)));
+        self.crane(joints, target);
+        const hip: f32 = @floatCast(self.hip);
+        var lunge = geo.sub(target, joints[jaw].point(self.profile.bill));
+        lunge[1] = std.math.clamp(lunge[1], -0.15 * hip, 0.1 * hip);
+        const far = math.length(lunge);
+        if (far > 0.4 * hip) lunge = geo.mul(lunge, 0.4 * hip / far);
+        for (joints, 0..) |*j, i| {
+            for (self.legs) |leg| {
+                if (i == leg.foot) break;
+            } else j.position = geo.add(j.position, lunge);
+        }
+        self.crane(joints, target);
+    }
+
+    fn crane(self: *const Rig, joints: []Joint, target: Vec) void {
+        const jaw: usize = @intCast(self.tracks.bones[4]);
+        for (0..4) |_| for ([_]usize{ 1, 2, 3 }) |tag| {
+            const bone: usize = @intCast(self.tracks.bones[tag]);
+            const pivot = joints[bone].position;
+            const turn = math.fromTo(geo.sub(joints[jaw].point(self.profile.bill), pivot), geo.sub(target, pivot));
+            const angle = 2 * std.math.acos(std.math.clamp(@abs(turn[3]), 0, 1));
+            const most: f32 = 0.15;
+            const q = if (angle > most) math.slerp(math.identity, turn, most / angle) else turn;
+            for (joints, 0..) |*j, i| if (self.under(i, bone)) j.turn(pivot, q);
+        };
+    }
+
+    fn under(self: *const Rig, bone: usize, root: usize) bool {
+        var at: usize = bone;
+        while (at != root) at = self.bones[at].parent orelse return false;
+        return true;
+    }
+
     /// Follow the simulation's strike (`Manual.action == .strike`): its
     /// phase comes from the time left, interpolated with the frame's
     /// `alpha` between the previous tick and the latest like a position
@@ -955,9 +1045,7 @@ pub const Rig = struct {
             const carnivore = if (in.dino) |d| d.has(park.spatial.CARNIVORE) else false;
             const period = strike.periodOf(carnivore, plan.wild.kind);
             const a = &plan.wild.manual;
-            const tick = @import("../../integration/clock.zig").TICK;
-            const behind = (1 - std.math.clamp(in.alpha, 0, 1)) * tick;
-            const at = std.math.clamp(1 - (a.remaining + behind) / period, 0, 1);
+            const at = strikeAt(in, period);
             if (state.strike != action or state.strike_w < 1 or at + 0.25 < state.strike_t) {
                 state.strike = action;
                 const yaw = if (a.dx != 0 or a.dz != 0) std.math.atan2(a.dx, a.dz) else in.heading;
@@ -1350,19 +1438,15 @@ test "dinosaur rigs take signed speed and hunting stages from the live row" {
     try t.expectEqual(Action.stalk, input.activity(&state, 1));
     d.flags = park.spatial.CARNIVORE;
     try t.expectEqual(Action.rush, input.activity(&state, 1));
+    // Beside its prey it still only runs, until the simulation snaps.
     d.route_n = 0;
-    try t.expectEqual(Action.bite, input.activity(&state, 1));
-    d.target = -1;
-    d.skip = 5;
-    try t.expectEqual(Action.bite, input.activity(&state, 1));
-    d.skip = -1;
     try t.expectEqual(Action.rush, input.activity(&state, 1));
-    d.target = 1;
+    var plan: @import("../../game/dinosaurs/dinos.zig").Plan = .{};
+    plan.wild.manual = .{ .action = .strike, .remaining = 0.5 };
+    var biting = input;
+    biting.plan = &plan;
+    try t.expectEqual(Action.bite, biting.activity(&state, 1));
     state.hunt = .bite;
-    d.route_n = 1;
-    try t.expectEqual(Action.bite, input.activity(&state, 1));
-    state.hunt_s = 0.5;
-    try t.expectEqual(Action.rush, input.activity(&state, 1));
     d.dflags = park.animals.DF.DF_CONTROLLED;
     d.target = -1;
     try t.expectEqual(Action.bite, input.activity(&state, Bite.tyrannosaur));

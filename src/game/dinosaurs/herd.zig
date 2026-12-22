@@ -508,7 +508,7 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
         if (!strike.afloat(d)) _ = strike.start(&p.wild.manual, f.x - d.x, f.z - d.z, d.heading, strike.period(b, self.id));
         return;
     }
-    if (damage.hurt(b, i, rivalry.strength(b, self.id) * dt, self.id)) return rivalry.resolve(self, i);
+    @import("bite.zig").snap(b, self.id, f.x, f.z);
 }
 
 // Dinosaur._driven_off applies to defending livestock too. A hunter can

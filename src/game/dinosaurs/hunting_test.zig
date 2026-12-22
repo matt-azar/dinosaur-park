@@ -311,11 +311,12 @@ test "a second hunter stops alarming the herd as soon as its quarry falls" {
     try expect(!follower.has(sp.STALKING) and follower.has(sp.AFTER_STOCK));
     try equal(0, follower.target);
     try equal(@backingInt(ai.State.hunt), follower.state);
-    for (0..15) |_| {
+    for (0..45) |_| {
         if ((try run(&batch, 1)).kills != 0) break;
     }
     try expect(batch.kernel.stockRow(0).has(an.SF.SF_DEAD));
-    try expect(batch.kernel.dinoRow(first).state == @backingInt(ai.State.to_food));
+    // It stands at the carcass and starts on it in the same step.
+    try expect(batch.kernel.dinoRow(first).state == @backingInt(ai.State.eat));
     try expect(follower.state == @backingInt(ai.State.to_food) and follower.go == 0);
     try expect(follower.target == 0 and !follower.has(sp.STALKING));
 }

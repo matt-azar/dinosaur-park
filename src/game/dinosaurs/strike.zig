@@ -17,6 +17,7 @@ const Batch = @import("dinos.zig").DinoBatch;
 const ai = @import("behavior.zig");
 const hunting = @import("hunting.zig");
 const damage = @import("dino_damage.zig");
+const bite = @import("bite.zig");
 const lurker = @import("../wildlife/lurker.zig");
 const stock_food = @import("../wildlife/stock_routine.zig");
 const an = park.animals;
@@ -428,6 +429,7 @@ pub fn dinoTick(turn: *ai.Turn, row: usize, dt: f64) !void {
     const b = turn.batch;
     const a = &b.plans[row].wild.manual;
     const d = b.kernel.dinoRow(row);
+    if (a.action == .none and a.remaining > 0) a.remaining = tm.down(a.remaining, dt);
     if (a.action != .strike) return;
     if (d.has(sp.DEAD | sp.CARRIED | sp.GONE) or d.state == DS.DS_SLEEP or b.plans[row].wild.airborne) {
         a.* = .{};
@@ -435,8 +437,8 @@ pub fn dinoTick(turn: *ai.Turn, row: usize, dt: f64) !void {
     }
     const before = a.remaining;
     a.remaining = tm.down(before, dt);
-    if (atImpact(before, a.remaining, period(b, row))) try defend(turn, row);
-    if (a.remaining <= 1e-8) a.* = .{};
+    if (atImpact(before, a.remaining, period(b, row)) and !try bite.land(turn, row)) try defend(turn, row);
+    if (a.action == .strike and a.remaining <= 1e-8) a.* = if (weapon(b, row) == .bite) bite.rest(b, row) else .{};
 }
 
 pub fn stockTick(b: *Batch, row: usize, dt: f64) !void {
