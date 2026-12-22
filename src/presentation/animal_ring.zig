@@ -31,7 +31,7 @@ fn ring(mesh: *geo.Mesh, at: sense.Place) !void {
         const angle = @as(f64, @floatFromInt(n)) * std.math.tau / steps;
         const px = at.x + @cos(angle) * radius;
         const pz = at.z + @sin(angle) * radius;
-        const ground = if (m.n > 0) @max(m.groundY(px, pz), m.water_level) else at.y;
+        const ground = if (m.n > 0) @max(m.groundY(px, pz), m.waterY(px, pz)) else at.y;
         const p: geo.Vec = .{ @floatCast(px), @as(f32, @floatCast(@max(ground, at.y - 0.5))) + 0.12, @floatCast(pz) };
         if (n != 0) try mesh.tube(last, p, stroke, stroke, 5, color);
         last = p;

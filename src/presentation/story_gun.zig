@@ -88,7 +88,7 @@ pub fn world(mesh: *Mesh, models: anytype, s: *const Sim, orbit: Orbit) !void {
     try mesh.tube(a, b, 0.031, 0.017, 5, 0xffe378);
     if (@mod(secs * 35, 1) < 0.5) try mesh.tube(tip, geo.add(tip, geo.mul(along, 0.65)), 0.13, 0.01, 6, 0xffad2d);
     if (far >= aim.reach) return;
-    const wet = point[1] <= park.world.get().map.water_level + 0.05;
+    const wet = point[1] <= park.world.get().map.waterY(point[0], point[2]) + 0.05;
     const phase = @mod(secs * 5, 1);
     for (0..5) |i| {
         const angle = @as(f32, @floatFromInt(i)) * 2.4;

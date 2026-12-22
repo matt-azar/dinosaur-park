@@ -81,7 +81,7 @@ pub fn depth(b: *const Batch, i: usize) f64 {
     if (!ambusher(b, i)) return base;
     const d = b.kernel.dinoRow(i);
     const full = dip * water.size(&b.plans[i], d);
-    const now = std.math.clamp(park.world.get().map.water_level - d.y, base, base + full);
+    const now = std.math.clamp(park.world.get().map.waterY(d.x, d.z) - d.y, base, base + full);
     if (!inWater(d)) return base;
     const want = if (low(b, i)) base + full else base;
     return now + std.math.clamp(want - now, -settle * 2 * tick_s, settle * tick_s);
@@ -103,7 +103,7 @@ pub fn sag(b: *const Batch, i: usize) f64 {
         if (species >= b.ecology.species.len or !b.ecology.species[species].aquatic or b.plans[i].wild.water.wading) return 0;
         const m = &park.world.get().map;
         const full = ride(b, i);
-        const k = std.math.clamp(((m.water_level - m.roadY(d.x, d.z)) / full - 0.08) / 0.25, 0, 1);
+        const k = std.math.clamp(((m.waterY(d.x, d.z) - m.roadY(d.x, d.z)) / full - 0.08) / 0.25, 0, 1);
         return folds * full * k * k * (3 - 2 * k);
     }
     const now = park.world.get().map.roadY(d.x, d.z) - d.y;
@@ -114,7 +114,7 @@ pub fn sag(b: *const Batch, i: usize) f64 {
 pub fn rest(b: *const Batch, i: usize) f64 {
     const d = b.kernel.dinoRow(i);
     const m = &park.world.get().map;
-    return @max(m.roadY(d.x, d.z) - sag(b, i), m.water_level - depth(b, i));
+    return @max(m.roadY(d.x, d.z) - sag(b, i), m.waterY(d.x, d.z) - depth(b, i));
 }
 
 /// 0 floating high, 1 with only the eyes and nostrils out. Water too
@@ -123,7 +123,7 @@ pub fn sunk(b: *const Batch, i: usize) f64 {
     const d = b.kernel.dinoRow(i);
     if (!ambusher(b, i) or !inWater(d)) return 0;
     const full = dip * water.size(&b.plans[i], d);
-    return std.math.clamp((park.world.get().map.water_level - d.y - ride(b, i)) / full, 0, 1);
+    return std.math.clamp((park.world.get().map.waterY(d.x, d.z) - d.y - ride(b, i)) / full, 0, 1);
 }
 
 /// Whether the water here is too shallow to go right under in, even lying
@@ -131,7 +131,7 @@ pub fn sunk(b: *const Batch, i: usize) f64 {
 pub fn shallow(b: *const Batch, i: usize) bool {
     const d = b.kernel.dinoRow(i);
     const m = &park.world.get().map;
-    return ride(b, i) + (dip - belly) * water.size(&b.plans[i], d) > m.water_level - m.roadY(d.x, d.z) + 0.02;
+    return ride(b, i) + (dip - belly) * water.size(&b.plans[i], d) > m.waterY(d.x, d.z) - m.roadY(d.x, d.z) + 0.02;
 }
 
 /// Swimming at this pace or slower raises no wake, meters a second.
@@ -190,7 +190,7 @@ pub fn shown(d: *const an.Dino, share: f64) park.senses.Hunter {
     var h = an.hunterOf(d, share);
     if (!inWater(d)) return h;
     h.sound = 0;
-    h.y = @max(h.y, park.world.get().map.water_level + 0.2);
+    h.y = @max(h.y, park.world.get().map.waterY(d.x, d.z) + 0.2);
     return h;
 }
 
@@ -573,7 +573,7 @@ fn follow(b: *Batch, i: usize, q: Prey, dt: f64) ?Prey {
     if (q.stock) {
         const a = b.kernel.stockRow(q.row);
         a.x, a.z = .{ out.x, out.z };
-        a.y = if (out.wet()) @max(y, m.water_level - 0.45) else y;
+        a.y = if (out.wet()) @max(y, m.waterY(out.x, out.z) - 0.45) else y;
         a.speed = 0;
         a.heading = park.map.wrapPi(d.heading + 1.4);
     } else {
@@ -581,7 +581,7 @@ fn follow(b: *Batch, i: usize, q: Prey, dt: f64) ?Prey {
         o.x, o.z = .{ out.x, out.z };
         // Weakening, it goes over on its side as a dead one floats.
         const spent = std.math.clamp(1 - o.health / 0.25, 0, 1);
-        o.y = if (out.wet()) @max(y, m.water_level - std.math.lerp(0.75 * water.head(&b.plans[q.row], o), 0.75 * o.girth, spent)) else y;
+        o.y = if (out.wet()) @max(y, m.waterY(out.x, out.z) - std.math.lerp(0.75 * water.head(&b.plans[q.row], o), 0.75 * o.girth, spent)) else y;
         o.speed = 0;
         o.lease = 0;
         o.route_n = 0;

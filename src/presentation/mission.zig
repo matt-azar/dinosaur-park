@@ -189,7 +189,7 @@ pub fn camera(orbit: *Orbit, s: *Simulation) void {
     const actor = animal.current(s) orelse return;
     const m = &park.world.get().map;
     var eye = actor.eye(base, look_yaw, first, s.time.alpha());
-    eye[1] = @max(eye[1], as32(m.water_level) + 0.23);
+    eye[1] = @max(eye[1], as32(m.waterY(eye[0], eye[2])) + 0.23);
     orbit.* = .{ .target = eye, .distance = 0, .extent = orbit.extent, .yaw = yaw, .pitch = pitch, .vertical_fov = 70 };
     if (first) return;
     orbit.vertical_fov = 58;
@@ -201,7 +201,7 @@ pub fn camera(orbit: *Orbit, s: *Simulation) void {
     var dist: f32 = 0.2;
     while (dist <= width + 0.125) : (dist += 0.125) {
         const at = geo.add(eye, geo.mul(ray, dist));
-        if (@max(m.groundY(at[0], at[2]), m.water_level) + 0.16 > at[1]) break;
+        if (@max(m.groundY(at[0], at[2]), m.waterY(at[0], at[2])) + 0.16 > at[1]) break;
     }
     orbit.distance = @min(dist - 0.2, width);
 }

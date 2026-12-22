@@ -61,7 +61,7 @@ pub fn flight(s: *const Sim, head: [3]f64, yaw: f64, pitch: f64, boom: f64) f64 
                 if (crown(m, cell)) obstacle = @max(obstacle, 9);
             }
         }
-        const top = @max(m.groundY(x, z) + obstacle, m.water_level);
+        const top = @max(m.groundY(x, z) + obstacle, m.waterY(x, z));
         const rise = top + 0.4 - head[1];
         if (rise > d * @tan(angle)) angle = @min(1.46, std.math.atan2(rise, d));
         if (run >= span) break;

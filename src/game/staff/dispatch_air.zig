@@ -186,7 +186,7 @@ fn target(s: *Simulation, a: *Actor) Point {
             p.y = m.groundY(p.x, p.z);
         }
     }
-    p.y = @max(p.y, m.water_level) + switch (f.landing) {
+    p.y = @max(p.y, m.waterY(p.x, p.z)) + switch (f.landing) {
         .animal, .home => @as(f64, 9),
         .coast => cruise,
         else => 0,
@@ -208,7 +208,7 @@ fn fly(s: *Simulation, a: *Actor, e: *Entity) bool {
     const dz = dest.z - e.z;
     const gap = distance(dx, dz);
     const m = &park.world.get().map;
-    const ground = @max(m.water_level, m.groundY(e.x, e.z));
+    const ground = @max(m.waterY(e.x, e.z), m.groundY(e.x, e.z));
     if (f.stage == .rising) {
         walk.halt(e);
         e.y = approach(e.y, ground + cruise, climb * dt);

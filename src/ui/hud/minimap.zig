@@ -31,8 +31,9 @@ fn color(m: *const MapType, x: i64, z: i64, fences: bool) u32 {
     if (flags & cells.ROAD != 0) return 0x5a6068;
     if (flags & cells.PATH != 0) return 0xd3c4a2;
     if (flags & cells.TRACK != 0) return 0x5b3f2b;
+    if (flags & cells.WATER != 0) return blend(0x5f9e8f, 0x1e4a48, (m.levelAt(x, z) - m.cellHeight(x, z)) / 4, 1);
+    // The bed a low lake leaves dry is sand, as its banks are.
     const h = m.cellHeight(x, z) - m.water_level;
-    if (flags & cells.WATER != 0) return blend(0x5f9e8f, 0x1e4a48, -h / 4, 1);
     if (fences and (m.fence_h[i] != 0 or m.fence_v[i + @as(usize, @intCast(z))] != 0)) return ink;
     const shade = std.math.clamp(1 + (m.cornerHeight(x + 1, z + 1) - m.cornerHeight(x, z)) * 0.22, 0.6, 1.4);
     if (h < 0.5) return blend(0xd8c49a, 0, 0, @min(1.15, shade));
@@ -96,10 +97,11 @@ const Bank = struct {
     se: f64,
 
     fn near(m: *const MapType, x: i64, z: i64) ?Bank {
-        const nw = m.cornerHeight(x + 1, z + 1) - m.water_level;
-        const ne = m.cornerHeight(x, z + 1) - m.water_level;
-        const sw = m.cornerHeight(x + 1, z) - m.water_level;
-        const se = m.cornerHeight(x, z) - m.water_level;
+        const level = m.levelAt(x, z);
+        const nw = m.cornerHeight(x + 1, z + 1) - level;
+        const ne = m.cornerHeight(x, z + 1) - level;
+        const sw = m.cornerHeight(x + 1, z) - level;
+        const se = m.cornerHeight(x, z) - level;
         if (@min(nw, ne, sw, se) >= 0.6 or @max(nw, ne, sw, se) < -0.5) return null;
         return .{ .nw = nw, .ne = ne, .sw = sw, .se = se };
     }
@@ -289,9 +291,15 @@ pub fn pointerRay(orbit: Orbit, width: f32, height: f32, x: f32, y: f32) ?Ray {
 /// Stop the native terrain search at the water plane for a submerged cell.
 pub fn pick(m: *const MapType, orbit: Orbit, width: f32, height: f32, x: f32, y: f32) ?geo.Vec {
     const ray = pointerRay(orbit, width, height, x, y) orelse return null;
+    // A low lake lies under the sea's level: look again at the level found.
+    const hit = pickAt(m, orbit, ray, @floatCast(m.water_level)) orelse return null;
+    const level = m.waterY(hit[0], hit[2]);
+    return if (level == m.water_level) hit else pickAt(m, orbit, ray, @floatCast(level));
+}
+
+fn pickAt(m: *const MapType, orbit: Orbit, ray: anytype, level: f32) ?geo.Vec {
     const dir = ray.dir;
     const eye = ray.eye;
-    const level: f32 = @floatCast(m.water_level);
     const water = if (dir[1] < 0) (level - eye[1]) / dir[1] else std.math.inf(f32);
     const limit = orbit.distance + 2 * orbit.extent + 50;
     // Let the final raycast step straddle the waterline, then keep the nearer hit.

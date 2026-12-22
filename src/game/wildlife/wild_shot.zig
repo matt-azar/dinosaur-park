@@ -89,7 +89,7 @@ pub const Shot = struct {
         const g = &s.survival.gear;
         const map = &park.world.get().map;
         const cell = map.cellOf(at[0], at[2]);
-        g.impact = .{ .x = at[0], .y = at[1], .z = at[2], .tick = s.time.tick, .water = hit.zone == null and map.isWater(cell.x, cell.z) and at[1] <= map.water_level + 0.1 };
+        g.impact = .{ .x = at[0], .y = at[1], .z = at[2], .tick = s.time.tick, .water = hit.zone == null and map.isWater(cell.x, cell.z) and at[1] <= map.waterY(at[0], at[2]) + 0.1 };
         var e = Event{ .kind = .survival_action, .tick = s.time.tick, .detail = "shot_ground" };
         if (hit.zone) |zone| {
             if (dart) {

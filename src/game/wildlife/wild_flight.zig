@@ -206,7 +206,7 @@ fn fly(self: *Routine, dt: f64) void {
 fn surface(m: *const park.map.Map, x: f64, z: f64) f64 {
     const floor = m.roadY(x, z);
     const cell = m.cellOf(x, z);
-    return if (m.isWater(cell.x, cell.z)) @max(floor, m.water_level) else floor;
+    return if (m.isWater(cell.x, cell.z)) @max(floor, m.waterY(x, z)) else floor;
 }
 
 // A flyer forced down over open water rests on the surface. Don't grant

@@ -97,7 +97,7 @@ pub fn apply(state: *dino.State, in: dino.Input, action: Action, p: *pose.Pose, 
         .held => {
             const kick = @sin(t * 9.1) * (0.6 + 0.4 * @sin(t * 2.1));
             // In the water it is pulled over on its side.
-            const wet = in.afloat or if (in.map) |m| m.water_level - in.position[1] > 0.4 * in.size else false;
+            const wet = in.afloat or if (in.map) |m| m.waterY(in.position[0], in.position[2]) - in.position[1] > 0.4 * in.size else false;
             const over: f64 = if (wet) 1.15 else 0.16;
             p.body[2] += w * side * (over * ease(0, 0.8, t) + 0.09 * kick);
             p.body[0] += w * @as(f32, if (wet) 0.05 else -0.09) * ease(0, 0.4, t);
@@ -138,7 +138,7 @@ pub fn apply(state: *dino.State, in: dino.Input, action: Action, p: *pose.Pose, 
 pub fn roll(state: *const dino.State, in: dino.Input, hip: f64) f64 {
     if (state.strike != .grip or state.strike_w <= 0 or !in.afloat) return 0;
     const m = in.map orelse return state.strike_side * tau * ease(0, spin, @mod(state.strike_t, spin + rest) - rest);
-    const depth = m.water_level - in.floor(in.position[0], in.position[2]);
+    const depth = m.waterY(in.position[0], in.position[2]) - in.floor(in.position[0], in.position[2]);
     if (depth < 0.95 * hip * in.size) return 0;
     if (in.dino) |d| if (d.speed > 1.2) return 0;
     return state.strike_side * tau * ease(0, spin, @mod(state.strike_t, spin + rest) - rest);

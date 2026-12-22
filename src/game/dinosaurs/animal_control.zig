@@ -318,7 +318,7 @@ pub fn moveStock(s: *Sim, dt: f64) void {
         }
         a.state = if (distance > 0) ST.ST_MOVE else ST.ST_WATCH;
         a.region = @floatFromInt(an.Ground.now().regionOf(a.x, a.z));
-        a.y = if (swimming(a)) @max(m.heightAt(a.x, a.z), m.water_level - 0.4) else m.roadY(a.x, a.z);
+        a.y = if (swimming(a)) @max(m.heightAt(a.x, a.z), m.waterY(a.x, a.z) - 0.4) else m.roadY(a.x, a.z);
     }
 }
 

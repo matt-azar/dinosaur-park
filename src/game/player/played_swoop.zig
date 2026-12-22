@@ -515,7 +515,7 @@ pub fn setDown(s: *Simulation) !void {
 fn surface(m: *const park.map.Map, x: f64, z: f64) f64 {
     const floor = m.roadY(x, z);
     const c = m.cellOf(x, z);
-    return if (m.inBounds(c.x, c.z) and m.isWater(c.x, c.z) and !m.isBridge(c.x, c.z)) @max(floor, m.water_level) else floor;
+    return if (m.inBounds(c.x, c.z) and m.isWater(c.x, c.z) and !m.isBridge(c.x, c.z)) @max(floor, m.waterY(x, z)) else floor;
 }
 
 /// A dropped animal or guest falls under gravity, slowed a little by the

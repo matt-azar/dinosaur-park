@@ -67,7 +67,7 @@ pub const State = struct {
     fn add(st: *State, m: Mark) void {
         const map = &park.world.get().map;
         const c = map.cellOf(m.x, m.z);
-        if (!map.inBounds(c.x, c.z) or map.groundY(m.x, m.z) <= map.water_level + 0.02) return;
+        if (!map.inBounds(c.x, c.z) or map.groundY(m.x, m.z) <= map.waterY(m.x, m.z) + 0.02) return;
         if (st.len == limit) st.pop();
         st.marks[(st.first + st.len) % limit] = m;
         st.len += 1;

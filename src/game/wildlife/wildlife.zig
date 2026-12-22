@@ -204,7 +204,7 @@ fn clearLanding(d: *const an.Dino, x: i64, z: i64, repairs: []const u32) ?Landin
     if (!dry(x, z)) return null;
     const m = &park.world.get().map;
     const point = m.cellCenter(x, z);
-    if (point.y < m.water_level) return null;
+    if (point.y < m.waterY(point.x, point.z)) return null;
     var shapes: [3]park.map.Shape = undefined;
     const body = an.Animals.bodyOf(d, &shapes);
     headings: for (0..16) |i| {

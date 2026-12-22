@@ -3012,7 +3012,7 @@ pub const Scene = struct {
         target[0] = (1 - spot[0]) * self.orbit.extent;
         target[2] = (1 - spot[1]) * self.orbit.extent;
         const m = &park.world.get().map;
-        target[1] = @floatCast(@max(m.water_level, m.groundY(target[0], target[2])) + 1.4);
+        target[1] = @floatCast(@max(m.waterY(target[0], target[2]), m.groundY(target[0], target[2])) + 1.4);
     }
 
     pub fn click(self: *Scene, button: u8) !bool {
@@ -3818,7 +3818,7 @@ pub const Scene = struct {
         while (tz + 8 < map.n and !placed_tour) : (tz += 2) {
             var tx: u16 = 16;
             while (tx + 8 < map.n) : (tx += 2) {
-                if (map.isBuilt(tx, tz) or map.cellHeight(tx, tz) < map.water_level) continue;
+                if (map.isBuilt(tx, tz) or map.cellHeight(tx, tz) < map.levelAt(tx, tz)) continue;
                 w.submit(.{ .edit = &.{.{ .tool = .path, .x = tx, .z = tz + 2, .width = 2, .depth = 1 }} }) catch continue;
                 const c = map.cellCenter(tx, tz);
                 self.cursor = .{ @floatCast(c.x), @floatCast(c.y), @floatCast(c.z) };

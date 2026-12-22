@@ -20,7 +20,7 @@ fn slopeShare(grade: f64) f64 {
 pub fn depth(m: *const Map, p: Position) f64 {
     const c = m.cellOf(p.x, p.z);
     if (p.under_deck or !m.isWater(c.x, c.z) or m.isBridge(c.x, c.z)) return 0;
-    return @max(0, m.water_level - m.heightAt(p.x, p.z));
+    return @max(0, m.waterY(p.x, p.z) - m.heightAt(p.x, p.z));
 }
 
 // The step is already scaled by the selected gait and the simulation clock.

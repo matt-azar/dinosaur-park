@@ -95,7 +95,7 @@ Construction needs an island created with `new`. Captures from Godot lack buildi
 
 ### Weather and the calendar
 
-Wet and dry seasons last 12 days each. Pasture growth ranges from 1.6 times the average in mid-wet season to 0.4 in mid-dry season. The forecast issues a warning 25 seconds before a storm. Above half intensity guests hurry, seek shelter and report exposure. Arrival rates drop to 55% in ordinary storms and 30% in severe storms. Shelters and resort lobbies are free. Check `storm_factor` and individual `soaked` seconds with `park visitors`.
+Wet and dry seasons last 12 days each. Pasture growth ranges from 1.6 times the average in mid-wet season to 0.4 in mid-dry season. In reserves and survival, lakes and ponds fall in the dry season, up to 1.5 m, and storms refill them. Small ponds dry up for a while. The sea stays put, and so do all lakes in parks and missions. The forecast issues a warning 25 seconds before a storm. Above half intensity guests hurry, seek shelter and report exposure. Arrival rates drop to 55% in ordinary storms and 30% in severe storms. Shelters and resort lobbies are free. Check `storm_factor` and individual `soaked` seconds with `park visitors`.
 
 Lightning can damage a fence and repeated damage can open a breach. Drag a fence over damaged sections to patch them at $30 each. A maintenance crew handles breaches first, broken buildings second and weakened sections third. The original fence type and hand gate survive a storm.
 

@@ -815,7 +815,7 @@ pub const Rig = struct {
         });
         var swim: motion.Swim = .{};
         if (action == .swim or (in.afloat and grapple.covers(action))) {
-            const depth = if (in.map) |m| (m.water_level - in.position[1]) / (in.size * self.hip) else 1;
+            const depth = if (in.map) |m| (m.waterY(in.position[0], in.position[2]) - in.position[1]) / (in.size * self.hip) else 1;
             // The distance clock continues through the shallows. Its
             // filtered pace smooths the last short step at each waypoint.
             const pace = state.clock.pace * walk * in.size / in.scale;

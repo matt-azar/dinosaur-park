@@ -641,7 +641,7 @@ pub const Ground = struct {
     pub inline fn standY(self: Ground, x: f64, z: f64) f64 {
         const y = self.m.roadY(x, z);
         if (!self.wet.swims or !self.m.isWater(self.cellOf(x), self.cellOf(z))) return y;
-        return @max(y - self.wet.sag, self.m.water_level - self.wet.float);
+        return @max(y - self.wet.sag, self.m.waterY(x, z) - self.wet.float);
     }
 
     pub inline fn now() Ground {
@@ -715,11 +715,13 @@ pub const Ground = struct {
     /// A water cell next door can still be separated by a dry lip more
     /// than a meter high. Keep ordinary drinking and basking available.
     pub fn mudBank(self: Ground, x: f64, z: f64, water: i64) bool {
-        if (water < 0 or self.m.heightAt(x, z) - self.m.water_level > 0.38) return false;
+        if (water < 0) return false;
+        const level = self.m.levelAt(@rem(water, self.m.n), @divTrunc(water, self.m.n));
+        if (self.m.heightAt(x, z) - level > 0.38) return false;
         const target = self.m.cellCenter(@rem(water, self.m.n), @divTrunc(water, self.m.n));
         const reach = @min(1, 1 / @max(0.01, hyp(target.x - x, target.z - z)));
         const edge = self.m.heightAt(std.math.lerp(x, target.x, reach), std.math.lerp(z, target.z, reach));
-        return edge - self.m.water_level <= 0.18;
+        return edge - level <= 0.18;
     }
 
     /// Whether an animal can drink standing on the cell (`drinkEdge`).
@@ -956,7 +958,7 @@ pub fn afloatDead(x: f64, y: f64, z: f64, draft: f64) f64 {
     if (m.n <= 0) return y;
     const c = m.cellOf(x, z);
     if (!m.inBounds(c.x, c.z) or !m.isWater(c.x, c.z) or m.isBridge(c.x, c.z)) return y;
-    return @max(y, m.water_level - draft);
+    return @max(y, m.waterY(x, z) - draft);
 }
 
 /// What a hunter shows and how loud it treads. `seen` is its share of the

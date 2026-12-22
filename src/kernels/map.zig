@@ -362,8 +362,10 @@ pub const Map = struct {
     // --- The ground ---
     heights: gd.PackedFloat32Array, // terrain height snapshot until either writes
     field: HeightField,
-    /// Game.WATER_LEVEL.
+    /// Game.WATER_LEVEL: the sea, and a full lake.
     water_level: f64,
+    /// Meters the lakes stand below that (world/lakes.zig). 0 in parks.
+    lake_drop: f64,
 
     // --- The cells: n * n of each, index z * n + x ---
     n: i64,
@@ -448,6 +450,7 @@ pub const Map = struct {
             .heights = gd.PackedFloat32Array.init(),
             .field = .{},
             .water_level = 0.0,
+            .lake_drop = 0.0,
             .n = 0,
             .upkeep = .init(),
             .flags = &.{},
@@ -1132,7 +1135,7 @@ pub const Map = struct {
         if ((self.flags[i] & (WATER | BUILT | WALK)) != WATER or self.bridge[i] != 0) return false;
         if (w.swims) return true;
         const n: usize = @intCast(self.n);
-        return self.water_level - self.cellHeight(@intCast(i % n), @intCast(i / n)) <= w.wade;
+        return self.levelAt(@intCast(i % n), @intCast(i / n)) - self.cellHeight(@intCast(i % n), @intCast(i / n)) <= w.wade;
     }
     /// A cell an animal with reach `w` can stand in: dry walkable ground
     /// (of its region `w.region` only, while it can cross water) or water it
@@ -1767,6 +1770,36 @@ pub const Map = struct {
         if (!self.inBounds(cx, cz)) return false;
         self.settle();
         return self.sea[self.index(cx, cz)] != 0;
+    }
+    /// The level of the water in or nearest to a cell: the sea's at the sea
+    /// and beside it, the lakes' elsewhere.
+    pub inline fn levelAt(self: *const Map, cx: i64, cz: i64) f64 {
+        if (self.lake_drop == 0) return self.water_level;
+        return if (self.bySea(cx, cz)) self.water_level else self.water_level - self.lake_drop;
+    }
+    /// `levelAt` the cell a point is in.
+    pub inline fn waterY(self: *const Map, x: f64, z: f64) f64 {
+        if (self.lake_drop == 0) return self.water_level;
+        const c = self.cellOf(x, z);
+        return self.levelAt(c.x, c.z);
+    }
+    /// Sea, or dry land beside it. A lake's bed can touch the sea's corner.
+    fn bySea(self: *const Map, cx: i64, cz: i64) bool {
+        if (!self.inBounds(cx, cz)) return true;
+        if (self.sea[self.index(cx, cz)] != 0) return true;
+        if (self.cellHeight(cx, cz) < self.water_level) return false;
+        var z = @max(cz - 1, 0);
+        while (z <= @min(cz + 1, self.n - 1)) : (z += 1) {
+            var x = @max(cx - 1, 0);
+            while (x <= @min(cx + 1, self.n - 1)) : (x += 1) if (self.sea[self.index(x, z)] != 0) return true;
+        }
+        return false;
+    }
+    /// Ground a full lake covers, wet or dry. Nothing that stays may stand
+    /// here: the water comes back.
+    pub fn isLakeBed(self: *const Map, cx: i64, cz: i64) bool {
+        return self.lake_drop != 0 and self.inBounds(cx, cz) and self.sea[self.index(cx, cz)] == 0 and
+            self.cellHeight(cx, cz) < self.water_level;
     }
     /// ParkMap.is_fresh: water that is not sea.
     pub inline fn isFresh(self: *Map, cx: i64, cz: i64) bool {

@@ -109,6 +109,8 @@ pub const Simulation = struct {
     // Derived each tick before the animals decide. Never saved.
     dome_guests: @import("../buildings/dome_guests.zig").Watchers = .{},
     forecast: ?@import("../../world/weather.zig").State = null,
+    // Worked out from the calendar. Never saved.
+    lakes: @import("../../world/lakes.zig").State = .{},
 
     /// How dry or lush the island was made. Unknown on one from before
     /// 2026-12-21. `init` checked the section.
@@ -189,6 +191,7 @@ pub const Simulation = struct {
         instance.survival = try @import("../survival/survival.zig").State.restore(input.survival);
         errdefer instance.survival.deinit();
         try @import("../survival/survival.zig").validate(&instance);
+        @import("../../world/lakes.zig").restore(&instance);
         @import("../wildlife/wildlife.zig").prepare(&instance);
         try @import("../wildlife/wildlife.zig").validate(&instance);
         try @import("../missions/scenario.zig").validate(&instance);
@@ -266,6 +269,11 @@ pub const Simulation = struct {
         return self.progress.mode == .survival;
     }
 
+    /// Only a reserve's lakes rise and fall. Missions are balanced on full ones.
+    pub fn hasLakes(self: *const Simulation) bool {
+        return self.progress.mode == .reserve or self.isSurvival();
+    }
+
     pub fn step(self: *Simulation) !void {
         return self.stepWithDriver(1);
     }
@@ -285,6 +293,7 @@ pub const Simulation = struct {
                 const z = trace.zone(@src(), "Weather, owner, story");
                 defer z.end();
                 try @import("../../world/weather.zig").advance(self);
+                try @import("../../world/lakes.zig").advance(self);
                 self.gates.advance();
                 try @import("../player/owner.zig").advance(self, drive_rate);
                 try @import("../missions/story.zig").advance(self);

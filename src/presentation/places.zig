@@ -216,7 +216,7 @@ const Edge = struct {
         const x = @as(f64, @floatFromInt(e.x)) * m.cellSize();
         const z = @as(f64, @floatFromInt(e.z)) * m.cellSize();
         const y = if (leaf) m.groundY(x, z) else m.cornerHeight(e.x, e.z);
-        return .{ @floatCast(x), @floatCast(@max(y, m.water_level)), @floatCast(z) };
+        return .{ @floatCast(x), @floatCast(@max(y, m.waterY(x, z))), @floatCast(z) };
     }
 
     fn section(e: Edge, lift: f32, offset: f32) Mat4 {

@@ -225,7 +225,7 @@ pub const Population = struct {
         if (m.isRoad(x, z) and !m.isOver(x, z)) return null;
         const p = m.cellCenter(x, z);
         const y: f32 = @floatCast(p.y);
-        if (!(y >= m.water_level and @abs(y) <= 1e9)) return null;
+        if (!(y >= m.waterY(p.x, p.z) and @abs(y) <= 1e9)) return null;
         return .{ .x = @floatCast(p.x), .y = y, .z = @floatCast(p.z) };
     }
 

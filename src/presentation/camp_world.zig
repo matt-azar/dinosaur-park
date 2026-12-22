@@ -21,7 +21,7 @@ fn vec(p: park.map.Point) Vec {
 }
 fn floor(x: f64, z: f64) Vec {
     const m = &park.world.get().map;
-    return .{ @floatCast(x), @floatCast(@max(m.groundY(x, z), m.water_level)), @floatCast(z) };
+    return .{ @floatCast(x), @floatCast(@max(m.groundY(x, z), m.waterY(x, z))), @floatCast(z) };
 }
 fn flame(mesh: *Mesh, at: Vec, seconds: f32, strength: f32) !void {
     for (0..11) |i| {

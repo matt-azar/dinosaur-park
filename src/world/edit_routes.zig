@@ -21,7 +21,8 @@ fn surface(old: *const Map, next: *const Map, x: f64, y: f64, z: f64) f64 {
     if (!wet) return bed;
     // A new pond starts a swim at the surface. Existing swimmers keep
     // their depth until a rising bed reaches them.
-    return @max(bed, if (was_wet) @min(y, next.water_level) else next.water_level);
+    const level = next.levelAt(c.x, c.z);
+    return @max(bed, if (was_wet) @min(y, level) else level);
 }
 
 fn walkingSurface(old: *const Map, next: *const Map, x: f64, y: f64, z: f64) f64 {
@@ -65,8 +66,41 @@ pub fn reground(population: *Population, visitors: *GuestBatch, old: *const Map,
     }
 }
 
+/// Cells a step of the lakes wet or dried, and the version before it.
+pub const Shoreline = struct {
+    moved: []const u8,
+    version: u64,
+
+    fn at(self: Shoreline, x: f64, z: f64) bool {
+        const m = &park.world.get().map;
+        const c = m.cellOf(x, z);
+        return m.inBounds(c.x, c.z) and self.moved[m.index(c.x, c.z)] != 0;
+    }
+    fn holds(self: Shoreline, cell: i32) bool {
+        return cell >= 0 and self.moved[@intCast(cell)] != 0;
+    }
+    /// Whether the shore moved under the rest of this walk.
+    fn crosses(self: Shoreline, x: f64, z: f64, way: *const an.Route) bool {
+        if (self.at(x, z)) return true;
+        const half = 0.5 * park.world.get().map.cellSize();
+        var from: [2]f64 = .{ x, z };
+        for (0..way.left()) |i| {
+            const p = way.get(i);
+            const to: [2]f64 = .{ p.x, p.z };
+            const pieces = @max(1, @ceil(an.hyp(to[0] - from[0], to[1] - from[1]) / half));
+            for (1..@as(usize, @intFromFloat(pieces)) + 1) |j| {
+                const share = @as(f64, @floatFromInt(j)) / pieces;
+                if (self.at(std.math.lerp(from[0], to[0], share), std.math.lerp(from[1], to[1], share))) return true;
+            }
+            from = to;
+        }
+        return false;
+    }
+};
+
 /// The host has already validated the new version and all resident cells.
-pub fn refresh(population: *Population, visitors: *GuestBatch, new_version: u64) void {
+/// With a `shore`, only the animals whose way it moved across plan again.
+pub fn refresh(population: *Population, visitors: *GuestBatch, new_version: u64, shore: ?Shoreline) void {
     const map = &park.world.get().map;
     std.debug.assert(!map.regions_dirty and new_version <= 1 << 53);
     visitors.version = @floatFromInt(new_version);
@@ -90,6 +124,7 @@ pub fn refresh(population: *Population, visitors: *GuestBatch, new_version: u64)
         if (live == 0) continue;
         const d = k.dinoRow(id);
         const p = &herd.plans[id];
+        if (shore) |moved| if (!d.has(sp.DEAD | sp.CARRIED) and undisturbed(k, d, p, moved, new_version)) continue;
         p.route.clear();
         p.refused = @splat(-1);
         p.refuse_s = @splat(0);
@@ -136,6 +171,11 @@ pub fn refresh(population: *Population, visitors: *GuestBatch, new_version: u64)
     for (k.s_live, 0..) |live, id| {
         if (live == 0) continue;
         const a = k.stockRow(id);
+        if (shore != null and herd.stock.social[id].manual.action != .held) ashore(a);
+        if (shore) |moved| if (!moved.crosses(a.x, a.z, &k.routes.items[id]) and !(a.has(an.SF.SF_GOAL) and moved.at(a.goal_x, a.goal_z))) {
+            a.region = @floatFromInt(an.Ground.now().regionOf(a.x, a.z));
+            continue;
+        };
         // Keep 'think'. The stock kernel uses it to recover the elapsed
         // time of the next needs update. Zeroing it would age an animal.
         k.giveUp(id, a);
@@ -146,6 +186,44 @@ pub fn refresh(population: *Population, visitors: *GuestBatch, new_version: u64)
         if (a.state != an.ST.ST_FLEE) a.speed = 0;
     }
     k.buildIndex();
+}
+
+/// Goats and pigs keep out of water. One the shore rises under steps up
+/// onto the nearest dry ground. A played one swims.
+fn ashore(a: *an.Stock) void {
+    const m = &park.world.get().map;
+    const at = m.cellOf(a.x, a.z);
+    if (a.has(an.SF.SF_CONTROLLED | an.SF.SF_DEAD | an.SF.SF_GONE) or !m.isWater(at.x, at.z) or m.isBridge(at.x, at.z)) return;
+    const dry = m.nearestWalkable(at.x, at.z, 4);
+    if (!m.inBounds(dry.x, dry.z)) return;
+    const c = m.cellCenter(dry.x, dry.z);
+    // Just over the cell's edge.
+    const reach = 0.4 * m.cellSize();
+    a.x = std.math.clamp(a.x, c.x - reach, c.x + reach);
+    a.z = std.math.clamp(a.z, c.z - reach, c.z + reach);
+    a.y = m.groundY(a.x, a.z);
+}
+
+/// An animal the moving shore leaves alone keeps its errand. One in the
+/// water leaves it by a bank that is still dry.
+fn undisturbed(k: *an.Animals, d: *const an.Dino, p: *Plan, shore: Shoreline, new_version: u64) bool {
+    const map = &park.world.get().map;
+    const w = &p.wild.water;
+    if (shore.crosses(d.x, d.z, &p.route) or shore.holds(p.goal)) return false;
+    const here = map.cellOf(d.x, d.z);
+    const wet = map.isWater(here.x, here.z) and !map.isBridge(here.x, here.z);
+    if (w.bank >= 0) {
+        if (shore.holds(w.target) or shore.holds(w.first)) return false;
+        if (shore.holds(w.bank)) {
+            if (!wet) return false;
+            const bank = bankHome(k, d, w.bank);
+            if (bank < 0) return false;
+            w.bank = bank;
+        }
+        if (w.version == shore.version) w.version = new_version;
+    }
+    if (wet) p.home = bankHome(k, d, p.home);
+    return true;
 }
 
 fn restart(d: *an.Dino, p: *Plan) void {
@@ -205,7 +283,7 @@ test "a blocked guest waits, then resumes walking over new paths after another e
     try t.expectEqual(3, guests.routes[id].left());
     _ = m.setCell(18, park.map.PATH | park.map.BOLLARD, 0, 0, 0, false);
     m.settle();
-    refresh(&p, &batch, 2);
+    refresh(&p, &batch, 2, null);
     try t.expectEqual(0, guests.routes[id].left());
     try t.expectEqual(0, guests.getF(id, g.ROUTE_N));
     try t.expectEqual(2, guests.getF(id, g.ROUTE_VER));
@@ -216,7 +294,7 @@ test "a blocked guest waits, then resumes walking over new paths after another e
     try p.validate(&batch);
     _ = m.setCell(33, park.map.PATH, 0, 0, 0, false);
     m.settle();
-    refresh(&p, &batch, 3);
+    refresh(&p, &batch, 3, null);
     var walks: usize = 0;
     for (0..35) |_| walks += guestStep(&batch);
     try t.expectEqual(1, walks);
@@ -268,7 +346,7 @@ test "map replacement cancels leased steps, obsolete turns, refusals and livesto
     try t.expect(!k.routes.items[goat_id].empty());
     for (0..n) |iz| _ = m.setEdge(1, @intCast(iz * (n + 1) + 10), park.map.FENCE_HIGH);
     m.settle();
-    refresh(&p, &visitors, 3);
+    refresh(&p, &visitors, 3, null);
     try t.expect(!k.walking and k.index.count == 2);
     try t.expect(k.dino_region.items[0] != @as(i32, @intFromFloat(goat.region)));
     try t.expectEqual(m.regionAt(14, 11), @as(i32, @intFromFloat(goat.region)));
@@ -296,7 +374,7 @@ test "map replacement cancels leased steps, obsolete turns, refusals and livesto
     try t.expect(goat.x != a.x or goat.z != a.z);
     for (0..n) |iz| _ = m.setEdge(1, @intCast(iz * (n + 1) + 10), park.map.FENCE_NONE);
     m.settle();
-    refresh(&p, &visitors, 4);
+    refresh(&p, &visitors, 4, null);
     try t.expect((try test_park.run(herd, 400)).drinks >= 1);
 }
 
@@ -312,7 +390,7 @@ test "a swimmer can find a new bank after losing its home, or wait while none ex
     _ = try p.hatch(swimmer, .{ .home = 8 * 16 + 7 });
     for (0..16 * 16) |i| _ = m.setCell(@intCast(i), park.map.WATER, 0, 0, 0, false);
     m.settle();
-    refresh(&p, &visitors, 2);
+    refresh(&p, &visitors, 2, null);
     try t.expectEqual(-1, p.herd.plans[0].home);
     _ = try @import("../game/dinosaurs/behavior_test.zig").run(&p.herd, 10);
     try t.expectEqual(swimmer.x, p.herd.kernel.dinoRow(0).x);
@@ -320,7 +398,7 @@ test "a swimmer can find a new bank after losing its home, or wait while none ex
     _ = m.setCell(shore, 0, 0, 0, 0, false);
     _ = m.setCell(8 * 16 + 4, 0, 0, 0, 0, false);
     m.settle();
-    refresh(&p, &visitors, 3);
+    refresh(&p, &visitors, 3, null);
     try t.expectEqual(shore, p.herd.plans[0].home);
     _ = try @import("../game/dinosaurs/behavior_test.zig").run(&p.herd, 50);
     try t.expect(p.herd.kernel.dinoRow(0).x >= 20);
@@ -368,7 +446,7 @@ test "first save after editing restores guest and animal decisions and time budg
         a.life = 35;
         a.think = 0.21;
         _ = try p.herd.stock.add(a, .{});
-        refresh(&p, &visitors, input.graph_version);
+        refresh(&p, &visitors, input.graph_version, null);
         try p.validate(&visitors);
         checkpoint = try save.encode(t.allocator, input, input.time, &p.registry, &visitors, &p.herd);
         errdefer t.allocator.free(checkpoint);

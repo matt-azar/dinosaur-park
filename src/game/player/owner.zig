@@ -442,7 +442,7 @@ fn foot(s: *Simulation, dx: f64, dz: f64) void {
         p.jump = @max(0, p.jump + p.falling * dt - 6.5 * dt * dt);
         p.falling = if (p.jump > 0) p.falling - 13 * dt else 0;
     }
-    p.y = if (p.swimming) m.water_level - 1.12 else floor + p.jump;
+    p.y = if (p.swimming) m.waterY(p.x, p.z) - 1.12 else floor + p.jump;
     stride(p, std.math.hypot(p.x - p.px, p.z - p.pz));
     s.clothing.update(p, water);
 }

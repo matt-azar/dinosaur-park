@@ -128,7 +128,7 @@ fn prepare(p: *Population, data: *const Data, req: Request, origin: Origin) !Bab
         m.isPath(x, z) or m.isRoad(x, z) or m.isTrack(x, z)) return error.HatchSiteBlocked;
     if (!k.env.reserve and !m.isExhibit(m.regionOf(x, z))) return error.ExhibitRequired;
     const at = m.cellCenter(x, z);
-    if (at.y < m.water_level) return error.HatchSiteBlocked;
+    if (at.y < m.waterY(at.x, at.z)) return error.HatchSiteBlocked;
     // More than one egg can be released on a tick. Include the new rows
     // immediately, even before the next ordinary movement update.
     k.buildIndex();

@@ -6,6 +6,7 @@ const Rect = clay.Rect;
 const park = @import("park");
 const hud = @import("../ui/hud/hud.zig");
 const dev = @import("../ui/management/development.zig");
+const prefs = @import("../ui/management/preferences.zig");
 const wildlife = @import("../game/wildlife/wildlife.zig");
 const Simulation = @import("../game/simulation/simulation.zig").Simulation;
 const Text = []const u8;
@@ -207,6 +208,11 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
     try dev.bodyText(body, out.buffered(), 12, 25, dim);
     const season = reserve.season(s);
     try dev.bodyText(body, try print(&buf, "{s} season, day {d} of 12. Grass and leaves regrow at {d:.0}% of the usual rate.", .{ season.season(), season.day, @round(season.rate * 100) }), 12, 25, if (season.wet) green else dev.red);
+    const low = park.world.get().map.lake_drop;
+    if (low > 0) {
+        var depth: [32]u8 = undefined;
+        try dev.bodyText(body, try print(&buf, "Lakes and ponds stand {s} below their full shores.", .{prefs.length(&depth, low, c.ui.settings.height_unit)}), 12, 25, dim);
+    }
     if (room == 0) try dev.bodyText(body, try print(&buf, "The island is full: {d} dinosaurs, eggs, goats and pigs. No more eggs are laid or young born until numbers fall.", .{@import("content").rules.ceiling}), 12, 25, dev.red);
     if (!summary.fresh) try dev.bodyText(body, "No fresh water on the island. Animals cannot drink from the sea. Dig a pond.", 12, 25, dev.red);
 

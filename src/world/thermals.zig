@@ -98,7 +98,7 @@ pub fn at(m: *const park.map.Map, sky: Sky, gx: i64, gz: i64) ?Thermal {
 }
 
 fn floor(m: *const park.map.Map, x: f64, z: f64) f64 {
-    return @max(m.water_level, m.groundY(x, z));
+    return @max(m.waterY(x, z), m.groundY(x, z));
 }
 
 /// Air pushed up (or down, in the lee) by the wind meeting the ground.

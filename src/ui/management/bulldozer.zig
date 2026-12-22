@@ -70,8 +70,8 @@ pub const Target = union(enum) {
                 const dx: i64 = @intFromBool(e.axis == .x);
                 const dz: i64 = @intFromBool(e.axis == .z);
                 const cell: f32 = @floatCast(map.cellSize());
-                const y1: f32 = @floatCast(@max(map.water_level, map.cornerHeight(x, z)));
-                const y2: f32 = @floatCast(@max(map.water_level, map.cornerHeight(x + dx, z + dz)));
+                const y1: f32 = @floatCast(@max(map.levelAt(x, z), map.cornerHeight(x, z)));
+                const y2: f32 = @floatCast(@max(map.levelAt(x, z), map.cornerHeight(x + dx, z + dz)));
                 const first = geo.Vec{ @as(f32, @floatFromInt(x)) * cell, y1, @as(f32, @floatFromInt(z)) * cell };
                 const last = geo.Vec{ @as(f32, @floatFromInt(x + dx)) * cell, y2, @as(f32, @floatFromInt(z + dz)) * cell };
                 const up = geo.Vec{ 0, 4, 0 };

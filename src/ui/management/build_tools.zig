@@ -67,7 +67,7 @@ pub const Preview = struct {
 };
 
 fn point(map: *const Map, x: u16, z: u16, cell: f32) geo.Vec {
-    const y = @max(map.water_level, map.cornerHeight(x, z));
+    const y = @max(map.levelAt(x, z), map.cornerHeight(x, z));
     return .{ @as(f32, @floatFromInt(x)) * cell, @as(f32, @floatCast(y)) + cell * 0.09, @as(f32, @floatFromInt(z)) * cell };
 }
 
@@ -94,14 +94,14 @@ pub fn outline(mesh: *geo.Mesh, map: *const Map, site: Site, size: [2]u16, color
     const x = (@as(f32, @floatFromInt(site.x)) + 0.5 * @as(f32, @floatFromInt(size[0]))) * cell;
     const z = (@as(f32, @floatFromInt(site.z)) + 0.5 * @as(f32, @floatFromInt(size[1]))) * cell;
     if (mark == .egg) {
-        const y: f32 = @floatCast(@max(map.water_level, map.cellHeight(site.x, site.z)));
+        const y: f32 = @floatCast(@max(map.levelAt(site.x, site.z), map.cellHeight(site.x, site.z)));
         try mesh.ellipsoid(.{ x, y + cell * 0.31, z }, .{ cell * 0.34, cell * 0.5, cell * 0.34 }, 0, 8, 5, color);
         return;
     }
     const yaw = std.math.pi / 2.0 * @as(f32, @floatFromInt(site.rotation));
     const depth: f32 = @floatFromInt(size[1 - site.rotation % 2]);
     var mid = geo.local(.{ x, 0, z }, yaw, .{ 0, 0, cell * 0.5 * depth });
-    mid[1] = @as(f32, @floatCast(@max(map.water_level, map.heightAt(mid[0], mid[2])))) + cell * 0.25;
+    mid[1] = @as(f32, @floatCast(@max(map.waterY(mid[0], mid[2]), map.heightAt(mid[0], mid[2])))) + cell * 0.25;
     for ([_]f32{ -0.35, 0.35 }) |offset| {
         try mesh.tube(geo.local(mid, yaw, .{ cell * offset, 0, 0 }), geo.local(mid, yaw, .{ 0, 0, cell * 0.48 }), r * 1.5, r * 1.5, 6, gold);
     }

@@ -335,6 +335,9 @@ pub fn check(s: *const Sim, kind: Build, site: Preview) !void {
         const x: i64 = @intCast(i);
         const z: i64 = @intCast(j);
         if ((site.width > 1 and x == at.x and z == at.z) or m.isBuilt(x, z) or m.isWater(x, z) or m.isBridge(x, z) or m.treeAt(x, z) != 0) return error.CampSiteBlocked;
+        // The water comes back to a dry bed. It puts out a fire and takes a
+        // snare, but a hut has to stay.
+        if (site.width > 1 and m.isLakeBed(x, z)) return error.CampSiteBlocked;
         for (s.survival.sites.items) |other| {
             if (other.cell == m.index(x, z)) return error.CampSiteBlocked;
             if ((kind == .snare and other.kind == .snare) or (kind == .fire and other.kind == .fire)) {

@@ -239,6 +239,8 @@ pub const Draft = struct {
     // and construction retain the all-or-nothing occupancy check. People
     // and animals never hold the ground: residents follow it in reground.
     guards: ?[]const terrain.Guard = null,
+    /// Meters the lakes stand below full on the new map (lakes.zig).
+    drop: f64,
 
     pub fn grading(self: *Draft, s: *Simulation) !void {
         const guards = try self.grid.arena.allocator().alloc(terrain.Guard, self.grid.water.len);
@@ -283,7 +285,7 @@ pub const Draft = struct {
         errdefer g.deinit();
         const changed = try g.arena.allocator().alloc(decor.Change, g.water.len);
         decor.initChanges(&g, changed, s.scenery.rows);
-        return .{ .grid = g, .changed = changed, .version = s.input.graph_version, .home = s };
+        return .{ .grid = g, .changed = changed, .version = s.input.graph_version, .home = s, .drop = park.world.get().map.lake_drop };
     }
 
     pub fn deinit(self: *Draft) void {
@@ -319,11 +321,23 @@ pub const Draft = struct {
         return self.install(s, &s.buildings, true);
     }
 
+    /// A step of the lakes. The people and animals in the way wade or walk on.
+    pub fn level(self: *Draft, s: *Simulation) !void {
+        return self.install(s, &s.buildings, true);
+    }
+
     fn install(self: *Draft, s: *Simulation, buildings: *const Table, breach_only: bool) !void {
         const a = s.allocator;
         const old = &park.world.get().map;
         const g = &self.grid;
         if (s.input.graph_version != self.version or old.n != g.h.n) return error.StaleEdit;
+        // A dig or a lake step wets and dries cells by the lakes' own level.
+        if (s.hasLakes()) {
+            old.settle();
+            const same_ground = std.mem.eql(f32, g.heights, old.field.heights);
+            if (self.drop != old.lake_drop or (self.drop != 0 and !same_ground))
+                try @import("lakes.zig").fill(g, self.drop, if (same_ground) old.sea else null);
+        }
         try fence.pruneOpen(g);
         decor.clearObstructions(g, self.changed, old);
         const data = if (s.catalog) |*c| c.data() else null;
@@ -333,6 +347,7 @@ pub const Draft = struct {
         errdefer next.releaseExcept(old);
         const section = try g.bakeFrom(a, &next, if (patching) .{ .map = old, .bytes = s.input.map } else null);
         errdefer g.giveBack(a, section);
+        next.lake_drop = self.drop;
         if (verify) try check(a, section, &next);
         if (!breach_only and self.guards == null) try visitResidents(s, true, MapChange{ .old = old, .next = &next }, protect);
         if (data) |d| try lots.checkDoors(&next, buildings, d);
@@ -350,13 +365,16 @@ pub const Draft = struct {
         // Rows, not the stored bytes: loading replaces a removed tree kind
         // (`scenery.withoutWillow`), which alone is no edit.
         if (same_map and std.mem.eql(u8, std.mem.sliceAsBytes(s.scenery.rows), std.mem.sliceAsBytes(placements.rows))) return error.NoChange;
+        const moved = try g.arena.allocator().alloc(u8, if (self.drop == old.lake_drop) 0 else g.water.len);
         // Caches may key on the address of the native map and a revision.
         // This replacement reuses the address, so all revisions must advance.
         inline for (.{ "rev", "ground_rev", "cells_rev", "tree_rev", "fence_rev", "region_rev", "road_rev" }) |name|
             @field(next, name) = @field(old, name) + 1;
         next.markBaked();
         @import("../game/wildlife/wild_trees.zig").edited(s, self.changed, self.natural);
-        if (self.guards != null or g.bank_grades.count() > 0) routes.reground(&s.population.?, &s.visitors, old, &next);
+        if (self.guards != null or g.bank_grades.count() > 0 or self.drop != old.lake_drop) routes.reground(&s.population.?, &s.visitors, old, &next);
+        const shore: ?routes.Shoreline = if (self.drop == old.lake_drop) null else .{ .moved = moved, .version = s.input.graph_version };
+        for (moved, old.flags[0..moved.len], next.flags[0..moved.len]) |*on, was, now| on.* = (was ^ now) & park.map.WATER;
         old.releaseExcept(&next);
         old.* = next;
         s.gates.reapply(old);
@@ -373,7 +391,7 @@ pub const Draft = struct {
         s.input.scenery = scene;
         s.input.graph_version += 1;
         if (feeders) |*f| f.install(herd);
-        routes.refresh(&s.population.?, &s.visitors, s.input.graph_version);
+        routes.refresh(&s.population.?, &s.visitors, s.input.graph_version, shore);
     }
 };
 

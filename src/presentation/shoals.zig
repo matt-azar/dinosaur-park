@@ -28,11 +28,11 @@ const Patch = struct {
     fn survey(m: *const Map, x0: i64, z0: i64) Patch {
         var out: Patch = .{};
         var rows: [span + 2]u16 = @splat(0);
-        const floor = m.water_level - 0.82;
         for (&rows, 0..) |*row, j| {
             const z = z0 + @as(i64, @intCast(j)) - 1;
             for (0..span + 2) |i| {
                 const x = x0 + @as(i64, @intCast(i)) - 1;
+                const floor = m.levelAt(x, z) - 0.82;
                 if (m.isWater(x, z) and !m.isBridge(x, z) and
                     m.cornerHeight(x, z) < floor and m.cornerHeight(x + 1, z) < floor and
                     m.cornerHeight(x, z + 1) < floor and m.cornerHeight(x + 1, z + 1) < floor)
@@ -126,7 +126,7 @@ pub const Shoals = struct {
                     const x = x0 + cell % span;
                     const z = z0 + cell / span;
                     const f = Swimmer.at(@intCast(m.index(x, z)), size);
-                    const pos: Vec = .{ (number(x) + 0.5) * size, level - f.depth, (number(z) + 0.5) * size };
+                    const pos: Vec = .{ (number(x) + 0.5) * size, @as(f32, @floatCast(m.levelAt(x, z))) - f.depth, (number(z) + 0.5) * size };
                     const leap: f32 = if (f.gait[3] > 0) 1.6 else 0;
                     const sphere: bounds.Sphere = .{ .center = pos, .radius = f.radius + (0.6 + leap) * f.scale };
                     if (view.distance2(pos) > reach * reach or !view.sees(sphere)) continue;

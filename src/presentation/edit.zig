@@ -410,7 +410,7 @@ pub const Selection = struct {
         for (0..a.length + 1) |i| {
             const x = a.x + @as(u16, if (a.axis == .x) @intCast(i) else 0);
             const z = a.z + @as(u16, if (a.axis == .z) @intCast(i) else 0);
-            const y = @max(map.water_level, map.cornerHeight(x, z));
+            const y = @max(map.levelAt(x, z), map.cornerHeight(x, z));
             const p: geo.Vec = .{ @as(f32, @floatFromInt(x)) * cell, @as(f32, @floatCast(y)) + radius * 2, @as(f32, @floatFromInt(z)) * cell };
             if (i != 0) {
                 const blocked = self.fences != null and self.fences.?.gaps.isSet(i - 1);
@@ -434,7 +434,7 @@ fn ring(mesh: *geo.Mesh, map: *const Map, cx: f64, cz: f64, radius: f64, color: 
         const angle = @as(f64, @floatFromInt(i)) * (std.math.tau / @as(f64, @floatFromInt(steps)));
         const x = std.math.clamp((cx + @cos(angle) * radius) * cell, 0, edge);
         const z = std.math.clamp((cz + @sin(angle) * radius) * cell, 0, edge);
-        const y = @max(map.groundY(x, z), map.water_level);
+        const y = @max(map.groundY(x, z), map.waterY(x, z));
         const at: geo.Vec = .{ @floatCast(x), @as(f32, @floatCast(y)) + stroke * 2, @floatCast(z) };
         if (i != 0 and !std.meta.eql(at, last)) try mesh.tube(last, at, stroke, stroke, 5, color);
         last = at;
@@ -569,7 +569,7 @@ pub const Editor = struct {
     pub fn aim(self: *Editor, map: *const Map, orbit: *Orbit) void {
         orbit.follow = null;
         const target = &orbit.target;
-        target[1] = @floatCast(@max(map.water_level, map.groundY(target[0], target[2])));
+        target[1] = @floatCast(@max(map.waterY(target[0], target[2]), map.groundY(target[0], target[2])));
         self.feedback = .ready;
     }
 

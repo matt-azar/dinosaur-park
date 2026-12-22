@@ -176,7 +176,7 @@ fn groundFor(s: *const Sim, x: f64, z: f64, wing: bool) Ground {
         if (!wing) return .{ .y = y + 9, .obstacle = true };
     }
     if (m.tree[m.index(c.x, c.z)] != 0 and !wing) return .{ .y = y + 10, .obstacle = true };
-    if (m.isWater(c.x, c.z)) return .{ .y = @max(m.water_level, y) + 1 };
+    if (m.isWater(c.x, c.z)) return .{ .y = @max(m.levelAt(c.x, c.z), y) + 1 };
     return .{ .y = y, .landing = true };
 }
 // Reaching a patient or handing them over requires a stationary aircraft

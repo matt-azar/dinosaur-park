@@ -602,7 +602,7 @@ fn vehicleReadout(storage: *VehicleWords, c: hud.Canvas, w: *const Simulation) !
     var details: [128]u8 = undefined;
     const m = &park.world.get().map;
     const where = if (pilot)
-        try print(&details, "{s} above ground", .{prefs.length(&altitude, @max(0, e.y - @max(m.water_level, m.groundY(e.x, e.z))), c.ui.settings.height_unit)})
+        try print(&details, "{s} above ground", .{prefs.length(&altitude, @max(0, e.y - @max(m.waterY(e.x, e.z), m.groundY(e.x, e.z))), c.ui.settings.height_unit)})
     else if (shuttle)
         try busRequests(&details, manual.requests(w, h), c.ui.settings.dist_unit)
     else if (ride.canRide(e.role)) try print(&details, "{d} aboard", .{a.duty.seats}) else "";

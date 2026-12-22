@@ -203,7 +203,7 @@ const Wade = struct {
             for (fish.dirs) |dir| {
                 const nx = x + dir[0];
                 const nz = z + dir[1];
-                if (!fish.open(m, x, z, nx, nz) or m.water_level - m.cellHeight(nx, nz) > limit) continue;
+                if (!fish.open(m, x, z, nx, nz) or m.levelAt(nx, nz) - m.cellHeight(nx, nz) > limit) continue;
                 const cell: i32 = @intCast(m.index(nx, nz));
                 if (std.mem.findScalar(i32, a.cells[0..a.len], cell) != null) continue;
                 a.cells[a.len] = cell;
@@ -234,7 +234,7 @@ fn wade(self: *Routine) !bool {
         for (fish.dirs) |dir| {
             const nx = x + dir[0];
             const nz = z + dir[1];
-            if (!fish.open(m, x, z, nx, nz) or m.water_level - m.cellHeight(nx, nz) > depth) continue;
+            if (!fish.open(m, x, z, nx, nz) or m.levelAt(nx, nz) - m.cellHeight(nx, nz) > depth) continue;
             first = @intCast(m.index(nx, nz));
             bank = c;
             score = cost;
@@ -363,7 +363,7 @@ fn findBank(self: *Routine, home: i32, nearby: []const Swimmer) !bool {
             }
             if (m.isWater(nx, nz)) {
                 if (fresh and m.isSea(nx, nz)) continue;
-                if (wading and m.water_level - m.cellHeight(nx, nz) > limit and
+                if (wading and m.levelAt(nx, nz) - m.cellHeight(nx, nz) > limit and
                     m.cellHeight(nx, nz) < m.cellHeight(x, z)) continue;
                 try pool.put(alloc, next, i);
                 continue;
@@ -527,7 +527,7 @@ pub fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrive
     d.y = if (!p.wild.water.wading and species.len > 0)
         lurker.rest(self.turn.batch, self.id)
     else
-        @max(g.roadY(d.x, d.z), m.water_level - (if (p.wild.water.wading) 0.8 * head(p, d) else 0));
+        @max(g.roadY(d.x, d.z), m.waterY(d.x, d.z) - (if (p.wild.water.wading) 0.8 * head(p, d) else 0));
     if (made < 1) return .blocked;
     return if (step >= dist) .arrived else .progress;
 }
@@ -688,7 +688,7 @@ pub fn live(self: *Routine, dt: f64) !bool {
     if (m.isWater(here.x, here.z)) d.y = if (b.ecology.species.len > 0 and !w.wading)
         lurker.rest(b, self.id)
     else
-        @max(self.g.roadY(d.x, d.z), m.water_level - (if (w.wading) 0.8 * head(p, d) else 0));
+        @max(self.g.roadY(d.x, d.z), m.waterY(d.x, d.z) - (if (w.wading) 0.8 * head(p, d) else 0));
     if (state(d) == .return_bank or !m.isWater(here.x, here.z)) {
         stop(self);
         return true;

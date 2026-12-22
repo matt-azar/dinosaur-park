@@ -36,7 +36,7 @@ pub const Line = struct {
             const pt = l.at(t);
             const cell = m.cellOf(pt[0], pt[2]);
             if (!m.inBounds(cell.x, cell.z)) return t;
-            if (pt[1] <= @max(m.water_level, m.heightAt(pt[0], pt[2]))) return t;
+            if (pt[1] <= @max(m.waterY(pt[0], pt[2]), m.heightAt(pt[0], pt[2]))) return t;
         }
         return reach;
     }
@@ -58,7 +58,7 @@ fn floor(pt: Vec) f64 {
     const m = &park.world.get().map;
     const h = m.heightAt(pt[0], pt[2]);
     const c = m.cellOf(pt[0], pt[2]);
-    return if (m.isWater(c.x, c.z)) @max(h, m.water_level) else h;
+    return if (m.isWater(c.x, c.z)) @max(h, m.waterY(pt[0], pt[2])) else h;
 }
 
 pub const Tool = enum { rifle, jab, thrown, axe };

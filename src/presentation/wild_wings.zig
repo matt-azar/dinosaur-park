@@ -182,7 +182,7 @@ fn falling(m: *const park.map.Map, base: Vec, yaw: f32, t: f64, seconds: f64, nu
     // The simulation lands the animal at its feet. The airborne mesh is
     // centered on the chest. Settle the chest just above its folded legs,
     // allowing a wounded animal to pitch and bank only as space permits.
-    const surface = @max(m.water_level, m.roadY(base[0], base[2]));
+    const surface = @max(m.waterY(base[0], base[2]), m.roadY(base[0], base[2]));
     const height = (base[1] - surface) / scale;
     const free = smooth(height / 7.5);
     // Near the ground the wings fold back into the walking pose, which
@@ -229,7 +229,7 @@ fn takeoff(m: *const park.map.Map, base: Vec, yaw: f32, span: f64, t: f64, numbe
         .stroke = f(beat * (0.18 + 2.02 * effort)),
         .open = f(open),
     };
-    const y = @max(m.water_level, m.roadY(base[0], base[2]));
+    const y = @max(m.waterY(base[0], base[2]), m.roadY(base[0], base[2]));
     return bankClearance(m, bird, 1 - smooth(((bird.position[1] - y) / scale - 2) / 4), open);
 }
 
@@ -247,18 +247,18 @@ fn bankClearance(m: *const park.map.Map, pose: Flight, near: f64, open: f64) Fli
     const half = bird.halfSpan() * bird.scale;
     const l = geo.local(base, yaw, .{ -half, 0, -bird.scale });
     const r = geo.local(base, yaw, .{ half, 0, -bird.scale });
-    const slope = (@max(m.water_level, m.roadY(r[0], r[2])) - @max(m.water_level, m.roadY(l[0], l[2]))) / (2 * half);
+    const slope = (@max(m.waterY(r[0], r[2]), m.roadY(r[0], r[2])) - @max(m.waterY(l[0], l[2]), m.roadY(l[0], l[2]))) / (2 * half);
     bird.roll += f(open * near * std.math.atan(std.math.clamp(slope, -0.48, 0.48)));
     const rear = geo.local(base, yaw, .{ 0, 0, -2.8 * bird.scale });
     const front = geo.local(base, yaw, .{ 0, 0, 2.8 * bird.scale });
-    const grade = (@max(m.water_level, m.roadY(front[0], front[2])) - @max(m.water_level, m.roadY(rear[0], rear[2]))) / (5.6 * scale);
+    const grade = (@max(m.waterY(front[0], front[2]), m.roadY(front[0], front[2])) - @max(m.waterY(rear[0], rear[2]), m.roadY(rear[0], rear[2]))) / (5.6 * scale);
     bird.pitch -= f(open * near * std.math.atan(std.math.clamp(grade, -0.48, 0.48)));
     // The bill and the trailing feet reach 5 m either side of the pivot.
     // Raise whichever end would touch the ground by pitching about it.
     if (open > 0) for (0..3) |_| {
         for ([_]Vec{ .{ 0, -0.68, 4.96 }, .{ 0, -0.79, -4.9 } }, [_]f32{ -1, 1 }) |end, turn| {
             const at = bounds.point(bird.transform(), end);
-            const short = @max(m.water_level, m.roadY(at[0], at[2])) + 0.45 * scale - at[1];
+            const short = @max(m.waterY(at[0], at[2]), m.roadY(at[0], at[2])) + 0.45 * scale - at[1];
             if (short > 0) bird.pitch += turn * f(std.math.asin(std.math.clamp(short / (5 * scale), 0, 1)));
         }
     };
@@ -267,11 +267,11 @@ fn bankClearance(m: *const park.map.Map, pose: Flight, near: f64, open: f64) Fli
         // The rig's wing tip in the gliding pose, from the pivot, a little
         // low for the arc of a half-open wing.
         const tip = bounds.point(body, .{ sign * bird.halfSpan(), -0.5, 0.02 });
-        const surface = @max(m.water_level, m.roadY(tip[0], tip[2]));
+        const surface = @max(m.waterY(tip[0], tip[2]), m.roadY(tip[0], tip[2]));
         // On a pitched approach, lowering the tip also moves it along
         // the slope. Measure that change in clearance in shoulder space.
         const down = geo.sub(tip, body[4..7].*);
-        const below = @max(m.water_level, m.roadY(down[0], down[2]));
+        const below = @max(m.waterY(down[0], down[2]), m.roadY(down[0], down[2]));
         const gain = @max(scale * 0.5, body[5] + below - surface);
         bird.stroke = @max(bird.stroke, @min(2.2, f((surface - tip[1]) / gain)));
     }

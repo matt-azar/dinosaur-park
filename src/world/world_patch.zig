@@ -193,6 +193,7 @@ pub fn patch(next: *Map, old: *Map, old_bytes: []const u8, bytes: []u8, alloc: s
         .join(spans.bridge).join(spans.built).join(spans.bollard);
     var regions_changed = false;
     var water_changed = false;
+    var sea_changed = false;
     if (!bits_span.empty()) {
         next.flags = dupe(u8, old.flags);
         for (bits_span.lo..bits_span.hi) |i| {
@@ -210,6 +211,7 @@ pub fn patch(next: *Map, old: *Map, old_bytes: []const u8, bytes: []u8, alloc: s
             if (was != now) regions_changed = true;
             if ((was ^ now) & park.map.WATER != 0) water_changed = true;
         }
+        if (water_changed) sea_changed = movesSea(old, next.flags, bits_span);
     }
     if (!spans.built.empty()) {
         next.hole = dupe(u8, old.hole);
@@ -280,7 +282,7 @@ pub fn patch(next: *Map, old: *Map, old_bytes: []const u8, bytes: []u8, alloc: s
         next.region = next.takeSpare(i32, nn);
         next.reach = next.takeSpare(u8, nn);
         next.cells_flat = next.takeSpare(i32, nn);
-        if (water_changed) next.sea = next.takeSpare(u8, nn) else next.sea_known = true;
+        if (sea_changed) next.sea = next.takeSpare(u8, nn) else next.sea_known = true;
         next.infos = .{};
         next.shore_flat = .{};
         next.fresh_flat = .{};
@@ -291,6 +293,20 @@ pub fn patch(next: *Map, old: *Map, old_bytes: []const u8, bytes: []u8, alloc: s
     try world.sample(next, h, t.probes[0..t.count], bytes, true);
     next.markBaked();
     return changed;
+}
+
+/// Whether a changed water cell was sea, touches it or lies on the map's
+/// edge. A pond or lake that wets or dries elsewhere leaves the sea alone.
+fn movesSea(old: *const Map, flags: []const u8, span: Span) bool {
+    const n: usize = @intCast(old.n);
+    for (span.lo..span.hi) |i| {
+        if ((old.flags[i] ^ flags[i]) & park.map.WATER == 0) continue;
+        const x = i % n;
+        const z = i / n;
+        if (x == 0 or z == 0 or x + 1 == n or z + 1 == n) return true;
+        for ([_]usize{ i, i - 1, i + 1, i - n, i + n }) |j| if (old.sea[j] != 0) return true;
+    }
+    return false;
 }
 
 fn cellOr(i: i32, cells: usize) i32 {

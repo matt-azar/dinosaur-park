@@ -270,7 +270,7 @@ fn journal(s: *const Simulation, out: *Writer) !void {
     const ledger = &b.ecology.records;
     const defs = s.catalog.?.data().species;
     const f = season(s);
-    try out.print("season {s} growth {d:.3} fish_caught_kg {d:.3}\n", .{ f.season(), f.rate, b.ecology.caught });
+    try out.print("season {s} growth {d:.3} fish_caught_kg {d:.3} lakes_below_full_m {d:.2}\n", .{ f.season(), f.rate, b.ecology.caught, park.world.get().map.lake_drop });
     try out.print("today day {d}", .{day(s)});
     try printFlow(s, out, &ledger.today);
     for (ledger.history.items) |*row| {

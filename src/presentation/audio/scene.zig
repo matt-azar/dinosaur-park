@@ -574,7 +574,7 @@ pub const Observer = struct {
         // Player.water_depth measures the bed even during a leap. A
         // bridge across the same water is still a dry walking surface.
         if (!w.flooring and map.isWater(c.x, c.z) and !map.isBridge(c.x, c.z) and
-            map.water_level - map.heightAt(w.feet[0], w.feet[2]) > 0.3) return;
+            map.waterY(w.feet[0], w.feet[2]) - map.heightAt(w.feet[0], w.feet[2]) > 0.3) return;
         q.add(.{
             .pos = w.feet,
             .cue = if (w.flooring or map.isPath(c.x, c.z) or map.isRoad(c.x, c.z)) .step_path else .step_grass,

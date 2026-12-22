@@ -15,6 +15,7 @@ test {
     _ = @import("../game/research/program_test.zig");
     _ = @import("../game/advisers/advisers.zig");
     _ = @import("../world/weather.zig");
+    _ = @import("../world/lakes.zig");
     _ = @import("../saves/slot_test.zig");
     _ = @import("save_comparison_test.zig");
     _ = @import("save_progress_test.zig");

@@ -92,7 +92,7 @@ pub const Orbit = struct {
     }
 
     pub fn focusFloor(self: Orbit, m: anytype) f32 {
-        return @floatCast(@max(m.water_level, m.groundY(self.target[0], self.target[2])));
+        return @floatCast(@max(m.waterY(self.target[0], self.target[2]), m.groundY(self.target[0], self.target[2])));
     }
 
     // Keep the existing lift across a drag, whether a tool is open or not.
@@ -199,7 +199,7 @@ pub const Orbit = struct {
         const horizontal = self.distance * @cos(self.pitch);
         const x = self.target[0] + horizontal * @sin(self.yaw);
         const z = self.target[2] + horizontal * @cos(self.yaw);
-        const floor: f32 = @floatCast(@max(m.water_level, m.heightAt(x, z)) + 2);
+        const floor: f32 = @floatCast(@max(m.waterY(x, z), m.heightAt(x, z)) + 2);
         const rise = floor - self.target[1];
         if (rise <= self.distance * @sin(self.pitch) + 0.001) return;
         self.pitch = std.math.atan2(rise, horizontal);
@@ -324,6 +324,9 @@ test "following tracks through fractional ticks and drops a hidden, carried or r
 test "raising an orbit above a hill preserves its focus and footprint" {
     const Hill = struct {
         water_level: f64 = 2,
+        pub fn waterY(self: @This(), _: f64, _: f64) f64 {
+            return self.water_level;
+        }
         pub fn heightAt(_: @This(), _: f64, _: f64) f64 {
             return 14;
         }
@@ -346,6 +349,9 @@ test "raising an orbit above a hill preserves its focus and footprint" {
 test "terrain pans retain the current lift across flat land, slopes and water" {
     const Shore = struct {
         water_level: f64 = 1,
+        pub fn waterY(self: @This(), _: f64, _: f64) f64 {
+            return self.water_level;
+        }
         pub fn groundY(_: @This(), x: f64, _: f64) f64 {
             return @min(5, x - 25);
         }

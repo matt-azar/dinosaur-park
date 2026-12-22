@@ -215,7 +215,7 @@ pub fn advance(s: *@import("../game/simulation/simulation.zig").Simulation) !voi
     const state = if (reserve) reserveAt(s, now) else forecast(s, now, 0);
     s.forecast = state;
     if (previous.wet != state.wet)
-        s.events.emit(.{ .tick = now, .kind = .season, .detail = state.season(), .value = @intFromBool(reserve) });
+        s.events.emit(.{ .tick = now, .kind = .season, .detail = state.season(), .value = if (s.hasLakes()) 2 else @intFromBool(reserve) });
     if (state.warning) |kind| {
         if (previous.warning != kind)
             s.events.emit(.{ .tick = now, .kind = .storm_warning, .detail = @tagName(kind), .history_only = reserve });

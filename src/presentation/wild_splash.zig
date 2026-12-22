@@ -32,7 +32,7 @@ fn wave(mesh: *Mesh, at: Vec, phase: f32, radius: f32, tint: u32) !void {
 }
 fn spray(mesh: *Mesh, position: Vec, age: f32, power: f32, dust: bool) !void {
     if (age >= 0.8 or age < 0) return;
-    const at = if (dust) position else Vec{ position[0], f(park.world.get().map.water_level) + 0.035, position[2] };
+    const at = if (dust) position else Vec{ position[0], f(park.world.get().map.waterY(position[0], position[2])) + 0.035, position[2] };
     if (!dust) try wave(mesh, at, age / 0.8, 1.3 * power, 0x9accc1);
     for (0..8) |i| {
         const seed: f32 = @floatFromInt(i);
@@ -63,8 +63,8 @@ fn bankSplash(base: Vec, cx: i64, cz: i64) ?Vec {
         const x = base[0] + dx * t;
         const z = base[2] + dz * t;
         const cell = m.cellOf(x, z);
-        if (cell.x == cx and cell.z == cz and m.heightAt(x, z) <= m.water_level)
-            return .{ f(x), f(m.water_level) + 0.035, f(z) };
+        if (cell.x == cx and cell.z == cz and m.heightAt(x, z) <= m.waterY(x, z))
+            return .{ f(x), f(m.waterY(x, z)) + 0.035, f(z) };
     }
     return null;
 }
@@ -171,7 +171,7 @@ fn ownerWake(mesh: *Mesh, p: *const Owner, alpha: f64, seconds: f64) !void {
     while (age < 0.8 and age <= seconds) : (age += interval) {
         const at = p.position(alpha - age * clock.HZ);
         if (terrain.depth(m, .{ .x = at[0], .z = at[2] }) <= 0) continue;
-        try spray(mesh, .{ f(at[0]), f(m.water_level), f(at[2]) }, f(age), 0.35, false);
+        try spray(mesh, .{ f(at[0]), f(m.waterY(at[0], at[2])), f(at[2]) }, f(age), 0.35, false);
     }
 }
 
@@ -300,10 +300,10 @@ fn codeFish(mesh: *Mesh, center: Vec, yaw: f32, growth: f32, age: f32) !void {
 // when backing out of a channel and break it at the edge of the water.
 fn bowWake(mesh: *Mesh, base: Vec, yaw: f32, size: f32, speed: f32, seconds: f64) !void {
     const m = &park.world.get().map;
-    if (base[1] >= m.water_level or @abs(speed) < 0.25 or size <= 0) return;
+    if (base[1] >= m.waterY(base[0], base[2]) or @abs(speed) < 0.25 or size <= 0) return;
     const drive = std.math.clamp((@abs(speed) - 0.25) * 0.6, 0, 1);
     const travel = if (speed < 0) yaw + std.math.pi else yaw;
-    const at: Vec = .{ base[0], f(m.water_level) + 0.026, base[2] };
+    const at: Vec = .{ base[0], f(m.waterY(base[0], base[2])) + 0.026, base[2] };
     const phase = f(@mod(seconds * 5.4, tau));
     for ([_]f32{ -1, 1 }) |side| {
         var prev: ?[2]Vec = null;
@@ -346,7 +346,7 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
     if (!mesh.effects and !caught) return;
     if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) return;
     const m = &park.world.get().map;
-    const swims = @import("wild_pose.zig").afloat(d, w.water.wading, m.water_level - base[1]);
+    const swims = @import("wild_pose.zig").afloat(d, w.water.wading, m.waterY(base[0], base[2]) - base[1]);
     if (!caught and !swims and state != .drink and state != .spar and state != .wallow and !@import("../game/wildlife/wild_water.zig").moving(d)) return;
     const species = &s.catalog.?.data().species[w.species];
     const ratio = f(p.growth.build * (0.4 + 0.6 * d.growth));

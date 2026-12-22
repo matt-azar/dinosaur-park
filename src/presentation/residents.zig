@@ -306,7 +306,7 @@ pub fn dinosaurPosition(d: anytype, nose: f64, alpha: f64) Vec {
     const form = Form.of(nose, false);
     // Resolve each endpoint before interpolation at a switch between a
     // navigation height and a recorded depth, avoiding a one-frame jump.
-    if ((form == .crocodilian or form == .spinosaur) and (d.py == map.water_level) != (d.y == map.water_level)) {
+    if ((form == .crocodilian or form == .spinosaur) and (d.py == map.waterY(d.x, d.z)) != (d.y == map.waterY(d.x, d.z))) {
         const from = wade(map, .{ f(d.px), f(d.py), f(d.pz) }, d.girth, form);
         const to = wade(map, .{ f(d.x), f(d.y), f(d.z) }, d.girth, form);
         return geo.between(.{ d.px, from[1], d.pz }, .{ d.x, to[1], d.z }, alpha);
@@ -315,9 +315,9 @@ pub fn dinosaurPosition(d: anytype, nose: f64, alpha: f64) Vec {
 }
 
 fn wade(map: *const park.map.Map, base: Vec, girth: f64, form: Form) Vec {
-    if ((form == .crocodilian or form == .spinosaur) and base[1] != f(map.water_level)) return base;
+    if ((form == .crocodilian or form == .spinosaur) and base[1] != f(map.waterY(base[0], base[2]))) return base;
     // The simulation stores 55% of hip height as girth.
-    const lowest = map.water_level - girth * (0.8 / 0.55);
+    const lowest = map.waterY(base[0], base[2]) - girth * (0.8 / 0.55);
     const y = @max(map.roadY(base[0], base[2]), lowest);
     return .{ base[0], f(y), base[2] };
 }
@@ -486,7 +486,7 @@ pub fn stockSwim(a: *const park.animals.Stock, at: Vec, held: bool) f32 {
     const m = &park.world.get().map;
     const cell = m.cellOf(at[0], at[2]);
     if (!m.inBounds(cell.x, cell.z) or !m.isWater(cell.x, cell.z) or m.isBridge(cell.x, cell.z)) return 0;
-    const t = unit((f(m.water_level) - at[1] - 0.08) / 0.30);
+    const t = unit((f(m.waterY(at[0], at[2])) - at[1] - 0.08) / 0.30);
     return t * t * (3 - 2 * t);
 }
 
@@ -972,7 +972,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
         if (models != null) {
             if (try models.?.dinosaur(mesh, sim, i, @tagName(Form.of(nose, d.has(sp.CARNIVORE))), p.base, p.yaw, alpha)) continue;
         }
-        const depth = park.world.get().map.water_level - p.base[1];
+        const depth = park.world.get().map.waterY(p.base[0], p.base[2]) - p.base[1];
         const wet = @import("wild_pose.zig").afloat(d, plan.wild.water.wading, depth);
         try dinosaur(p, frame, d, nose, false, if (wet) depth else 0);
         if (sim.catalog != null) try @import("wild_splash.zig").animal(mesh, sim, i, p.base, p.yaw, null, frame.seconds);
@@ -1048,7 +1048,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             }
             if (inside and e.role == .helicopter) {
                 const terrain = &park.world.get().map;
-                const height = e.y - @max(terrain.water_level, terrain.groundY(e.x, e.z));
+                const height = e.y - @max(terrain.waterY(e.x, e.z), terrain.groundY(e.x, e.z));
                 if (models) |lib|
                     try @import("cockpit.zig").flightModeled(mesh, lib, p.base, p.yaw, tilt, f(std.math.hypot(e.vx, e.vz)), f(height))
                 else

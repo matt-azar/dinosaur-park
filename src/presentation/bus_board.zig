@@ -117,7 +117,7 @@ fn block(m: *const cells.Map, x0: i64, z0: i64, x1: i64, z1: i64) u32 {
     const cx = @divFloor(x0 + x1, 2);
     const cz = @divFloor(z0 + z1, 2);
     if (!m.inBounds(cx, cz)) return sea;
-    const h = m.cellHeight(cx, cz) - m.water_level;
+    const h = m.cellHeight(cx, cz) - m.levelAt(cx, cz);
     if (h < 0.5) return sand;
     return if (h > 14) upland else grass;
 }

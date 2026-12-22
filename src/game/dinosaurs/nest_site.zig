@@ -13,7 +13,7 @@ fn radius(b: *const Batch, species: u8) f64 {
 }
 
 fn dirt(m: *const park.map.Map, x: i64, z: i64) bool {
-    return m.isWalkable(x, z) and !m.isWater(x, z) and !m.isBridge(x, z) and
+    return m.isWalkable(x, z) and !m.isWater(x, z) and !m.isLakeBed(x, z) and !m.isBridge(x, z) and
         !m.isPath(x, z) and !m.isRoad(x, z) and !m.isTrack(x, z) and !m.isBuilt(x, z);
 }
 

@@ -175,7 +175,7 @@ pub fn draw(c: Canvas, orbit: Orbit) !void {
     };
     var mid = geo.mul(geo.add(a, b), 0.5);
     const map = &park.world.get().map;
-    mid[1] = @floatCast(@max(map.groundY(mid[0], mid[2]), map.water_level));
+    mid[1] = @floatCast(@max(map.groundY(mid[0], mid[2]), map.waterY(mid[0], mid[2])));
     const spot = screen(c, cam, mid) orelse return;
     var distance_buf: [32]u8 = undefined;
     var bearing_buf: [32]u8 = undefined;

@@ -92,7 +92,8 @@ fn clearRails(s: *const Sim, orbit: *Orbit) void {
                 // Panels follow their two corner heights, even over water.
                 const a = if (vertical) m.cornerHeight(edge, row) else m.cornerHeight(row, edge);
                 const b = if (vertical) m.cornerHeight(edge, row + 1) else m.cornerHeight(row + 1, edge);
-                const y = std.math.lerp(@max(a, m.water_level), @max(b, m.water_level), across - @floor(across));
+                const level = m.levelAt(if (vertical) edge else row, if (vertical) row else edge);
+                const y = std.math.lerp(@max(a, level), @max(b, level), across - @floor(across));
                 // The two sets of posts rise 3.2 and 5.9 m respectively.
                 const height: f32 = if (kind == park.map.FENCE_HIGH) 5.9 else 3.2;
                 const rise = @as(f32, @floatCast(y)) + height + 0.4 - head[1];
@@ -140,7 +141,7 @@ pub fn follow(s: *const Sim, orbit: *Orbit, requested: f32, clearance: f32) void
         const cell = m.cellOf(at[0], at[2]);
         if (!m.inBounds(cell.x, cell.z)) continue;
         const ground = m.groundY(at[0], at[2]);
-        if (@max(ground, m.water_level) + 0.16 > at[1]) break;
+        if (@max(ground, m.waterY(at[0], at[2])) + 0.16 > at[1]) break;
         if (cell.eql(start)) continue;
         if (!m.isBuilt(cell.x, cell.z)) bay = false;
         if (p.mode == .balloon) continue;
@@ -159,7 +160,7 @@ pub fn follow(s: *const Sim, orbit: *Orbit, requested: f32, clearance: f32) void
     const cell = m.cellOf(eye[0], eye[2]);
     const ground = m.groundY(eye[0], eye[2]);
     const roof = if (m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) chase.roof(s, cell) else 0;
-    const floor: f32 = @floatCast(@max(ground + roof + 0.4, @max(ground, m.water_level) + 1));
+    const floor: f32 = @floatCast(@max(ground + roof + 0.4, @max(ground, m.waterY(eye[0], eye[2])) + 1));
     if (eye[1] < floor) {
         const rise = floor - head[1];
         const horizontal = orbit.distance * @cos(orbit.pitch);

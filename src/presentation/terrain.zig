@@ -31,7 +31,7 @@ pub fn shoreRect(m: *const Map, pixels: []u8, x0: usize, z0: usize, x1: usize, z
             else => 0,
         };
         const y = if (m.bridge[i] != 0) m.deck[i] else m.cellHeight(@intCast(x), @intCast(z)) + extra;
-        pixels[(n * n - i) * 4 - 1] = @intFromFloat(std.math.clamp(@round(8 * (y - m.water_level + 3)), 0, 255));
+        pixels[(n * n - i) * 4 - 1] = @intFromFloat(std.math.clamp(@round(8 * (y - m.levelAt(@intCast(x), @intCast(z)) + 3)), 0, 255));
     };
 }
 
@@ -317,6 +317,7 @@ const Inputs = struct {
     n: usize = 0,
     cell: f64 = 0,
     water: f64 = 0,
+    drop: f64 = 0,
     seed: u64 = 0,
     heights: []f32 = &.{},
     deck: []f32 = &.{},
@@ -349,6 +350,7 @@ const Inputs = struct {
             self.n = n;
             self.cell = m.cellSize();
             self.water = m.water_level;
+            self.drop = m.lake_drop;
             self.seed = seed;
             self.store(m, 0, n);
             return null;
@@ -366,6 +368,12 @@ const Inputs = struct {
         }
         if (self.fences_moved) try self.keepFences(a, &parts);
         var box = Cells{ .x0 = n + 1, .z0 = n + 1, .x1 = 0, .z1 = 0 };
+        if (self.drop != m.lake_drop) {
+            self.drop = m.lake_drop;
+            // The surface moves over every lake, wet cells changed or not.
+            // Its banks dip under it too.
+            for (0..n) |z| for (0..n) |x| if (lakeAt(m, x, z)) widen(&box, x -| 1, z -| 1, @min(n, x + 2), @min(n, z + 2));
+        }
         // Corner (x, z) touches cells x - 1 and x.
         for (0..n + 1) |z| {
             const was = self.heights[z * (n + 1) ..][0 .. n + 1];
@@ -417,6 +425,11 @@ const Inputs = struct {
     }
 };
 
+/// Whether a full lake covers the cell.
+fn lakeAt(m: *const Map, x: usize, z: usize) bool {
+    return m.sea[z * @as(usize, @intCast(m.n)) + x] == 0 and m.cellHeight(@intCast(x), @intCast(z)) < m.water_level;
+}
+
 // Include the one-corner halo for smooth normals and all eight cells
 // consulted by lane markings. The same halo covers bends and bridge joins.
 fn tileKey(m: *const Map, x: usize, z: usize) u64 {
@@ -433,6 +446,13 @@ fn tileKey(m: *const Map, x: usize, z: usize) u64 {
         const end = row * n + @min(n, x + tile_size + 8);
         inline for (.{ m.flags, m.tree, m.hole, m.bridge, m.deck }) |field|
             h.update(std.mem.sliceAsBytes(field[start..end]));
+    }
+    if (m.lake_drop != 0) {
+        var lake = false;
+        for (z -| 1..@min(n, z + tile_size + 1)) |row| for (x -| 1..@min(n, x + tile_size + 1)) |col| {
+            lake = lake or lakeAt(m, col, row);
+        };
+        if (lake) h.update(std.mem.asBytes(&m.lake_drop));
     }
     return h.final();
 }
@@ -565,8 +585,8 @@ fn fence(mesh: ?*Mesh, m: *const Map, i: usize, vertical: bool, kind: u8, open: 
     const out = mesh orelse return;
     var a = point(m, x, z);
     var b = point(m, x + dx, z + dz);
-    a[1] = @max(a[1], @as(f32, @floatCast(m.water_level)));
-    b[1] = @max(b[1], @as(f32, @floatCast(m.water_level)));
+    a[1] = @max(a[1], @as(f32, @floatCast(m.levelAt(x, z))));
+    b[1] = @max(b[1], @as(f32, @floatCast(m.levelAt(x, z))));
     const high = kind == cells.FENCE_HIGH;
     const height: f32 = if (high) 4.2 else 2.3;
     const post_color: u32 = if (gate) 0xc68a2e else if (high) 0x465b59 else 0x65503b;
@@ -1089,7 +1109,7 @@ fn buildTile(mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, tint: []co
         const i = m.index(x, z);
         const surface = ground.surface(m, x, z);
         const curve = curveTag(chunk, at * 6, surface, m, x, z);
-        try cell(mesh, lakes, chunk, at * 6, surface, @floatCast(m.water_level), curve, &counts);
+        try cell(mesh, lakes, chunk, at * 6, surface, @floatCast(m.levelAt(x, z)), curve, &counts);
         if (m.flags[i] & cells.PATH != 0) counts.paths += 1;
         if (m.flags[i] & cells.ROAD != 0) counts.roads += 1;
         if (m.flags[i] & cells.TRACK != 0) counts.tracks += 1;

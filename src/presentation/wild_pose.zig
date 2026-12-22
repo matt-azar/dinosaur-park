@@ -234,7 +234,7 @@ pub fn inputs(s: *const Sim, i: usize, base: art.Vec, yaw: f32, elapsed: f64, ne
         .plan = p,
         .tick = s.time.tick,
         .map = map,
-        .afloat = afloat(d, p.wild.water.wading, map.water_level - base[1]),
+        .afloat = afloat(d, p.wild.water.wading, map.waterY(base[0], base[2]) - base[1]),
         .sunk = lurker.sunk(b, i),
         // The render path substitutes the fractional time between poses.
         .swim_seconds = (@as(f64, @floatFromInt(s.time.tick)) + 1) * dt,
