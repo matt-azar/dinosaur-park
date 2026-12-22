@@ -49,7 +49,7 @@ Not confirmed by Matt: the 0.75 look-up threshold, scent at 85% of the sight rad
 Matt saw the video and the figures and chose "Yes, continue the plan" (2026-12-21 23:08 UTC). The stages, in order, each a separate item because they edit the same files:
 
 1. All prey and livestock: done in item-224, see [prey-senses.md](prey-senses.md).
-2. The other hunters, one style at a time, Tyrannosaurus first (11% of its stalks end close and unseen after stage 1, against 50% for Allosaurus): scent tracker with a short ambush. Then Deinonychus as a loose night pack, Spinosaurus on the shoreline, Quetzalcoatlus in the open. Deinosuchus keeps its lunge.
+2. The other hunters: done in item-226, see [hunting-styles.md](hunting-styles.md).
 3. The player on foot in the reserve, including being stalked. No on-screen notice, and no stealth on foot in parks.
 4. Played dinosaurs. `herd.alert` ignores a played animal because it is not in the hunt or patrol state. It must count as a threat by how it moves and shows. `lurker.exposure` (item-221) is the visibility factor for a played ambusher: pass it as `Hunter.seen`.
 5. Longer balance runs, then a full test pass. Watch starvation (52 to 60 in the trial).

@@ -40,9 +40,27 @@ Overlap: item-142 claims `src/`. This item edits there under rule 13. Item-231 (
 | Deinonychus | 23% of 290, now 39% of 251 | 151, now 140 |
 | Allosaurus | 50% of 318, now 55% of 349 | 289, now 295 |
 
-A Tyrannosaurus and a Spinosaurus now rush from farther off, which accounts for part of the gain. These are first figures: items 231 and 232 will change them.
+A Tyrannosaurus and a Spinosaurus now rush from farther off, which accounts for part of the gain. These were first figures.
 
 The figures above are from `bc76e2c0`. After the review fixes and a pack that waits 30 s, on the same seeds: 823 kills, Deinonychus 137, Tyrannosaurus 140, Spinosaurus 117, Quetzalcoatlus 118, Allosaurus 291, starved 43. Raptor packs of two or more went in together 53 times, against 24 before the last change. A trail of wounded prey started 18 times.
+
+Measured again on `e0006f7c`, with grazing steps (item-228) and herbivores that keep away (item-231) on both sides. Before is that commit with this item reverted. Kills 858, now 844. Starved 28, now 29. Died of thirst 63, now 41. Carnivores 849, now 807. Herbivores 2576, now 2571. Livestock 673, now 747.
+
+| Species | Prey already fleeing at the rush | Kills |
+| --- | --- | --- |
+| Tyrannosaurus | 81%, now 18% | 137, now 136 |
+| Spinosaurus | 74%, now 23% | 116, now 135 |
+| Quetzalcoatlus | 77%, now 59% | 122, now 122 |
+| Deinonychus | 71%, now 60% | 146, now 113 |
+| Allosaurus | 41%, now 46% | 325, now 318 |
+
+Livestock turning (item-229) landed after that run. Rushing from farther off explains part of the first column. A trial with a Spinosaurus rush at 11 m and a raptor rush at 11 m gave 124 and 107 kills, so neither was changed.
+
+One seed played for 20,000 ticks gives the same save with 1 thread, with 4 threads, and when saved and loaded halfway.
+
+## Video
+
+`agent-shots/2026-12-22-hunting-styles/hunting-styles.mp4` in the project files: one hunt for each of the four, filmed from `8428893d`. Drawn on a software renderer at Medium, not seen on a GPU.
 
 ## Review
 
@@ -58,5 +76,5 @@ Not confirmed by Matt: every figure in the table of styles.
 
 ## Left
 
-1. A video for Matt.
-2. Measure again once items 231 and 232 are on dev. Keep kills within about 25%.
+1. Matt's verdict on the video.
+2. Measure again once item-232 (hunger and thirst) is on dev. Keep kills within about 25%. Deinonychus is the one to watch.
