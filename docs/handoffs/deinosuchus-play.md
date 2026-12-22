@@ -77,6 +77,8 @@ Again on `de03f8c9`, with item-225's stamina and sprint in (prey sprint when the
 - First kill: median 310 s, 63 to 453 s (was 225 s). Most waits still passed 3 minutes with no chance.
 - Prey and hunters without a player moved by 11% at most against the run above. Kills by the AI's Deinosuchus went from 41 to 54.
 
+And on `7a42eab2`, with item-230's stamina draining twice as fast: careless 2 of 12, hide-and-lunge 12 of 12 with 24 kills from 29 lunges, first kill median 317 s. Without a player, every species is within 12% of the numbers before this item. Kills by the AI's Deinosuchus are 61, up from 35 before this item.
+
 An independent review of `b375fe3e` proved four bugs, all fixed in `85d16b98` with tests: a goat dying of thirst in the jaws broke saving, a played lunge missed prey standing in the water, two hunters could hold one animal, and a lunge right after a load could aim differently. The figures above are from after the fixes.
 
 ## Choices made (not confirmed by Matt)
