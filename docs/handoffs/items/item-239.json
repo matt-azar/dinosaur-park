@@ -1,0 +1,16 @@
+{
+  "title": "Fast forward days in reserves",
+  "goal": "Pick a number of days in the Reserve window and run them undrawn, with progress and Stop",
+  "accept": "The reserve after N skipped days is byte-identical to N played days, and the wait is seconds for a normal reserve",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/reserve-fast-forward.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-ff",
+  "paths": [
+    "docs/handoffs/reserve-fast-forward.md",
+    "src/presentation/fast_forward.zig",
+    "src/ui/management/fast_forward_test.zig"
+  ]
+}
