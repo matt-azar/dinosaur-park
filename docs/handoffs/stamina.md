@@ -10,7 +10,7 @@ It builds on [item-215](dinosaur-rest.md) and replaces what that note says about
 
 - **Two figures** in `src/game/dinosaurs/rest.zig` that never add up. Rest (`Plan.fatigue`) is only the need for sleep: from 85% tired an animal cannot run or take off. Stamina (`Plan.spent`) is only short effort. At zero an animal cannot sprint or take off until 30% is back (`DF_BLOWN`). It still runs. Tired wings fade by stamina alone.
 - **Meters.** The played plate shows Health, Food, Water, Stamina and Rest. A mission's rex shows Stamina and no Rest. The inspector's Rested bar is sleep only.
-- **Sprint.** Hold Shift (`sprint` in the bindings, listed on the key card and in Controls). 1.4 times the run (`animals.SPRINT`), which is unchanged and uses no stamina. The played row keeps the key in `DF_SPRINT`, so saves need no new field.
+- **Sprint.** Hold Shift (`sprint` in the bindings, listed on the key card and in Controls). 1.4 times the run (`animals.SPRINT`), which is unchanged and uses no stamina. The played row keeps the key in `DF_SPRINT`, so saves need no new field. A sprinting animal steers for a point up to 30 m ahead instead of 10, or braking for it held heavy ones to 1.34 times.
 - **Every dinosaur.** One fleeing for its life, and a hunter in its final chase of another dinosaur, sprint by the same rule. Livestock and people have no sprint, so a hunter runs them down at its old pace.
 - **Deinosuchus.** Hauled out on land in a reserve, a played one cannot sprint, and its slow run still wears it out in about 12 s, after which it walks. In the water it sprints like the rest.
 
@@ -26,7 +26,7 @@ It builds on [item-215](dinosaur-rest.md) and replaces what that note says about
 
 ## Tests
 
-- `zig build test`: `rest_test.zig` ("a sprint is faster than the run", "a dinosaur sprints for its life"), `key_hints.zig` (every key on the card works), `lurker_test.zig` ("sprints in the water, and on land its slow run soon drops to a walk").
+- `zig build test`: `rest_test.zig` ("a sprint is faster than the run", "every build of dinosaur reaches its full sprint", "a dinosaur sprints for its life"), `key_hints.zig` (every key on the card works), `lurker_test.zig` ("sprints in the water, and on land its slow run soon drops to a walk").
 - `tests/run_all.sh -q`.
 
 ## Left

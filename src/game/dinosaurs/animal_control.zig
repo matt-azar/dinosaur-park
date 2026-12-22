@@ -180,13 +180,15 @@ fn direction(action: *Manual, dx: f64, dz: f64, run: bool) void {
 /// or swim like the AI's routes (`g.wet`, `wild_water.crossing`). Out of
 /// its depth anyway (pushed in, a bank worn away) it may step out the way
 /// the walker lets any animal leave ground it should not stand on.
-fn aim(g: an.Ground, x: f64, z: f64, dx: f64, dz: f64) ?an.P2 {
+fn aim(g: an.Ground, x: f64, z: f64, dx: f64, dz: f64, sprint: bool) ?an.P2 {
     if (dx == 0 and dz == 0) return null;
     const ax = g.cellOf(x);
     const az = g.cellOf(z);
     const footing = g.m.wetCell(g.wet, ax, az);
-    // Far enough ahead that braking for the point never caps the run.
-    for ([_]f64{ 10, 5, 2, 1, 0.35 }) |distance| {
+    // Far enough ahead that braking for the point never caps the run, nor
+    // the sprint of a heavy animal, which needs longer to stop.
+    for ([_]f64{ 30, 20, 10, 5, 2, 1, 0.35 }) |distance| {
+        if (distance > 10 and !sprint) continue;
         const tx = x + dx * distance;
         const tz = z + dz * distance;
         const bx = g.cellOf(tx);
@@ -234,7 +236,7 @@ pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, pace: bool, sprint: bool) !vo
 fn walk(d: *an.Dino, p: *@import("dinos.zig").Plan, a: *const Manual, wet: park.map.Wet) !void {
     p.route.clear();
     d.state = DS.DS_IDLE;
-    if (aim(an.Ground.now().crossing(wet), d.x, d.z, a.dx, a.dz)) |goal| {
+    if (aim(an.Ground.now().crossing(wet), d.x, d.z, a.dx, a.dz, bits(d) & an.DF.DF_SPRINT != 0)) |goal| {
         p.route.pts.push(goal);
         if (p.route.empty()) return error.OutOfMemory;
         d.state = 1;

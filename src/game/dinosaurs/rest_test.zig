@@ -254,6 +254,26 @@ test "rest: a sprint is faster than the run and uses up stamina, apart from the 
     try expect(!rest.isBlown(d) and plan.fatigue >= need);
 }
 
+test "rest: every build of dinosaur reaches its full sprint" {
+    for ([_][]const u8{ "thescelosaurus", "deinonychus", "allosaurus", "tyrannosaurus", "triceratops", "stegosaurus", "ankylosaurus", "brachiosaurus", "spinosaurus" }) |name| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const h = try p.founder(name, 60, 60, false);
+        try p.census();
+        try p.s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+        const d = p.s.population.?.herd.kernel.dinoRow(h.index);
+        fed(d);
+        errdefer std.debug.print("{s}: {d} of {d}\n", .{ name, d.speed, d.run * an.PLAYED_RUN * an.SPRINT });
+        var top: f64 = 0;
+        for (0..5 * HZ) |_| {
+            try p.s.submit(.{ .animal = .{ .input = .{ .forward = 1, .yaw = 0.4, .running = true, .sprint = true, .ticks = 8 } } });
+            try p.s.step();
+            top = @max(top, d.speed);
+        }
+        try t.expectApproxEqRel(d.run * an.PLAYED_RUN * an.SPRINT, top, 0.02);
+    }
+}
+
 test "rest: a dinosaur sprints for its life" {
     var p = try Scene.init(true);
     defer p.deinit();
