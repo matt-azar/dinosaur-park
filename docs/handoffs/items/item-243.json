@@ -27,12 +27,10 @@
     "src/ui/management/controls_table.zig",
     "src/view.zig",
     "docs/concepts/animals.md",
-    "src/game/dinosaurs/ecology.zig",
     "src/game/wildlife/wildlife.zig",
     "src/game/wildlife/lurker.zig",
     "src/presentation/wild_pose.zig",
     "docs/game-guide.md",
-    "docs/engine-changes.md"
   ],
   "risk": "simulation"
 }
