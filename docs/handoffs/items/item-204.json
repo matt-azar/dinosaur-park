@@ -3,17 +3,9 @@
   "goal": "Ship 0.5.0 in the browser on itch.io: Godot's web export loading the Zig game as a WebAssembly side module, files under itch's limits, browser edition rules (no voices, Small/Medium islands, save interop).",
   "accept": "tools/godot-web.sh builds a zip under itch limits that boots to the title, plays the showcase and saves/loads in Chromium; size and frame rate recorded in the handoff.",
   "rank": 100,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/godot-web.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-godotweb",
-  "paths": [
-    "tools/godot-web.sh",
-    "godot/web/",
-    "godot/export_presets.cfg",
-    "godot/dinopark.gdextension",
-    "docs/handoffs/godot-web.md"
-  ],
-  "risk": "architecture"
+  "risk": "architecture",
+  "next": "Claim by Claude@cloud-godotweb lapsed. Read Left in the handoff."
 }

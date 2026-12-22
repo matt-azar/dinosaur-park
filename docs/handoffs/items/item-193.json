@@ -3,18 +3,11 @@
   "goal": "Showcase park on a generated 256-cell island with its layout unchanged",
   "accept": "park showcase builds on seed 12/256, buildings, roads, paths, fences and animals keep their relative places, new terrain around the park, tests pass",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/showcase-medium.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-t84x6x",
-  "paths": [
-    "data/examples/showcase/",
-    "data/islands/",
-    "tools/standalone/art/review.py"
-  ],
   "risk": "saves",
-  "next": "Matt's verdict on the overhead picture",
+  "next": "Claim by Claude@cloud-t84x6x lapsed. Matt's verdict on the overhead picture",
   "checkpoint": {
     "revision": "c260d6db93d4777a908a6484ef40518db8dc71e5",
     "checks": "park showcase builds (161 lots, 30 animals); zig build test 1352/1353 (input diff Shift, since fixed on dev); shell scenarios pass; Godot shots in project files"

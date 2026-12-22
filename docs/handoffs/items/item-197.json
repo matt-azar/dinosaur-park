@@ -3,24 +3,13 @@
   "goal": "Remake the props still built from code primitives (fruit, campfire, dropped pack, mission cairn, then the rest of the audit) as textured Blender models",
   "accept": "Each remade prop draws from a GLB in game, close up and far, within the mjapc Low triangle budget; the code shape stays only as the fallback",
   "rank": 40,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/standins-audit.md",
   "risk": "graphics",
-  "next": "Matt's look at the tunnel; graphics review on a real GPU; batch 5 cab frames and monitor strip still unseen in play; every audit row is now remade",
+  "next": "Claim by Claude@cloud-standins6 lapsed. Matt's look at the tunnel; graphics review on a real GPU; batch 5 cab frames and monitor strip still unseen in play; every audit row is now remade",
   "checkpoint": {
     "revision": "dcc9a648838e7895f10fc23b59c93c1fed239795",
     "checks": "Batch 6 (16 tunnel lining models, fitted per section in passage.zig): tests/run_all.sh -q ENGINE PASS, models.py rebuild --check, zig build godot Debug; walked through the Showcase tunnel in the Godot frontend on llvmpipe (project files agent-shots/2026-12-21-standins-batch6)"
-  },
-  "mode": "manual",
-  "owner": "Claude@cloud-standins6",
-  "paths": [
-    "tools/blender/props/",
-    "assets/standalone/camp/",
-    "tools/environment/cab_cut.py",
-    "assets/standalone/environment/security_cart.glb",
-    "assets/standalone/environment/medic_buggy.glb",
-    "assets/standalone/environment/ranger.glb",
-    "assets/standalone/environment/tour.glb"
-  ]
+  }
 }
