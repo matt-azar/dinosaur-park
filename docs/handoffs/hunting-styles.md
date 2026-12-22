@@ -1,6 +1,6 @@
 # A hunting style for each carnivore (item-226)
 
-Status: open
+Status: done
 
 Stage 2 of the plan that follows the [Allosaurus trial](../concepts/animals.md#senses). Matt (2026-12-21): "I want more realistic animal behavior. As an example, I want predators to stalk their prey if applicable to their species." He approved the plan the same day ("Yes, continue the plan").
 
@@ -44,15 +44,15 @@ A Tyrannosaurus and a Spinosaurus now rush from farther off, which accounts for 
 
 The figures above are from `bc76e2c0`. After the review fixes and a pack that waits 30 s, on the same seeds: 823 kills, Deinonychus 137, Tyrannosaurus 140, Spinosaurus 117, Quetzalcoatlus 118, Allosaurus 291, starved 43. Raptor packs of two or more went in together 53 times, against 24 before the last change. A trail of wounded prey started 18 times.
 
-Final figures, with items 228, 229, 231 and 232 on both sides. Before is that dev with this item reverted. Kills 999, now 1046. Starved 24, now 29. Died of thirst 43, now 39. Carnivores 825, now 813. Herbivores 2488, now 2555. Livestock 623, now 562.
+Final figures, with items 228, 229, 231 and 232 on both sides. Before is that dev with this item reverted. Kills 999, now 1059. Starved 24, now 32. Died of thirst 43, now 38. Carnivores 825, now 820. Herbivores 2488, now 2548. Livestock 623, now 582.
 
 | Species | Prey already fleeing at the rush | Kills |
 | --- | --- | --- |
-| Tyrannosaurus | 78%, now 24% | 163, now 170 |
-| Spinosaurus | 74%, now 28% | 163, now 183 |
-| Quetzalcoatlus | 69%, now 58% | 109, now 132 |
-| Deinonychus | 63%, now 55% | 155, now 140 |
-| Allosaurus | 46%, now 42% | 401, now 408 |
+| Tyrannosaurus | 78%, now 24% | 163, now 166 |
+| Spinosaurus | 74%, now 24% | 163, now 191 |
+| Quetzalcoatlus | 69%, now 57% | 109, now 131 |
+| Deinonychus | 63%, now 52% | 155, now 142 |
+| Allosaurus | 46%, now 43% | 401, now 416 |
 
 Rushing from farther off explains part of the first column.
 
@@ -74,6 +74,7 @@ Not confirmed by Matt: every figure in the table of styles.
 
 ## Tests
 
+- `tests/run_all.sh -q` passed on `6d8bbc16`.
 - `zig build test`: `src/game/dinosaurs/stalking_test.zig`, one test for each style, and a replay from a checkpoint in the middle of a stalk for all five species.
 
 ## Left
