@@ -1,0 +1,21 @@
+{
+  "title": "Draw a lake step without holding a frame",
+  "goal": "A lake step on a Huge reserve no longer pauses for the redraw",
+  "accept": "Longest frame around a step on dellpc about 50 ms, from about 100, and water, ground and minimap equal a full rebuild",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/lake-step.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-stalls",
+  "paths": [
+    "src/presentation/lake_step.zig",
+    "src/presentation/terrain.zig",
+    "src/godot/gpu.zig",
+    "src/godot.zig",
+    "docs/perf/godot.md",
+    "docs/handoffs/lake-step.md",
+    "docs/handoffs/audit-stalls.md"
+  ],
+  "risk": "graphics"
+}
