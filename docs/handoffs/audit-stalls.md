@@ -1,6 +1,6 @@
 # Stalls and web export from the December 22 audit
 
-Status: open
+Status: done
 
 Acts on the [performance audit](../perf/dev-audit-2026-12-22.md). Every finding below was confirmed in the code first.
 
@@ -11,11 +11,11 @@ Acts on the [performance audit](../perf/dev-audit-2026-12-22.md). Every finding 
 - **Lake steps.** `Cache.prepare` wiped the inputs that `compare` had just stored, so the first change after opening any park rebuilt everything. That is fixed. After it, a lake step still counted for the whole box around all lakes. `Blocks` now marks what changed in blocks of 8 by 8 cells. The scene follows a frame after the simulation's step, and Godot takes the chunks in over about 20 frames (`_take_waiting_chunks`, 3 ms each). They come in gradually only when one step of the lakes is all that changed. The next other change brings in the rest at once.
 - **The minimap has its own texture** (`map_tex` in `zig_hud.gdshader`). A map change no longer sends the 32 MB interface atlas again.
 - **First step on foot.** The hit models of the species that live in a park, and 17 camp props that appear suddenly, load with the park. The browser still loads them when needed.
-- **Far trees**, in a commit of its own: one data texture for each height instead of resizing the one in use. See Left.
+- **Far trees**, in a commit of its own: one data texture for each height instead of resizing the one in use. Confirmed on `dellpc`, so it stays.
 
 ## Measured
 
-Cloud, software drawing, Huge (768 cells, 1,091 dinosaurs), Low, 640x360. Time in the frame's script, one run each. No GPU figure here is ours.
+Cloud, software drawing, Huge (768 cells, 1,091 dinosaurs), Low, 640x360. Time in the frame's script, one run each. The laptop figures are below.
 
 | | Before | After |
 | --- | ---: | ---: |
@@ -27,6 +27,27 @@ Cloud, software drawing, Huge (768 cells, 1,091 dinosaurs), Low, 640x360. Time i
 | Browser model pack | 212.7 MB | 177.9 MB |
 
 The far-tree change was only measured by the audit, on `dellpc`, Huge Ultra, ordinary angle, one run: frames over 33 ms 30 to 9, 1% low 22.0 to 35.1 fps, mean 11.21 to 11.34 ms, frames that miss 60 fps 12.7% to 15.4%. It was a trial version, not this commit.
+
+### On dellpc
+
+GTX 1660 Ti, driver 620.85.02, AC, performance profile, Huge reserve, 1280x720, December 22, 2026.
+
+**Far trees**, Ultra, 70° view, 6 alternating runs each of `9f00f3d7` and `b2f17bc8`, 4,321 frames a run, same draws, triangles and ticks on every frame:
+
+| Pooled | Before | After |
+| --- | ---: | ---: |
+| Mean frame | 13.476 ms | 13.463 ms |
+| 1% low | 21.3 fps | 37.1 fps |
+| Longest frame | 61.1 ms | 34.5 ms |
+| Frames over 33.3 ms | 228 | 2 |
+| Frames over 50 ms | 118 | 0 |
+| Frames that miss 60 fps | 25.12% | 26.77% |
+
+Paired difference of the means: -0.014 ms (SD 0.125), nothing measurable. The extra misses came in all six pairs (average 1.65 points, SD 1.20), nearly all between 16.67 and 20 ms. The GPU slowed for heat on and off in pairs 3 to 6, in both builds. The two cool pairs agree.
+
+**First step on foot**, High, 3 runs each of `061db02f` and `326feedc`, slowest frame: 90 to 95 ms before, 18 to 23 ms after.
+
+**Lake step**, High, same two commits, 3 runs each: one frame of 274 to 284 ms before. After, 47 to 50 ms (the simulation's part, unchanged) and then 100 to 117 ms (87 to 100 ms of it the scene rebuild). Godot's gradual uploads caused no long frame.
 
 ## Choices made
 
@@ -45,7 +66,7 @@ Not confirmed by Matt: lake water is drawn one frame late and arrives chunk by c
 
 ## Left
 
-1. **Decides whether the far-tree commit stays:** on `dellpc`, `tools/bench/compare.sh --quality ultra --parks huge 9f00f3d7 b2f17bc8`, which differ by that commit alone. Keep it only if the long freezes are gone and the average is no lower. Report frames that just miss 60 fps too. Don't extend the idea to model or bone textures before that.
-2. Lake step and first step on foot on `dellpc`.
-3. A larger lake fix would move the water's height into the shader, so that a step sends one number. Worth it only if step 2 still shows a stall.
-4. Play the web export in a browser before any upload.
+1. **A lake step still stalls**, about 150 ms over two frames on Huge. Waiting on Matt. The scene rebuild is the larger part. Water height in the shader would spare the water's vertices, but the shoreline, minimap and scenery passes would still run, so time each part on `dellpc` first. Compare with spreading the rebuild over frames. The simulation's 45 ms is a cost of its own.
+   To repeat the figure: a save from `park run huge.save 5280`, `--bench_warm 2 --bench_shot 4`, puts the step at tick 6300 about 2 s into the first shot.
+2. Play the web export in a browser before any upload.
+3. Reusing model and bone textures on Ultra stays untried. Two frames over 33 ms in six runs leave it little to gain.

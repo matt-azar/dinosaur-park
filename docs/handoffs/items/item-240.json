@@ -3,9 +3,15 @@
   "goal": "No long freeze on first walking, on map edits or on a lake step, and the web export builds again",
   "accept": "Each audit finding confirmed in code, each fix measured before and after or proven byte-identical, web export passes its size check",
   "rank": 20,
-  "state": "open",
+  "state": "claimed",
   "needs": [],
   "handoff": "docs/handoffs/audit-stalls.md",
   "risk": "graphics",
-  "next": "On dellpc: tools/bench/compare.sh --quality ultra --parks huge 9f00f3d7 b2f17bc8. Revert b2f17bc8 unless the long freezes are gone and the average is no lower. See docs/handoffs/audit-stalls.md, Left."
+  "next": "On dellpc: tools/bench/compare.sh --quality ultra --parks huge 9f00f3d7 b2f17bc8. Revert b2f17bc8 unless the long freezes are gone and the average is no lower. See docs/handoffs/audit-stalls.md, Left.",
+  "mode": "manual",
+  "owner": "Claude@cloud-stalls",
+  "paths": [
+    "docs/handoffs/audit-stalls.md",
+    "docs/perf/godot.md"
+  ]
 }
