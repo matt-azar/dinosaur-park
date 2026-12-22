@@ -21,7 +21,7 @@ const peckish = 0.55;
 const starving = 0.85;
 /// A carnivore of a kind with fewer than this many left is spared until the
 /// hunter starves. No kind of carnivore reaches the ten of the plant eaters.
-pub const scarce = 4;
+pub const scarce = 6;
 /// How much farther off such prey counts than a plant eater at that place.
 pub const reluctance = 1.5;
 
