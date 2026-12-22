@@ -262,6 +262,7 @@ test "a Tyrannosaurus smells prey upwind and trails only what it has wounded" {
         try expect(d.state == an.DS.DS_HUNT and d.has(sp.STALKING) and d.go != an.GO.GO_RUN);
     }
     // After a chase that did not catch it, it walks on the trail for a while.
+    s.b.kernel.env.reserve = true;
     for ([_]f64{ 0.5, 1 }) |health| {
         d.hunt_rest = 0;
         d.state = an.DS.DS_HUNT;
@@ -275,7 +276,12 @@ test "a Tyrannosaurus smells prey upwind and trails only what it has wounded" {
         s.b.kernel.buildIndex();
         _ = try run(&s.b, 1);
         try equal(health < 1, d.has(sp.STALKING));
-        try equal(health == 1, d.hunt_rest > 0);
+        try expect(d.hunt_rest > if (health == 1) 25 else @as(f64, 0));
+        // Out of breath, it does not run at once even if the prey calms down.
+        if (health == 1) continue;
+        a.state = an.ST.ST_GRAZE;
+        _ = try run(&s.b, 15);
+        try expect(d.has(sp.STALKING));
     }
     // Unhurt, prey that spots it from far off is let go.
     d.hunt_rest = 0;
@@ -319,12 +325,12 @@ test "a pack of Deinonychus spreads round its prey and goes in together" {
     try expect(apart > 0.45);
 }
 
-test "raptors join a rush at a run, and one that is resting or held stays out" {
+test "raptors join a rush at a run, and one that is resting, held or guarding a nest stays out" {
     defer park.world.shutdown();
     var s = try Stage.with(.deinonychus, 8);
     defer s.b.deinit();
     const region = an.Ground.now().regionOf(s.b.kernel.dinoRow(s.hunter).x, s.b.kernel.dinoRow(s.hunter).z);
-    var rows: [3]usize = undefined;
+    var rows: [4]usize = undefined;
     for (&rows, 0..) |*row, i| {
         var mate = s.b.kernel.dinoRow(s.hunter).*;
         mate.number = @floatFromInt(20 + i);
@@ -334,8 +340,26 @@ test "raptors join a rush at a run, and one that is resting or held stays out" {
     }
     s.b.kernel.dinoRow(rows[1]).hunt_rest = 80;
     s.b.plans[rows[2]].wild.manual.action = .held;
+    // The only parent at its nest.
+    const mother = s.b.kernel.dinoRow(rows[3]);
+    mother.growth = 1;
+    mother.hunger = 0.4;
+    const m = an.Ground.now().m;
+    const at = m.cellOf(mother.x, mother.z);
+    try s.b.ecology.nests.append(park.storage.host.allocator, .{
+        .id = 1,
+        .cell = @intCast(m.index(at.x, at.z)),
+        .species = s.b.plans[s.hunter].wild.species,
+        .count = 1,
+        .days = 1,
+        .band = 0,
+        .mother = @intFromFloat(mother.number),
+        .sire = 0,
+        .genes = .{ .{}, .{} },
+    });
+    s.b.kernel.env.reserve = true;
     s.b.kernel.buildIndex();
-    for ([_]usize{ s.hunter, rows[0], rows[1], rows[2] }) |i| s.b.kernel.dino_region.items[i] = region;
+    for ([_]usize{ s.hunter, rows[0], rows[1], rows[2], rows[3] }) |i| s.b.kernel.dino_region.items[i] = region;
     var turn = @import("behavior.zig").Turn{ .batch = &s.b };
     var lead = @import("behavior.zig").Routine.init(&turn, s.hunter, region, 1);
     const prey = hunting.lookup(&s.b, s.prey, true, region).?;
@@ -348,6 +372,36 @@ test "raptors join a rush at a run, and one that is resting or held stays out" {
     try expect(joined.state == an.DS.DS_HUNT and !joined.has(sp.STALKING) and joined.target == lead.d.target);
     try expect(s.b.kernel.dinoRow(rows[1]).state != an.DS.DS_HUNT);
     try expect(s.b.kernel.dinoRow(rows[2]).state != an.DS.DS_HUNT);
+    try expect(mother.state != an.DS.DS_HUNT);
+}
+
+test "a raptor whose pack turns to an animal beside it gets a full rush" {
+    defer park.world.shutdown();
+    var s = try Stage.with(.deinonychus, 17);
+    defer s.b.deinit();
+    var second = s.b.kernel.dinoRow(s.hunter).*;
+    second.number = 15;
+    second.x += 8;
+    const mate = try s.b.add(second, s.b.plans[s.hunter]);
+    try s.hold(false, 10);
+    const one = s.b.kernel.dinoRow(s.hunter);
+    const two = s.b.kernel.dinoRow(mate);
+    try expect(one.has(sp.STALKING) and two.has(sp.STALKING));
+    s.b.plans[s.hunter].timer = 40;
+    s.b.plans[mate].timer = 40;
+    var close = s.b.kernel.stockRow(s.prey).*;
+    close.number = 18;
+    close.x = two.x;
+    close.z = two.z + 6;
+    close.heading = 0;
+    const other = try s.b.stock.add(close, .{});
+    for (0..20) |_| {
+        _ = try run(&s.b, 1);
+        if (!two.has(sp.STALKING)) break;
+    }
+    try equal(@as(f64, @floatFromInt(other)), two.target);
+    try equal(one.target, two.target);
+    try expect(two.state == an.DS.DS_HUNT and s.b.plans[mate].timer < 2 and two.hunt_rest == 0);
 }
 
 test "a Quetzalcoatlus strolls past prey that watches it, where others freeze" {

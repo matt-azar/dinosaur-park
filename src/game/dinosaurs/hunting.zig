@@ -123,7 +123,7 @@ pub const Target = struct {
 
     pub fn rush(self: Target, d: *an.Dino, p: *const dinos.Plan) void {
         if (!d.has(sp.STALKING)) return;
-        if (self.fleeing and stalking.trails(self, d, p)) return;
+        if (stalking.spent(self, d, p) or self.fleeing and stalking.trails(self, d, p)) return;
         if (self.fleeing or self.distance(d) < rushFrom(d, p)) run(d);
     }
 

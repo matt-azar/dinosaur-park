@@ -138,6 +138,17 @@ pub fn tend(r: *ai.Routine) !bool {
     return false;
 }
 
+/// Whether this parent is the only one at a clutch and content to stay.
+pub fn needed(r: *const ai.Routine) bool {
+    const d = r.d;
+    if (d.growth < 1 or d.hunger > 0.7) return false;
+    for (r.turn.batch.ecology.nests.items) |*n| {
+        if (n.species == r.plan.wild.species and parent(d, n) and r.g.m.region[n.cell] == r.region and
+            !guarded(r.turn.batch, n, r.id)) return true;
+    }
+    return false;
+}
+
 pub fn protects(r: *ai.Routine, foe: usize, victim: ?usize) bool {
     const d = r.d;
     const b = r.turn.batch;

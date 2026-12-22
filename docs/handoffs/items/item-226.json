@@ -11,5 +11,10 @@
   "paths": [
     "docs/handoffs/hunting-styles.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Second review of the fixes, then measure after item-232",
+  "checkpoint": {
+    "revision": "8503baf5ae15a077cc2ae8563fc2b5398dc9e3ac",
+    "checks": "zig build test (4644f137), tests/run_all.sh -q (8503baf5), 24 paired reserves, same save with 1 and 4 threads and saved halfway"
+  }
 }

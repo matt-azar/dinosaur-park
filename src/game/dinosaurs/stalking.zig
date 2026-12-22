@@ -84,14 +84,20 @@ pub fn scented(prey: hunting.Target, p: *const Plan) bool {
 }
 
 /// It follows this prey at a walk instead of running after it: wounded,
-/// and too far ahead to catch now, or it has only just stopped running.
+/// and too far ahead to catch now, or the hunter is still out of breath.
 pub fn trails(prey: hunting.Target, d: *const an.Dino, p: *const Plan) bool {
-    return scented(prey, p) and (prey.distance(d) > of(p.wild.kind).lost_m or p.timer < breather_s);
+    return scented(prey, p) and (prey.distance(d) > of(p.wild.kind).lost_m or d.hunt_rest > 0);
+}
+
+/// Whether it is still out of breath from its last run at this prey.
+pub fn spent(prey: hunting.Target, d: *const an.Dino, p: *const Plan) bool {
+    return d.hunt_rest > 0 and scented(prey, p);
 }
 
 /// Back to following it, after a chase that did not catch it.
 pub fn trail(d: *an.Dino, p: *Plan) void {
     d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.STALKING);
+    d.hunt_rest = breather_s;
     p.timer = 0;
 }
 
@@ -301,8 +307,10 @@ const Pack = struct {
     turn: f64,
 };
 
-/// Fed this well, a pack mate does not come along.
+/// Fed this well, a pack mate does not come along. An exhibit has a feeder,
+/// so there it takes the hunger at which it would look for food itself.
 const pack_appetite = 0.15;
+const exhibit_appetite = 0.5;
 
 /// One of a pack has picked its prey. Its band comes along.
 pub fn muster(self: *Routine, prey: hunting.Target) !void {
@@ -310,6 +318,8 @@ pub fn muster(self: *Routine, prey: hunting.Target) !void {
     if (!of(w.kind).pack) return;
     const b = self.turn.batch;
     const k = b.kernel;
+    const appetite: f64 = if (k.env.reserve) pack_appetite else exhibit_appetite;
+    const brood = @import("brood.zig");
     var near = k.index.near(self.d.x, self.d.z, 60);
     while (near.next()) |e| {
         if (self.turn.searches == 0) return;
@@ -317,7 +327,7 @@ pub fn muster(self: *Routine, prey: hunting.Target) !void {
         if (e.kind() != sp.DINO or i == self.id or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE | sp.ASLEEP) != 0) continue;
         const other = &b.plans[i];
         const d = k.dinoRow(i);
-        if (other.wild.species != w.species or other.wild.band != w.band or d.growth < 0.5 or d.hunger < pack_appetite or
+        if (other.wild.species != w.species or other.wild.band != w.band or d.growth < 0.5 or d.hunger < appetite or
             d.thirst > 0.75 or d.health < 0.5 or d.hunt_rest > regroup_s or
             other.wild.airborne or other.wild.manual.action != .none or other.impact.fall != .none or k.dino_region.items[i] != self.region or
             @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0 or rest.isWinded(d)) continue;
@@ -326,8 +336,8 @@ pub fn muster(self: *Routine, prey: hunting.Target) !void {
             else => continue,
         }
         var mate = Routine.init(self.turn, i, self.region, park.world.get().tick);
-        // A parent sees to an unguarded nest first.
-        if (try @import("brood.zig").tend(&mate)) continue;
+        // A parent sees to an unguarded nest first, or stays at it.
+        if (try brood.tend(&mate) or brood.needed(&mate)) continue;
         if (!try mate.routeTo(prey.cell, .hunt)) continue;
         prey.choose(d, other);
         // A rush already under way is joined at a run.
@@ -370,9 +380,24 @@ fn turnPack(self: *Routine, prey: hunting.Target, other: hunting.Target) void {
     var near = b.kernel.index.near(prey.x, prey.z, 60);
     while (near.next()) |e| {
         if (e.kind() != sp.DINO or e.row() == self.id) continue;
+        if (!stalksWith(self, e.row())) continue;
         const d = b.kernel.dinoRow(e.row());
-        if (stalksWith(self, e.row())) other.choose(d, &b.plans[e.row()]);
+        const p = &b.plans[e.row()];
+        other.choose(d, p);
+        // This one is already near enough to run in.
+        if (!d.has(sp.STALKING)) other.spring(b, d, p);
     }
+}
+
+/// One member picks for the whole pack, so it does not switch to and fro.
+fn leads(self: *const Routine, prey: hunting.Target) bool {
+    const b = self.turn.batch;
+    var near = b.kernel.index.near(prey.x, prey.z, 60);
+    while (near.next()) |e| {
+        if (e.kind() == sp.DINO and e.row() != self.id and stalksWith(self, e.row()) and
+            b.kernel.dinoRow(e.row()).number < self.d.number) return false;
+    }
+    return true;
 }
 
 /// Whether hunter `i` is one of its kind on the same stalk.
@@ -393,7 +418,10 @@ pub fn nearer(self: *Routine, prey: hunting.Target) hunting.Target {
     const other = hunting.nearest(self.turn.batch, d, p, self.region) orelse return prey;
     if (!other.living() or other.fleeing or (other.kind == prey.kind and other.row == prey.row) or
         other.distance(d) > prey.distance(d) - 4 or scented(prey, p)) return prey;
-    if (of(p.wild.kind).pack) turnPack(self, prey, other);
+    if (of(p.wild.kind).pack) {
+        if (!leads(self, prey)) return prey;
+        turnPack(self, prey, other);
+    }
     other.choose(d, p);
     if (!d.has(sp.STALKING)) other.spring(self.turn.batch, d, p);
     return other;
