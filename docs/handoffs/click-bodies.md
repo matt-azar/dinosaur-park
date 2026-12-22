@@ -38,7 +38,11 @@ Not confirmed by Matt:
 
 ## Tests
 
-`zig build test` (`src/presentation/world_pick_test.zig`).
+`tests/run_all.sh -q` passes (`src/presentation/world_pick_test.zig` holds the new cases). In the Showcase under Godot, paused, a grid of 21 clicks selected the Triceratops under the pointer on all six that landed on a body, and nothing on the 15 beside one. Goats, people, vehicles and a docked helicopter were not clicked in the running game.
+
+An independent subagent read the first version. Its findings were fixed: a docked helicopter covered its pad, open gardens hid animals behind them, and a park without a catalog could crash.
+
+`--camera` in the Godot host is a photo view that clicks ignore. Test clicks from the normal camera (`key Y` in a playbot script).
 
 ## Left
 
