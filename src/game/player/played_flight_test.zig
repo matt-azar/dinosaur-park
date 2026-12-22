@@ -116,7 +116,10 @@ test "played flight: a Quetzalcoatlus takes off, flies, turns, survives a save, 
     try t.expect(!plan.wild.airborne);
 
     // A dart in the air brings it down limp and hands the player back.
+    // Rested first, for the last flight used up its stamina.
     try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    plan.spent = 0;
+    try s.step();
     try fly(s, .{ .lift = 1 }, 180);
     try t.expect(played.flying(s));
     p.s.population.?.herd.kernel.dinoRow(h.index).state = DS.DS_SLEEP;
@@ -138,13 +141,13 @@ test "played flight: flapping tires it, a glide costs nothing and the ground res
     plan.fatigue = 0;
     try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
 
-    // The climb-out costs about a tenth. Held on, Climb wears it out in
-    // about a minute and a half, and tired wings cannot hold it up.
+    // The climb-out costs about a third. Held on, Climb wears it out in
+    // about half a minute, and tired wings cannot hold it up.
     try fly(s, .{ .lift = 1, .side = 0.4 }, 6 * 15);
-    try t.expect(plan.spent > 0.05 and plan.spent < 0.3);
+    try t.expect(plan.spent > 0.2 and plan.spent < 0.5);
     var seconds: usize = 6;
     while (played.body(s).?.vigor.?.stamina > 0.1 and seconds < 200) : (seconds += 1) try fly(s, .{ .lift = 1, .side = 0.4 }, 15);
-    try t.expect(seconds > 60 and seconds < 120);
+    try t.expect(seconds > 20 and seconds < 50);
     const top = played.body(s).?.y;
     try fly(s, .{ .lift = 1, .side = 0.4 }, 40 * 15);
     try t.expect(played.flying(s) and played.body(s).?.y < top - 5);
@@ -167,6 +170,51 @@ test "played flight: flapping tires it, a glide costs nothing and the ground res
     try t.expect(plan.spent < before - 0.3 and played.canFly(s));
     try fly(s, .{}, 25 * 15);
     try t.expectEqual(0, plan.spent);
+}
+
+// Matt (2026-12-22): "It's currently too easy to fly indefinitely as a
+// quetzalcoatlus". Holding Climb with no stamina it skimmed the ground
+// forever, and flapping in turn with gliding kept it up for 8 minutes.
+test "played flight: neither holding Climb nor flapping in turn keeps it up in still air" {
+    // Climb always, then below 8 m until 16, then every other second.
+    for ([_]enum { always, low, pulse }{ .always, .low, .pulse }) |way| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const h = try p.founder("quetzalcoatlus", 60, 60, false);
+        try p.census();
+        p.s.progress.mode = .sandbox;
+        wild.prepare(&p.s);
+        const s = &p.s;
+        const b = &s.population.?.herd;
+        try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+        // The first minutes of the day, before the sun makes thermals.
+        try t.expect(b.ecology.day_fraction < 0.05);
+        var up = true;
+        var seconds: usize = 0;
+        while (seconds < 180) : (seconds += 1) {
+            up = switch (way) {
+                .always => true,
+                .low => if (seconds < 12 or height(s) < 8) true else if (height(s) > 16) false else up,
+                .pulse => seconds < 12 or seconds % 2 == 0,
+            };
+            try fly(s, .{ .lift = if (up) 1 else 0, .forward = -0.4, .side = 0.4 }, 15);
+            if (!played.flying(s)) break;
+        }
+        errdefer std.debug.print("{s}: {d} s, day {d}\n", .{ @tagName(way), seconds, b.ecology.day_fraction });
+        try t.expect(seconds > 60 and seconds < 150);
+        // Down and out of stamina, Climb does nothing until some is back.
+        try t.expect(!played.canFly(s));
+        const plan = &b.plans[h.index];
+        const worn = @import("../dinosaurs/rest.zig").isBlown(b.kernel.dinoRow(h.index));
+        try t.expect(worn or way != .always);
+        while (worn and plan.spent > 0.72) {
+            try fly(s, .{ .lift = 1 }, 1);
+            try t.expect(!played.flying(s));
+        }
+        if (!worn) continue;
+        try fly(s, .{ .lift = 1 }, 15);
+        try t.expect(played.flying(s));
+    }
 }
 
 // Seen in a recording (2026-12-20): held low where it could not land, it

@@ -301,7 +301,7 @@ Choose a mission at the title and read its objectives before starting the clock.
 
 A Deinosuchus hunts from the water. **C** sinks it until only its eyes and snout show, and brings it up again. Hidden and slow, it goes unnoticed. A fast swimmer raises a wake. **Left click** lunges onto the bank at the animal under the ring. Hold a direction to drag the catch into the water, then hold still to roll with it until it drowns. Click again to let go. Prey heavier than the Deinosuchus breaks free. **X** eats, or catches a fish when no carcass is near. In a reserve it is slow, weak and soon out of breath on land, and prey runs from it.
 
-As a dinosaur, hold **Shift** to sprint. It is faster than the run and lasts 25 seconds. The Stamina meter refills in half a minute of standing still. Rest is separate and only sleep (**B**) restores it.
+As a dinosaur, hold **Shift** to sprint. It is faster than the run and lasts about 12 seconds. The Stamina meter refills in half a minute of standing still. Rest is separate and only sleep (**B**) restores it.
 
 Whenever you play as an animal, in a mission, a park or a reserve, **F** makes it call or roar:
 

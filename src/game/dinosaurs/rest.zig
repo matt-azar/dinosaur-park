@@ -40,7 +40,8 @@ const played_share = 1.0 / 3.0;
 const wild_share = 0.75;
 
 /// Game seconds of sprinting from fresh to spent, for every dinosaur.
-pub const sprint_s = 25.0;
+/// Matt (2026-12-22) had all stamina run out twice as fast as at first.
+pub const sprint_s = 12.5;
 /// This close to spent counts as out of stamina: a run gives a sliver back
 /// between the step that spends the last of it and the check.
 const empty = 0.98;
@@ -52,16 +53,17 @@ pub const breath_s = 30.0;
 /// The same for a flyer that glides. Soaring rests it, slowly.
 const soar_s = 240.0;
 /// Joules a grown Quetzalcoatlus of 250 kg flaps with from fresh to
-/// spent: 75 s at cruise power, 25 s at a full burst. Animals its size
-/// are thought to have flapped in short anaerobic bursts of a minute or
-/// two and soared in between (Witton and Habib, 2010).
-const flap_j = 600e3;
+/// spent: 37 s at cruise power, 12 s at a full burst. Animals its size
+/// are thought to have flapped in short anaerobic bursts and soared in
+/// between (Witton and Habib, 2010). In still air a glide gives back a
+/// third of what staying level takes, so no mix of the two keeps it up.
+const flap_j = 300e3;
 /// Its flapping fades over this last share of its stamina.
 const fade = 0.15;
 /// The AI's flyers follow set arcs, so they pay by the flight: the leap
 /// and climb, then so much a second for a flight that is mostly soaring.
-const leap = 0.15;
-const cruise = 1.0 / 240.0;
+const leap = 0.3;
+const cruise = 1.0 / 120.0;
 
 /// What is left, 0 to 1.
 pub fn stamina(p: *const dinos.Plan) f64 {
@@ -78,6 +80,10 @@ pub fn flapped(p: *dinos.Plan, joules: f64) void {
 /// How hard a flyer can still beat its wings, 0 to 1.
 pub fn wingPower(p: *const dinos.Plan) f64 {
     return @min(1, stamina(p) / fade);
+}
+/// Its wings gave out: it gets its breath back like one with none left.
+pub fn wearOut(d: *an.Dino) void {
+    d.dflags = @floatFromInt(bits(d) | blown_bit);
 }
 /// Whether a flyer has the strength to take off.
 pub fn canLaunch(d: *const an.Dino, p: *const dinos.Plan) bool {

@@ -28,8 +28,10 @@ pub const wings = motor.Wings{ .margin = -0.01, .glider = .{} };
 const leap = .{ 6.5, 4.5 };
 /// Seconds after a takeoff of full burst power, and over which it then
 /// eases to cruise power: the climb-out (`motor.Glider.launch`). Holding
-/// Climb, it clears 10 m in about 40 m and never touches down again.
+/// Climb, it clears 10 m in about 40 m and stays up while its stamina lasts.
 const climb_out = .{ 3.0, 3.0 };
+/// Share of its flapping strength below which it comes down, Climb or not.
+const weak = 0.5;
 /// A takeoff needs this much growth, as the AI's flights do.
 const grown = 0.5;
 /// Seconds of flight per meter of height, for the legs and wingbeat of
@@ -140,6 +142,9 @@ pub fn stepWith(s: *Simulation, h: Handle, given: Input, flaps: bool) !f64 {
     // Flapping weakens as it tires, and then it can only glide.
     var stick = i;
     stick.lift = @min(i.lift, tired.wingPower(plan(s, h)));
+    // Climb keeps it off the ground only while its wings have the strength.
+    // Without this it skimmed the ground forever with no stamina left.
+    const climbing = i.lift > 0 and tired.wingPower(plan(s, h)) > weak;
     // Down on water, a roof or ground it cannot stand on, it flaps to stay up.
     if (flaps and c.y <= motor.floorAt(s, c.x, c.z).y + 0.3 and !settle(s, m, c.x, c.z)) stick.lift = 1;
     // A swoop dives: the stick is the swoop's, and it doesn't flap.
@@ -158,13 +163,14 @@ pub fn stepWith(s: *Simulation, h: Handle, given: Input, flaps: bool) !f64 {
     const busy = try swoop.guide(s, h, &c, feet);
     const floor = motor.floorAt(s, c.x, c.z);
     const standing = settle(s, m, c.x, c.z);
-    if (!busy and standing and c.y <= floor.y + 0.05 and i.lift <= 0) {
+    if (!busy and standing and c.y <= floor.y + 0.05 and !climbing) {
         d.x = c.x;
         d.z = c.z;
         d.heading = c.yaw;
         // It sets down what it carries at its feet.
         try swoop.setDown(s);
         land(s, h);
+        if (tired.wingPower(plan(s, h)) <= weak) tired.wearOut(d);
         return park.map.wrapPi(c.yaw - old);
     }
     d.x = c.x;
@@ -186,7 +192,7 @@ pub fn stepWith(s: *Simulation, h: Handle, given: Input, flaps: bool) !f64 {
     // The drawn wings fold as the span runs out, and a spent span lands
     // it (`wild_flight`). Over ground it cannot land on, or while it flaps
     // along the ground to take off, keep them spread however low it flies.
-    const least: f64 = if (standing and i.lift <= 0) 0.01 else 1.5;
+    const least: f64 = if (standing and !climbing) 0.01 else 1.5;
     a.span = a.elapsed + @max(least, (c.y - floor.y) * flare);
     return park.map.wrapPi(c.yaw - old);
 }
