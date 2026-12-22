@@ -3,18 +3,18 @@
   "goal": "Herbivores and livestock keep their distance from any carnivore they notice, calm or played: watch, walk away, then run",
   "accept": "In 24 paired reserves herbivores stand beside a calm carnivore far less often, kills within 25%, starvation and thirst not clearly higher, mixed exhibits stay calm, tests for each step",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/keep-away.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-prey",
-  "paths": [
-    "docs/handoffs/keep-away.md"
-  ],
   "risk": "simulation",
   "review": {
     "by": "Independent Claude reviewer, code reading and probe tests",
     "summary": "Fixes reviewed at 8503baf5: all seven earlier findings hold, nothing that must be fixed. Four smaller points are listed in the handoff. Only the handoff text of this item changed since.",
     "revision": "4d0232a2e1cad06226ab12c31ed1830309c26b37"
-  }
+  },
+  "checkpoint": {
+    "revision": "4d0232a2e1cad06226ab12c31ed1830309c26b37",
+    "checks": "tests/run_all.sh -q passed on 8503baf5, wary_test.zig, identical replay on 1 and 4 threads with reload and 24 paired reserves before the last rebase. Not looked at on screen or on a GPU."
+  },
+  "completed_by": "Claude@cloud-prey"
 }
