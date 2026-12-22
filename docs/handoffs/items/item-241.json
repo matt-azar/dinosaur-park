@@ -31,5 +31,10 @@
     "src/model_test.zig",
     "docs/concepts/animals.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent-reviewer",
+    "summary": "Found that park carnivores could not hurt the owner. Fixed in 841ce3b4, and the reviewer confirmed it with 30 tests. One low, unreproduced follow-up is in the handoff",
+    "revision": "841ce3b4a6f27d7b4319dc9fd94e69c3144bb5fa"
+  }
 }

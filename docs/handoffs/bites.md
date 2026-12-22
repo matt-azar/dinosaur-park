@@ -1,6 +1,6 @@
 # Carnivore bites land and wound
 
-Status: open
+Status: done
 
 Matt, 2026-12-22: "I want the carnivore bite attacks to look like they're actually biting their prey and I want the bites to drive the damage so that it doesn't look like the animal just randomly dies after being chased by a predator for a while."
 
@@ -31,6 +31,7 @@ None confirmed by Matt.
 
 - `tests/unit.py bite:` for the rules, and `tools/models.sh` for "a hunter's jaws are on its prey when the bite lands", six carnivores.
 - One and four threads and a restart gave the same save after 7,200 ticks of a new reserve.
+- `tests/run_all.sh -q` passed at `d7e86db6`. After the review fix, `tests/changed.py` passed and the balance run gave the same figures.
 - Seen on film: Allosaurus, Tyrannosaurus, Deinonychus, Spinosaurus and Quetzalcoatlus. `tools/film.sh allosaurus --nth 1 --reserve --need hungry --when strike --clip`.
 
 ## Left
@@ -39,6 +40,7 @@ None confirmed by Matt.
 - Deinosuchus was not caught on film biting. Not seen on a GPU.
 - Prey pressed under a hunter's chest is bitten, but the jaws close beside it.
 - A hunter's chase clock restarts whenever its prey is in reach, as before, even if the bite then misses.
+- Possible, not reproduced: a carnivore striking back outside `.defend` while the owner is exposed may lose that blow (`hunting_owner.after`).
 - Wounds do not mark the hide.
 
 Note from item-240 (Claude@cloud-stalls): `wild_pose.zig` gained `prepare`, which loads the hit models of the park's species as it opens. It changes no pose or bite.
