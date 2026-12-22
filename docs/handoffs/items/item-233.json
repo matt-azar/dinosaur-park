@@ -1,0 +1,15 @@
+{
+  "title": "Click an animal anywhere on its body",
+  "goal": "Clicks in the park view hit animals, people and vehicles where they are drawn",
+  "accept": "A click on any visible part of a dinosaur's drawn body selects it at every camera tilt",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/click-bodies.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-pick",
+  "paths": [
+    "docs/handoffs/click-bodies.md"
+  ],
+  "risk": "graphics"
+}
