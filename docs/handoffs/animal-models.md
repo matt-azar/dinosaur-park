@@ -20,7 +20,7 @@ Matt, 2026-12-21: "Re-generate all the animal models whose models are lagging be
 
 - Matt's picture set the Spinosaurus's balance only. It was not given to the generator.
 - Saves: a species whose body numbers changed keeps the old ones as `former` in `data/source.json`. `hatch.refit` moves saved animals to the new ones once. The drawn model is picked by the nose length in `rules.profiles`, so a changed body cannot pick another species' model.
-- The Spinosaurus stands on longer legs, so it swims 2.4 m deep (`float`) instead of 1.5. Its waterline sits where it did on the old body.
+- The Spinosaurus floats 4 m deep (`float`), so only its head, the top of its back, the sail and the tail tip show in a lake (Matt, 2026-12-22: "Spinosaurus's body is too high out of the water while swimming."). In ponds it folds its legs until the belly nears the bed (`lurker.sag`). Water 1 m deep still shows its flanks. The Deinosuchus already lay low and is unchanged. Seen in the Showcase pond at rest and swimming, and played in a deepened one.
 - The Edmontosaurus and Spinosaurus wade deeper and the Tyrannosaurus less deep, following their head heights. The story giant is longer (31.9 m against 26.9) with its head at the same height.
 - Triceratops and Stegosaurus hides are darkened in `rig.py` (`TONE`), because noon sun washed them out.
 - Colors, eye colors, the level Tyrannosaurus stance and the choice of animals are mine, not confirmed by Matt. Allosaurus and Deinonychus came from item-218. Ankylosaurus, Deinosuchus, Thescelosaurus, Quetzalcoatlus and the vulture stay.
@@ -38,4 +38,4 @@ Matt, 2026-12-21: "Re-generate all the animal models whose models are lagging be
 ## Left
 
 1. Matt's verdict on the looks.
-2. A look on a real GPU, and frame rate on `dellpc`. The new swimming depth was checked by the rig test, not by eye.
+2. A look on a real GPU, and frame rate on `dellpc`.

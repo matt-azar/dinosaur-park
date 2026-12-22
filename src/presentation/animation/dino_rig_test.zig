@@ -559,7 +559,9 @@ fn swimming(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
             sweep = @max(sweep, @abs(tail[0]));
             high = @max(high, body[1]);
             low = @min(low, body[1]);
-            try t.expect(@abs(body[1] - map.water_level) < 0.12 * hip);
+            // The hips ride at the surface, or as far under it as the
+            // species floats deeper than its legs are long.
+            try t.expect(@abs(body[1] + @max(0, map.water_level - hip) - map.water_level) < 0.12 * hip);
             try t.expect(head[1] > map.water_level - 0.10 * hip);
             for (rig.legs, 0..) |leg, k| {
                 const ankle = point(rig, palette, input, leg.foot);

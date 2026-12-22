@@ -498,8 +498,10 @@ pub fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrive
     const made = sweep(self, tx, tz, step, dt);
     d.speed = step * made / @max(dt, 0.0001);
     const species = self.turn.batch.ecology.species;
-    const under = if (p.wild.water.wading) 0.8 * head(p, d) else if (species.len > 0) lurker.depth(self.turn.batch, self.id) else 0;
-    d.y = @max(g.roadY(d.x, d.z), m.water_level - under);
+    d.y = if (!p.wild.water.wading and species.len > 0)
+        lurker.rest(self.turn.batch, self.id)
+    else
+        @max(g.roadY(d.x, d.z), m.water_level - (if (p.wild.water.wading) 0.8 * head(p, d) else 0));
     if (made < 1) return .blocked;
     return if (step >= dist) .arrived else .progress;
 }

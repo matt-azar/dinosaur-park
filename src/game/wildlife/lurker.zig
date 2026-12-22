@@ -87,12 +87,25 @@ pub fn depth(b: *const Batch, i: usize) f64 {
     return now + std.math.clamp(want - now, -settle * 2 * tick_s, settle * tick_s);
 }
 
+/// The share of its float a long-legged swimmer saves by folding its legs.
+/// Its belly then rides just above the bed of a pond too shallow to float in.
+const folds = 0.5;
+
 /// How far below the bed's level its row stands on this step: more as one
-/// that lies low settles onto its belly, none once it is up again.
+/// that lies low settles onto its belly, none once it is up again. Other
+/// swimmers fold their legs as the water deepens, so a tall one lies as low
+/// in a pond as in a lake (Matt, 2026-12-22).
 pub fn sag(b: *const Batch, i: usize) f64 {
-    if (!ambusher(b, i)) return 0;
     const d = b.kernel.dinoRow(i);
     if (!inWater(d)) return 0;
+    if (!ambusher(b, i)) {
+        const species = b.plans[i].wild.species;
+        if (species >= b.ecology.species.len or !b.ecology.species[species].aquatic or b.plans[i].wild.water.wading) return 0;
+        const m = &park.world.get().map;
+        const full = ride(b, i);
+        const k = std.math.clamp(((m.water_level - m.roadY(d.x, d.z)) / full - 0.08) / 0.25, 0, 1);
+        return folds * full * k * k * (3 - 2 * k);
+    }
     const now = park.world.get().map.roadY(d.x, d.z) - d.y;
     return std.math.clamp(now + @as(f64, if (low(b, i)) settle else -settle * 2) * tick_s, 0, belly * water.size(&b.plans[i], d));
 }

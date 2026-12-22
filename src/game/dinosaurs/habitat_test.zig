@@ -822,6 +822,20 @@ test "herd habitat: swimmers cross a deep pond, a wader goes round by the strip 
     try expect(wet[0] > 0 and !north[0]);
     try expect(wet[1] > 0 and !north[1]);
     try expect(wet[2] == 0 and north[2]);
+    // The tall swimmer lies low in any water (Matt, 2026-12-22): at its own
+    // depth in a lake, legs folded below a pond's bed, on its feet at the edge.
+    {
+        const lurker = @import("../wildlife/lurker.zig");
+        const s = b.kernel.dinoRow(spino.index);
+        s.x, s.z = .{ 101, 121 };
+        const ride = b.ecology.species[b.plans[spino.index].wild.species].float * water.size(&b.plans[spino.index], s);
+        m.water_level = ride + 1;
+        try t.expectApproxEqAbs(1, lurker.rest(b, spino.index), 1e-6);
+        m.water_level = ride / 3;
+        try t.expectApproxEqAbs(-ride / 2, lurker.rest(b, spino.index), 1e-6);
+        m.water_level = 0.05 * ride;
+        try equal(0, lurker.rest(b, spino.index));
+    }
     // At 1 m the same wader walks through the water instead.
     m.water_level = 1;
     const d = b.kernel.dinoRow(duck.index);
