@@ -1,0 +1,15 @@
+{
+  "title": "Goats and pigs turn with inertia",
+  "goal": "Goats and pigs, played or not, turn through the dinosaurs' turning code instead of pivoting at once",
+  "accept": "Tests for turn rate and gathering, paired reserve runs with livestock deaths before and after",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/livestock-turning.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-stockturn",
+  "paths": [
+    "docs/handoffs/livestock-turning.md"
+  ],
+  "risk": "simulation"
+}
