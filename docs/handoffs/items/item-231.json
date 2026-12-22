@@ -13,8 +13,8 @@
   ],
   "risk": "simulation",
   "review": {
-    "by": "Independent Claude reviewer, code reading only",
-    "summary": "Seven findings (cornered livestock, grazing steps, second carnivore, mothers at clutches, Spinosaurus between watches, livestock drinking in sips, played Deinosuchus), all fixed in de6aa708. The reviewer has not read the fixes.",
-    "revision": "e0006f7c414cfea961c4ed3f602c517550e3c580"
+    "by": "Independent Claude reviewer, code reading and probe tests",
+    "summary": "Fixes reviewed at 8503baf5: all seven earlier findings hold, nothing that must be fixed. Four smaller points are listed in the handoff. Only the handoff text of this item changed since.",
+    "revision": "4d0232a2e1cad06226ab12c31ed1830309c26b37"
   }
 }
