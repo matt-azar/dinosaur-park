@@ -189,8 +189,7 @@ pub fn said(arena: std.mem.Allocator, scene: *const Scene) ![]const u8 {
     return out.written();
 }
 
-fn resumePark(s: *sim.Simulation, saved: []const u8, a: std.mem.Allocator) !void {
-    const input = try Capture.parse(saved);
+fn resumePark(s: *sim.Simulation, input: Capture, a: std.mem.Allocator) !void {
     s.deinit();
     park.world.reset();
     try sim.loadMap(input, a);
@@ -225,6 +224,9 @@ pub const World = struct {
     run: Run,
     session: Session,
     start: []u8,
+    /// `start`, read and checked once. Its digest took most of the time of
+    /// every case in a Debug build.
+    opened: Capture,
     spot: [3]f32 = .{ 0, 0, 0 },
     swim: ?[2]f64 = null,
 
@@ -239,7 +241,7 @@ pub const World = struct {
             .summit, .rex => try @import("../game/missions/scenario.zig").start(alloc, &data, if (run == .summit) .summit else .rex, false),
         };
         // The generator leaves its map loaded, as the title does.
-        var self = World{ .alloc = alloc, .run = run, .session = .{ .source = island.bytes, .world = try sim.Simulation.init(try Capture.parse(island.bytes), alloc) }, .start = undefined };
+        var self = World{ .alloc = alloc, .run = run, .session = .{ .source = island.bytes, .world = try sim.Simulation.init(try Capture.parse(island.bytes), alloc) }, .start = undefined, .opened = undefined };
         errdefer park.world.shutdown();
         errdefer self.session.deinit();
         const s = &self.session.world;
@@ -267,6 +269,8 @@ pub const World = struct {
             },
         }
         self.start = try s.checkpoint(alloc);
+        errdefer alloc.free(self.start);
+        self.opened = try Capture.parse(self.start);
         return self;
     }
 
@@ -278,7 +282,7 @@ pub const World = struct {
 
     /// Every case starts from the same checkpoint.
     pub fn restore(self: *World) !void {
-        try resumePark(&self.session.world, self.start, self.alloc);
+        try resumePark(&self.session.world, self.opened, self.alloc);
     }
 
     /// The camp 0.3.1's `--camp` puts up beside the landing (main.gd

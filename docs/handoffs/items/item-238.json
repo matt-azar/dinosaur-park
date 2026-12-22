@@ -14,7 +14,10 @@
     "tests/changed.py",
     "tools/balance/",
     ".claude/skills/park-verify/",
-    "docs/testing-flags.md"
+    "docs/testing-flags.md",
+    "build.zig",
+    "tests/unit.py",
+    "tests/research.sh"
   ],
   "risk": "architecture"
 }

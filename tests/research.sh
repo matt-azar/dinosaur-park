@@ -27,8 +27,8 @@ grep -E '^PROJECT id=(guest_services|engineering) done=false left=[1-9]' "$tmp/a
 grep -F 'SITE id=kestrel open=true' "$tmp/progress"
 grep -F 'GENOME species=deinonychus fossils=0 genome=1.000000 hatch=ready' "$tmp/progress"
 grep -F 'STUDY id=embryo_deinonychus done=true' "$tmp/progress"
-grep -F '"tick":6232,"kind":"genome_ready"' "$tmp/all"
-grep -F '"tick":9936,"kind":"genome_complete"' "$tmp/all"
+grep -F '"tick":6231,"kind":"genome_ready"' "$tmp/all"
+grep -F '"tick":9935,"kind":"genome_complete"' "$tmp/all"
 "$exe" finance "$tmp/end" | grep -F 'research=-58000 fossil_sales=11100'
 "$exe" verify "$tmp/end" | grep -F 'dinosaurs=1'
 

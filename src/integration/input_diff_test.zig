@@ -89,7 +89,44 @@ fn same(a: Row, b: Row) bool {
     return n == m and (a.msg.len == 0) == (b.msg.len == 0);
 }
 
-test "input diff: every key in every player state does what it did in 0.3.1" {
+/// The states are shared out over this many tests, so several processes can
+/// run them at once (tests/unit.py). Every case starts from a restored world,
+/// so no case depends on the ones before it. The mission states cost several
+/// times the others and come last, so the states are dealt out in turn.
+const parts = 8;
+test "input diff 1 of 8: every key in every player state does what it did in 0.3.1" {
+    try compare(0);
+}
+test "input diff 2 of 8" {
+    try compare(1);
+}
+test "input diff 3 of 8" {
+    try compare(2);
+}
+test "input diff 4 of 8" {
+    try compare(3);
+}
+test "input diff 5 of 8" {
+    try compare(4);
+}
+test "input diff 6 of 8" {
+    try compare(5);
+}
+test "input diff 7 of 8" {
+    try compare(6);
+}
+test "input diff 8 of 8" {
+    try compare(7);
+}
+
+/// The part that checks `state`. The first also takes lines of known.tsv that
+/// name no state, so a stale line always fails somewhere.
+fn partOf(state: Text) usize {
+    for (stage.states, 0..) |s, i| if (std.mem.eql(u8, s, state)) return i % parts;
+    return 0;
+}
+
+fn compare(comptime part: usize) !void {
     const alloc = t.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
@@ -106,6 +143,7 @@ test "input diff: every key in every player state does what it did in 0.3.1" {
     var world: stage.World = undefined;
     defer if (run != null) world.deinit();
     for (stage.states) |state| {
+        if (partOf(state) != part) continue;
         // One world a run: the park, the reserve, the camp, each mission.
         if (run != stage.runOf(state)) {
             if (run != null) world.deinit();
@@ -150,11 +188,12 @@ test "input diff: every key in every player state does what it did in 0.3.1" {
         }
     }
 
-    // The table, for tools/inputdiff/diff.py and anyone reading a failure.
+    // The table of this part, for anyone reading a failure.
+    const table_path = std.fmt.comptimePrint(".zig-cache/inputdiff/zig-{d}.tsv", .{part + 1});
     var table: std.Io.Writer.Allocating = .init(arena);
     for (ours.items) |r| try table.writer.print("{s}\t{s}\t{s}\t{s}\n", .{ r.state, r.key, r.change, r.msg });
     std.Io.Dir.cwd().createDirPath(t.io, ".zig-cache/inputdiff") catch {};
-    std.Io.Dir.cwd().writeFile(t.io, .{ .sub_path = ".zig-cache/inputdiff/zig.tsv", .data = table.written() }) catch {};
+    std.Io.Dir.cwd().writeFile(t.io, .{ .sub_path = table_path, .data = table.written() }) catch {};
 
     var report: std.Io.Writer.Allocating = .init(arena);
     var failures: usize = 0;
@@ -189,11 +228,11 @@ test "input diff: every key in every player state does what it did in 0.3.1" {
         failures += 1;
         try report.writer.print("DIFF\t{s}\t{s}\t0.3.1: {s} \"{s}\"\tnow: {s} \"{s}\"\n", .{ g.state, g.key, g.change, g.msg, z.change, z.msg });
     }
-    for (pending.items, used) |p, u| if (!u and std.mem.indexOfScalar(u8, p.state, '*') == null and std.mem.indexOfScalar(u8, p.key, '*') == null) {
+    for (pending.items, used) |p, u| if (!u and partOf(p.state) == part and std.mem.indexOfScalar(u8, p.state, '*') == null and std.mem.indexOfScalar(u8, p.key, '*') == null) {
         try report.writer.print("STALE (no longer recorded)\t{s}\t{s}\n", .{ p.state, p.key });
         failures += 1;
     };
-    std.debug.print("INPUTDIFF {d} cases, {d} unexplained differences, {d} wording differences (.zig-cache/inputdiff/zig.tsv)\n", .{ ours.items.len, failures, wording });
+    std.debug.print("INPUTDIFF part {d} of {d}: {d} cases, {d} unexplained differences, {d} wording differences ({s})\n", .{ part + 1, parts, ours.items.len, failures, wording, table_path });
     if (failures != 0) {
         std.debug.print("{s}", .{report.written()});
         return error.InputDiff;

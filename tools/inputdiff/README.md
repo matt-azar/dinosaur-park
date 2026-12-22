@@ -21,8 +21,10 @@ the keys in both games and compares what changed.
    Godot host's `--inputdiff` gate (G2a) uses too, so both tables match line
    for line. It runs in
    `zig build test` (so in `tests/run_all.sh`) and alone as
-   `zig build test-inputdiff` (about two minutes). Its own table is written to
-   `.zig-cache/inputdiff/zig.tsv`.
+   `zig build test-inputdiff` (about two minutes). The states are
+   shared out over eight tests, so `tests/unit.py "input diff"` runs them side
+   by side. Each writes its own table, `.zig-cache/inputdiff/zig-1.tsv` to
+   `zig-8.tsv`.
 
 A case passes when the same fields changed to the same values and both games
 did or did not show a message. Different wording is counted, not failed.

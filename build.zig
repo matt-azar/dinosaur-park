@@ -10,7 +10,8 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    const core_tests = b.addRunArtifact(b.addTest(.{ .root_module = core }));
+    const core_program = b.addTest(.{ .root_module = core });
+    const core_tests = b.addRunArtifact(core_program);
     b.step("test-core", "Test the local core in isolation").dependOn(&core_tests.step);
     const park = b.createModule(.{
         .root_source_file = b.path("src/kernels/standalone.zig"),
@@ -43,6 +44,10 @@ pub fn build(b: *std.Build) void {
     b.step("run", "Run a captured park").dependOn(&run.step);
     const tests = b.step("test", "Test the standalone world and its kernels");
     tests.dependOn(&core_tests.step);
+    // The same test programs, left in PREFIX/test for tests/unit.py to share
+    // out over several processes.
+    const programs = b.step("test-programs", "Build the test programs without running them");
+    installProgram(b, programs, core_program, "core");
     // Exercise UI input with the portable key and event code. No SDL
     // headers or graphics driver are required to run these tests.
     const unit = b.createModule(.{
@@ -65,9 +70,10 @@ pub fn build(b: *std.Build) void {
     const slots = b.createModule(.{ .root_source_file = b.path("src/godot/model_slots.zig"), .target = target, .optimize = optimize });
     // So does its ground cover visibility (src/godot/terrain_vis.zig).
     const cover = b.createModule(.{ .root_source_file = b.path("src/godot/terrain_vis.zig"), .target = target, .optimize = optimize });
-    for ([_]*std.Build.Module{ park, content, unit, slots, cover }) |mod| {
+    for ([_]*std.Build.Module{ park, content, unit, slots, cover }, [_][]const u8{ "park", "content", "game", "slots", "cover" }) |mod, name| {
         const artifact = b.addTest(.{ .root_module = mod });
         tests.dependOn(&b.addRunArtifact(artifact).step);
+        installProgram(b, programs, artifact, name);
     }
     const keys = b.addTest(.{ .root_module = unit, .filters = &.{"input diff"} });
     b.step("test-inputdiff", "Compare every key in every player state with Godot 0.3.1").dependOn(&b.addRunArtifact(keys).step);
@@ -155,4 +161,11 @@ pub fn build(b: *std.Build) void {
         const install = b.addInstallArtifact(viewer, .{});
         b.step("viewer", "Build the SDL3 viewer").dependOn(&install.step);
     }
+}
+
+fn installProgram(b: *std.Build, step: *std.Build.Step, program: *std.Build.Step.Compile, name: []const u8) void {
+    step.dependOn(&b.addInstallArtifact(program, .{
+        .dest_dir = .{ .override = .{ .custom = "test" } },
+        .dest_sub_path = name,
+    }).step);
 }
