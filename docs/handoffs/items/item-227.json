@@ -1,0 +1,14 @@
+{
+  "title": "Animal controls page and a held key for the key hints",
+  "goal": "The Controls tab has a page for playing as an animal, and holding a key shows the current role's key hints",
+  "accept": "Every animal key is on the page with species keys named, the hint card agrees with it, and a rebindable key shows the card while held in every role",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/animal-controls.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-animalkeys",
+  "paths": [
+    "docs/handoffs/animal-controls.md"
+  ]
+}
