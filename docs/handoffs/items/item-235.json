@@ -1,0 +1,18 @@
+{
+  "title": "Reserve lakes rise and dry up",
+  "goal": "Fresh water in reserves falls in dry spells and returns with rain, and animals, routes, fish and the drawn shore follow",
+  "accept": "Paired reserves over a full 24-day year show no mass deaths from thirst, parks are byte-identical, and the shore reads right on screen",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/lake-levels.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-lakes",
+  "paths": [
+    "src/world/",
+    "src/game/wildlife/",
+    "src/presentation/terrain.zig",
+    "src/kernels/map.zig"
+  ],
+  "risk": "simulation"
+}
