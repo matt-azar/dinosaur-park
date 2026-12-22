@@ -120,8 +120,11 @@ pub const Hock = struct {
         const cosine = (away * away + lower * lower - thighs * thighs) / (2 * away * lower);
         const straight = pitchOf(hip) + std.math.acos(std.math.clamp(cosine, -1, 1));
         const lean = soften(wish, straight - 0.07);
-        const length = @sqrt(self.up[1] * self.up[1] + self.up[2] * self.up[2]);
-        const up = math.rotate(body, .{ rigid[0], length * @as(f32, @floatCast(@cos(lean))), length * @as(f32, @floatCast(@sin(lean))) });
+        // A lunge to the side leans the leg over, never lengthens it.
+        const length = math.length(self.up);
+        const aside = std.math.clamp(rigid[0], -0.6 * length, 0.6 * length);
+        const along = @sqrt(length * length - aside * aside);
+        const up = math.rotate(body, .{ aside, along * @as(f32, @floatCast(@cos(lean))), along * @as(f32, @floatCast(@sin(lean))) });
         const resting = [2]Joint{ joints[thigh], joints[shin] };
         math.reachLimb(&joints[thigh], &joints[shin], &joints[self.bone], geo.add(ankle, up), body, false, 1);
         if (weight < 1) {
@@ -134,8 +137,12 @@ pub const Hock = struct {
             joints[thigh].rotation = math.slerp(resting[0].rotation, joints[thigh].rotation, w);
             joints[shin].position = geo.add(top, math.rotate(joints[thigh].rotation, geo.add(from, geo.mul(geo.sub(to, from), w))));
             joints[shin].rotation = math.slerp(resting[1].rotation, joints[shin].rotation, w);
-            joints[self.bone].rotation = joints[shin].rotation;
             joints[self.bone].position = joints[shin].point(geo.mul(self.down, longer));
+            // Halfway, the hock would come too near the foot. Move it out
+            // to its own length and let the knee follow.
+            const near = geo.sub(joints[self.bone].position, ankle);
+            const full = std.math.lerp(math.length(rigid), length, w);
+            math.reach(&joints[thigh], &joints[shin], &joints[self.bone], geo.add(ankle, geo.mul(geo.unit(near), full)));
         }
         const hock = &joints[self.bone];
         hock.rotation = math.mul(math.fromTo(math.rotate(hock.rotation, geo.mul(self.up, -1)), geo.sub(ankle, hock.position)), hock.rotation);

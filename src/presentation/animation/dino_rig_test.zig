@@ -922,6 +922,12 @@ test "dinosaur legs never jump as an animal lies down, gets up, stops or dies" {
                     const knee = geo.sub(point(&rig, palette[0..model.bones.len], input, leg.shin), input.position);
                     const moved = math.length(geo.sub(knee, before.*)) / (sp.scale * rig.hip);
                     if (seen) try t.expect(moved < most);
+                    if (leg.hock) |hock| if (action != .dead) {
+                        // Its bones keep their length while it folds.
+                        const skin = palette[0..model.bones.len];
+                        const shank = math.length(geo.sub(point(&rig, skin, input, hock.bone), point(&rig, skin, input, leg.foot)));
+                        try t.expectApproxEqRel(sp.scale * math.length(hock.up), @as(f64, shank), 0.05);
+                    };
                     before.* = knee;
                 }
                 seen = true;
