@@ -49,6 +49,7 @@ const slots = @import("saves/slots.zig");
 const files = @import("ui/management/filing.zig");
 const Session = @import("presentation/platform/session.zig").Session;
 const title = @import("ui/management/title.zig");
+const lake_step = @import("presentation/lake_step.zig");
 const Browser = @import("ui/management/browser.zig").Browser;
 /// Print every static rebuild's stage times (`--sculpt_bench`, `--edit_bench`).
 pub var report_rebuilds = false;
@@ -319,6 +320,12 @@ pub const Scene = struct {
     lake_drop: f64 = 0,
     /// A step of the lakes waits a frame to be drawn.
     lake_waited: bool = false,
+    /// The step of the lakes being worked out on a thread.
+    lake_job: ?*lake_step.Job = null,
+    /// `Library.rebuild`'s answer and the scenery it placed, at the last
+    /// `load`.
+    rails: bool = true,
+    scenery_seen: u64 = 0,
     width: u32,
     height: u32,
 
@@ -717,6 +724,7 @@ pub const Scene = struct {
         self.skip = null;
         self.walk = .{};
         self.lake_waited = false;
+        lake_step.finish(self);
         if (self.window) |window| _ = sdl.SDL_SetWindowRelativeMouseMode(window, false);
         self.session.deinit();
         self.active = false;
@@ -747,6 +755,9 @@ pub const Scene = struct {
     }
 
     pub fn load(self: *Scene) !void {
+        // An edit came while a lake step was still being worked out. Show
+        // that first: what changed since is then all this has to build.
+        lake_step.finish(self);
         const zone = park.trace.zone(@src(), "Park mesh rebuild");
         defer zone.end();
         const load_start = sdl.SDL_GetTicksNS();
@@ -782,45 +793,13 @@ pub const Scene = struct {
             else
                 try landmarks.add(&land, self.world.scenery.rows);
         }
-        try terrain.openSea(&land, @floatCast(@as(f64, @floatFromInt(n)) * m.cellSize()), @floatCast(m.water_level));
-        // Draw the sky after land (far depth) but before transparent models.
-        for ([_][2]f32{ .{ -1, -1 }, .{ 3, -1 }, .{ -1, 3 } }) |xy| {
-            try land.vertices.append(land.allocator, .{
-                .pos = .{ xy[0], xy[1], 1 },
-                .normal = @splat(0),
-                .color = .{ @floatCast(m.water_level), 0, 0, -2 },
-            });
-        }
+        try terrain.addSurroundings(&land, m);
         clock.lap(1);
-        const cover_start: u32 = @intCast(land.vertices.items.len);
-        const meadow = @import("presentation/meadow.zig");
-        if (land.terrain_cache) |tiles| {
-            tiles.meadow().segmented = tiles.segmented;
-            try meadow.buildCached(tiles.meadow(), tiles, &land, m, self.world.input.seed);
-            var ground: usize = 0;
-            if (!tiles.segmented) for (tiles.tiles) |tile| {
-                ground += tile.land.vertices.len;
-            };
-            const after = @min(cover_start, tiles.land_start + ground);
-            try tiles.compareRest(&.{ land.vertices.items[0..@min(tiles.land_start, cover_start)], land.vertices.items[after..cover_start] });
-        } else try meadow.build(&land, m, self.world.input.seed);
+        const cover_start = try terrain.addMeadow(&land, m, self.world.input.seed);
         clock.lap(2);
         const water_start: u32 = @intCast(land.vertices.items.len);
         try land.vertices.appendSlice(land.allocator, lakes.vertices.items);
-        if (comptime @hasField(@TypeOf(self.renderer.*), "touched")) if (land.terrain_cache) |tiles| {
-            self.renderer.touched = tiles.touched;
-            if (comptime @hasField(@TypeOf(self.renderer.*), "touched_parts")) {
-                self.renderer.touched_parts = tiles.touchedParts();
-                self.renderer.lake_step = tiles.lake_step;
-                self.renderer.gradual = tiles.gradual();
-            }
-            self.renderer.build = tiles.builds;
-            self.renderer.map_moved = tiles.mapMoved();
-            if (comptime @hasField(@TypeOf(self.renderer.*), "map_cells")) {
-                self.renderer.map_cells = tiles.mapCells();
-                self.renderer.map_blocks = tiles.mapBlocks();
-            }
-        };
+        if (land.terrain_cache) |tiles| tiles.describe(self.renderer);
         const handed = if (comptime segmented) try self.uploadSegments(&land, cover_start, water_start) else false;
         if (!handed) try self.renderer.uploadStatic(land.vertices.items, cover_start, water_start);
         clock.lap(3);
@@ -831,6 +810,8 @@ pub const Scene = struct {
         self.ui.map.cells = @intCast(m.n);
         self.graph_version = self.world.input.graph_version;
         self.lake_drop = park.world.get().map.lake_drop;
+        self.rails = rails;
+        self.scenery_seen = lake_step.sceneryKey(self.world);
         var line: [320]u8 = undefined;
         self.console.parkBuilt(std.fmt.bufPrint(&line, "PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d} stages_ms=(models {d:.1} land {d:.1} cover {d:.1} upload {d:.1} map {d:.1})", .{
             c.cells,     c.water,     c.paths,     c.roads,     c.tracks,    c.bridges, c.fences, c.gates, self.world.scenery.rows.len, land.vertices.items.len / 3,
@@ -966,16 +947,17 @@ pub const Scene = struct {
         self.observe();
         self.updateAwards();
         if (self.ui.modal(self.world)) self.overlay = true;
+        try lake_step.take(self);
         const version = self.world.input.graph_version;
         const stepped = self.lake_drop != park.world.get().map.lake_drop;
         // A step of the lakes already took a good part of this frame, and
         // 5 cm of water can wait for the next one.
-        const lake_only = stepped and self.graph_version != null and self.graph_version.? + 1 == version;
+        const lake_only = stepped and self.graph_version != null and version -% self.graph_version.? <= 1;
         if (lake_only and !self.lake_waited) {
             self.lake_waited = true;
         } else if (stepped or self.graph_version != version) {
             self.lake_waited = false;
-            try self.load();
+            if (!(lake_only and lake_step.start(self))) try self.load();
         }
         self.mesh.clear();
         self.orbit.track(self.world);

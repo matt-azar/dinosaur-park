@@ -66,7 +66,7 @@ Not confirmed by Matt: lake water is drawn one frame late and arrives chunk by c
 
 ## Left
 
-1. **A lake step still stalls**, about 150 ms over two frames on Huge. Waiting on Matt. The scene rebuild is the larger part. Water height in the shader would spare the water's vertices, but the shoreline, minimap and scenery passes would still run, so time each part on `dellpc` first. Compare with spreading the rebuild over frames. The simulation's 45 ms is a cost of its own.
+1. **A lake step still stalls** about 50 ms on Huge, all of it the simulation. The redraw is off the frame since [item-244](lake-step.md).
    To repeat the figure: a save from `park run huge.save 5280`, `--bench_warm 2 --bench_shot 4`, puts the step at tick 6300 about 2 s into the first shot.
 2. Play the web export in a browser before any upload.
 3. Reusing model and bone textures on Ultra stays untried. Two frames over 33 ms in six runs leave it little to gain.

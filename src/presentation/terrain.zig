@@ -228,6 +228,24 @@ pub const Cache = struct {
         return self.lake_step and self.last.only_step and !self.last.fences_moved;
     }
 
+    /// Tell a renderer that keeps its chunks what the build changed.
+    pub fn describe(self: *const Cache, renderer: anytype) void {
+        const Renderer = @TypeOf(renderer.*);
+        if (comptime !@hasField(Renderer, "touched")) return;
+        renderer.touched = self.touched;
+        if (comptime @hasField(Renderer, "touched_parts")) {
+            renderer.touched_parts = self.touchedParts();
+            renderer.lake_step = self.lake_step;
+            renderer.gradual = self.gradual();
+        }
+        renderer.build = self.builds;
+        renderer.map_moved = self.mapMoved();
+        if (comptime @hasField(Renderer, "map_cells")) {
+            renderer.map_cells = self.mapCells();
+            renderer.map_blocks = self.mapBlocks();
+        }
+    }
+
     /// Which blocks of `mapCells` hold a changed cell, until the next build.
     pub fn mapBlocks(self: *const Cache) Blocks {
         return self.last.moved;
@@ -235,6 +253,17 @@ pub const Cache = struct {
 
     pub fn finish(self: *Cache) void {
         self.finished = true;
+    }
+
+    /// Whether the last build is whole and stays in pieces, so that the next
+    /// can start from it.
+    pub fn settled(self: *const Cache) bool {
+        return self.finished and self.segmented and self.tiles.len != 0;
+    }
+
+    /// The triangles that stood in the static scene before the first tile.
+    pub fn placed(self: *const Cache) []const Vertex {
+        return self.rest[0..@min(self.land_start, self.rest.len)];
     }
 
     /// Whether a block of cells, read with `margin` cells around it, may
@@ -514,9 +543,14 @@ const Inputs = struct {
     }
 };
 
-/// Whether a full lake covers the cell.
+/// Whether a full lake covers a corner of the cell or comes near enough to
+/// its height to darken the ground there (`paintedGround`'s wet edge).
 fn lakeAt(m: *const Map, x: usize, z: usize) bool {
-    return m.sea[z * @as(usize, @intCast(m.n)) + x] == 0 and m.cellHeight(@intCast(x), @intCast(z)) < m.water_level;
+    const stride: usize = @intCast(m.n + 1);
+    if (m.sea[z * (stride - 1) + x] != 0) return false;
+    const a = m.field.heights[z * stride + x ..][0..2];
+    const b = m.field.heights[(z + 1) * stride + x ..][0..2];
+    return @min(@min(a[0], a[1]), @min(b[0], b[1])) < m.water_level + 0.5;
 }
 
 // Include the one-corner halo for smooth normals and all eight cells
@@ -1281,6 +1315,38 @@ pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !C
     return counts;
 }
 
+/// The sea to the horizon and the sky, after the island's own ground.
+pub fn addSurroundings(land: *Mesh, m: *const Map) !void {
+    try openSea(land, @floatCast(@as(f64, @floatFromInt(m.n)) * m.cellSize()), @floatCast(m.water_level));
+    // Draw the sky after land (far depth) but before transparent models.
+    for ([_][2]f32{ .{ -1, -1 }, .{ 3, -1 }, .{ -1, 3 } }) |xy| {
+        try land.vertices.append(land.allocator, .{
+            .pos = .{ xy[0], xy[1], 1 },
+            .normal = @splat(0),
+            .color = .{ @floatCast(m.water_level), 0, 0, -2 },
+        });
+    }
+}
+
+/// The meadow's cover on top of a finished ground, and where it starts.
+pub fn addMeadow(land: *Mesh, m: *const Map, seed: u64) !u32 {
+    const cover_start: u32 = @intCast(land.vertices.items.len);
+    const meadow = @import("meadow.zig");
+    const tiles = land.terrain_cache orelse {
+        try meadow.build(land, m, seed);
+        return cover_start;
+    };
+    tiles.meadow().segmented = tiles.segmented;
+    try meadow.buildCached(tiles.meadow(), tiles, land, m, seed);
+    var ground_len: usize = 0;
+    if (!tiles.segmented) for (tiles.tiles) |tile| {
+        ground_len += tile.land.vertices.len;
+    };
+    const after = @min(cover_start, tiles.land_start + ground_len);
+    try tiles.compareRest(&.{ land.vertices.items[0..@min(tiles.land_start, cover_start)], land.vertices.items[after..cover_start] });
+    return cover_start;
+}
+
 test "terrain separates corner tint, dryness, shoreline and all four verge bits" {
     const t = std.testing;
     const chunk = try t.allocator.create(Chunk);
@@ -1717,4 +1783,57 @@ test "a lake joined to the sea and cut off again takes the right level all over"
     m.lake_drop += 0.05;
     try build(&kept, m, &warm);
     try t.expect(kept.gradual());
+}
+
+test "a lake step redraws its whole bank" {
+    const t = std.testing;
+    const n = 64;
+    const m = try t.allocator.create(Map);
+    defer t.allocator.destroy(m);
+    m.init();
+    defer m.deinit();
+    var heights: [(n + 1) * (n + 1)]f32 = undefined;
+    // A gentle, uneven bank: the water's edge crosses many tiles and leaves
+    // cells with a single wet corner.
+    for (&heights, 0..) |*h, i| {
+        const x: f32 = @floatFromInt(i % (n + 1));
+        const z: f32 = @floatFromInt(i / (n + 1));
+        h.* = (x - 32) * 0.04 + 0.5 * @sin(x * 1.7) * @sin(z * 1.3);
+    }
+    var bed = park.storage.host.PackedFloat32Array.fromSlice(&heights);
+    defer bed.deinit();
+    try t.expect(m.setHeights(&bed, n, 2));
+    const empty: [n * n]u8 = @splat(0);
+    const deck: [n * n]f32 = @splat(0);
+    try t.expect(m.setCells(n, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    m.water_level = 0;
+    @memset(m.sea, 0);
+    var kept = Cache{ .allocator = t.allocator };
+    defer kept.deinit();
+    for ([_]f64{ 0, 0.05, 0.1, 0.15, 0.1, 0.05, 0 }) |drop| {
+        m.lake_drop = drop;
+        for (0..n) |z| for (0..n) |x| {
+            m.flags[z * n + x] = if (m.cellHeight(@intCast(x), @intCast(z)) < m.water_level - drop) cells.WATER else 0;
+        };
+        var cold = Cache{ .allocator = t.allocator };
+        defer cold.deinit();
+        var meshes: [4]Mesh = undefined;
+        for (&meshes) |*mesh| mesh.* = Mesh.init(t.allocator);
+        defer for (&meshes) |*mesh| mesh.deinit();
+        for ([_]*Cache{ &kept, &cold }, 0..) |c, i| {
+            meshes[i].terrain_cache = c;
+            try c.compare(m, 1);
+            _ = try addLayers(&meshes[i], &meshes[i + 2], m, false);
+            c.finish();
+        }
+        try t.expectEqualSlices(Vertex, meshes[3].vertices.items, meshes[2].vertices.items);
+        try t.expectEqual(meshes[1].vertices.items.len, meshes[0].vertices.items.len);
+        for (meshes[1].vertices.items, meshes[0].vertices.items) |fresh, warm| {
+            // Higher ground keeps an old height above the lakes, which only
+            // darkens it below half a meter.
+            var same = warm;
+            if (@min(fresh.color[2], warm.color[2]) >= 0.5) same.color[2] = fresh.color[2];
+            try t.expectEqual(fresh, same);
+        }
+    }
 }

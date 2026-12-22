@@ -657,6 +657,7 @@ fn shutdownHost() void {
             };
         }
     }
+    @import("presentation/lake_step.zig").finish(&scene);
     scene.audio.deinit();
     files.close(&scene);
     scene.lobby.deinit(alloc);
