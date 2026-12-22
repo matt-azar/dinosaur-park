@@ -69,7 +69,7 @@ const reserve = [_]Group{
 };
 
 const missions = [_]Group{
-    .{ .title = "ANIMAL", .rows = &keys(&.{ "bite", "inspect", "sink", "eat", "use", "run", "view" }) },
+    .{ .title = "ANIMAL", .rows = &keys(&.{ "bite", "inspect", "sink", "eat", "use", "run", "sprint", "view" }) },
     .{ .title = "EXTRA", .rows = &.{ k("slot_4"), x("Esc", "Restart mission"), x("Tab", "Off: you stay on foot") } },
 };
 

@@ -166,11 +166,16 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
         try routine.live(due[i + 1]);
         if (routine.plan.wild.airborne or water.moving(d) or flight.afloat(&routine)) {
             d.lease = 0;
+            d.go = 0;
             continue;
         }
+        // It sprints for its life, or after another dinosaur. Livestock and
+        // people have no sprint, so a hunter runs them down as before.
+        const all_out = animal.GO.GO_RUN | animal.GO.GO_SPRINT;
         const go: u32 = switch (state(d)) {
-            .hunt => if (d.has(sp.STALKING)) animal.GO.GO_STALK else animal.GO.GO_RUN,
-            .flee, .defend, .fight, .play => animal.GO.GO_RUN,
+            .hunt => if (d.has(sp.STALKING)) animal.GO.GO_STALK else if (d.skip >= 0 and d.target < 0) all_out else animal.GO.GO_RUN,
+            .flee => all_out,
+            .defend, .fight, .play => animal.GO.GO_RUN,
             else => 0,
         };
         batch.go(id, go);

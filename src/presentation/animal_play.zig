@@ -6,6 +6,7 @@ const geo = @import("rendering/mesh.zig");
 const clock = @import("../integration/clock.zig");
 const controls = @import("../game/dinosaurs/animal_control.zig");
 const eco = @import("../game/dinosaurs/ecology.zig");
+const rest = @import("../game/dinosaurs/rest.zig");
 const strike = @import("../game/dinosaurs/strike.zig");
 const lurker = @import("../game/wildlife/lurker.zig");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
@@ -19,7 +20,9 @@ pub const View = struct {
     head: f64 = 0,
     bite_s: f64,
     water: bool = false,
+    /// Too sleepy to run, and out of stamina or, in the air, nearly.
     weary: bool = false,
+    blown: bool = false,
     asleep: bool = false,
     aloft: bool = false,
     /// For an ambusher in the water: 0 floating high, 1 with only its eyes out.
@@ -52,7 +55,7 @@ pub const View = struct {
             .grip => if (v.drags) "Dragging" else "Holding on",
             .held => "Caught",
             .fish => "Fishing",
-            .none => if (v.calling) "Calling" else if (v.sunk) |deep| (if (v.hidden) "Hidden" else if (deep > 0.95) "Making waves" else if (v.low) (if (v.shallow) "Too shallow" else "Sinking") else "Swimming") else if (v.water) "Swimming" else if (v.weary) (if (v.aloft) "Tiring, glide or land" else "Weary") else "",
+            .none => if (v.calling) "Calling" else if (v.sunk) |deep| (if (v.hidden) "Hidden" else if (deep > 0.95) "Making waves" else if (v.low) (if (v.shallow) "Too shallow" else "Sinking") else "Swimming") else if (v.water) "Swimming" else if (v.blown) (if (v.aloft) "Tiring, glide or land" else "Out of breath") else if (v.weary) "Weary" else "",
         };
     }
 
@@ -135,7 +138,8 @@ pub fn current(s: *const Sim) ?View {
         .bite_s = strike.period(b, h.index),
         .asleep = d.state == @import("park").animals.DS.DS_DOZE,
         .aloft = p.wild.airborne,
-        .weary = @import("../game/dinosaurs/rest.zig").isWinded(d),
+        .weary = p.fatigue >= rest.winded,
+        .blown = if (p.wild.airborne) p.spent >= 0.75 else rest.isBlown(d),
         .calling = calling(s),
         .water = lurker.ambusher(b, h.index) and lurker.inWater(d),
         .lurks = lurker.ambusher(b, h.index),

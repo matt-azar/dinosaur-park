@@ -338,7 +338,7 @@ pub fn body(s: *const Simulation) ?Body {
     if (st.id == .pig) return played.bodyOf(s, .{ .stock = st.stock });
     if (st.id == .rex or st.id == .ridge) return played.bodyOf(s, .{ .dinosaur = st.subject orelse return null });
     const p = &s.owner;
-    return .{ .x = p.x, .y = p.y, .z = p.z, .px = p.px, .py = p.py, .pz = p.pz, .heading = p.yaw, .health = p.health, .hunger = p.hunger, .thirst = p.thirst, .speed = p.speed, .energy = p.energy };
+    return .{ .x = p.x, .y = p.y, .z = p.z, .px = p.px, .py = p.py, .pz = p.pz, .heading = p.yaw, .health = p.health, .hunger = p.hunger, .thirst = p.thirst, .speed = p.speed };
 }
 fn placeRow(d: anytype, cell: i32) void {
     const p = center(cell);

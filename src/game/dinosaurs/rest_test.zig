@@ -133,7 +133,7 @@ test "rest: a played dinosaur tires, slows to a walk, sleeps on B, drops when sp
     fed(d);
     const start = plan.fatigue;
     const fresh = try forward(s, 30);
-    try expect(plan.fatigue > start and played.body(s).?.energy.? < 1 - start);
+    try expect(plan.fatigue > start and played.body(s).?.vigor.?.rest.? < 1 - start);
     plan.fatigue = 0.9;
     _ = try forward(s, 15);
     const slow = try forward(s, 30);
@@ -203,4 +203,72 @@ test "rest: a winded hunter sleeps before it hunts, and a parched sleeper wakes"
     d.thirst = 1;
     for (0..3 * HZ) |_| try s.step();
     try expect(!played.resting(s) and plan.wild.manual.action == .none);
+}
+
+test "rest: a sprint is faster than the run and uses up stamina, apart from the need for sleep" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("edmontosaurus", 60, 60, false);
+    try p.census();
+    const s = &p.s;
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    var b = &s.population.?.herd;
+    var plan = &b.plans[h.index];
+    var d = b.kernel.dinoRow(h.index);
+    fed(d);
+    plan.fatigue = 0.5;
+    const go = struct {
+        fn go(q: *Scene, id: anytype, ticks: usize, sprint: bool) !f64 {
+            _ = id;
+            for (0..ticks) |_| {
+                try q.s.submit(.{ .animal = .{ .input = .{ .forward = 1, .yaw = 0.4, .running = true, .sprint = sprint, .ticks = 8 } } });
+                try q.s.step();
+            }
+            return played.body(&q.s).?.speed;
+        }
+    }.go;
+    const run_speed = try go(&p, h, 5 * HZ, false);
+    try t.expectEqual(0, plan.spent);
+    const sprint_speed = try go(&p, h, 2 * HZ, true);
+    try t.expectApproxEqRel(an.SPRINT, sprint_speed / run_speed, 0.02);
+    try t.expectApproxEqAbs(2.0 / rest.sprint_s, plan.spent, 0.02);
+    try t.expectEqual(1 - plan.spent, played.body(s).?.vigor.?.stamina);
+    try t.expectEqual(1 - plan.fatigue, played.body(s).?.vigor.?.rest.?);
+
+    // A save in the middle of it goes on alike.
+    try p.reload();
+    b = &p.s.population.?.herd;
+    plan = &b.plans[h.index];
+    d = b.kernel.dinoRow(h.index);
+    try p.s.step();
+    try expect(rest.sprinting(d));
+
+    // Out of stamina it still runs. The key does nothing until some is back.
+    plan.spent = 1;
+    plan.fatigue = 0.5;
+    const spent_speed = try go(&p, h, 2 * HZ, true);
+    try t.expectApproxEqRel(run_speed, spent_speed, 0.02);
+    try expect(rest.isBlown(d) and !rest.isWinded(d) and plan.spent < 1);
+    const need = plan.fatigue;
+    for (0..12 * HZ) |_| try p.s.step();
+    try expect(!rest.isBlown(d) and plan.fatigue >= need);
+}
+
+test "rest: a dinosaur sprints for its life" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("edmontosaurus", 60, 60, false);
+    try p.census();
+    const b = &p.s.population.?.herd;
+    const plan = &b.plans[h.index];
+    const d = b.kernel.dinoRow(h.index);
+    fed(d);
+    var turn = ai.Turn{ .batch = b };
+    var r = ai.Routine.init(&turn, h.index, b.kernel.dino_region.items[h.index], 1);
+    try expect(try @import("herd.zig").fleeFrom(&r, d.x - 6, d.z));
+    for (0..HZ) |_| {
+        _ = try run(b, 1);
+        if (plan.spent > 0) break;
+    }
+    try expect(rest.sprinting(d) and plan.spent > 0);
 }

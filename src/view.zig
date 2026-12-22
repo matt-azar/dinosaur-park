@@ -3507,6 +3507,7 @@ pub const Scene = struct {
                 .pitch = view.pitch,
                 .ticks = 8,
                 .running = self.walk.run,
+                .sprint = !free and self.held(.sprint),
                 .stance = view.stance,
             }) catch |err| switch (err) {
                 // Asleep, sold or carried off: the next step hands it back.

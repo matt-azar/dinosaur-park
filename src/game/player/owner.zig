@@ -29,6 +29,10 @@ pub const Input = struct {
     stance: Stance = .stand,
     jump: bool = false,
     ticks: u16 = 1,
+    /// A played dinosaur's sprint. Its row keeps it (`DF_SPRINT`), so the
+    /// saved input does not.
+    sprint: bool = false,
+    pub const unsaved = .{"sprint"};
 
     // Aiming caps standing movement at the crouching pace without lowering
     // the player's eyes. Keep the cap in both axes of the recorded input.

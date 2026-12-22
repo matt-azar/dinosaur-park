@@ -91,7 +91,7 @@ pub const Plan = struct {
     think: f64 = 0,
     timer: f64 = 0,
     fatigue: f64 = 0,
-    spent: f64 = 0, // breath used up by hard effort (`rest.zig`)
+    spent: f64 = 0, // stamina used up by hard effort (`rest.zig`)
     food_kg: f64 = 1, // adult daily requirement, including build
     mass_kg: f64 = 1, // adult body weight, including build
     attack: f64 = 1,
@@ -154,11 +154,11 @@ fn checkRow(d: *const an.Dino) !void {
     if (map.n > 0 and map.cellSize() < 2 * park.map.FENCE_HALF_HIGH) return error.InvalidCellSize;
     const numbers: *const [an.DINO_W]f64 = @ptrCast(d);
     for (numbers) |v| if (!bounded(v, 1 << 53)) return error.InvalidDinoField;
-    if (!integer(d.flags, 0, 65535) or d.has(sp.GONE) or !integer(d.dflags, 0, 7) or
+    if (!integer(d.flags, 0, 65535) or d.has(sp.GONE) or !integer(d.dflags, 0, 31) or
         !integer(d.state, 0, an.DS.DS_BASK) or !integer(d.number, 0, 1 << 53) or
         !integer(d.target, -1, max_slots - 1) or !integer(d.skip, -1, max_slots - 1) or
         !integer(d.route_n, 0, max_points) or !integer(d.wn, 0, @min(2, d.route_n)) or
-        !integer(d.go, 0, 3) or !integer(d.lease, 0, 3) or !integer(d.stag, 0, 1))
+        !integer(d.go, 0, 7) or !integer(d.lease, 0, 3) or !integer(d.stag, 0, 1))
         return error.InvalidDinoField;
     if (d.walk <= 0 or d.walk > 128 or d.run <= 0 or d.run > 128 or d.speed < 0 or d.speed > 128 or
         d.girth <= 0 or d.girth > 100 or d.age < 0 or d.life <= 0 or d.meal <= 0 or d.thirst_rate < 0 or

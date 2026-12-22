@@ -95,7 +95,7 @@ fn begin(self: *Routine, goal: i32, why: Stray) void {
 }
 
 pub fn route(self: *Routine, goal: i32) void {
-    if (!flies(self) or tired.isWinded(self.d) or self.plan.wild.foray >= 0 or self.plan.wild.airborne) return;
+    if (!flies(self) or !tired.canLaunch(self.d, self.plan) or self.plan.wild.foray >= 0 or self.plan.wild.airborne) return;
     switch (state(self.d)) {
         .hunt, .flee, .fight, .defend => return,
         else => {},
@@ -334,7 +334,7 @@ fn quarry(self: *Routine, outbound: bool) ?Target {
 }
 
 pub fn venture(self: *Routine) bool {
-    if (!flies(self) or tired.isWinded(self.d) or !canLeave(self)) return false;
+    if (!flies(self) or !tired.canLaunch(self.d, self.plan) or !canLeave(self)) return false;
     const w = &self.plan.wild;
     const m = self.g.m;
     const here = m.cellOf(self.d.x, self.d.z);

@@ -122,6 +122,9 @@ fn row(s: *const Simulation, h: Handle) ?*park.animals.Dino {
     return if (d.has(sp.DEAD | sp.GONE)) null else d;
 }
 
+/// Stamina is for sprinting and flying. Rest is what sleep gives back, null
+/// in a mission, which has no time for it.
+pub const Vigor = struct { stamina: f64, rest: ?f64 };
 pub const Body = struct {
     x: f64,
     y: f64,
@@ -133,10 +136,8 @@ pub const Body = struct {
     health: f64,
     hunger: f64,
     thirst: f64,
-    /// Null for livestock, eggs and a mission's animal, which never tire.
-    energy: ?f64 = null,
-    /// Tired enough to lie down and sleep.
-    sleepy: bool = false,
+    /// Null for livestock, eggs and a mission's flyer, which never tire.
+    vigor: ?Vigor = null,
     size: f64 = 1,
     speed: f64,
 };
@@ -155,9 +156,8 @@ pub fn bodyOf(s: *const Simulation, t: Target) ?Body {
             const plan = &s.population.?.herd.plans[h.index];
             const g = plan.growth;
             var out = rowBody(d, g.scale * g.build * (0.4 + 0.6 * d.growth));
-            if (!mission(s)) {
-                out.energy = tired.energy(plan);
-                out.sleepy = plan.fatigue >= control.nap_from;
+            if (!mission(s) or !flight.isFlyer(s, h)) {
+                out.vigor = .{ .stamina = tired.stamina(plan), .rest = if (mission(s)) null else 1 - plan.fatigue };
             }
             return out;
         },
@@ -205,7 +205,7 @@ pub fn steer(s: *Simulation, i: Input) !void {
         .stock => |n| try control.steerStock(s, n, x, z, i.running),
         // A flyer in the air, or taking off, steers as the helicopter
         // does on its next step (`played_flight.step`).
-        .dinosaur => |h| if (!flying(s) and !(i.lift > 0 and flight.canFly(s, h))) try control.steer(s, h, x, z, i.running),
+        .dinosaur => |h| if (!flying(s) and !(i.lift > 0 and flight.canFly(s, h))) try control.steer(s, h, x, z, i.running, i.sprint),
     }
     inputOf(s).* = i;
     if (t == .dinosaur) {
@@ -373,7 +373,7 @@ pub fn resting(s: *const Simulation) bool {
 /// Decays a held input the way a mission does, one fixed step at a time.
 pub fn hold(s: *Simulation) !void {
     if (mission(s)) if (target(s)) |t| if (t == .dinosaur) if (row(s, t.dinosaur)) |d|
-        tired.refresh(d, &s.population.?.herd.plans[t.dinosaur.index]);
+        tired.refresh(d, &s.population.?.herd.plans[t.dinosaur.index], flight.isFlyer(s, t.dinosaur));
     const i = inputOf(s);
     if (i.ticks == 0) return;
     i.ticks -= 1;

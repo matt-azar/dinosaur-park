@@ -15,6 +15,13 @@ fn checkTag(comptime T: type) void {
     if (!fitsTagByte(T)) @compileError("Controller tags must fit in one byte: " ++ @typeName(T));
 }
 
+/// A record may name fields in `unsaved`. They load with their defaults.
+fn skips(comptime T: type, comptime field: []const u8) bool {
+    if (!@hasDecl(T, "unsaved")) return false;
+    for (T.unsaved) |name| if (std.mem.eql(u8, name, field)) return true;
+    return false;
+}
+
 pub fn put(w: *std.Io.Writer, value: anytype) !void {
     const T = @TypeOf(value);
     switch (@typeInfo(T)) {
@@ -33,7 +40,7 @@ pub fn put(w: *std.Io.Writer, value: anytype) !void {
             if (value) |v| try put(w, v);
         },
         .array => for (value) |v| try put(w, v),
-        .@"struct" => |s| inline for (s.field_names) |field| try put(w, @field(value, field)),
+        .@"struct" => |s| inline for (s.field_names) |field| if (comptime !skips(T, field)) try put(w, @field(value, field)),
         else => @compileError("No binary controller schema for " ++ @typeName(T)),
     }
 }
@@ -63,7 +70,7 @@ pub fn take(comptime T: type, r: *std.Io.Reader) !T {
         },
         .@"struct" => |s| blk: {
             var result: T = undefined;
-            inline for (s.field_names) |field| @field(result, field) = try take(@TypeOf(@field(result, field)), r);
+            inline for (s.field_names) |field| @field(result, field) = if (comptime skips(T, field)) @field(T{}, field) else try take(@TypeOf(@field(result, field)), r);
             break :blk result;
         },
         else => @compileError("No binary controller schema for " ++ @typeName(T)),

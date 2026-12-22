@@ -45,12 +45,17 @@ fn row(s: *Simulation, h: Handle) *an.Dino {
 
 /// Whether the dinosaur's species flies, and it is grown enough and not
 /// too tired to take off.
+pub fn isFlyer(s: *const Simulation, h: Handle) bool {
+    const b = &(s.population orelse return false).herd;
+    const w = &b.plans[h.index].wild;
+    return w.species < b.ecology.species.len and b.ecology.species[w.species].flies;
+}
 pub fn canFly(s: *const Simulation, h: Handle) bool {
     const b = &(s.population orelse return false).herd;
     const defs = b.ecology.species;
     const w = &b.plans[h.index].wild;
     const d = b.kernel.dinoRow(h.index);
-    return defs.len != 0 and w.species < defs.len and defs[w.species].flies and d.growth >= grown and !tired.isWinded(d) and w.manual.action != .rest;
+    return defs.len != 0 and w.species < defs.len and defs[w.species].flies and d.growth >= grown and tired.canLaunch(d, &b.plans[h.index]) and w.manual.action != .rest;
 }
 pub fn flying(s: *const Simulation, h: Handle) bool {
     const w = &(s.population orelse return false).herd.plans[h.index].wild;

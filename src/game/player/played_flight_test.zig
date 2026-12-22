@@ -143,7 +143,7 @@ test "played flight: flapping tires it, a glide costs nothing and the ground res
     try fly(s, .{ .lift = 1, .side = 0.4 }, 6 * 15);
     try t.expect(plan.spent > 0.05 and plan.spent < 0.3);
     var seconds: usize = 6;
-    while (played.body(s).?.energy.? > 0.1 and seconds < 200) : (seconds += 1) try fly(s, .{ .lift = 1, .side = 0.4 }, 15);
+    while (played.body(s).?.vigor.?.stamina > 0.1 and seconds < 200) : (seconds += 1) try fly(s, .{ .lift = 1, .side = 0.4 }, 15);
     try t.expect(seconds > 60 and seconds < 120);
     const top = played.body(s).?.y;
     try fly(s, .{ .lift = 1, .side = 0.4 }, 40 * 15);

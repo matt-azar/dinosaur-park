@@ -183,10 +183,10 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
     try answers(c, s, d);
     const box = animalPlate(c, d);
     try field.plate(c, box.x, box.y, box.w, box.h);
-    // Only an animal that tires has the fourth meter, the owner's "Rest".
-    const needs: usize = if (d.energy == null) 3 else 4;
-    var rows: [5]Rect = undefined;
-    clay.column(box.inset(10, 8), 3, ([_]f32{ 20, 0, 0, 0, 0 })[0 .. needs + 1], rows[0 .. needs + 1]);
+    // Only an animal that tires has the last two. "Rest" is the owner's.
+    const needs: usize = 3 + tiring(d);
+    var rows: [6]Rect = undefined;
+    clay.column(box.inset(10, 8), 3, ([_]f32{ 20, 0, 0, 0, 0, 0 })[0 .. needs + 1], rows[0 .. needs + 1]);
     var header: [2]Rect = undefined;
     clay.row(rows[0], 4, &.{ 116, 0 }, &header);
     var name: [64]u8 = undefined;
@@ -196,9 +196,10 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
         if (status.len > 0) try c.centered(header[1].x, header[1].y + 3, header[1].w, status, 12, if (view.water) 0x8fd1ef else sage);
     }
     if (played.target(s)) |t| if (t == .egg) return egg(c, s, t.egg, rows[1..4]);
-    const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, d.energy orelse 0 };
-    const names = [_]Text{ "Health", "Food", "Water", "Rest" };
-    const colors = [_]u32{ 0xe45644, 0xf09e42, 0x53c7e8, 0xa885eb };
+    const left: played.Vigor = d.vigor orelse .{ .stamina = 0, .rest = null };
+    const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, left.stamina, left.rest orelse 0 };
+    const names = [_]Text{ "Health", "Food", "Water", "Stamina", "Rest" };
+    const colors = [_]u32{ 0xe45644, 0xf09e42, 0x53c7e8, 0xd9d45c, 0xa885eb };
     try field.meters(c, s, rows[1 .. needs + 1], names[0..needs], values[0..needs], colors[0..needs]);
     const interactive = @import("../../game/dinosaurs/animal_control.zig").canCatch(s);
     const point = clay.anchor(c.bounds(), 0, 0, .center, .center);
@@ -230,8 +231,12 @@ fn egg(c: Canvas, s: *const Simulation, nest: u32, rows: []const Rect) !void {
 
 const sense = @import("sense_card.zig").draw;
 
+/// How many of the stamina and rest meters it has.
+fn tiring(d: play.Body) usize {
+    return if (d.vigor) |v| (if (v.rest == null) 1 else 2) else 0;
+}
 fn animalPlate(c: Canvas, d: play.Body) Rect {
-    return clay.anchor(c.bounds().inset(12, 12), 240, if (d.energy == null) 109 else 132, .start, .end);
+    return clay.anchor(c.bounds().inset(12, 12), 240, ([_]f32{ 109, 132, 155 })[tiring(d)], .start, .end);
 }
 
 /// What the inspect key does, over the plate. Returns the room it took.
@@ -251,7 +256,7 @@ pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
     // card (Matt, 2026-12-21: no standing Tab line).
     var row: f32 = 18 + try inspectLine(c, s, box);
     // Shown only while it is weary, not as a standing line.
-    if (d.energy) |energy| if (d.sleepy and energy <= 0.25 and !played.resting(s) and !played.flying(s)) {
+    if (d.vigor) |v| if ((v.rest orelse 1) <= 0.25 and !played.resting(s) and !played.flying(s)) {
         var line: [48]u8 = undefined;
         try c.text(box.x + 2, box.y - row, print(&line, "{s}: sleep", .{c.ui.settings.label(.sleep)}) catch "B: sleep", 12, warm);
         row += 18;

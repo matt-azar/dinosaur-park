@@ -72,8 +72,9 @@ const stock_rows = [_]Row{
     one(.view, "Change view"),
     one(.walk_mode, "Return to overview"),
 };
-// Livestock does not tire, and a mission leaves no time to sleep.
-const dinosaur_rows = stock_rows[0..4].* ++ [_]Row{one(.sleep, "Sleep")} ++ stock_rows[4..].*;
+// Livestock does not tire or sprint, and a mission leaves no time to sleep.
+const mission_rows = stock_rows[0..6].* ++ [_]Row{one(.sprint, "Sprint (hold)")} ++ stock_rows[6 .. stock_rows.len - 1].*;
+const dinosaur_rows = stock_rows[0..4].* ++ [_]Row{one(.sleep, "Sleep")} ++ stock_rows[4..6].* ++ [_]Row{one(.sprint, "Sprint (hold)")} ++ stock_rows[6..].*;
 // One that hunts from the water (`wildlife/lurker.zig`).
 const lurker_rows = [_]Row{
     one(.sink, "Sink or rise"),
@@ -82,6 +83,7 @@ const lurker_rows = [_]Row{
     one(.use, "Call"),
     one(.inspect, "Inspect"),
     one(.run, "Swim fast or run"),
+    one(.sprint, "Sprint (hold)"),
     one(.sleep, "Sleep"),
     one(.view, "Change view"),
     one(.walk_mode, "Return to overview"),
@@ -130,7 +132,8 @@ const fly_rows = [_]Row{
 pub fn rows(r: Role, mission: bool) []const Row {
     return switch (r) {
         .none => &.{},
-        .animal, .livestock => if (mission) stock_rows[0 .. stock_rows.len - 1] else if (r == .animal) &dinosaur_rows else &stock_rows,
+        .animal => if (mission) &mission_rows else &dinosaur_rows,
+        .livestock => if (mission) stock_rows[0 .. stock_rows.len - 1] else &stock_rows,
         .lurker => if (mission) lurker_rows[0 .. lurker_rows.len - 1] else &lurker_rows,
         .egg => &egg_rows,
         .walk => &walk_rows,
@@ -265,7 +268,7 @@ test "the card slides in at the right edge and stays clear of the left plates" {
 
 test "key hints: every key on a played animal's card works while playing it" {
     const keys = bindings.Set{};
-    for ([_][]const Row{ &dinosaur_rows, &stock_rows }) |list| for (list) |row| for (row.keys) |id| {
+    for ([_][]const Row{ &dinosaur_rows, &mission_rows, &stock_rows, &lurker_rows }) |list| for (list) |row| for (row.keys) |id| {
         const code = keys.entries[@backingInt(id)][0];
         try std.testing.expectEqual(code, keys.codeFor(.animal, code, false));
     };

@@ -124,7 +124,7 @@ pub fn releaseControl(s: *Sim, h: Handle) void {
     p.wild.food_cell = -1;
     p.route.clear();
     p.think = 0;
-    d.dflags = @floatFromInt(bits(d) & ~@as(u32, controlled));
+    d.dflags = @floatFromInt(bits(d) & ~@as(u32, controlled | an.DF.DF_SPRINT));
     d.lease = 0;
     hunting.forget(d);
     if (!d.has(sp.DEAD) and d.state != DS.DS_SLEEP) d.state = DS.DS_IDLE;
@@ -200,14 +200,17 @@ fn aim(g: an.Ground, x: f64, z: f64, dx: f64, dz: f64) ?an.P2 {
     return null;
 }
 
-pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, run: bool) !void {
+pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, pace: bool, sprint: bool) !void {
     try check(dx, dz);
     const b = try take(s, h);
     const p = &b.plans[h.index];
     const a = &p.wild.manual;
+    const d = b.kernel.dinoRow(h.index);
+    const run = pace or sprint;
+    const rest_of = bits(d) & ~@as(u32, an.DF.DF_SPRINT);
+    d.dflags = @floatFromInt(if (sprint) rest_of | an.DF.DF_SPRINT else rest_of);
     // Moving wakes it, but not while it is too tired to get up.
     if (a.action == .rest) {
-        const d = b.kernel.dinoRow(h.index);
         if (dx == 0 and dz == 0 and d.state == DS.DS_DOZE or tired.dropped(d, p)) return;
         // Hold the heading until it is on its feet.
         var next: Manual = .{};
@@ -219,7 +222,7 @@ pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, run: bool) !void {
     }
     direction(a, dx, dz, run);
     if (a.action == .none) {
-        hunting.forget(b.kernel.dinoRow(h.index));
+        hunting.forget(d);
         p.wild.food = .none;
         p.wild.food_cell = -1;
     }
@@ -600,6 +603,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     // wound brings it down through the flight's own fall.
     if (p.wild.airborne) {
         d.lease = 0;
+        d.go = 0;
         return;
     }
     lurker.playedTick(b, i, dt);
@@ -670,9 +674,15 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     if (d.has(sp.DEAD)) return;
     if (near == .turning) {
         d.lease = 0;
+        d.go = 0;
         return;
     }
-    b.go(i, if (a.run) an.GO.GO_RUN else 0);
+    // Hauled out on land a Deinosuchus cannot sprint, and spent it can
+    // only walk (`lurker.playedTick`).
+    const hauled = lurker.ashore(b, i) < 1;
+    const sprint = bits(d) & an.DF.DF_SPRINT != 0 and !hauled;
+    const go: u32 = if (!a.run or (hauled and tired.isBlown(d))) 0 else if (sprint) an.GO.GO_RUN | an.GO.GO_SPRINT else an.GO.GO_RUN;
+    b.go(i, go);
 }
 
 fn smooth(from: f64, to: f64, value: f64) f64 {

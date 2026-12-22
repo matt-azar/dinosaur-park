@@ -10,9 +10,11 @@
 //!   eating, drinking, in the water or in the air.
 //! - Having dropped, it sleeps on until it is no longer winded.
 //!
-//! Hard effort also uses up breath, `Plan.spent` (0 fresh, 1 spent), which
-//! comes back in half a minute on the ground without sleep. Flapping wings
-//! spend it (Matt, 2026-12-21). An animal's energy is what both leave it.
+//! Stamina is a separate figure with its own meter (Matt, 2026-12-22).
+//! Sprinting and flapping use it up, `Plan.spent` (0 fresh, 1 spent), and
+//! half a minute on the ground brings it back without sleep. A run costs
+//! none. Neither figure changes the other. Out of stamina, an animal still
+//! runs, but it cannot sprint or take off until it has some back.
 const std = @import("std");
 const park = @import("park");
 const an = park.animals;
@@ -20,6 +22,7 @@ const sp = park.spatial;
 const ai = @import("behavior.zig");
 const dinos = @import("dinos.zig");
 const winded_bit = an.DF.DF_WINDED;
+const blown_bit = an.DF.DF_BLOWN;
 
 /// The owner cannot run below 15% energy either (`survival.canRun`).
 pub const winded = 0.85;
@@ -36,8 +39,12 @@ const played_share = 1.0 / 3.0;
 /// builds a little slower, so big grazers keep the hours they need to eat.
 const wild_share = 0.75;
 
+/// Game seconds of sprinting from fresh to spent, for every dinosaur.
+pub const sprint_s = 25.0;
+/// Out of stamina, it can sprint or take off again from here down.
+const recovered = 0.7;
 /// Game seconds standing still, or lying down, from spent to fresh.
-/// Walking takes twice as long. A run brings none back.
+/// Walking takes twice as long, a run four times.
 pub const breath_s = 30.0;
 /// The same for a flyer that glides. Soaring rests it, slowly.
 const soar_s = 240.0;
@@ -46,18 +53,18 @@ const soar_s = 240.0;
 /// are thought to have flapped in short anaerobic bursts of a minute or
 /// two and soared in between (Witton and Habib, 2010).
 const flap_j = 600e3;
-/// Its flapping fades over this last share of its energy.
+/// Its flapping fades over this last share of its stamina.
 const fade = 0.15;
 /// The AI's flyers follow set arcs, so they pay by the flight: the leap
 /// and climb, then so much a second for a flight that is mostly soaring.
 const leap = 0.15;
 const cruise = 1.0 / 240.0;
 
-/// What is left, 0 to 1, of both sleep and breath.
-pub fn energy(p: *const dinos.Plan) f64 {
-    return @max(0, 1 - p.fatigue - p.spent);
+/// What is left, 0 to 1.
+pub fn stamina(p: *const dinos.Plan) f64 {
+    return 1 - p.spent;
 }
-/// Hard effort beyond walking and running.
+/// Hard effort uses up stamina.
 pub fn exert(p: *dinos.Plan, amount: f64) void {
     p.spent = @min(1, p.spent + amount);
 }
@@ -67,7 +74,11 @@ pub fn flapped(p: *dinos.Plan, joules: f64) void {
 }
 /// How hard a flyer can still beat its wings, 0 to 1.
 pub fn wingPower(p: *const dinos.Plan) f64 {
-    return @min(1, energy(p) / fade);
+    return @min(1, stamina(p) / fade);
+}
+/// Whether a flyer has the strength to take off.
+pub fn canLaunch(d: *const an.Dino, p: *const dinos.Plan) bool {
+    return !isWinded(d) and !isBlown(d) and p.spent < winded;
 }
 /// An AI flyer's takeoff and a step of its flight.
 pub fn launch(p: *dinos.Plan) void {
@@ -80,16 +91,27 @@ fn breathe(d: *const an.Dino, p: *dinos.Plan, dt: f64) void {
         p.spent = @max(0, p.spent - dt / soar_s);
         return;
     }
-    const pace = if (d.lease > 0) d.speed / d.walk else 0;
-    const ease = if (pace > 1.05) 0 else 1 - 0.5 * @min(1, pace);
+    const pace = d.speed / d.walk;
+    if (sprinting(d)) return exert(p, dt / sprint_s);
+    const ease: f64 = if (pace > 1.05) 0.25 else 1 - 0.5 * @min(1, pace);
     p.spent = @max(0, p.spent - dt * ease / breath_s);
 }
 
 fn bits(d: *const an.Dino) u32 {
     return @intFromFloat(d.dflags);
 }
+/// Too sleepy to run.
 pub fn isWinded(d: *const an.Dino) bool {
     return bits(d) & winded_bit != 0;
+}
+/// Out of stamina, until enough of it is back.
+pub fn isBlown(d: *const an.Dino) bool {
+    return bits(d) & blown_bit != 0;
+}
+/// It is under way at a sprint, not just told to.
+pub fn sprinting(d: *const an.Dino) bool {
+    const go: u32 = @intFromFloat(d.go);
+    return go & an.GO.GO_SPRINT != 0 and d.speed > 1.05 * d.walk and bits(d) & (winded_bit | blown_bit) == 0;
 }
 /// Too tired to be woken by anything short of a wound.
 pub fn dropped(d: *const an.Dino, p: *const dinos.Plan) bool {
@@ -117,13 +139,16 @@ fn mark(d: *an.Dino, p: *const dinos.Plan) void {
         .flee, .fight, .defend => 1,
         else => winded,
     };
-    const others = bits(d) & ~@as(u32, winded_bit);
-    d.dflags = @floatFromInt(if (p.fatigue + p.spent >= limit) others | winded_bit else others);
+    var next = bits(d) & ~@as(u32, winded_bit | blown_bit);
+    if (p.fatigue >= limit) next |= winded_bit;
+    if (p.spent >= @as(f64, if (isBlown(d)) recovered else 1)) next |= blown_bit;
+    d.dflags = @floatFromInt(next);
 }
-/// A mission's animal does not tire. Missions leave no time to sleep.
-pub fn refresh(d: *an.Dino, p: *dinos.Plan) void {
+/// A mission's animal needs no sleep, for there is no time for it. A
+/// mission's flyer flaps for free, as Ridge Lift was tuned.
+pub fn refresh(d: *an.Dino, p: *dinos.Plan, flies: bool) void {
     p.fatigue = 0;
-    p.spent = 0;
+    if (flies) p.spent = 0;
     mark(d, p);
 }
 

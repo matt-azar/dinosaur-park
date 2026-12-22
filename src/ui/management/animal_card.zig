@@ -329,7 +329,7 @@ const Inspector = struct {
 
     fn meters(self: *Inspector, d: *const an.Dino, plan: *const Plan) !void {
         const names = [_]Text{ "Health", "Comfort", "Fed", "Watered", "Rested" };
-        const values = [_]f64{ d.health, plan.wild.comfort, 1 - d.hunger, 1 - d.thirst, @import("../../game/dinosaurs/rest.zig").energy(plan) };
+        const values = [_]f64{ d.health, plan.wild.comfort, 1 - d.hunger, 1 - d.thirst, 1 - plan.fatigue };
         // Two wide bars, then the three needs.
         for ([_]usize{ 0, 2 }, [_]usize{ 2, 3 }) |at, count| {
             const y = self.sheet.take(29) orelse continue;

@@ -353,15 +353,23 @@ pub const DF = struct {
     pub const DF_CONTROLLED = 2;
     /// Too tired to run (`game/dinosaurs/rest.zig`).
     pub const DF_WINDED = 4;
+    /// Out of stamina: it can run, but not sprint or take off.
+    pub const DF_BLOWN = 8;
+    /// The player asks it to sprint.
+    pub const DF_SPRINT = 16;
 };
 /// How it walks its way (`go`).
 /// How much faster a played dinosaur's run is than its own (Matt, 2026-12-20:
 /// "slightly faster").
 pub const PLAYED_RUN: f64 = 1.15;
+/// How much faster a sprint is than a run, for every dinosaur. It uses up
+/// stamina (Matt, 2026-12-22).
+pub const SPRINT: f64 = 1.4;
 
 pub const GO = struct {
     pub const GO_RUN = 1;
     pub const GO_STALK = 2; // at a stalk: slower
+    pub const GO_SPRINT = 4; // with GO_RUN: all out while its stamina lasts
 };
 /// `Dinosaur.State`, as far as the kernels tell them apart.
 pub const DS = struct {
@@ -2717,6 +2725,7 @@ pub const Animals = struct {
                 // A dinosaur the player runs is a little faster than its
                 // own top speed (Matt, 2026-12-20).
                 const top = (if (bits(d.dflags) & DF.DF_CONTROLLED != 0) d.run * PLAYED_RUN else d.run) *
+                    (if (go & GO.GO_SPRINT != 0 and bits(d.dflags) & DF.DF_BLOWN == 0) SPRINT else 1) *
                     (if (g.wet.ashore < 1 and !g.m.isWater(g.cellOf(d.x), g.cellOf(d.z))) g.wet.ashore else 1);
                 want = if (run and bits(d.dflags) & DF.DF_WINDED == 0) top else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
                 want *= lerp(0.6, 1.0, d.growth) * (if (bits(d.dflags) & DF.DF_SICK != 0) @as(f64, 0.6) else 1.0) * self.vigorOf(d);

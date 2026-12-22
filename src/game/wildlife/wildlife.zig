@@ -798,12 +798,12 @@ test "wildlife control walks a dinosaur and a pig through the ordinary kernel an
     try t.expect(try strike(&s, h, 0, 1));
     try t.expect(try strikeStock(&s, pig, 0, 1));
     for (0..2 * clock.HZ) |_| {
-        try steer(&s, h, 0, 1, false);
+        try steer(&s, h, 0, 1, false, false);
         try steerStock(&s, pig, 0, 1, true);
         try s.step();
     }
     try t.expect(d.z > z and a.z > pig_z);
-    try steer(&s, h, 0, 0, false);
+    try steer(&s, h, 0, 0, false, false);
     try steerStock(&s, pig, 0, 0, false);
     try t.expect(!try drink(&s, h) and !try drinkStock(&s, pig));
     try t.expect(try feed(&s, h));

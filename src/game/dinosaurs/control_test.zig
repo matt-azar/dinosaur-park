@@ -37,16 +37,16 @@ test "herd control: a moving animal cannot drink or feed, the other action inter
     d.hunger = 0.75;
     d.thirst = 0.6;
     d.heading = -std.math.pi / 2.0; // the water lies west, the carcass east
-    try control.steer(s, h, 0, 1, false);
+    try control.steer(s, h, 0, 1, false, false);
     try expect(!try control.drink(s, h) and !try control.feed(s, h));
-    try control.steer(s, h, 0, 0, false);
+    try control.steer(s, h, 0, 0, false, false);
     try expect(try control.drink(s, h));
     try control.dinoTick(b, h.index, control.drink_time - 0.05);
     try equal(0.6, d.thirst);
-    try control.steer(s, h, 0, 1, false);
+    try control.steer(s, h, 0, 1, false, false);
     try control.dinoTick(b, h.index, 0.1);
     try equal(0.6, d.thirst);
-    try control.steer(s, h, 0, 0, false);
+    try control.steer(s, h, 0, 0, false, false);
     try expect(try control.drink(s, h));
     try expect(try control.feed(s, h));
     try equal(.idle, ai.state(d));
@@ -57,8 +57,8 @@ test "herd control: a moving animal cannot drink or feed, the other action inter
     }
     try control.dinoTick(b, h.index, 0.2);
     try expect(d.hunger < 0.75 and b.stock.extra[0].meat_kg < 40);
-    try control.steer(s, h, 0, 1, false);
-    try control.steer(s, h, 0, 0, false);
+    try control.steer(s, h, 0, 1, false, false);
+    try control.steer(s, h, 0, 0, false, false);
     d.heading = -std.math.pi / 2.0;
     try expect(try control.drink(s, h));
     try equal(-1, d.target);
@@ -240,7 +240,7 @@ test "herd control: hold a long body along a pond, turn at each fence corner and
         for (0..675) |tick| {
             if (!round and (d.x - start) * sign > 31) round = true;
             const halted = tick >= 555;
-            try control.steer(&p.s, h, if (round or halted) 0 else sign, if (round and !halted) 1 else 0, !halted);
+            try control.steer(&p.s, h, if (round or halted) 0 else sign, if (round and !halted) 1 else 0, !halted, false);
             const x = d.x;
             const z = d.z;
             const heading = d.heading;
