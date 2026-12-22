@@ -52,7 +52,7 @@ Godot 4.7's Compatibility renderer keeps its own shader cache
 (`user://shader_cache`). Measured by the thread "Fix low frame rate after
 loading a park" in the cloud (llvmpipe, Medium): a cold first launch compiled
 about 85 s of shaders under the loading screen, a second launch none. Its
-title-screen warm-up (`docs/handoffs/title-shader-warm.md`) takes 145-159 s from
+title-screen warm-up (`docs/godot.md`) takes 145-159 s from
 empty caches and 26 s with full ones, only while the title is up, and stops when
 a park starts loading. So only a pull that changes shaders pays the compile, and
 a shaders-hash key is not needed unless the 26 s matters on a real GPU.

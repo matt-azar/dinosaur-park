@@ -82,7 +82,7 @@ the stack (not changed here: `src/godot.zig` is not in this item).
    layer, where F, G and J switch windows. Fix: let windows and the editor
    coexist, route tool keys, Tab, F1 and N past those windows.
 2. Quick save behind the Esc menu: fixed 2026-12-21 (below).
-3. Reserve, camp and missions. On 2026-12-21 ([backlog triage](backlog-triage.md))
+3. Reserve, camp and missions. On 2026-12-21 ([backlog triage](assignments.md#backlog))
    the pack, survival-key, camp-fire and mission Tab/B lines were fixed. Later
    the same day ("Fix the remaining key differences") the rest went too:
    - Sleep: B lies down to the rest view at 4x with 0.3.1's lines ("You sleep

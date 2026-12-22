@@ -3,7 +3,7 @@
 
 Drops FIXED and STALE rows and adds new DIFF rows from
 .zig-cache/uidiff/report.jsonl, then prints how each field's count moved.
-Use it while bringing the interface to 0.3.1 (docs/handoffs/ui-fixes.md),
+Use it while bringing the interface to 0.3.1 (docs/godot.md),
 after reviewing the new DIFF rows: a new row is a regression unless it is
 an element that moved but still differs.
 """

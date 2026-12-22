@@ -45,4 +45,4 @@ Not measured on `mjapc` or `dellpc`.
 
 - The rest of a stamp is still whole-map: the meadow cover (9-10 ms, `src/presentation/meadow.zig`, under item-142's claim; could cache 8 x 8 patches keyed by their cells as the terrain tiles are), the chunk compare (11-13 ms), `uploadMap` (minimap and shore, 3.5 ms) and in the sim the quote plus the edit (`Draft.init`, two `Grid.restore`, `bake`, `decor.rebuild`, routes) at 5-8 ms each. A dirty rectangle from `Draft.install` through `Scene.load` would make all of these local.
 - `ReleaseSafe` `models.rebuild` cost.
-- December 20: [hitches.md](hitches.md) (item-175) made the meadow a per-patch cache, skips tiles, patches and Godot chunks away from the changed cells, and keeps the static buffers between rebuilds. What still costs a full pass is listed there.
+- December 20: [hitches.md](../perf/godot.md#hitches) (item-175) made the meadow a per-patch cache, skips tiles, patches and Godot chunks away from the changed cells, and keeps the static buffers between rebuilds. What still costs a full pass is listed there.

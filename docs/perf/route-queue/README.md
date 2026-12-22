@@ -1,6 +1,6 @@
 # The route search's open queue
 
-Dinosaur Park 0.5.0-dev at `12a43ad`, Zig 0.17.1, December 20, 2026. Work record: [optimization sweep](../../handoffs/optimization-sweep.md). Earlier route work: [integer keys](../route-keys/README.md) and the [A\* lab](../route-keys/pell-lab/README.md).
+Dinosaur Park 0.5.0-dev at `12a43ad`, Zig 0.17.1, December 20, 2026. Work record: [optimization sweep](../godot.md#sending-only-what-changed). Earlier route work: [integer keys](../route-keys/README.md) and the [A\* lab](../route-keys/pell-lab/README.md).
 
 ## What was slow
 
@@ -44,7 +44,7 @@ docs/perf/route-queue/run.sh                 # this checkout
 docs/perf/route-queue/run.sh /path/to/src    # another tree, for example `git archive <rev> src`
 ```
 
-It builds `routes.zig` (and `checkpoint.zig`, see the [sweep handoff](../../handoffs/optimization-sweep.md)) against the tree, generates the three parks (`park new 7 768`, `park new 7 768 --mode reserve`, `park showcase`) and prints one `ROUTES` line a case. `CPU=native`, `PAIRS=2000` and `PARK=/path/to/park` (skip building the CLI) change the run. `routes FILE PAIRS WEIGHT` times another save or weight, and `routes FILE PAIRS WEIGHT REACH` routes of at most REACH cells.
+It builds `routes.zig` (and `checkpoint.zig`, see [what the sweep changed](../godot.md#sending-only-what-changed)) against the tree, generates the three parks (`park new 7 768`, `park new 7 768 --mode reserve`, `park showcase`) and prints one `ROUTES` line a case. `CPU=native`, `PAIRS=2000` and `PARK=/path/to/park` (skip building the CLI) change the run. `routes FILE PAIRS WEIGHT` times another save or weight, and `routes FILE PAIRS WEIGHT REACH` routes of at most REACH cells.
 
 ## Tried and dropped
 

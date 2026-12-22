@@ -93,4 +93,4 @@ Sun shadows past their reach (G8) do not apply on Medium: at the overview camera
 
 ## Left
 
-Items 1 and 2 are done in [hitches.md](hitches.md) (item-175), item 3 in [speech-decode.md](speech-decode.md) (item-177). Items 4 to 6 above, and the real-GPU check.
+Items 1 and 2 are done in [hitches.md](../perf/godot.md#hitches) (item-175), item 3 in [speech-decode.md](../godot.md#voices) (item-177). Items 4 to 6 above, and the real-GPU check.

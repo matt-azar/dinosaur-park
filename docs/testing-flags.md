@@ -18,6 +18,10 @@ tools/standalone.sh version
 | --- | --- |
 | Core | `zig build test-core` |
 | Simulation, save formats, kernels or shared viewer logic | `zig build test` or `tools/run.sh test` for ReleaseSafe |
+| Godot frontend: input, saves, title, lights, rooms | `tests/godot_host.sh` |
+| Godot shaders, fog, light or shadow settings | `tests/godot_shader_warm.sh` |
+| Godot desktop packages | `tests/godot_platforms.sh` |
+| Interface and keys against 0.3.1 | `zig build test-uidiff` and `zig build test-inputdiff` |
 | Catalog | `python3 -B data/export.py --check` |
 | Embedded models | `python3 -B data/models.py rebuild --check` |
 | Main model pack | `tools/models.sh --check` |

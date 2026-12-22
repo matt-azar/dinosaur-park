@@ -1,6 +1,6 @@
 # Livestock Feeder as a lift cage
 
-Status: done
+Status: open (built, waiting on Matt's look in the game and a graphics review, item-189)
 
 Matt, 2026-12-20: "regenerate the livestock feeder to make it a cage that rises out of the ground like an elevator, then releases the animal, and then retracts back into the ground." On a card he chose a new fal model for the building (a lift pump house).
 

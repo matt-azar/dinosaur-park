@@ -2,7 +2,7 @@
 
 [Tracy](https://github.com/wolfpld/tracy) shows every frame of the Godot 0.5.0 frontend as a timeline: which part of the Zig game, Godot's script or Godot's drawing took the time, on which thread, frame by frame. Use it to find what causes a hitch or a slow frame. It complements the console's `[frames]`, `[cost]` and `[hitch]` lines (`godot/scripts/diagnostics.gd`), which give averages and the slowest parts every 10 s.
 
-Matt approved it on 2026-12-20 (item 2 of the open-source engine review). It is desktop only and off by default. The ordinary build contains no Tracy code, and every zone compiles to nothing. The browser build never has it.
+Matt approved it on 2026-12-20 (item-181). It is desktop only and off by default. The ordinary build contains no Tracy code, and every zone compiles to nothing. The browser build never has it.
 
 ## Running it on a laptop
 
@@ -66,6 +66,7 @@ From the Godot scripts: `host.trace_begin("name".to_utf8_buffer())` and `host.tr
 
 - `src/kernels/trace.zig` declares the few Tracy C functions it uses. It is enabled only when the build's root declares `trace_enabled = true`.
 - `zig build godot -Dtracy=true` builds the host from `src/godot_traced.zig` (which sets that flag and repeats `src/godot.zig`'s root declarations) and compiles the client through `src/trace/client.cpp` with `TRACY_ON_DEMAND`, `TRACY_MANUAL_LIFETIME`, `TRACY_DELAYED_INIT`, `TRACY_ONLY_LOCALHOST`, `TRACY_NO_BROADCAST` (the profiler can read any file the game can, so it must not be reachable from the network) and `TRACY_NO_CRASH_HANDLER` (Godot keeps its crash backtraces). The client starts in `boot` and stops in `shutdownHost`. A Tracy function that `trace.zig` declares but the client lacks fails the link.
+- `src/trace/client.cpp` includes `platform.hpp` directly. Named through `-DTRACY_PLATFORM_HEADER`, Zig's cache does not notice when it changes and links a stale object.
 - `src/trace/platform.hpp` gives Tracy the C allocator (64-byte aligned) instead of its own. Tracy's allocator keeps an initial-exec thread-local, which made Godot refuse the library ("cannot allocate memory in static TLS block"). `godot/bin/libdinopark_host...so` must not carry the `STATIC_TLS` flag (`readelf -d`).
 - `src/trace/tracy/` is the vendored client (see its [README](../src/trace/README.md) for the version and how to update it).
 - Tracing never reads or writes simulation state, so seeded runs and checkpoints are identical with or without it.
@@ -118,3 +119,15 @@ Both commits must have the fixed benchmark (dev `item-213`, December 21, 2026, o
 It loads each park and writes it again after zero ticks (`park run FILE 0 --save NEW`, which writes the same bytes when nothing changed), checks that tick, guests, dinosaurs, staff, vehicles and livestock still match `parks.tsv`, and replaces the `.save.gz`. The park itself does not change, only how it is written. `tests/engine.sh` (part of `tests/run_all.sh`) runs `convert.sh --check`, which fails as soon as a frozen park no longer loads or reads differently.
 
 The benchmark flags work on their own too, after `--` of `tools/godot.sh`: `--bench_fixed` (with `tools/godot.sh --fixed-fps 60`), `--bench_route FILE`, `--bench_shot S`, `--bench_warm S` and `--bench_out DIR` (writes `report.txt`, `report.csv` and the `route.json` it used). For a Tracy view of the same frames, `tools/tracy/capture.sh` takes the same arguments.
+
+To see what each part of the picture costs the GPU, or what one map edit or autosave costs, use `--gpucost`, `--edit_bench` and `--autosave_bench`. The [Godot frame rate guide](perf/godot.md) has the commands and the current figures.
+
+What to expect from the noise: in the cloud (software rendering, Low, 640 x 360) two runs of one build differed by 0.7 to 4.9%, and both builds drew the same frames and ended in the same state. The spread on `dellpc` has not been measured.
+
+## Left to do
+
+- Open a traced game in the Tracy window on `mjapc` and `omarchy`. The install steps above come from the package data and Tracy's own build notes and have not been run there (item-181).
+- Check the `Job chunks` and `Job worker` rows on a laptop. No job was split across threads in the cloud capture (item-181).
+- Add zones inside `Scene.load`, the wildlife and guest kernels and the mesh uploads in `host.gd` when a hitch points there (item-181).
+- Run `tools/bench/compare.sh` on `dellpc` with the same commit on both sides, on High and then Ultra, to learn the spread there (item-213).
+- `tools/tracy/capture.sh` and the traced build are Linux only (item-181).

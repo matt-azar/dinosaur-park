@@ -51,7 +51,33 @@ and the [biped comparison](https://github.com/matt-azar/dinosaur-park/blob/93ae7
 uv run --with numpy --with scipy --with pillow python tools/rigging/mouth.py assets/models [names...]
 ```
 
+A bite's gape counts from the closed mouth. `bill` in the profile is the front of the mouth from the hinge and places fish and drinking splashes. An `ajar` model must not gore: the angle comes off before `strikePose`.
+
 To change a lip line or the lining's colors, first restore the uncut GLB and maps from Git. A mesh sculpted with its mouth open sets `ajar` in its `dino_rig.zig` profile, the angle that closes it at rest. Rebuild the pack, `data/models.py rebuild`, `data/export.py` and the detail levels afterward.
+
+## Adding or replacing a generated model
+
+Item-218. The steps that gave the Allosaurus and Deinonychus on the first try, for about $0.46 each on fal:
+
+1. Add the name to `DINOS`, to `BIPEDS` for two legs and to `GAPING` in `tools/environment/generate.py`, with a description in `prompts.json`. An open mouth gives a real inside, which beats cutting closed lips. Ask for the head pointing straight forward and name the tooth rows, tongue and mouth color. Check the reference picture for a straight neck before paying for the mesh.
+2. Add a `SPECS` row in `fit.py` with the length in meters. Keep the old length so the simulation body still fits.
+3. Measure new `SPINES` and `FEET` in `rig.py`. Old landmarks never fit a new mesh.
+4. Add a `MOUTHS` row in `mouth.py`. `hinge` is the back corner of the mouth and `line` follows the gap between the jaws. Set `closed` only for closed lips. `throat` fades the pull on the neck. Raise its second number if the throat bulges.
+5. Set `ajar`, `bill` and the gape in `dino_rig.zig`.
+6. Rebuild with `python3 -B data/models.py rebuild`, `python3 -B data/export.py` and `scenery_lods.py`. Update the menu picture and the credits. Write only the model's own cells of `src/viewer/atlas.rgba`, since a full `hud.py` run in the cloud changes unrelated pixels.
+
+`RETIRED` in `data/models.py` keeps the roof heights of removed buildings. Without them saves that hold one do not load.
+
+As a model loads, `Rig.fitSkin` gives the back and rump skin back from the thighs (item-215). Without it a crouch pinches the tail root, the sail and the plates. The GLB files do not contain this step.
+
+## The Quetzalcoatlus
+
+Item-176. One model walks and flies (Matt, 2026-12-20). The source mesh has its wings spread. [`wings.py`](../tools/rigging/wings.py) binds it to the dinosaur bones plus `wing1` and `wing2` on each side, folds it into the four-legged rest pose and adds a `fly` clip with a half spread and a full spread key. Span is 10 m.
+
+- `rig.py` refuses `--rerig` for it. Bind again from the spread source in the project files, `art-sources/quetzalcoatlus-one/`.
+- `Rig.fly` in `dino_rig.zig` opens the arms first and the fingers after, through the half key, so the tips never sweep the ground.
+- It turns about a point 2.8 m ahead of the hips in flight (`flightWorld`).
+- [`wild_wings.zig`](../src/presentation/wild_wings.zig) keeps bill, feet and wing tips off the ground on takeoff, landing and banks. Its tests use the real model. Run them after any change to the mesh or clip.
 
 ## Reviewing the rest binding
 
@@ -132,7 +158,7 @@ The intermediate target is 8,000 triangles. Distant targets range from 3,600 to 
 
 In the SDL viewer and the browser build, [projected diameter](../src/presentation/rendering/bounds.zig) selects intermediate detail below 18% of screen height (16% on Ultra), with 8% relative hysteresis on approach. The existing distant threshold still follows quality and herd size. A close animal keeps the original surface. Each shadow uses the same level as its color pass. Keep the distant skin on the normal material pipeline even on Low.
 
-Two distance levels follow (item-160, Claude, 2026-12-19): `far2/` at a third and `far3/` at an eighth of the distant target (1,200 to 2,166 and 450 to 812 triangles). Their targets bind before the 5% budget, so each records twice the error the simplifier reached, the same margin the near and far budgets keep. Only the Godot host loads and picks them: `policy.levelByError` takes the coarsest level whose projected error stays under the preset's `lod_pixels`, as 0.3.1's imported mesh levels did. The SDL viewer and the browser keep three levels. Measurements in [distance meshes](handoffs/distance-meshes.md).
+Two distance levels follow (item-160, Claude, 2026-12-19): `far2/` at a third and `far3/` at an eighth of the distant target (1,200 to 2,166 and 450 to 812 triangles). Their targets bind before the 5% budget, so each records twice the error the simplifier reached, the same margin the near and far budgets keep. Only the Godot host loads and picks them: `policy.levelByError` takes the coarsest level whose projected error stays under the preset's `lod_pixels`, as 0.3.1's imported mesh levels did. The SDL viewer and the browser keep three levels. Measurements are in [Godot performance](perf/godot.md).
 
 **Measured (item-145, December 18, 2026).** Over the 12 rigs at eight stride phases plus eating, drinking, sleeping and death, from six directions (864 outline comparisons against full geometry), the mean outline error fell from 1.830% with the old runtime coarse list to 1.261% for the distant level and 0.628% for the intermediate one. Distant p95 fell from 2.865% to 1.775%. The pterosaur, ceratopsian, raptor and stegosaur keep extra triangles after those checks. In a headless camera replay of the 150 m overview, mean dinosaur triangles fell from 1,049,606 to 270,552 on the park at High and from 5,175,250 to 2,263,308 on the reserve at High (Ultra: 1,651,108 → 339,718 and 6,179,220 → 2,693,489). The SDL viewer on software Vulkan drew 5,678,289 → 2,798,544 model triangles in the reserve overview on High with the same 2,262 visible instances and two more draws. The pack grew from 929,395 to 1,534,123 bytes. Hardware frame rates were not measured.
 
@@ -141,3 +167,16 @@ Check all forms in motion, especially thin wings, plates, legs, ground contact a
 ## Adult sizes
 
 An adult's size is the installed GLB's bounds in meters times the species `scale` in `data/source.json` times its own `build` (0.92 to 1.08, `hatch.zig`). A hatchling is 40% of that and grows to it. On 2026-12-20 Matt had every species set to the top of its published weight range, never smaller than before. The figures and the outliers left out are in [engine changes](engine-changes.md) under `dinosaur-sizes`. Change a size through `scale`, not the GLB, and keep `mass` in step with it.
+
+## Waiting on Matt
+
+- How wide each carnivore opens its mouth, the mouth colors, and that only the Deinosuchus got added teeth (item-218).
+- The Quetzalcoatlus's 10 m wingspan and how quickly it opens and folds its wings (item-176).
+
+## Left to do
+
+- See the jaws, the lying poses and the flying Quetzalcoatlus on a real GPU (items 176, 215, 218).
+- The Deinonychus body still allows for its old sideways neck: `head_half`, the fifth `body` number, is 3.85 where about 0.3 m would fit. Change it through `former` so older saves follow (item-218).
+- Big animals' heads stop above the water when they drink (item-218). Check it on the newer models first.
+- `tools/environment/model.py`, `generate.py` and `prompts.json` still name the retired `quetzalcoatlus_flight` mesh (item-176).
+- Buildings, vehicles and people still use the simplifier that may merge texture seams. No tearing was seen on them (item-218).

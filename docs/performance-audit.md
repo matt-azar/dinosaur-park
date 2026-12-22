@@ -4,6 +4,8 @@ Claude@cloud-gv19x5, December 19, 2026. Dinosaur Park 0.5.0-dev at `f166781`, Zi
 
 This audit covers the simulation, the shared presentation code, the Godot 0.5.0 frontend and the standalone SDL3 viewer. It answers two questions: where time goes, and why frame rate falls steeply from Low to Medium and only gently from Medium to High and Ultra.
 
+**Current guide:** [frame rate of the Godot 0.5.0 game](perf/godot.md). This page is the audit as it stood on December 19, 2026. [Since the audit](#since-the-audit) lists which findings have been dealt with. File lines and preset values below are from that day.
+
 **Read this first.** The audit ran in a cloud container with no GPU. Simulation times are real. Draw, primitive and upload counts are real. Renderer times come from software rasterizers (llvmpipe and Lavapipe) and only show relative cost. Every frame rate claim needs a run on `mjapc` or `dellpc` before it is accepted. Findings marked *read* come from reading code and were not measured.
 
 ## Summary
@@ -182,6 +184,25 @@ Godot host, commit `Godot host: one clock write a frame and no upload for unchan
 - **G2.** Models read the simulation clock from the `model_seconds` global uniform.
 
 All 12 shots (Low, Medium and High at four cameras) are byte-identical to the baseline. The effect on frame time needs `dellpc`. It should show most at High and Ultra, where the frontend is more CPU-bound.
+
+## Since the audit
+
+Checked against the code on December 22, 2026.
+
+| Finding | State |
+| --- | --- |
+| G5, G10 | Done. Zig decides the model slots (item-212), and the ground shader settings are written on change (item-214) |
+| G6 | Tried and dropped for the interface: its vertices differ every frame (item-214) |
+| G8 | Does not apply on Medium. The bottom of the overview is inside the 110 m shadow reach |
+| P2 | Mostly done. Ground, meadow, chunks and the Huge minimap follow what changed (item-175, item-179). Scenery rows are still all placed again |
+| P4 | Partly done. Flying animals, livestock and the owner load with the park. A vulture that first appears in play still loads in that frame |
+| P6 | Done another way. Rows are tested eight at a time (item-194) |
+| S1 | Mostly done. An edit patches the map (item-186). A fence change still floods the regions |
+| S2 | Done. A worker hashes and writes the autosave (item-175, item-194) |
+| V1 for Godot | Little to gain. Godot 4.7's Compatibility renderer already runs a depth prepass |
+| G3, G4, G7, G9, P1, P3, P5 | Open |
+
+The other viewer (V) and simulation (S) rows have not been checked again. What is left for the Godot game is in [its guide](perf/godot.md#left-to-do).
 
 ## Choices for Matt
 

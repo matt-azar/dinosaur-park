@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate tools/uidiff and src/integration/uidiff/match.zig against past UI fixes.
 
-Checks out each commit^ and commit from docs/handoffs/ui-diff-past-fixes.md in a
+Checks out each commit^ and commit of the cases below in a
 temporary detached worktree (/tmp/uidiff-past-fixes), applies the minimal recorder
 hooks plus the current matcher/test (with empty known/accepted/unstable lists), runs
 `zig build test-uidiff`, and reports whether each fix's specific discrepancy appears

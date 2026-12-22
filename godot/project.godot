@@ -1,4 +1,4 @@
-; Godot draws the Zig game (0.5.0 trial). See docs/handoffs/godot-trial.md.
+; Godot draws the Zig game (0.5.0 trial). See docs/godot.md.
 config_version=5
 
 [application]

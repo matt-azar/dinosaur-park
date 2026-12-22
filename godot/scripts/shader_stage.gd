@@ -7,7 +7,7 @@ extends RefCounted
 ## the driver in its own cache, so later launches only reload them.
 ##
 ## Godot 4.7's Compatibility renderer compiles a variant the first time it
-## draws a material with a new set of switches (docs/handoffs/title-shader-warm.md):
+## draws a material with a new set of switches (docs/godot.md):
 ## whether fog is on, whether a sun is drawn and with which shadow map
 ## (orthogonal in walk mode, 2 or 4 splits in orbit view, none on Low), whether
 ## the fog has sun scatter (day) or not (night), whether point or spot lights

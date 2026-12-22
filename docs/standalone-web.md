@@ -1,8 +1,8 @@
 # Dinosaur Park in the browser
 
-Use a keyboard and mouse in a WebGL 2 browser. Click in the game to start sound. The title, park controls, first-person play and pause menu are shared with the desktop game. The browser build is the Zig WebGL 2 host and stays until desktop 0.5.0 ships (Matt, 2026-12-18). It is not a Godot export. In flight use **C** to descend. The browser can close a tab on Ctrl+W. Hold Alt to use the pointer while walking or flying. With the rifle or darts selected in a mission, hold the right mouse button to aim, hold Ctrl to steady the view and click left to fire. Use Caps Lock to toggle running without a browser shortcut. Change keys independently under **Settings → Controls**.
+Use a keyboard and mouse in a WebGL 2 browser. Click in the game to start sound. The title, park controls, first-person play and pause menu are shared with the desktop game. This page covers the older Zig WebGL 2 build. The browser version of 0.5.0 is a [Godot web export](handoffs/godot-web.md). In flight use **C** to descend. The browser can close a tab on Ctrl+W. Hold Alt to use the pointer while walking or flying. With the rifle or darts selected in a mission, hold the right mouse button to aim, hold Ctrl to steady the view and click left to fire. Use Caps Lock to toggle running without a browser shortcut. Change keys independently under **Settings → Controls**.
 
-Small (128 cells) and Medium (192) islands are available. Large and Huge islands are marked **Desktop version only**. All five missions are available. The web edition includes music and effects and shows conversations as text. Recorded voices are in the desktop edition. These choices follow 0.3.1's web edition.
+Tiny (128 cells) and Small (192) islands are available. Larger islands are marked **Desktop version only**. All five missions are available. The web edition includes music and effects and shows conversations as text. Recorded voices are in the desktop edition. These choices follow 0.3.1's web edition.
 
 ## Browser requirements
 

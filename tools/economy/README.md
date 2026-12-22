@@ -1,6 +1,6 @@
 # Economy strategy runs
 
-Headless checks for park balance (item-211, `docs/handoffs/economy-tuning.md`). They drive `tools/run.sh` and print profit per day for several strategies, so a price or upkeep change can be judged across the early, middle and late game. Scratch files go to `$ECON_WORK` (default `/tmp/economy`).
+Headless checks for park balance (item-211, `docs/concepts/park.md`). They drive `tools/run.sh` and print profit per day for several strategies, so a price or upkeep change can be judged across the early, middle and late game. Scratch files go to `$ECON_WORK` (default `/tmp/economy`).
 
 ```sh
 w=${ECON_WORK:-/tmp/economy}; mkdir -p "$w"

@@ -1,4 +1,4 @@
-; The Zig game, built by `zig build godot` or `tools/godot-native.sh` (docs/handoffs/godot-platforms.md).
+; The Zig game, built by `zig build godot` or `tools/godot-native.sh` (docs/godot.md).
 [configuration]
 entry_symbol = "dinopark_host_init"
 compatibility_minimum = "4.7"

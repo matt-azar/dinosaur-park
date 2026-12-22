@@ -1,6 +1,6 @@
 # Dinosaur Park 0.5.0: Godot draws, Zig runs the game
 
-Status: open (M0 complete on `dev`, folded into [standalone-roadmap.md](../standalone-roadmap.md); M1 continues on `dev`, see [godot-trial.md](godot-trial.md))
+Status: open (M0 complete on `dev`, folded into [standalone-roadmap.md](../standalone-roadmap.md); M1 continues on `dev`, see [godot-trial.md](../godot.md#host-contract))
 
 Plan only. No game code has changed. Written by Claude@cloud-bybfyz on December 18, 2026, from a read-only review of Godot 0.3.1 (`shipping/godot`, 0ac406c5) and Dinosaur Park 0.4.0-beta.1 (dev), with the [render comparison](godot-render-comparison.md) folded in.
 
@@ -73,7 +73,7 @@ Costs are rough agent-days. Each milestone ends at a gate. Gates marked Matt nee
 | M3 | 0.3.1's look on everything | Split by material family across 2 or 3 agents: ground, water and sky; rigid scenery, buildings, fences, roads and bridges; foliage; skinned creatures and people; effects, rain, litter and lamps; interiors and the office. Drawing policy to 0.3.1's. Ground choice by side-by-side pictures | **G3 (Matt)**: the 7 views in `tests/fixtures/parity.json`, plus morning, evening, a reserve, an interior and night, approved by him. The count by kind shows no kind missing. Triangles per matched view at most 10% above 0.3.1's | 10 to 15 |
 | M4 | Presets and speed | Presets mapped to 0.3.1's values (shadow distance, splits and atlas, render distance, level-of-detail pixels, clutter, detail, render scale), far zoom with fixed ranges, shader warm-up under the loading screen | **G4 (Matt, mjapc needs his go)**: 0.3.1's benchmark route on mjapc Low averages at least 30 fps with a 1% low of at least 25. dellpc High gives at least 60 fps in first person. No stall over 100 ms entering walk mode | 3 to 5 |
 | M5 | Platforms | Linux, Windows (cross-built, Wine plus a real machine if Matt has one), macOS (built, tested only on a Mac), the browser per Matt's choice. Retire the SDL viewer and its GLSL once Linux and Windows pass | **G5**: install, launch, play, save, load and quit on each platform. Saves move between platforms | 5 to 7 |
-| M6 | Simulation parity (in parallel from M0) | The 647 comparison cases, the reserve ecology, the year's books. Item-142 was [abandoned](comparison-pass.md) on December 22 | None. Matt (2026-12-20): there is no release bar. He never set one. The comparisons report gaps against 0.3.1 for Matt to judge | 5 to 10 |
+| M6 | Simulation parity (in parallel from M0) | The 647 comparison cases, the reserve ecology, the year's books. Item-142 was [abandoned](../godot.md#left-to-do) on December 22 | None. Matt (2026-12-20): there is no release bar. He never set one. The comparisons report gaps against 0.3.1 for Matt to judge | 5 to 10 |
 | MU | Interface in 0.3.1's look (in parallel, can start now) | Build the [interface comparison](#interface-comparison), then fix what it finds, window by window | **GU (Matt)**: no unexplained difference in any recorded view, and he approves the contact sheets of the main windows | 6.5 to 8 for the tool, then about 1 to 2 weeks of fixes (counted after the first run) |
 | M7 | Release 0.5.0 | Every suite, Matt's playtest on both laptops, packages, a devlog entry | **G7 (Matt)**: his approval. Uploads only at his word | 3 to 5 |
 
@@ -301,7 +301,7 @@ Ranked ports into the Godot game. S is under about 2 hours, M half a day to a da
 
 ## Tests
 
-Nothing ran. This is a plan. Facts were checked with `git log`, `git diff` and reading code in both checkouts. The figures come from the render comparison, `docs/perf/mjapc-*.md` and `docs/handoffs/comparison-pass.md`. To check the base facts again:
+Nothing ran. This is a plan. Facts were checked with `git log`, `git diff` and reading code in both checkouts. The figures come from the render comparison, `docs/perf/mjapc-*.md` and `docs/godot.md`. To check the base facts again:
 
 ```sh
 git log --oneline 0ac406c5..origin/dev -- scripts scenes shaders native assets project.godot  # only af78a923, which deletes the Godot game
@@ -312,6 +312,6 @@ sed -n 1,30p src/web/gpu.zig                                                    
 ## Left
 
 1. M0 is complete on `dev` and folded into [standalone-roadmap.md](../standalone-roadmap.md) (tags pushed, `godot-showcase-trial` merged, version set to `0.5.0-dev`, items `77, 84, 97, 100, 119, 148, 149` paused, docs updated).
-2. Finish M1 on `dev` (see [godot-trial.md](godot-trial.md)) and report screenshots and laptop timings to Matt.
+2. Finish M1 on `dev` (see [godot-trial.md](../godot.md#host-contract)) and report screenshots and laptop timings to Matt.
 3. Build the [interface comparison](#interface-comparison) (MU, in its own thread), then fix what it finds.
 4. Proceed through M2–M7 (no simulation release bar, Matt 2026-12-20), and delete this handoff when 0.5.0 ships.

@@ -3,7 +3,7 @@ Status: done
 
 ## Done
 
-Compared three ReleaseFast builds of Dinosaur Park 0.4.0-beta.1 on the GTX 1660 Ti for the [paired comparison](../comparison-pass.md) and [item 147](https://github.com/matt-azar/dinosaur-park/blob/f1667818/docs/handoffs/item-147.md). These measurements cover the specific builds below. The separate item-148 record can refer to these results.
+Compared three ReleaseFast builds of Dinosaur Park 0.4.0-beta.1 on the GTX 1660 Ti for the [paired comparison](../../godot.md#left-to-do) and [item 147](https://github.com/matt-azar/dinosaur-park/blob/f1667818/docs/handoffs/item-147.md). These measurements cover the specific builds below. The separate item-148 record can refer to these results.
 
 ## Measured
 

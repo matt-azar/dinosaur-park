@@ -1,6 +1,6 @@
 # Showcase on a Medium island (item-193)
 
-Status: done
+Status: open (built, waiting on Matt's verdict on the overhead picture, item-193)
 
 Claude@cloud-t84x6x, December 20, 2026. Matt (thread "Rebuild the showcase park on a Medium island"): "Regenerate the showcase park on a medium size island (the old large) so that all of the new changes can be applied to it. Try to put all of the buildings, roads, paths, etc. in the correct place and proportion to each other."
 

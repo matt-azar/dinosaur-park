@@ -14,7 +14,7 @@ glass pass and the cab behind it shows.
 The source GLBs in assets/standalone/environment are edited in place. Run it
 on the uncut models only (restore them from git history to change an
 outline). Check the result with tools/godot.sh --shots (see
-docs/handoffs/vehicle-windows.md).
+docs/concepts/park.md).
 """
 
 import json

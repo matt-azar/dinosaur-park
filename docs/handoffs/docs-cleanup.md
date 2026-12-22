@@ -1,30 +1,22 @@
-# Clean up and update all docs · item 162
+# Folding finished handoffs (item-236)
+
 Status: done
 
-Claude@cloud-docs · Dinosaur Park 0.5.0-dev · December 19, 2026 · Matt: "Clean up and update all docs"
+Matt, 2026-12-22: "Do all 5", where point 5 was clearing out old notes. The first cleanup was item-162 on December 19.
 
 ## Done
 
-- Folded 32 finished handoffs into the living docs and removed them. Each has a line under "Handoffs folded on December 19, 2026" in the [history index](../history.md). Gameplay went to the game guide, mechanics, parity and survival notes; rendering and frame cost to `docs/perf/`, art direction and models; compile-time work to the comptime audit; coordination proposals to [assignments](assignments.md#proposed-not-adopted).
-- Checked every living doc against the code: README, AGENTS.md (facts only), orientation (a "What runs where" table for Godot, SDL3 and browser, and every living note now linked), versions, roadmap (M1 to M5 done with their commits), build, desktop and web packaging, kernels (23 files), principles (paths only), tool and data READMEs (speech now names the Zig functions). Perf notes say which renderer each figure is for.
-- Art direction keeps the style guide. The December 14 to 16 audit and production record are linked at their identical frozen copy.
-- Links to removed handoffs in `engine-changes.md`, `testing-flags.md`, `zig-engine.md` and two comparison notes now point at the pinned copy (link-only edits beside item-142's claim).
-
-## Measured
-
-Every relative link and anchor in every Markdown file outside `behavior-diff/` resolves (scripted check). No British spelling in any doc outside one table header in item-142's herd comparison.
-
-## Choices made
-
-- Left alone because other threads are writing them: the godot-* handoffs, ui-diff, ui-fixes, distance-meshes, water-routing and every open handoff.
-- `docs/perf-overhaul-plan.md` is now a four-point pointer. Suggest merging it into principles as a Performance section.
+- 68 finished handoffs moved into the living docs and deleted. The [history index](../history.md#handoffs-folded-on-december-22-2026) links each one as it stood and names the guide that holds the subject now.
+- New guides: [animals](../concepts/animals.md), [park](../concepts/park.md), [islands](../concepts/islands.md), [the Godot frontend](../godot.md) and [its frame rate](../perf/godot.md). Each ends with "Waiting on Matt" and "Left to do".
+- Facts were checked against the code of `03856f30`. Where a handoff and the code differed, the guide follows the code.
+- Every pointer in code, tools and docs now names the guide. `AGENTS.md`, the version guide, the roadmap and the browser page no longer treat 0.5.0 as unreleased.
 
 ## Tests
 
-Documentation only. `python3` link check over all docs, `tools/agents/status.sh --check-claims`.
+A script checked every relative link and heading anchor in all Markdown files: none broken. No code changed except comments. No builds or game runs. The commands quoted in the new guides were not rerun.
 
 ## Left
 
-- When the 0.5.0 frontend work settles, fold godot-host, godot-look, godot-platforms, godot-presets and godot-trial into a living `docs/godot.md` (gates, presets, benchmark figures) linked from orientation, and repoint `tools/godot.sh` line 3.
-- `docs/testing-flags.md` (item-142's claim) does not yet list `tests/godot_host.sh` and `tests/godot_platforms.sh` and their flags.
-- The SDL viewer still reads `tail_bend`, always 0 since the flexible tail, so its tails can pass through fences.
+1. Fold [keep-away](keep-away.md) and [needs-drive](needs-drive.md) into [animals](../concepts/animals.md) once the work around them settles. Both say done but were finished the same hour.
+2. [Feeder lift](feeder-lift.md) and [the Medium showcase](showcase-medium.md) are built and wait for Matt's look, so they are marked open.
+3. Faults found while checking, none fixed here: `tools/comparison/ledger.py` expects 71 leads and the fixtures hold 70. The older Zig browser build refuses 256-cell islands, but its message names only Large and Huge.

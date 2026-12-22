@@ -1,11 +1,11 @@
 # Interface comparison with Godot 0.3.1
 
-Compares all 48 interface views of Zig `0.5.0-dev` against frozen Godot 0.3.1 (`0ac406c5`, tag `v0.3.1`) on Showcase Park, the loading screen, and the start menu (`1600×900`, `ui_scale 100%`, paused, pointer off-screen). Full results and background: [docs/handoffs/ui-diff.md](../../docs/handoffs/ui-diff.md) and [docs/handoffs/ui-title-loading.md](../../docs/handoffs/ui-title-loading.md).
+Compares 47 interface views of the Zig game against frozen Godot 0.3.1 (`0ac406c5`, tag `v0.3.1`) on Showcase Park, the loading screen, and the start menu (`1600×900`, `ui_scale 100%`, paused, pointer off-screen). Rules, what the comparison does not see and what is left: [the Godot frontend](../../docs/godot.md#interface).
 
 ## Commands
 
 - **Run the comparison gate:** `zig build test-uidiff`
-  Records all 48 views through `src/ui/record.zig`, diffs them with the single numerical matcher in `src/integration/uidiff/match.zig`, writes `.zig-cache/uidiff/zig.jsonl` and `.zig-cache/uidiff/report.jsonl`, and enforces `tests/fixtures/uidiff/{known,accepted,unstable}.tsv` (fails on `DIFF`, `FIXED`, or `STALE`).
+  Records all 47 views through `src/ui/record.zig`, diffs them with the single numerical matcher in `src/integration/uidiff/match.zig`, writes `.zig-cache/uidiff/zig.jsonl` and `.zig-cache/uidiff/report.jsonl`, and enforces `tests/fixtures/uidiff/{known,accepted,unstable}.tsv` (fails on `DIFF`, `FIXED`, or `STALE`).
 - **Remake the stored showcase:** `touch .zig-cache/uidiff/refresh-showcase && zig build test-uidiff`
   Every view starts from `tests/fixtures/uidiff/showcase.checkpoint`, the showcase after `showcase.furnish` simulated its half day, so changes to how the park plays no longer move notices, books or advice in this test (Matt, 2026-12-20). Remake it only when the save format changes (the test then says it cannot read the file) or when the showcase is meant to change, then read the new DIFF rows and rebaseline `known.tsv`. The same seed gives the same bytes.
 - **Capture headless Zig interface PNGs (`.rgba`):**

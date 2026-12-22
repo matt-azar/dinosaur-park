@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build and launch the Dinosaur Park 0.5.0 Godot frontend (godot/).
-# See docs/handoffs/godot-trial.md and docs/handoffs/godot-host.md.
+# See docs/godot.md.
 #
 # Examples:
 #   tools/godot.sh                         # Open the Title Screen

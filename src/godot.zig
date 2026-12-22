@@ -1,4 +1,4 @@
-//! The Zig game as a Godot GDExtension (0.5.0, docs/handoffs/godot-host.md).
+//! The Zig game as a Godot GDExtension (0.5.0, docs/godot.md).
 //! One `ParkHost` object is one game. It runs the simulation, interface and
 //! presentation exactly as the SDL viewer and the browser do, and records
 //! what to draw (src/godot/gpu.zig). godot/scripts/host.gd reads the record
@@ -1405,7 +1405,7 @@ const ParkHost = struct {
         }
         return out;
     }
-    /// Overlay mode encoded in UV (docs/handoffs/godot-host.md):
+    /// Overlay mode encoded in UV (docs/godot.md):
     /// - UV.x == -2.0: solid/shade (coverage in COLOR.a)
     /// - UV.x in [0, 1]: premultiplied atlas art
     /// - UV.x >= 1.5: text glyphs (subtract 2.0 in shader)

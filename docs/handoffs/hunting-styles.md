@@ -2,7 +2,7 @@
 
 Status: open
 
-Stage 2 of the plan that follows the [Allosaurus trial](stalking-senses.md#left). Matt (2026-12-21): "I want more realistic animal behavior. As an example, I want predators to stalk their prey if applicable to their species." He approved the plan the same day ("Yes, continue the plan").
+Stage 2 of the plan that follows the [Allosaurus trial](../concepts/animals.md#senses). Matt (2026-12-21): "I want more realistic animal behavior. As an example, I want predators to stalk their prey if applicable to their species." He approved the plan the same day ("Yes, continue the plan").
 
 Overlap: item-142 claims `src/`. This item edits there under rule 13. Item-231 (herbivores keep away from carnivores) owns the prey side. Item-232 (when animals seek food and water) owns the hunger gates.
 

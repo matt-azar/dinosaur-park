@@ -2,7 +2,7 @@
 
 0.3 (the Godot game) saved parks as JSON in `saves/` of the "Dinosaur Park" user data folder (`~/.local/share/godot/app_userdata/Dinosaur Park/saves` on Linux, `%APPDATA%\Godot\app_userdata\Dinosaur Park\saves` on Windows). 0.5.0's Godot frontend keeps its profile in the same folder (`profile/`, see [saves-folder.md](saves-folder.md)), and host.gd passes the old folder to the game as `old_saves` (override with `--old_saves`).
 
-**In the game** (Matt, 2026-12-21). On the title screen, **Load park** shows **Bring over 0.3 saves (N)** when that folder holds saves not yet brought over. One click converts each into a named save of its own, "<0.3 name> (0.3)", listed and loaded like any other. The originals are only read. The profile's `imported-0.3.txt` lists each file's name and size once offered, so nothing is offered twice, and a save 0.3 writes again is offered again. A save that cannot be converted is counted in the message and logged. 0.3's test saves (`test`, `mtest`, `extest`, `migrated`, `entrancetest`, `slottest`, `autotest`, `oldpark`) are not offered. The button is at the title only: converting builds the park in the native world, which a running park holds. The SDL viewer and the browser build do not offer it.
+**In the game** (Matt, 2026-12-21). On the title screen, **Load park** shows **Bring over 0.3 saves (N)** when that folder holds saves not yet brought over. One click converts each into a named save of its own, "<0.3 name> (0.3)", listed and loaded like any other. The originals are only read. The profile's `imported-0.3.txt` lists each file's name and size once offered, so nothing is offered twice, and a save 0.3 writes again is offered again. A save the converter refuses is counted in the message, logged and not offered again. One that could not be written, as on a full drive, stays on offer. Each file is recorded as soon as it is done, so a failure part way cannot bring a park over twice. 0.3's test saves (`test`, `mtest`, `extest`, `migrated`, `entrancetest`, `slottest`, `autotest`, `oldpark`) are not offered. The button is at the title only: converting builds the park in the native world, which a running park holds. The SDL viewer and the browser build do not offer it.
 
 **The converter** is `src/import_park.zig` (`convert`), the only copy of these rules: it reads save versions 2 to 10, builds the park, verifies a native reload and returns the checkpoint. Missions and exercises cannot be transferred. From the command line:
 
@@ -35,3 +35,25 @@ The bundled v10 showcase retained 161 buildings and 30 dinosaurs. A v8 park reta
 The historical [v2 park](../tests/fixtures/v2_park.json) loaded with 23 buildings and five dinosaurs and passed 900 additional ticks and checkpoint verification. The bundled v10 showcase produced the same bytes before and after the v2 repair.
 
 See the [conversion report](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-import.md) for fixture results and rejection cases. Earlier saves, modified parks and other desktop platforms have limited coverage. Check buildings, terrain, animals and the ledger before continuing a converted park.
+
+## One autosave
+
+Matt, 2026-12-20: "The load game menu gets too cluttered from autosaves and backups. There should only be one autosave slot. There should be no other automatic saves." The rule lives in [slots.zig](../src/saves/slots.zig).
+
+- The daily autosave and the save on leaving a park rewrite one file shared by every park, then delete every other readable automatic file. The Load list shows only the newest autosave.
+- No `.bak` copy is kept when a park save is replaced. Any save or delete removes copies left by older builds, but never one from a newer build.
+- Each save goes to a temporary file, is synced, then renamed. Keep that order, since there is no second copy.
+- Quick saves stay one per park. A named save whose park no longer reads cannot be overwritten, only deleted.
+
+## Waiting on Matt
+
+- One button brings over every waiting 0.3 save, rather than a button for each.
+- Leaving a park writes the one autosave, so Continue resumes there. A park never saved by hand loses its only save when another park autosaves.
+- Quick saves stay, one per park.
+- Matt has not yet tried **Bring over 0.3 saves** or the shorter Load list on his own machine.
+
+## Left to do
+
+- The button is untested on Windows (item-206).
+- The import shows no progress, so several big parks freeze the title for a few seconds (item-206).
+- A large animal may clip into a tower where a fence was dropped (item-206).
