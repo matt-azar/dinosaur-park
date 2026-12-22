@@ -18,5 +18,15 @@
     "assets/standalone/environment/pig.glb",
     "assets/standalone/environment/pig.png"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Matt's verdict on the looks, a look and frame rate on dellpc",
+  "checkpoint": {
+    "revision": "229bfa3c170d4bf15ab04800ed61ceb178511a5d",
+    "checks": "tests/run_all.sh, tools/models.sh --check (44 of 44), test_selection.py, Showcase and nine poses in Godot (software rendering)"
+  },
+  "review": {
+    "by": "independent Claude subagent",
+    "summary": "Read-only graphics review of the models commit. Found the park drawing an Allosaurus for the Tyrannosaurus and three smaller faults, all fixed after it. The fixes and the Spinosaurus swimming depth were checked by tests and in game, not reviewed again.",
+    "revision": "d3415a724fd2a16e6aa1f1fafcd45e3248283d27"
+  }
 }

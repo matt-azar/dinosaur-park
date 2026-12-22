@@ -6,8 +6,8 @@ Matt, 2026-12-21: "Re-generate all the animal models whose models are lagging be
 
 ## Done
 
-- `dd46fbc4`: new Tyrannosaurus, Triceratops, Edmontosaurus, Stegosaurus, Brachiosaurus and Spinosaurus (fal reference, Hunyuan 3D 3.1 Pro mesh, `tools/rigging/fit.py`, `rig.py`), with eyes, mouths, distance levels, menu pictures and credits. The goat and pig are refitted from their own sources at 6,000 triangles instead of 900, with three distance levels.
-- `972fb5c0` and the commit after it: fixes from the review and from looking at the park. See Choices and Workarounds.
+- `d3415a72`: new Tyrannosaurus, Triceratops, Edmontosaurus, Stegosaurus, Brachiosaurus and Spinosaurus (fal reference, Hunyuan 3D 3.1 Pro mesh, `tools/rigging/fit.py`, `rig.py`), with eyes, mouths, distance levels, menu pictures and credits. The goat and pig are refitted from their own sources at 6,000 triangles instead of 900, with three distance levels.
+- `d7f9de5c` and `229bfa3c`: fixes from the review and from looking at the park. See Choices and Workarounds.
 - Head height, hip height and body length per species now come from the models through `data/export.py` (`rules.profiles`), so wading depth, viewing and drawing follow a new model without hand-kept tables.
 - Small edits in files other items own: `tools/environment/generate.py` and `prompts.json` (item-195), `src/game/` tests and `hatch.zig` (item-142).
 
