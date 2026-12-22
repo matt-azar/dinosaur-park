@@ -74,6 +74,14 @@ Item-228. A grazer must keep moving (Matt, 2026-12-22). One spot gives 4 seconds
 
 Young goats and pigs may graze up to 3.5 m from their mother. With less, following her pulls them back onto the cropped spot.
 
+## Meals, drinks and carcasses
+
+Item-245. A drink or a meal lasts long enough to be a risk (Matt, 2026-12-22: "An herbivore should have to take more of a risk to drink"). [needs.zig](../../src/game/dinosaurs/needs.zig) holds the seconds from empty to full, in every mode and for the AI and the player alike: 45 for a drink, 40 for grass or leaves, 12 at a feeder, 50 for a goat or pig and 31 for a dinosaur's carcass. Goats and pigs graze for 120. A typical drink starts a third empty and so takes about 14 s. A played animal drinks on after one press until it is full or walks off.
+
+A goat or pig's carcass spoils after half a day. A dinosaur's lasts three quarters of a day in a park and one to two days in a reserve, longer for a heavier animal ([animal_carrion.zig](../../src/game/dinosaurs/animal_carrion.zig)). Half that time in a reserve left half as many herbivores after 30 days. Company does not slow that (Matt, 2026-12-22: "so carnivores are forced to hunt more often"). Birds still strip a carcass left alone. A played hunter that inspects old meat reads "Meat, soon spoiled".
+
+At one tree an animal feeds for 16 s before it chooses again. With 8 s, Brachiosaurus went hungry and bred less.
+
 ## Habitat and water
 
 Item-220. [niche.zig](../../src/game/wildlife/niche.zig) is the only table of what ground each species wants: tree cover, water, level or high ground, giant trees. `suit` reads the map as it is and stores nothing, so it works on every island and follows felled forests and new ponds. It steers home grounds, walks, pasture, beds, the way out from a carnivore and where a new reserve's herds start. It is a preference. Hunger, thirst, danger and the herd come first.
