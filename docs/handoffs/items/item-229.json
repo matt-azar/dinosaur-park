@@ -3,13 +3,18 @@
   "goal": "Goats and pigs, played or not, turn through the dinosaurs' turning code instead of pivoting at once",
   "accept": "Tests for turn rate and gathering, paired reserve runs with livestock deaths before and after",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/livestock-turning.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-stockturn",
-  "paths": [
-    "docs/handoffs/livestock-turning.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "checkpoint": {
+    "revision": "64b271591828fe4635e6ccf99df2da569c8dc33c",
+    "checks": "tests/run_all.sh in parts on the merge, every part passed after the pen test's new limit"
+  },
+  "review": {
+    "by": "independent Claude subagent",
+    "summary": "Read the first version in full: one save bug, one slow crawl along fences and two smaller points. All fixed afterwards and checked by the parent with tests, not re-reviewed.",
+    "revision": "64b271591828fe4635e6ccf99df2da569c8dc33c"
+  },
+  "completed_by": "Claude@cloud-stockturn"
 }
