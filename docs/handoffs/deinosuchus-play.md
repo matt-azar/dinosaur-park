@@ -100,3 +100,4 @@ The main risk is that harder is not more fun. Every death needs a clue the playe
 - Matt plays it for 15 minutes and gives his verdict. Nothing for another species before that.
 - Then Thescelosaurus with its herd, then Deinonychus with its pack. For those: old thresholds and figures, such as animals hunting or drinking only below 50%, may change where that serves Matt's intent (his note above). Record what changed and compare before and after on the same seeds.
 - Not seen on a GPU.
+- Once item-225 (stamina apart from rest, sprinting dinosaurs) is on dev, run the 12-reserve script again (project files `animal-survival/probe_play_lurk.zig`): prey that sprints away can move the figures.
