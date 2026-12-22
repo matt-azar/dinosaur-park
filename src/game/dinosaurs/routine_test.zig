@@ -634,6 +634,81 @@ test "herd routine: a grown herbivore charges a small carnivore instead of fleei
     try equal(.flee, ai.state(edmonto));
 }
 
+test "herd routine: a small carnivore dodges a charge it sees or hears, but not in its sleep or for a big one" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const big = try pen.add(.triceratops, 12, 15);
+    const small = try pen.add(.deinonychus, 18, 15);
+    const rival = try pen.add(.allosaurus, 18, 25);
+    const b = &pen.b;
+    const trike = b.kernel.dinoRow(big);
+    const raptor = b.kernel.dinoRow(small);
+    const contact = trike.girth + raptor.girth + 2;
+    const Case = struct { ahead: f64, state: ai.State, turned: bool, runs: bool };
+    for ([_]Case{
+        // Seen, it waits until the charge is nearly on it.
+        .{ .ahead = 3, .state = .idle, .turned = false, .runs = false },
+        .{ .ahead = 1, .state = .idle, .turned = false, .runs = true },
+        .{ .ahead = 1, .state = .eat, .turned = false, .runs = true },
+        // From behind it notices only as the blow is about to fall.
+        .{ .ahead = 1, .state = .idle, .turned = true, .runs = false },
+        .{ .ahead = -0.2, .state = .idle, .turned = true, .runs = true },
+        .{ .ahead = -0.2, .state = .sleep, .turned = false, .runs = false },
+    }) |case| {
+        raptor.x = trike.x + contact + case.ahead;
+        raptor.z = trike.z;
+        raptor.heading = if (case.turned) std.math.pi / 2.0 else -std.math.pi / 2.0;
+        raptor.hunt_rest = 0;
+        raptor.raid_rest = 0;
+        raptor.lease = 3;
+        ai.pause(&b.plans[small], raptor, case.state, 5);
+        b.plans[small].wild.food = if (case.state == .eat) .eggs else .none;
+        ai.pause(&b.plans[big], trike, .defend, 14);
+        trike.skip = @floatFromInt(small);
+        trike.fight_cool = 0;
+        b.plans[big].wild.manual = .{};
+        var turn: ai.Turn = undefined;
+        _ = try decide(&pen, &turn, big);
+        try equal(case.runs, ai.state(raptor) == .flee);
+        try expect((raptor.hunt_rest > 0) == case.runs);
+        try expect((raptor.raid_rest > 0) == (case.state == .eat));
+        if (case.runs) try equal(0, raptor.lease);
+    }
+    // Over the whole charge it gets away unhurt, off to a side.
+    raptor.x = trike.x + contact + 3;
+    raptor.z = trike.z;
+    raptor.heading = -std.math.pi / 2.0;
+    raptor.health = 0.9;
+    ai.pause(&b.plans[small], raptor, .watch, 20);
+    ai.pause(&b.plans[big], trike, .defend, 14);
+    trike.skip = @floatFromInt(small);
+    trike.fight_cool = 0;
+    b.plans[big].wild.manual = .{};
+    try temper(b, big, small, true);
+    var dodged = false;
+    for (0..4 * clock.HZ) |_| {
+        _ = try run(b, 1);
+        dodged = dodged or ai.state(raptor) == .flee;
+    }
+    try expect(dodged and raptor.health >= 0.9);
+    try expect(an.hyp(raptor.x - trike.x, raptor.z - trike.z) > contact + 2);
+    try expect(@abs(raptor.z - trike.z) > 1);
+    // An Allosaurus stands its ground.
+    const allosaur = b.kernel.dinoRow(rival);
+    allosaur.x = trike.x + trike.girth + allosaur.girth + 4;
+    allosaur.z = trike.z;
+    allosaur.heading = -std.math.pi / 2.0;
+    allosaur.state = an.DS.DS_HUNT;
+    allosaur.skip = @floatFromInt(big);
+    ai.pause(&b.plans[big], trike, .defend, 14);
+    trike.skip = @floatFromInt(rival);
+    var turn: ai.Turn = undefined;
+    _ = try decide(&pen, &turn, big);
+    try expect(ai.state(allosaur) != .flee);
+}
+
 test "herd routine: a big carnivore is still fled or faced as before, never charged" {
     defer park.world.shutdown();
     _ = try fixture.habitat(41);

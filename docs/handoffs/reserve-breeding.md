@@ -50,7 +50,11 @@ Matt (2026-12-22): "Make big herbivores charge less often. The deinonychus shoul
 | 5-7 m, one spell in three | 33.9 (50) | 0 | 8 | 7.4 |
 | 8-12 m, always, and Deinonychus dodges a charge | 36.9 (59) | 0 | 9 | 7.5 |
 
-The dodge is not needed and was not built.
+The table is from before the dodge below.
+
+## Dodge
+
+Matt (2026-12-22): "Deinonychus should dodge charging threats if it isn't already. Don't leave things that obviously make no sense." `herd.dodge`: any carnivore small enough to be charged leaps aside 1.5 m before a blow could reach it and runs, then leaves hunting for 25 s (8 s if starving) and nests for 60 s. Asleep, down, cornered or taken from behind it can still be hit.
 
 ## Choices made
 

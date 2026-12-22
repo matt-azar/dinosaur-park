@@ -500,6 +500,7 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
             return rivalry.resolve(self, i);
     }
     const gap = distance(d, f);
+    if (guard) try dodge(self, i, gap);
     if (state(d) == .spar) {
         if (!self.g.clear(d.x, d.z, f.x, f.z)) return pause(p, d, .idle, 0);
         return rivalry.press(self, f, gap, dt);
@@ -538,6 +539,38 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
         return;
     }
     @import("bite.zig").snap(b, self.id, f.x, f.z);
+}
+
+/// How far beyond the reach of a blow a small carnivore leaps aside from a
+/// charge it sees, and the angle to each side it sees without turning its
+/// head. It hears one from behind only as it arrives.
+const dodge_m = 1.5;
+const dodge_view = 2.1;
+
+/// A small carnivore leaps out of the way of a big herbivore's charge and
+/// runs (Matt, 2026-12-22: "Deinonychus should dodge charging threats").
+/// It waits until the charge is nearly on it, then goes off to a side. One
+/// asleep, down or with nowhere to run takes the blow. A starving hunter is
+/// soon back.
+fn dodge(self: *Routine, i: usize, gap: f64) !void {
+    const b = self.turn.batch;
+    const d = self.d;
+    const f = b.kernel.dinoRow(i);
+    const p = &b.plans[i];
+    if (!f.has(sp.CARNIVORE) or !undersized(b, self.id, i) or state(f) == .flee or state(f) == .sleep or
+        p.wild.airborne or p.wild.manual.action == .held or p.impact.fall != .none or
+        @as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0) return;
+    const bearing = std.math.atan2(d.x - f.x, d.z - f.z);
+    const sees = @abs(park.map.wrapPi(bearing - eyes(b, i))) < dodge_view;
+    if (gap > d.girth + f.girth + 2 + @as(f64, if (sees) dodge_m else 0)) return;
+    const away = bearing + std.math.pi;
+    const side = std.math.copysign(@as(f64, 0.8), park.map.wrapPi(f.heading - away));
+    var runner = Routine.init(self.turn, i, b.kernel.dino_region.items[i], park.world.get().tick);
+    const raiding = p.wild.food == .eggs;
+    if (!try fleeFrom(&runner, f.x - gap * @sin(away + side), f.z - gap * @cos(away + side))) return;
+    f.lease = 0;
+    if (raiding) f.raid_rest = @max(f.raid_rest, 60);
+    f.hunt_rest = @max(f.hunt_rest, @as(f64, if (critical(b, f)) 8 else 25));
 }
 
 // Dinosaur._driven_off applies to defending livestock too. A hunter can
