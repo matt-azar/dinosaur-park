@@ -1,0 +1,17 @@
+{
+  "title": "Film any animal with one command",
+  "goal": "Watch a change on screen from a cloud container",
+  "accept": "One command makes a picture sheet or a clip of a named animal, building or place",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-237.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-film",
+  "paths": [
+    "tools/film.sh",
+    "godot/scripts/film.gd",
+    "src/godot/film.zig",
+    ".claude/skills/park-playtest/"
+  ]
+}
