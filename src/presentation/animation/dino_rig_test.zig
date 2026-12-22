@@ -35,9 +35,18 @@ fn checkBends(rig: *const Rig, palette: []const data.Mat4, input: dino.Input) !v
     for (rig.legs, 0..) |leg, k| {
         const hip = point(rig, palette, input, leg.thigh);
         const joint = point(rig, palette, input, leg.shin);
-        const ankle = point(rig, palette, input, leg.foot);
-        const bend = geo.dot(side, geo.cross(geo.sub(joint, hip), geo.sub(ankle, joint)));
+        const foot = point(rig, palette, input, leg.foot);
+        const ankle = if (leg.hock) |hock| point(rig, palette, input, hock.bone) else foot;
+        // Folded flat to rest, a hock can lie beside the thigh. The line
+        // to the foot still shows which way the knee points.
+        var bend = geo.dot(side, geo.cross(geo.sub(joint, hip), geo.sub(ankle, joint)));
+        if (leg.hock != null) bend = @max(bend, geo.dot(side, geo.cross(geo.sub(joint, hip), geo.sub(foot, joint))));
         try t.expect(if (k < 2) bend > 0 else bend < 0);
+        // A hock points back, never ahead.
+        if (leg.hock != null) {
+            const turn = geo.dot(geo.unit(side), geo.cross(geo.unit(geo.sub(ankle, joint)), geo.unit(geo.sub(foot, ankle))));
+            try t.expect(turn < 0.1);
+        }
     }
 }
 
@@ -878,5 +887,45 @@ test "herbivores draw their strike: kick, gore and tail swing landing at contact
         later.dt = 1.0 / 60.0;
         for (0..30) |_| rig.sample(&state, later, struck);
         try t.expectEqual(@as(f64, 0), state.strike_w);
+    }
+}
+
+test "dinosaur legs never jump as an animal lies down, gets up, stops or dies" {
+    const roster = try std.json.parseFromSlice(Roster, t.allocator, @import("../../integration/catalog.zig").source, .{ .ignore_unknown_fields = true });
+    defer roster.deinit();
+    for (roster.value.species) |sp| {
+        var arena = std.heap.ArenaAllocator.init(t.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const name = try std.fmt.allocPrint(a, "assets/models/{s}.glb", .{sp.model});
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(t.io, name, a, .limited(16 * 1024 * 1024));
+        var model = try @import("../../core/assets/glb.zig").parse(a, bytes);
+        const rig = try Rig.init(a, &model, sp.model);
+        var palette: [data.max_bones]data.Mat4 = undefined;
+        var state: dino.State = .{};
+        var input: dino.Input = .{ .dt = dt, .near = true, .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed };
+        const acts = [_]dino.Action{ .idle, .sleep, .idle, .idle, .idle, .idle, .dead };
+        const paces = [_]f64{ 0, 0, 0, 1, 0, 1, 0 };
+        var last: [4]data.Vec = undefined;
+        var seen = false;
+        for (acts, paces, 0..) |action, pace, act| {
+            // Lying down and getting up are slow. Raptors step fast.
+            const most: f32 = if (act == 1 or act == 2) 0.03 else 0.1;
+            input.action = action;
+            // The walk comes and goes over about a second, as in the park.
+            for (0..480) |i| {
+                const ramp = @min(1, @as(f64, @floatFromInt(i)) * dt);
+                input.speed += (pace * sp.walk_speed - input.speed) * ramp * 0.1;
+                input.position[2] += @floatCast(input.speed * dt);
+                rig.sample(&state, input, palette[0..model.bones.len]);
+                for (rig.legs, last[0..rig.legs.len]) |leg, *before| {
+                    const knee = geo.sub(point(&rig, palette[0..model.bones.len], input, leg.shin), input.position);
+                    const moved = math.length(geo.sub(knee, before.*)) / (sp.scale * rig.hip);
+                    if (seen) try t.expect(moved < most);
+                    before.* = knee;
+                }
+                seen = true;
+            }
+        }
     }
 }

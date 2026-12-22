@@ -134,6 +134,7 @@ pub const Rest = struct {
             const goal = geo.add(thigh.position, .{ span * @as(f32, if (top) 0.40 else 0.65), -down, fore * along * span });
             math.reachLimb(thigh, shin, foot, goal, pose[0].rotation, front, 1);
             foot.rotation = math.mul(pose[0].rotation, math.pitch(if (front) -0.48 else 0.65));
+            if (leg.hock) |*hock| hock.follow(shin.*, &pose[hock.bone]);
         }
         // Convert to local space from the tips inward, so the animated
         // transition rotates each segment around its own socket.

@@ -15,6 +15,7 @@ const math = @import("dino_math.zig");
 const motion = @import("dino_motion.zig");
 const Lie = @import("dino_rest.zig").Lie;
 const grapple = @import("dino_grapple.zig");
+const hocks = @import("dino_hock.zig");
 const Vec = data.Vec;
 const Joint = math.Joint;
 const Quat = shared.Quat;
@@ -244,6 +245,12 @@ const Leg = struct {
     sole: f32,
     clearance: f32 = 0, // height of the mesh above the model origin at rest
     offset: f64,
+    /// How far the toes extend ahead of the foot's joint, and the share of
+    /// a toe walker's droop that this foot shows while lifted.
+    toes: f32 = 0,
+    droop: f64 = 0,
+    /// The ankle of an animal that walks on its toes.
+    hock: ?hocks.Hock = null,
 
     /// The old clips add positive X rotation to every shin. Where the
     /// rest bend is negative this straightens the joint and shortens
@@ -442,6 +449,8 @@ pub const Rig = struct {
                     // on its own side, as in elephants and sauropod trackways.
                     .offset = (if (left) 0.0 else 0.5) + (if (k < 2) 0.0 else 0.75),
                 };
+                if (!std.mem.startsWith(u8, tag, "front"))
+                    legs[k].hock = .find(bones, global[0..bones.len], "hock_" ++ tag, thigh, shin, foot);
                 local[thigh].position[0] += hip * profile.gait[1] * (if (left) 1.0 else -1.0);
                 for ([_]u16{ thigh, shin, foot }, [_]f64{ -0.7, 1.5, -0.8 }, 0..) |id, tuck, j| {
                     rotations[3 * k + j] = .{
@@ -464,6 +473,14 @@ pub const Rig = struct {
                     }
                 }
             }
+        }
+
+        if (legs[0].hock) |*right| if (legs[1].hock) |*left| right.pair(left);
+        for (legs) |*leg| {
+            // The pterosaur's fingers lie along the ground as they are.
+            if (profile.feet == .rear_toes) break;
+            leg.toes = hocks.toesOf(leg.foot, leg.rest, model.vertices);
+            leg.droop = if (leg.hock != null) 1 else 0.75;
         }
 
         // The sauropod's soles rest at slightly different heights.
@@ -891,7 +908,7 @@ pub const Rig = struct {
                 var goal = joints[leg.foot].position;
                 const weight: f32 = @floatCast(1 - smooth(0.38, 0.82, state.fall));
                 goal[1] += @max(0, leg.sole - goal[1]) * weight;
-                math.reachLimb(&joints[leg.thigh], &joints[leg.shin], &joints[leg.foot], goal, joints[0].rotation, k >= 2, 1);
+                self.stepLeg(state, &p, joints, k, goal, 1, 1 - smooth(0, 0.4, state.fall));
             }
             return self.finish(state, in, joints, out);
         }
@@ -934,9 +951,9 @@ pub const Rig = struct {
             goals[k][1] += @floatCast(reach.up * self.hip);
             goals[k][2] += @floatCast(reach.ahead * self.hip);
         }
-        for (self.legs, 0..) |leg, k| {
+        for (0..self.legs.len) |k| {
             if (swim.weight > 0) self.paddle(swim, joints, k, &goals[k]);
-            math.reachLimb(&joints[leg.thigh], &joints[leg.shin], &joints[leg.foot], goals[k], joints[0].rotation, k >= 2, extension[k]);
+            self.stepLeg(state, &p, joints, k, goals[k], extension[k], p.awake * (1 - swim.weight));
         }
         self.finish(state, in, joints, out);
     }
@@ -1024,6 +1041,27 @@ pub const Rig = struct {
         var at: usize = bone;
         while (at != root) at = self.bones[at].parent orelse return false;
         return true;
+    }
+
+    /// Place a foot, hang its toes while it is lifted and bend the hock.
+    /// `live` fades both out, for an animal that rests, swims or falls.
+    fn stepLeg(self: *const Rig, state: *const State, p: *const pose.Pose, joints: []Joint, k: usize, goal: Vec, extension: f32, live: f64) void {
+        const leg = &self.legs[k];
+        const body = joints[0].rotation;
+        const step: hocks.Step = .{
+            .phase = @mod(state.clock.phase / tau + leg.offset, 1),
+            .duty = self.standing(p.running),
+            .striding = p.striding * live,
+            .running = p.running,
+            .backing = state.clock.backing,
+        };
+        // Raise the foot as the toes hang, so their tips clear the ground.
+        const droop = leg.droop * step.droop();
+        const at = geo.add(goal, .{ 0, leg.toes * @as(f32, @floatCast(@max(0, @sin(droop)))), 0 });
+        const foot = &joints[leg.foot];
+        foot.rotation = math.mul(math.mul(body, math.pitch(droop)), math.mul(inverse(body), foot.rotation));
+        math.reachLimb(&joints[leg.thigh], &joints[leg.shin], foot, at, body, k >= 2, extension);
+        if (leg.hock) |*hock| hock.bend(joints, leg.thigh, leg.shin, leg.foot, step, live, body);
     }
 
     /// Follow the simulation's strike (`Manual.action == .strike`): its
@@ -1403,6 +1441,10 @@ pub const Rig = struct {
         }
     }
 };
+
+fn inverse(q: Quat) Quat {
+    return .{ -q[0], -q[1], -q[2], q[3] };
+}
 
 fn smooth(lo: f64, hi: f64, x: f64) f64 {
     const t = std.math.clamp((x - lo) / (hi - lo), 0, 1);

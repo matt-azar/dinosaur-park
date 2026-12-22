@@ -147,6 +147,12 @@ Item-223, 2026-12-22. The painted wording gave a cartoon face, so `generate.py` 
 
 Each front foot lands a quarter of a stride after the hind foot on its own side, as in elephants and sauropod trackways. The leg `offset` in `dino_rig.zig` sets that order. `Step` sets how far a leg swings and how long its foot stays down, per model for walk and run, and must match the clips in `rig.py`. `Rig.standing` blends the two. Tools that look for planted feet call `standing` instead of copying the figure. Watch the walk from the side after changing either.
 
+## Ankles and toes
+
+An animal that walks on its toes has a hock halfway down what `rig.py` calls the shin. [`hock.py`](../tools/rigging/hock.py) adds a `hock_` bone there and shares the shin's skin out between the two. `rig.py` runs it on the models in `LEGGY`, and it also works on a finished GLB. The bone hangs from the shin beside the foot, so clips and foot placement do not change. After the foot is placed, `dino_hock.zig` bends the leg: the metatarsus tips ahead over the planted toes, folds in the swing and reaches out to land. `Step.droop` lets the toes of every lifted foot hang and raises the foot by as much, so the tips stay above the ground. The Quetzalcoatlus keeps its feet flat.
+
+After adding a hock, run `python3 -B data/models.py rebuild`, because `data/targets.dpt` holds the skins.
+
 ## Body measurements
 
 `data/export.py` reads the hip and head heights of each GLB into `data/rules.zig`. The wading depth, the point guests look at and the scale of the giant tyrannosaur follow them. The nine `body` numbers in `data/source.json` are by hand: where the trunk, nose and tail end from the hip, in GLB meters. A save records them for each animal. When a new mesh changes them, move the old list to `former`, and `hatch.refit` gives animals from older saves the new body.

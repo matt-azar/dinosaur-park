@@ -23,7 +23,7 @@ fn unit(q: Quat) Quat {
     return .{ q[0] * k, q[1] * k, q[2] * k, q[3] * k };
 }
 
-fn rotate(q: Quat, v: Vec) Vec {
+pub fn rotate(q: Quat, v: Vec) Vec {
     const axis = q[0..3].*;
     const t = geo.mul(geo.cross(axis, v), 2);
     return geo.add(v, geo.add(geo.mul(t, q[3]), geo.cross(axis, t)));

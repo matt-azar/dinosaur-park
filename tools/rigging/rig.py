@@ -26,6 +26,7 @@ from PIL import Image
 from scipy.spatial.transform import Rotation
 
 import eyes
+import hock
 import mouth
 
 FILES = {
@@ -828,6 +829,8 @@ def write_model(model, path, output, rigged=False):
         + struct.pack("<I4s", len(binary), b"BIN\0")
         + binary
     )
+    if model in hock.LEGGY:
+        hock.add(output / (model + ".glb"))
 
 
 if __name__ == "__main__":
