@@ -12,7 +12,7 @@ Overlap: item-142 claims `src/`. This item edits there under rule 13. Item-226 k
 
 ## Done
 
-Commit `e0006f7c`.
+Commits `e0006f7c`, then `de6aa708` with the fixes from the second review.
 
 `src/game/dinosaurs/wary.zig`, asked by `herd.alert` when nothing alarms the animal:
 
@@ -40,11 +40,22 @@ Commit `e0006f7c`.
 
 Births fell 14% (standard error about 4 points), mostly Edmontosaurus, Thescelosaurus and pigs, because herds spread more and lose more eggs. Tick cost: 45,000 ticks of one reserve on one thread took 2.45 to 2.48 s before and 2.66 to 2.70 s after, about 8% more.
 
-Again on dev `4644f137`, which has item-228's grazing (before, after): within 5 m 4.0%, 1.2%. Within 10 m 9.6%, 4.1%. Stalk kills 809, 833. Starved 44, 31. Thirst 64, 42. Born 2517, 2217 (-12%). Carnivores 840, 809, herbivores 2831, 2597 (-8%), livestock 822, 763. The tick cost was not measured again there.
+Again on dev `4644f137`, which has item-228's grazing, against that plus the final version:
+
+| | Before | After |
+| --- | --- | --- |
+| Herbivore within 5 m, 10 m | 4.0%, 9.6% | 1.2%, 4.3% |
+| Kills by stalking hunters | 809 | 825 |
+| Starved, died of thirst | 44, 64 | 30, 53 |
+| Born | 2517 | 2182 |
+| Carnivores, herbivores, livestock left | 840, 2831, 822 | 833, 2605, 698 |
+
+So births are 13% lower, herbivores 8% and livestock 15%. The tick cost of the final version is not settled: three pairs on a busier machine gave 4.05 to 4.40 s before and 4.20 to 4.91 s after.
 
 ## Review
 
-An independent review of the first version found that animals stopped again half way when the carnivore was on patrol, walked past a carnivore to a goal behind it, could not sleep when cornered, that livestock walked off from a stalking hunter, and that young of armed species left their guards. All are fixed. The fixes were checked by tests, paired reserves and an identical replay, not read again by the reviewer.
+- First version: animals stopped again half way when the carnivore was on patrol, walked past a carnivore to a goal behind it, could not sleep when cornered, livestock walked off from a stalking hunter, and young of armed species left their guards. Fixed.
+- `e0006f7c`: cornered livestock stopped eating, steps between grass canceled the nearer distance allowed at a meal, a way out could lead up to a second carnivore, a mother ran from her clutch, a Spinosaurus was given away between two watches, livestock drank in sips, and a charging played Deinosuchus lost its cover toward livestock. All fixed in `de6aa708`, which the reviewer has not read. Tests cover all but the Spinosaurus pause and the Deinosuchus.
 
 ## Choices made
 
@@ -58,6 +69,5 @@ Not confirmed by Matt: all distances above, the lower birth rate, and that exhib
 
 ## Left
 
-- Births are lower than before. If Matt minds, keep herds closer together while they walk off.
-- Review of the fixes by someone who did not write them.
+- Births are lower than before, and goats and pigs end up fewer. If Matt minds, keep herds closer together while they walk off.
 - Livestock do not move their herd's grazing ground when a carnivore settles there, so they may come back and walk off again.

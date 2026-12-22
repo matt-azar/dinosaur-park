@@ -11,5 +11,10 @@
   "paths": [
     "docs/handoffs/keep-away.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "Independent Claude reviewer, code reading only",
+    "summary": "Seven findings (cornered livestock, grazing steps, second carnivore, mothers at clutches, Spinosaurus between watches, livestock drinking in sips, played Deinosuchus), all fixed in de6aa708. The reviewer has not read the fixes.",
+    "revision": "e0006f7c414cfea961c4ed3f602c517550e3c580"
+  }
 }
