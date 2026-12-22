@@ -1,0 +1,15 @@
+{
+  "title": "Hunger and thirst drive animals smoothly",
+  "goal": "Animals weigh hunger and thirst from the first drop, against distance and effort, and stay full for a while",
+  "accept": "A slightly hungry carnivore eats a carcass it passes, a slightly thirsty animal drinks at a pond it passes, reserves and parks lose no more animals",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/needs-drive.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-needs",
+  "paths": [
+    "docs/handoffs/needs-drive.md"
+  ],
+  "risk": "simulation"
+}
