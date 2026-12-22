@@ -459,7 +459,9 @@ pub const Herd = struct {
         }
         if (a.state == ST.ST_FLEE) a.state = ST.ST_GRAZE;
         if (sim and flags & RF.RF_UNEASY != 0) {
-            if (daily.uneasy(self.batch, id, a, rec[@backingInt(an.Rec.R_HUNTER_X)], rec[@backingInt(an.Rec.R_HUNTER_Z)])) return;
+            const x = rec[@backingInt(an.Rec.R_HUNTER_X)];
+            const z = rec[@backingInt(an.Rec.R_HUNTER_Z)];
+            if ((flags & RF.RF_CALM != 0 and try daily.giveWay(self, id, a, x, z)) or daily.uneasy(self.batch, id, a, x, z)) return;
         }
         if (sim and a.state == ST.ST_BUTT) return;
         if (sim and try routines.follow(self, id, a)) return;
@@ -526,7 +528,9 @@ pub fn move(batch: *Batch, tick: u64, dt: f64) !void {
     const date = if (k.env.reserve) @import("../survival/reserve.zig").daytimeTick(tick, @max(1, day)) else tick;
     k.pasture.clock += dt * @import("../../world/weather.zig").growthRate(date, @max(1, day));
     for (k.d_live, 0..) |live, id| {
-        if (live != 0) k.dino_shows.items[id] = stalking.shows(batch, id);
+        if (live == 0) continue;
+        // `wary` for a carnivore that is not hunting, as for the dinosaurs.
+        k.dino_shows.items[id] = if (@import("behavior.zig").state(k.dinoRow(id)) == .hunt) stalking.shows(batch, id) else @import("wary.zig").shows(batch, id);
     }
     k.stockSense(dt);
     if (k.stock.used == 0) return;
@@ -553,4 +557,5 @@ test {
     _ = @import("hunting_test.zig");
     _ = @import("stalking_test.zig");
     _ = @import("prey_test.zig");
+    _ = @import("wary_test.zig");
 }

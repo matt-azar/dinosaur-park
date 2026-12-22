@@ -146,14 +146,44 @@ fn rest(a: *an.Stock, state: u32) void {
     a.put(SF.SF_HEAD_DOWN, false);
 }
 
-/// Half noticing a hunter at (x, z), it stops, lifts its head and looks that
-/// way. One that badly needs water or food carries on.
-pub fn uneasy(b: *@import("../dinosaurs/dinos.zig").DinoBatch, i: usize, a: *an.Stock, x: f64, z: f64) bool {
+/// Free to look up from what it does. One that badly needs water or food
+/// carries on.
+fn heeds(a: *const an.Stock) bool {
     if (a.has(SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) or a.scare_t > 0 or a.hunger > 0.9 or a.thirst > 0.8) return false;
-    switch (@as(u8, @intFromFloat(a.state))) {
-        ST.ST_GRAZE, ST.ST_MOVE, ST.ST_FORAGE, ST.ST_WATCH, ST.ST_DRINK, ST.ST_SCAVENGE, ST.ST_CURIOUS, ST.ST_SHADE => {},
-        else => return false,
+    return switch (@as(u8, @intFromFloat(a.state))) {
+        ST.ST_GRAZE, ST.ST_MOVE, ST.ST_FORAGE, ST.ST_WATCH, ST.ST_DRINK, ST.ST_SCAVENGE, ST.ST_CURIOUS, ST.ST_SHADE => true,
+        else => false,
+    };
+}
+
+/// How near to (x, z) the straight way to its goal leads.
+fn passes(a: *const an.Stock, x: f64, z: f64) f64 {
+    const dx = a.goal_x - a.x;
+    const dz = a.goal_z - a.z;
+    const along = std.math.clamp(((x - a.x) * dx + (z - a.z) * dz) / @max(0.01, dx * dx + dz * dz), 0, 1);
+    return an.hyp(a.x + along * dx - x, a.z + along * dz - z);
+}
+
+/// Walks off from a carnivore at (x, z) that has come near without hunting
+/// (`wary.zig` for the dinosaurs).
+pub fn giveWay(herd: *Herd, i: usize, a: *an.Stock, x: f64, z: f64) !bool {
+    const reserve = herd.batch.kernel.env.reserve;
+    const gap = an.hyp(a.x - x, a.z - z);
+    if (!heeds(a) or gap >= an.calm_m * @as(f64, if (reserve) 1 else an.pen_share)) return false;
+    // Already on its way to somewhere clear of it.
+    if (a.has(SF.SF_GOAL) and an.hyp(a.goal_x - x, a.goal_z - z) > gap + 2 and passes(a, x, z) > gap - 1) return true;
+    const away = std.math.atan2(a.x - x, a.z - z);
+    const far: f64 = if (reserve) 12 else 6;
+    for ([_]f64{ 0, 0.7, -0.7, 1.3, -1.3 }) |turn| {
+        if (try herd.go(i, a, a.x + far * @sin(away + turn), a.z + far * @cos(away + turn), false, ST.ST_MOVE)) return true;
     }
+    return false;
+}
+
+/// Half noticing a hunter at (x, z), it stops, lifts its head and looks that
+/// way.
+pub fn uneasy(b: *@import("../dinosaurs/dinos.zig").DinoBatch, i: usize, a: *an.Stock, x: f64, z: f64) bool {
+    if (!heeds(a)) return false;
     b.kernel.giveUp(i, a);
     rest(a, ST.ST_WATCH);
     a.threat_x = x;

@@ -596,9 +596,9 @@ test "herd routine: a big carnivore is still fled or faced as before, never char
     const rex = b.kernel.dinoRow(tyrant);
     try expect(!herd.undersized(b, big, tyrant) and !herd.undersized(b, grazer, tyrant));
     var turn: ai.Turn = undefined;
-    // Passing by, 8 m away: no charge.
-    try expect(!try decide(&pen, &turn, big));
-    try expect(ai.state(trike) != .defend);
+    // Passing by, 8 m away: no charge. It walks off to a distance.
+    try expect(try decide(&pen, &turn, big));
+    try equal(.wander, ai.state(trike));
     // Hunting the Triceratops: the guard stands and defends itself.
     rex.state = an.DS.DS_HUNT;
     rex.skip = @floatFromInt(big);

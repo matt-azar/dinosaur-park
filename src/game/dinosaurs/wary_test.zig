@@ -1,0 +1,234 @@
+//! Herbivores give a calm carnivore room, step by step, on a flat known
+//! field.
+const std = @import("std");
+const t = std.testing;
+const expect = t.expect;
+const equal = t.expectEqual;
+const park = @import("park");
+const an = park.animals;
+const sp = park.spatial;
+const ai = @import("behavior.zig");
+const herd = @import("herd.zig");
+const wary = @import("wary.zig");
+const Batch = @import("dinos.zig").DinoBatch;
+const Scene = @import("life_test.zig").Scene;
+const birth = @import("../wildlife/stock_birth.zig");
+const clock = @import("../../integration/clock.zig");
+
+const Field = struct {
+    p: Scene,
+    prey: usize,
+    foe: usize,
+
+    fn init(prey: []const u8, foe: []const u8) !Field {
+        var p = try Scene.init(true);
+        errdefer p.deinit();
+        const a = (try p.founder(prey, 40, 40, true)).index;
+        const f = (try p.founder(foe, 40, 60, true)).index;
+        try p.census();
+        const b = &p.s.population.?.herd;
+        b.kernel.env.wind = .{};
+        b.kernel.env.dark = false;
+        return .{ .p = p, .prey = a, .foe = f };
+    }
+
+    fn batch(self: *Field) *Batch {
+        return &self.p.s.population.?.herd;
+    }
+
+    /// Puts the carnivore `gap` m ahead of a fed herbivore at rest, and lets
+    /// that one decide once.
+    fn meet(self: *Field, gap: f64, doing: ai.State) !ai.State {
+        const b = self.batch();
+        const d = b.kernel.dinoRow(self.prey);
+        const f = b.kernel.dinoRow(self.foe);
+        d.hunger = 0.2;
+        d.thirst = 0.2;
+        d.heading = 0;
+        b.plans[self.prey].refused = @splat(-1);
+        ai.pause(&b.plans[self.prey], d, .idle, 0);
+        ai.pause(&b.plans[self.foe], f, doing, 60);
+        f.x = d.x;
+        f.z = d.z + gap;
+        return self.look();
+    }
+
+    fn look(self: *Field) !ai.State {
+        const b = self.batch();
+        b.kernel.buildIndex();
+        var turn = ai.Turn{ .batch = b };
+        var r = ai.Routine.init(&turn, self.prey, b.kernel.dino_region.items[self.prey], park.world.get().tick);
+        _ = try herd.live(&r, clock.TICK, true);
+        return ai.state(r.d);
+    }
+
+    /// How far from the carnivore its way leads.
+    fn goal(self: *Field) f64 {
+        const m = &park.world.get().map;
+        const b = self.batch();
+        const f = b.kernel.dinoRow(self.foe);
+        const cell = b.plans[self.prey].goal;
+        const at = m.cellCenter(@rem(cell, m.n), @divTrunc(cell, m.n));
+        return an.hyp(at.x - f.x, at.z - f.z);
+    }
+};
+
+test "wary: an Edmontosaurus lets a resting carnivore be far off, walks away nearer and runs close up" {
+    var w = try Field.init("edmontosaurus", "tyrannosaurus");
+    defer w.p.deinit();
+    try equal(.idle, try w.meet(45, .idle));
+    try equal(.wander, try w.meet(22, .idle));
+    try expect(w.goal() > 30);
+    // On its way there, it keeps going.
+    const at = w.batch().plans[w.prey].goal;
+    try equal(.wander, try w.look());
+    try equal(at, w.batch().plans[w.prey].goal);
+    // One it half notices on patrol does not stop it either.
+    try equal(.wander, try w.meet(26, .patrol));
+    try equal(.wander, try w.look());
+    // A way that leads past the carnivore is no way out.
+    const b = w.batch();
+    _ = try w.meet(45, .idle);
+    var turn = ai.Turn{ .batch = b };
+    var r = ai.Routine.init(&turn, w.prey, b.kernel.dino_region.items[w.prey], park.world.get().tick);
+    const past: i32 = 65 * 128 + 40;
+    try expect(try r.routeTo(past, .to_food));
+    b.kernel.dinoRow(w.foe).z = r.d.z + 20;
+    try equal(.wander, try w.look());
+    try expect(b.plans[w.prey].goal != past);
+    try equal(.flee, try w.meet(6, .idle));
+    // One asleep or at its meal is let nearer, and a parched animal takes
+    // more of a risk.
+    try equal(.idle, try w.meet(24, .doze));
+    _ = try w.meet(45, .idle);
+    const d = w.batch().kernel.dinoRow(w.prey);
+    d.thirst = 0.7;
+    w.batch().kernel.dinoRow(w.foe).z = d.z + 20;
+    try equal(.idle, try w.look());
+}
+
+test "wary: a Triceratops gives way later and at a walk, and nobody minds a raptor it could trample" {
+    {
+        var w = try Field.init("triceratops", "tyrannosaurus");
+        defer w.p.deinit();
+        try equal(.idle, try w.meet(25, .idle));
+        try equal(.wander, try w.meet(15, .idle));
+        try equal(.wander, try w.meet(6, .idle));
+        // One that passes on patrol is given way to as well.
+        try equal(.wander, try w.meet(12, .patrol));
+        for (0..3) |_| try equal(.wander, try w.look());
+    }
+    var w = try Field.init("triceratops", "deinonychus");
+    defer w.p.deinit();
+    try equal(.idle, try w.meet(15, .idle));
+}
+
+test "wary: a played carnivore is given way to as it walks up, fled from at a run, and hides by standing still" {
+    var w = try Field.init("edmontosaurus", "tyrannosaurus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const f = b.kernel.dinoRow(w.foe);
+    f.dflags = an.DF.DF_CONTROLLED;
+    f.speed = f.walk;
+    try equal(.wander, try w.meet(22, .idle));
+    f.speed = f.run;
+    try equal(.flee, try w.meet(28, .idle));
+    // Behind it, standing still. An AI one at the same place is noticed.
+    f.speed = 0;
+    try equal(.idle, try w.meet(-12, .idle));
+    f.dflags = 0;
+    try equal(.wander, try w.meet(-12, .idle));
+}
+
+test "wary: a Spinosaurus waiting at the water is not given away" {
+    var w = try Field.init("edmontosaurus", "spinosaurus");
+    defer w.p.deinit();
+    try equal(.idle, try w.meet(16, .watch));
+    try equal(.wander, try w.meet(16, .idle));
+}
+
+test "wary: animals sharing an exhibit with a fed carnivore keep off without panic, and still drink" {
+    var w = try Field.init("edmontosaurus", "tyrannosaurus");
+    defer w.p.deinit();
+    const s = &w.p.s;
+    s.progress.mode = .park;
+    const b = w.batch();
+    b.kernel.env.reserve = false;
+    try expect(try w.meet(30, .idle) == .idle);
+    try expect(try w.meet(5, .idle) == .wander);
+    Scene.fence(32, 48);
+    var fled: usize = 0;
+    var close: usize = 0;
+    var drank = false;
+    const d = b.kernel.dinoRow(w.prey);
+    const f = b.kernel.dinoRow(w.foe);
+    f.z = d.z + 10;
+    _ = park.world.get().map.setCell(34 * 128 + 34, park.map.WATER, 0, 0, 0, false);
+    d.thirst = 0.6;
+    const ticks = 720 * clock.HZ;
+    for (0..ticks) |_| {
+        f.hunger = 0.1;
+        try s.step();
+        if (ai.state(d) == .flee) fled += 1;
+        if (ai.state(d) == .drink) drank = true;
+        if (an.hyp(d.x - f.x, d.z - f.z) < 6) close += 1;
+    }
+    try equal(0, fled);
+    try expect(drank and close * 20 < ticks);
+}
+
+test "wary: a cornered animal sleeps on beside a carnivore it cannot get away from" {
+    var w = try Field.init("edmontosaurus", "tyrannosaurus");
+    defer w.p.deinit();
+    const b = w.batch();
+    b.kernel.env.reserve = false;
+    _ = try w.meet(10, .idle);
+    const d = b.kernel.dinoRow(w.prey);
+    // Cells of a pen too small to give room.
+    const m = &park.world.get().map;
+    const c = m.cellOf(d.x, d.z);
+    Scene.fence(@intCast(c.x - 2), @intCast(c.x + 5));
+    const f = b.kernel.dinoRow(w.foe);
+    f.x = d.x + 5;
+    f.z = d.z + 5;
+    try w.p.census();
+    b.kernel.env.reserve = false;
+    ai.pause(&b.plans[w.prey], d, .doze, 60);
+    for (0..10) |_| try equal(.doze, try w.look());
+}
+
+test "wary: a goat walks off from a carnivore that comes near and runs from one the player charges with" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const k = b.kernel;
+    _ = try birth.grown(b, sp.GOAT, 40, 40);
+    const a = k.stockRow(k.stock.used - 1);
+    a.hunger = 0.3;
+    a.thirst = 0.1;
+    const foe = (try p.founder("allosaurus", 40, 60, true)).index;
+    try p.census();
+    k.env.wind = .{};
+    const f = k.dinoRow(foe);
+    f.speed = 0;
+    for ([_]bool{ false, true }) |charged| {
+        a.x, a.z = .{ 81, 81 };
+        a.heading = 0;
+        f.x = a.x;
+        f.z = a.z + @as(f64, if (charged) 14 else 10);
+        if (charged) {
+            f.dflags = an.DF.DF_CONTROLLED;
+            f.speed = f.run;
+        }
+        var fled = false;
+        for (0..6 * clock.HZ) |_| {
+            p.s.time.tick += 1;
+            park.world.get().tick = p.s.time.tick;
+            k.buildIndex();
+            try @import("hunting.zig").move(b, p.s.time.tick, clock.TICK);
+            fled = fled or a.state == an.ST.ST_FLEE;
+        }
+        try equal(charged, fled);
+        try expect(an.hyp(a.x - f.x, a.z - f.z) > 13);
+    }
+}

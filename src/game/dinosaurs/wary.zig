@@ -1,0 +1,197 @@
+//! Herbivores keep their distance from a carnivore that is not after them.
+//! They let it pass far off, walk away as it comes near, and run once it is
+//! on top of them (Matt, 2026-12-22: "Herbivores should be more avoidant of
+//! predators"). Hunts and other open threats stay in `herd.alert`, which
+//! asks here when nothing alarms the animal. `hunting.Herd` does the same
+//! for goats and pigs.
+const std = @import("std");
+const park = @import("park");
+const ai = @import("behavior.zig");
+const herd = @import("herd.zig");
+const stalking = @import("stalking.zig");
+const tired = @import("rest.zig");
+const damage = @import("dino_damage.zig");
+const lurker = @import("../wildlife/lurker.zig");
+const niche = @import("../wildlife/niche.zig");
+const Batch = @import("dinos.zig").DinoBatch;
+const Routine = ai.Routine;
+const an = park.animals;
+const sp = park.spatial;
+
+/// How near a calm carnivore may come in a reserve before a herbivore walks
+/// off, and before it runs. A grown animal with horns or a tail to fight
+/// with lets it come nearer and never runs from a calm one.
+pub const space_m = 30.0;
+const armed_space_m = 20.0;
+const bolt_m = 8.0;
+/// An exhibit has less room to give.
+pub const pen_share = 0.5;
+/// A carnivore asleep or at a meal is let nearer, and so is any by a
+/// herbivore at its own food or water.
+const settled_share = 0.7;
+/// One that needs water or food this badly lets it nearer still.
+const need = 0.6;
+const need_share = 0.5;
+/// Nothing misses one this near that does not hide.
+const plain_m = 14.0;
+/// What a shore hunter shows of itself as it stands waiting at the water.
+const waiting_seen = 0.3;
+/// How much of the sight radius a carnivore in the open shows at.
+const plain_seen = 0.8;
+
+/// The share of the sight radius at which a carnivore that is not hunting
+/// is noticed, 0 for one that nothing needs to fear. A played one can hide
+/// a little by standing still and by keeping among trees.
+pub fn shows(b: *const Batch, i: usize) f64 {
+    const d = b.kernel.dinoRow(i);
+    if (!d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or d.growth <= 0.5 or b.plans[i].wild.airborne) return 0;
+    var seen: f64 = plain_seen;
+    if (lurker.ambusher(b, i)) seen *= lurker.exposure(b, i);
+    if (waits(b, i)) seen = waiting_seen;
+    if (lurker.isPlayed(d)) {
+        if (@abs(d.speed) < 0.05) seen *= 0.6;
+        const m = an.Ground.now().m;
+        const c = m.cellOf(d.x, d.z);
+        if (m.treeFraction(c.x, c.z, 1) > 0.3) seen *= 0.75;
+    }
+    return seen;
+}
+
+/// A shore hunter on the lookout at a drinking place (`stalking.keepWatch`).
+fn waits(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    return !lurker.isPlayed(d) and ai.state(d) == .watch and @abs(d.speed) < 0.05 and stalking.of(b.plans[i].wild.kind).shore > 0;
+}
+
+/// Too small a carnivore to give way to, or nothing that would dare.
+fn harmless(b: *const Batch, i: usize, fi: usize) bool {
+    return herd.undersized(b, i, fi) or damage.bodyMass(b, fi) < 0.1 * damage.bodyMass(b, i);
+}
+
+fn wanting(d: *const an.Dino) bool {
+    return @max(d.hunger, d.thirst) > need;
+}
+
+/// How far this herbivore wants to be from that carnivore.
+fn room(b: *const Batch, i: usize, fi: usize) f64 {
+    const d = b.kernel.dinoRow(i);
+    // The young of an armed kind stay with their guards.
+    var reach: f64 = if (d.armed != 0) armed_space_m else space_m;
+    if (!b.kernel.env.reserve) reach *= pen_share;
+    if (wanting(d)) return reach * need_share;
+    const settled = switch (ai.state(b.kernel.dinoRow(fi))) {
+        .sleep, .doze, .bask, .eat => true,
+        else => ai.state(d) == .eat or ai.state(d) == .drink,
+    };
+    return if (settled) reach * settled_share else reach;
+}
+
+const Foe = struct { x: f64, z: f64, gap: f64, room: f64 };
+
+/// Gives way to a calm carnivore it notices too near. True when it has
+/// chosen what to do about it or is on its way out already.
+pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
+    const d = self.d;
+    const b = self.turn.batch;
+    if (d.has(sp.CARNIVORE) or self.plan.routine.errand == .ranger or tired.dropped(d, self.plan) or !@import("signals.zig").canStartle(d)) return false;
+    // In an exhibit there may be no other water or food.
+    if (!b.kernel.env.reserve and @max(d.hunger, d.thirst) > 0.85) return false;
+    // Every carnivore near, so that it does not walk from one to the next.
+    var foes: [16]Foe = undefined;
+    var count: usize = 0;
+    var worst: ?usize = null;
+    var near = b.kernel.index.near(d.x, d.z, space_m);
+    while (near.next()) |entry| {
+        if (entry.kind() != sp.DINO or entry.flags & (sp.CARNIVORE | sp.DEAD | sp.CARRIED) != sp.CARNIVORE) continue;
+        const fi = entry.row();
+        const f = b.kernel.dinoRow(fi);
+        const seen = shows(b, fi);
+        // A hunter creeping up is the business of `herd.alert`.
+        if (seen == 0 or f.has(sp.STALKING) or harmless(b, self.id, fi) or self.g.regionOf(f.x, f.z) != self.region) continue;
+        const gap = an.hyp(d.x - f.x, d.z - f.z);
+        const foe = Foe{ .x = f.x, .z = f.z, .gap = gap, .room = room(b, self.id, fi) };
+        if ((gap >= plain_m or lurker.isPlayed(f) or waits(b, fi)) and herd.notice(self, fi, seen, null, sight, nose) < 1) continue;
+        if (count < foes.len) {
+            foes[count] = foe;
+            if (gap < foe.room and (worst == null or gap / foe.room < foes[worst.?].gap / foes[worst.?].room)) worst = count;
+            count += 1;
+        }
+    }
+    const foe = foes[worst orelse return false];
+    const armed = d.armed != 0 and d.growth > 0.7;
+    if (b.kernel.env.reserve and !armed and foe.gap < bolt_m * @as(f64, if (wanting(d)) need_share else 1)) {
+        if (try herd.warned(self, foe.x, foe.z)) return true;
+    }
+    if (leaving(self, foe)) return true;
+    // It does not leave its clutch to one that only comes near.
+    if (@import("brood.zig").sits(self)) return false;
+    if (retreat(self, foe, foes[0..count])) |goal| {
+        if (tired.lying(d)) {
+            tired.rise(d, self.plan);
+            return true;
+        }
+        const old = self.plan.goal;
+        const under_way = !self.plan.route.empty();
+        if (try self.routeTo(goal, .wander)) {
+            // Where it was bound for is no place to go back to just now.
+            if (under_way and old >= 0 and !self.refuses(old)) {
+                self.plan.goal = old;
+                ai.refuse(self.plan, d);
+                self.plan.goal = goal;
+            }
+            return true;
+        }
+    }
+    // Nowhere better to go. It keeps an eye on it now and then.
+    if (ai.state(d) != .idle or self.rng.float() < 0.5) return false;
+    herd.watchFor(self, foe.x, foe.z, 2);
+    return true;
+}
+
+/// Whether the way it is on takes it clear of the carnivore, and does not
+/// lead past it nearer than now.
+fn leaving(self: *const Routine, foe: Foe) bool {
+    const route = &self.plan.route;
+    if (route.empty()) return false;
+    const end = route.get(route.left() - 1);
+    const left = an.hyp(end.x - foe.x, end.z - foe.z);
+    if (left < foe.room and (ai.state(self.d) != .wander or left < foe.gap)) return false;
+    for (0..route.left()) |k| {
+        const at = route.get(k);
+        if (an.hyp(at.x - foe.x, at.z - foe.z) < @min(foe.gap - 1.5, foe.room)) return false;
+    }
+    return true;
+}
+
+/// A place farther from every carnivore it has noticed, near its herd and on
+/// ground it likes.
+fn retreat(self: *Routine, from: Foe, foes: []const Foe) ?i32 {
+    if (self.turn.searches == 0 or self.region < 0) return null;
+    const d = self.d;
+    const w = &self.plan.wild;
+    const reserve = self.turn.batch.kernel.env.reserve;
+    const heading = std.math.atan2(d.x - from.x, d.z - from.z);
+    const enough = from.room + 8;
+    const step = std.math.clamp(enough - from.gap, @as(f64, if (reserve) 10 else 5), 26);
+    var goal: ?i32 = null;
+    var best = -std.math.inf(f64);
+    for (0..14) |i| {
+        const a = heading + self.rng.range(-1.3, 1.3);
+        const reach = if (i < 9) step else step * 0.6;
+        const cx = self.g.cellOf(d.x + reach * @sin(a));
+        const cz = self.g.cellOf(d.z + reach * @cos(a));
+        if (self.g.regionAt(cx, cz) != self.region) continue;
+        const site: i32 = @intCast(self.g.m.index(cx, cz));
+        if (self.refuses(site) or self.stance(site) == .none) continue;
+        const at = self.center(site);
+        if (an.hyp(at.x - from.x, at.z - from.z) < from.gap + @as(f64, if (reserve) 4 else 2.5)) continue;
+        var clear = std.math.inf(f64);
+        for (foes) |foe| clear = @min(clear, an.hyp(at.x - foe.x, at.z - foe.z) - foe.room);
+        var score = @min(clear, 8) + 2 * niche.suit(self.g.m, .{ .dinosaur = w.kind }, cx, cz);
+        if (w.group_size > 1) score -= @min(12, @max(0, an.hyp(at.x - w.center_x, at.z - w.center_z) - 10) * 0.3);
+        if (score <= best) continue;
+        best = score;
+        goal = site;
+    }
+    return goal;
+}

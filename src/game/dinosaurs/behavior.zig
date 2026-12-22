@@ -268,7 +268,7 @@ pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
 
 // A failed approach is bad from here. Other sides of the same feeder or
 // pond remain available. Retry after one minute, or once 10 m away.
-fn refuse(p: *dinos.Plan, d: *const animal.Dino) void {
+pub fn refuse(p: *dinos.Plan, d: *const animal.Dino) void {
     if (p.goal < 0) return;
     var slot: usize = 0;
     for (p.refuse_s, 0..) |left, i| {

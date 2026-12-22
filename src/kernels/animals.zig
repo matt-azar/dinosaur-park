@@ -499,6 +499,7 @@ pub const RF = struct {
     pub const RF_HEAD_DOWN = 131072;
     pub const RF_LEAD = 262144; // it is the oldest of its herd in sight
     pub const RF_UNEASY = 524288; // it half notices a hunter, at R_HUNTER_X and R_HUNTER_Z
+    pub const RF_CALM = 1048576; // and that one is not hunting
 };
 
 /// What an action call answers (`keepClear`, `makeRoom`, `rejoin`).
@@ -916,7 +917,20 @@ pub const Route = struct {
     }
 };
 
-const Hunt = struct { row: u32, d2: f64, seen: f64, x: f64, z: f64, after: bool };
+const Hunt = struct { row: u32, d2: f64, seen: f64, x: f64, z: f64, after: bool, calm: bool = false };
+
+/// A carnivore that is not hunting makes a goat or pig walk off from this
+/// near in a reserve, and run from `calm_bolt_m`. In an exhibit it only
+/// walks, from `pen_share` of this.
+pub const calm_m = 15.0;
+const calm_bolt_m = 6.0;
+pub const pen_share = 0.5;
+
+/// A carnivore the player runs with is as plain a threat as a hunter. The
+/// AI's own runs only when it hunts, flees or fights.
+pub fn charging(d: *const Dino) bool {
+    return d.has(sp.CARNIVORE) and bits(d.dflags) & DF.DF_CONTROLLED != 0 and d.speed > 0.5 * (d.walk + d.run);
+}
 
 /// The drawn height of a body lying dead at (x, z): over deep water it
 /// floats, `draft` meters of it under.
@@ -1429,6 +1443,12 @@ pub const Animals = struct {
                     self.hunt.push(.{ .row = @intCast(e.row()), .d2 = d2, .seen = seen, .x = d.x, .z = d.z, .after = df & sp.AFTER_STOCK != 0 });
                 }
                 if (self.dino_region.items[e.row()] != region) continue;
+                if (df & sp.CARNIVORE != 0 and df & (sp.HUNTING | sp.ASLEEP) == 0 and self.dino_shows.items[e.row()] > 0) {
+                    const rush = charging(d);
+                    const seen = self.dino_shows.items[e.row()] * (if (self.env.dark) t.Dinosaur_NIGHT_SIGHT else 1.0);
+                    const calm = calm_m * @as(f64, if (self.env.reserve) 1 else pen_share);
+                    if (rush or d2 < calm * calm) self.hunt.push(.{ .row = @intCast(e.row()), .d2 = d2, .seen = if (rush) 1 else seen, .x = d.x, .z = d.z, .after = rush or (self.env.reserve and d2 < calm_bolt_m * calm_bolt_m), .calm = true });
+                }
                 if (df & (sp.ASLEEP | sp.IN_WATER) == 0 and d2 <= 26.0 * 26.0) rf |= RF.RF_DINO_NEAR;
                 // A grown plant-eater in sight is company (it sees a hunter
                 // first), and one of them bolting sets them off.
@@ -1517,7 +1537,7 @@ pub const Animals = struct {
             }
         }
         if (hunter) |h| {
-            if (kd.tusks != 0.0 and grown and a.health >= 0.45) {
+            if (!h.calm and kd.tusks != 0.0 and grown and a.health >= 0.45) {
                 // It may stand up to it: the script's to decide.
                 rf |= RF.RF_HUNTER;
                 rec[ri(.R_HUNTER)] = @floatFromInt(h.row);
@@ -1534,6 +1554,7 @@ pub const Animals = struct {
             if (a.scare_t <= 0.5 and bolter) alarm(a, bolter_x, bolter_z, 2.0, 1.0);
             if (a.scare_t <= 0) if (hint) |h| {
                 rf |= RF.RF_UNEASY;
+                if (h.calm) rf |= RF.RF_CALM;
                 rec[ri(.R_HUNTER_X)] = h.x;
                 rec[ri(.R_HUNTER_Z)] = h.z;
             };

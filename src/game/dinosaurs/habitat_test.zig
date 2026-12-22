@@ -825,11 +825,12 @@ test "herd habitat: swimmers cross a deep pond, a wader goes round by the strip 
     };
     const spino = try p.founder("spinosaurus", 34, 60, false);
     const croc = try p.founder("deinosuchus", 34, 66, false);
-    const duck = try p.founder("edmontosaurus", 34, 72, false);
+    // Far enough from the swimmers not to give way to them.
+    const duck = try p.founder("edmontosaurus", 34, 78, false);
     m.water_level = 4;
     try p.census();
     const all = [_]usize{ spino.index, croc.index, duck.index };
-    const goals = [_]i32{ 60 * side + 68, 66 * side + 68, 72 * side + 68 };
+    const goals = [_]i32{ 60 * side + 68, 66 * side + 68, 78 * side + 68 };
     var turn = ai.Turn{ .batch = b };
     for (all, goals) |i, goal| {
         const d = b.kernel.dinoRow(i);
@@ -882,7 +883,7 @@ test "herd habitat: swimmers cross a deep pond, a wader goes round by the strip 
     m.water_level = 1;
     const d = b.kernel.dinoRow(duck.index);
     d.x = 2 * 34 + 1;
-    d.z = 2 * 72 + 1;
+    d.z = 2 * 78 + 1;
     try p.census();
     b.kernel.dino_wet.items[duck.index] = water.crossing(b, duck.index);
     var r = at(&turn, duck.index);
@@ -893,7 +894,7 @@ test "herd habitat: swimmers cross a deep pond, a wader goes round by the strip 
         _ = try run(b, 1);
         const c = m.cellOf(d.x, d.z);
         if (m.isWater(c.x, c.z)) waded = true;
-        if (c.x == 68 and c.z == 72) break;
+        if (c.x == 68 and c.z == 78) break;
     } else return error.NeverArrived;
     try expect(waded);
 }

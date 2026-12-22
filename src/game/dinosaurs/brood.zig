@@ -67,6 +67,19 @@ pub fn intruded(r: *ai.Routine, x: f64, z: f64, margin: f64) bool {
     return false;
 }
 
+/// Whether this grown parent is near a clutch of its own.
+pub fn sits(r: *const ai.Routine) bool {
+    const d = r.d;
+    if (d.growth < 1) return false;
+    const m = r.g.m;
+    for (r.turn.batch.ecology.nests.items) |*n| {
+        if (n.species != r.plan.wild.species or !parent(d, n) or m.region[n.cell] != r.region) continue;
+        const at = m.cellCenter(@rem(n.cell, m.n), @divTrunc(n.cell, m.n));
+        if (an.hyp(d.x - at.x, d.z - at.z) < watch(d) + 8) return true;
+    }
+    return false;
+}
+
 fn parent(d: *const an.Dino, n: *const Nest) bool {
     if (d.has(sp.MALE)) return d.has(sp.CARNIVORE) and d.number == @as(f64, @floatFromInt(n.sire));
     return d.number == @as(f64, @floatFromInt(n.mother));

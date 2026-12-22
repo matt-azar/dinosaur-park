@@ -172,16 +172,17 @@ fn attention(r: *const Routine) f64 {
 }
 
 /// How clearly this animal notices a hunter (`senses.exposure`). `sight` is
-/// its sight radius now, `nose` the one its scent keeps at night.
-/// `lurking` is what a played ambusher shows of itself (`lurker.seen`).
-fn notice(r: *Routine, fi: usize, prowl: bool, lurking: ?f64, sight: f64, nose: f64) f64 {
+/// its sight radius now, `nose` the one its scent keeps at night. `open` is
+/// what one that neither hides nor hunts shows of itself, and `lurking` what
+/// a played ambusher does (`lurker.seen`).
+pub fn notice(r: *Routine, fi: usize, open: ?f64, lurking: ?f64, sight: f64, nose: f64) f64 {
     const m = r.g.m;
     const hunter = r.turn.batch.kernel.dinoRow(fi);
     var seen: f64 = 1;
     if (lurking) |share| {
         seen = share * attention(r);
-    } else if (prowl) {
-        seen = 0.6;
+    } else if (open) |share| {
+        seen = share;
     } else if (hunter.has(sp.STALKING)) {
         // One on the watch already looks farther (`alert`).
         seen = @import("stalking.zig").shows(r.turn.batch, fi) * attention(r);
@@ -345,7 +346,7 @@ fn alert(self: *Routine) !bool {
         // the water too (Matt, 2026-12-21).
         const seen = lurker.seen(b, fi);
         const afloat = seen != null and lurker.inWater(f);
-        const threat = raiding or prowl or state(f) == .hunt or seen != null;
+        const threat = raiding or prowl or state(f) == .hunt or seen != null or an.charging(f);
         if (f.has(sp.DEAD | sp.CARRIED | sp.GONE) or other.wild.airborne or (!afloat and self.g.regionOf(f.x, f.z) != self.region)) continue;
         const gap = distance(d, f);
         if (!afloat and ready and w.species != other.wild.species and state(f) != .sleep and gap < rush_gap) {
@@ -384,7 +385,7 @@ fn alert(self: *Routine) !bool {
             continue;
         }
         if (gap >= best) continue;
-        const level = notice(self, fi, prowl, seen, radius, nose);
+        const level = notice(self, fi, if (prowl) 0.6 else null, seen, radius, nose);
         const kin = if (victim) |i| i == self.id or (b.plans[i].wild.species == w.species and
             (distance(d, b.kernel.dinoRow(i)) < 24 or b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number)))) else false;
         // A guard sees its own kind being hunted before it makes out the hunter.
@@ -408,6 +409,7 @@ fn alert(self: *Routine) !bool {
         defend = true;
     };
     const foe = nearest orelse {
+        if ((stand == null or undersized(b, self.id, stand.?)) and !desperate and !serene and try @import("wary.zig").giveWay(self, radius, nose)) return true;
         const i = stand orelse if (needy(b, d) or desperate or serene or d.has(sp.CARNIVORE)) return false else hint orelse return false;
         const f = b.kernel.dinoRow(i);
         watchAt(self, f.x, f.z);
@@ -427,6 +429,8 @@ fn alert(self: *Routine) !bool {
             if (serene) try signals.heed(self.turn, self.id, f.x, f.z) else try signals.rally(self.turn, self.id, f.x, f.z);
         }
         if (serene) return false;
+        // It only gives way to one that passes. A hunter it faces.
+        if (state(f) == .patrol and try @import("wary.zig").giveWay(self, radius, nose)) return true;
         watchAt(self, f.x, f.z);
         return true;
     }

@@ -263,6 +263,10 @@ test "lurker: fishing takes the edge off a played one's hunger and a sleeping hu
     // Now a grip on the goat, broken off by a dart.
     const at = park.world.get().map.cellCenter(41, 43);
     d.x, d.z = .{ at.x, at.z };
+    // The goat kept away from the one it saw fishing. It comes back.
+    const goat = b.kernel.stockRow(0);
+    const bank = park.world.get().map.cellCenter(46, 43);
+    goat.x, goat.z = .{ bank.x, bank.z };
     b.plans[w.croc.index].wild.water.rest = 0;
     b.kernel.buildIndex();
     try w.p.s.submit(.{ .animal = .interact });
