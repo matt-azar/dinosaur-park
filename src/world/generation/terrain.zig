@@ -439,7 +439,11 @@ fn ponds(allocator: std.mem.Allocator, island: Island, level: f64, corners: []f3
     defer allocator.free(shore);
     const walk = try allocator.alloc(f32, corners.len);
     defer allocator.free(walk);
-    const off = try allocator.alloc(f32, corners.len);
+    // One pond's surroundings: its wet corners and the distances to them.
+    const near_side: usize = @min(w, 2 * pond_window + 1);
+    const wet = try allocator.alloc(u8, near_side * near_side);
+    defer allocator.free(wet);
+    const off = try allocator.alloc(f32, near_side * near_side);
     defer allocator.free(off);
     for (fresh, corners) |*on, h| on.* = @intFromBool(h < level);
     @memcpy(sea, fresh);
@@ -447,7 +451,6 @@ fn ponds(allocator: std.mem.Allocator, island: Island, level: f64, corners: []f3
     try climate.seaOnly(allocator, sea, w);
     for (fresh, sea) |*on, salt| on.* &= salt ^ 1;
     climate.distances(fresh, w, walk);
-    const wet = fresh;
 
     const area = island.size * island.size;
     const count: usize = @max(1, @as(usize, @intFromFloat(area / pond_cells + sample(seed, 20))));
@@ -456,7 +459,7 @@ fn ponds(allocator: std.mem.Allocator, island: Island, level: f64, corners: []f3
         // Every third is a small lake. Even a pond keeps a little water
         // through most dry seasons.
         const lake = k % 3 == 1;
-        const radius = (if (lake) @as(f64, 8) else 4.5) + (if (lake) @as(f64, 3) else 2) * sample(seed, at);
+        const radius = (if (lake) @as(f64, pond_radius - 3) else 4.5) + (if (lake) @as(f64, 3) else 2) * sample(seed, at);
         const depth = (if (lake) @as(f64, 2.8) else 2.0) + 0.7 * sample(seed, at + 1);
         const reach = radius * pond_long + bank_cells;
         const spot = pondSite(island, level, corners, shore, walk, reach) orelse continue;
@@ -464,9 +467,14 @@ fn ponds(allocator: std.mem.Allocator, island: Island, level: f64, corners: []f3
         const long = 1.1 + 0.25 * sample(seed, at + 3);
         const x0: f64 = @floatFromInt(spot % w);
         const z0: f64 = @floatFromInt(spot / w);
-        for (0..w) |z| for (0..w) |x| {
+        const left = (spot % w) -| pond_window;
+        const top = (spot / w) -| pond_window;
+        const wide = @min(w, spot % w + pond_window + 1) - left;
+        const high = @min(w, spot / w + pond_window + 1) - top;
+        for (top..top + high) |z| for (left..left + wide) |x| {
             const i = z * w + x;
-            wet[i] = 0;
+            const j = (z - top) * wide + x - left;
+            wet[j] = 0;
             const dx = @as(f64, @floatFromInt(x)) - x0;
             const dz = @as(f64, @floatFromInt(z)) - z0;
             const away = std.math.hypot(dx, dz);
@@ -476,16 +484,19 @@ fn ponds(allocator: std.mem.Allocator, island: Island, level: f64, corners: []f3
             const ragged = 1 + 0.45 * noise(seed ^ 73, @as(f64, @floatFromInt(x)) / 6, @as(f64, @floatFromInt(z)) / 6);
             const r = std.math.hypot(a, b) / (radius * ragged);
             if (r >= 1) continue;
-            wet[i] = 1;
+            wet[j] = 1;
             corners[i] = @floatCast(level - depth * (1 - smooth(0.2, 1.05, r)));
         };
         // Cut the banks back to a walkable slope, whatever stood there.
-        climate.distances(wet, w, off);
-        for (corners, off, shore, walk) |*corner, d, *near, *far| {
-            near.* = @min(near.*, d);
-            far.* = @min(far.*, d);
-            // Nothing beyond stands higher than the bank does there.
-            if (d > 0 and d <= bank_cells) corner.* = @min(corner.*, @as(f32, @floatCast(level + bank(d))));
+        climate.distances(wet[0 .. wide * high], wide, off[0 .. wide * high]);
+        for (0..high) |z| {
+            const row = (top + z) * w + left;
+            for (corners[row..][0..wide], off[z * wide ..][0..wide], shore[row..][0..wide], walk[row..][0..wide]) |*corner, d, *near, *far| {
+                near.* = @min(near.*, d);
+                far.* = @min(far.*, d);
+                // Nothing beyond stands higher than the bank does there.
+                if (d > 0 and d <= bank_cells) corner.* = @min(corner.*, @as(f32, @floatCast(level + bank(d))));
+            }
         }
     }
 }
@@ -496,6 +507,15 @@ const pond_home = 36;
 const pond_long = 1.4;
 /// How far a bank is cut back at most, in cells.
 const bank_cells = 8;
+/// The widest a pond's radius gets, in cells.
+const pond_radius = 11;
+/// `pondSite` tells no two distances apart beyond these, in cells.
+const walk_most = 75;
+const shore_most = 28;
+/// How far around its middle a pond can change anything, in cells: past
+/// the longest pond and the greatest distance that still counts. Looking no
+/// further gives the same island as measuring all of it.
+const pond_window: usize = @intFromFloat(@ceil(pond_radius * pond_long) + walk_most + 1);
 
 /// The highest a bank stands this many cells from the water, in meters: a
 /// strip of sand, then a slope an animal walks up.
@@ -523,7 +543,7 @@ fn pondSite(island: Island, level: f64, corners: []const f32, shore: []const f32
             if (from < home) continue;
             // Beyond 150 m the lower ground decides.
             // Inland is better than behind a beach.
-            const score = @min(75, walk[i]) + 1.2 * @min(28, shore[i]) - 5 * h + 8 * noise(island.seed ^ 79, @as(f64, @floatFromInt(x)) / 19, @as(f64, @floatFromInt(z)) / 19) + 40;
+            const score = @min(walk_most, walk[i]) + 1.2 * @min(shore_most, shore[i]) - 5 * h + 8 * noise(island.seed ^ 79, @as(f64, @floatFromInt(x)) / 19, @as(f64, @floatFromInt(z)) / 19) + 40;
             if (score <= best or !lowAround(corners, w, x, z, r, level)) continue;
             best = score;
             found = i;
