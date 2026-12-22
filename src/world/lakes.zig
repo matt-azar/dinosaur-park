@@ -19,7 +19,7 @@ const HZ = @import("../integration/clock.zig").HZ;
 const stride = 15 * HZ;
 /// The surface moves in steps of this, one a stride at most, meters. Every
 /// step edits the map.
-const step_m = 0.05;
+pub const step_m = 0.05;
 /// A day's fall when the season neither feeds nor parches, meters.
 const loss_m = 0.10;
 /// What the height of a season adds to a day or takes from it, meters.

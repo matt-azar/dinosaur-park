@@ -87,7 +87,7 @@ A map edit costs two things in the frame: the simulation's new map and the redra
 
 **Drawing** ([terrain.zig](../../src/presentation/terrain.zig), [meadow.zig](../../src/presentation/meadow.zig), `buildTerrainChunks` in `gpu.zig`):
 
-- Ground tiles and meadow patches keep their vertices unless a cell they read changed. If a tile or patch starts reading something new, add it to `Inputs` and to its key, or edits leave it stale.
+- Ground tiles and meadow patches keep their vertices unless a cell they read changed. If a tile or patch starts reading something new, add it to `Inputs` and to its key, or edits leave it stale. That includes what decides it from afar: `Map.sea` sets a lake's level.
 - `Cache.touched` is the box around every vertex added or removed. Chunks clear of it are not compared. It is trusted only from the build right after the one the chunks came from, so a build after a failed one compares everything. `Cache.parts` holds the boxes it is made of, and `Blocks` the 8 by 8 cell blocks that changed, so small changes far apart (a lake step) do not count for the ground between them.
 - The Godot host takes tiles and patches as segments in place. The SDL viewer and the browser still copy them into one buffer. The `static_triangles` count in a Godot log leaves segments out.
 - The minimap is a texture of its own, drawn by `zig_hud.gdshader` where the atlas coordinates fall on `map_rect`.

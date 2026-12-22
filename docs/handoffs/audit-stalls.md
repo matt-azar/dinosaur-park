@@ -8,7 +8,7 @@ Acts on the [performance audit](../perf/dev-audit-2026-12-22.md). Every finding 
 
 - **Web export builds again.** The soil memo's index in `terrain.zig` overflowed 32 bits at compile time. The model pack had grown to 212.7 MB, over itch.io's 200 MB a file. `tools/web_pack.py` gives the browser's copy the dinosaur textures at the 1,024 pixels the browser shrinks them to at load. The desktop pack is unchanged.
 - **Ponds** no longer measure the whole island for each one. The islands are the same to the byte.
-- **Lake steps.** `Cache.prepare` wiped the inputs that `compare` had just stored, so the first change after opening any park rebuilt everything. That is fixed. After it, a lake step still counted for the whole box around all lakes. `Blocks` now marks what changed in blocks of 8 by 8 cells. The scene follows a frame after the simulation's step, and Godot takes the chunks in over about 20 frames (`_take_waiting_chunks`, 3 ms each).
+- **Lake steps.** `Cache.prepare` wiped the inputs that `compare` had just stored, so the first change after opening any park rebuilt everything. That is fixed. After it, a lake step still counted for the whole box around all lakes. `Blocks` now marks what changed in blocks of 8 by 8 cells. The scene follows a frame after the simulation's step, and Godot takes the chunks in over about 20 frames (`_take_waiting_chunks`, 3 ms each). They come in gradually only when one step of the lakes is all that changed. The next other change brings in the rest at once.
 - **The minimap has its own texture** (`map_tex` in `zig_hud.gdshader`). A map change no longer sends the 32 MB interface atlas again.
 - **First step on foot.** The hit models of the species that live in a park, and 17 camp props that appear suddenly, load with the park. The browser still loads them when needed.
 - **Far trees**, in a commit of its own: one data texture for each height instead of resizing the one in use. See Left.
@@ -20,8 +20,8 @@ Cloud, software drawing, Huge (768 cells, 1,091 dinosaurs), Low, 640x360. Time i
 | | Before | After |
 | --- | ---: | ---: |
 | First step on foot, Zig | 186 ms | 7 to 9 ms |
-| Lake step, script in the frame | 391 ms | not measured yet at Low |
-| Lake step, scene rebuild within it | 229 ms | 88 ms (Medium) |
+| Lake step, script in the frame | 391 ms | under the hitch log's threshold |
+| Lake step, scene rebuild within it | 229 ms | 88 ms (at Medium) |
 | Interface texture sent on a map change | 29 ms | 3 to 4 ms |
 | Generate a 768-cell island | 1,173 ms | 727 ms |
 | Browser model pack | 212.7 MB | 177.9 MB |
@@ -39,6 +39,8 @@ Not confirmed by Matt: lake water is drawn one frame late and arrives chunk by c
 - 252 islands (128 to 768 cells) byte-identical. The 36 browser textures decode to the pixels the game made itself.
 - `tools/godot-web.sh`: 90 files, 337.7 MB, largest 177.9 MB, zip 238.8 MB. Not run in a browser.
 - `tests/changed.py` on the rebased commits: all passed, 249 units.
+
+- The independent review found that a lake joined to the sea by a channel, or cut off from it, kept its old water height in the middle. `Inputs` and `tileKey` now follow `Map.sea`. Unit test "a lake joined to the sea", which fails without the fix.
 
 ## Left
 

@@ -716,6 +716,7 @@ pub const Scene = struct {
         files.close(self);
         self.skip = null;
         self.walk = .{};
+        self.lake_waited = false;
         if (self.window) |window| _ = sdl.SDL_SetWindowRelativeMouseMode(window, false);
         self.session.deinit();
         self.active = false;
@@ -811,6 +812,7 @@ pub const Scene = struct {
             if (comptime @hasField(@TypeOf(self.renderer.*), "touched_parts")) {
                 self.renderer.touched_parts = tiles.touchedParts();
                 self.renderer.lake_step = tiles.lake_step;
+                self.renderer.gradual = tiles.gradual();
             }
             self.renderer.build = tiles.builds;
             self.renderer.map_moved = tiles.mapMoved();

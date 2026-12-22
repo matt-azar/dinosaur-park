@@ -998,8 +998,10 @@ pub const Renderer = struct {
     touched: ?Box = null,
     /// The boxes that make up `touched`, or none when only it can tell.
     touched_parts: []const Box = &.{},
-    /// The build follows a step of the lakes: see `Frame.terrain_gradual`.
+    /// The lakes' level moved since the last build.
     lake_step: bool = false,
+    /// By one step, and nothing else changed: see `Record.terrain_gradual`.
+    gradual: bool = false,
     build: u64 = 0,
     last_build: u64 = 0,
     /// Set with `build`: whether `uploadMap` has anything new to paint.
@@ -1160,10 +1162,11 @@ pub const Renderer = struct {
         const trusted = self.build != 0 and self.build == self.last_build + 1;
         const touched = if (trusted) self.touched else null;
         const parts = self.touched_parts;
-        const gradual = trusted and self.lake_step;
+        const gradual = trusted and self.gradual;
         self.map_level = self.lake_step;
         self.touched_parts = &.{};
         self.lake_step = false;
+        self.gradual = false;
         self.skip_map = trusted and !self.map_moved;
         self.map_rect = if (trusted) self.map_cells else null;
         self.map_cells = null;

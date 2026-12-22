@@ -112,7 +112,7 @@ pub const Cache = struct {
     /// `most_parts` they stop, and only `touched` holds.
     parts: std.ArrayList(chunks.Box) = .empty,
     parts_lost: bool = false,
-    /// The last build followed a step of the lakes.
+    /// The lakes' level moved since the build before.
     lake_step: bool = false,
     /// Triangles of the static scene that no tile or patch makes (fences,
     /// scenery without a model, the open sea), as of the last build.
@@ -221,6 +221,11 @@ pub const Cache = struct {
     pub fn mapCells(self: *const Cache) ?Cells {
         const c = self.changed orelse return null;
         return if (self.last.fences_moved) null else c;
+    }
+
+    /// Whether one step of the lakes, a few centimeters, is all that changed.
+    pub fn gradual(self: *const Cache) bool {
+        return self.lake_step and self.last.only_step and !self.last.fences_moved;
     }
 
     /// Which blocks of `mapCells` hold a changed cell, until the next build.
@@ -385,6 +390,8 @@ const Inputs = struct {
     fences_moved: bool = true,
     /// The blocks that `update` found changed cells in.
     moved: Blocks = .{},
+    /// `update` found the lakes one step up or down and no other change.
+    only_step: bool = false,
 
     fn deinit(self: *Inputs, a: std.mem.Allocator) void {
         a.free(self.moved.on);
@@ -405,7 +412,7 @@ const Inputs = struct {
             self.deinit(a);
             self.heights = try a.dupe(f32, m.field.heights);
             self.deck = try a.dupe(f32, m.deck);
-            self.bytes = try a.alloc(u8, 4 * n * n);
+            self.bytes = try a.alloc(u8, 5 * n * n);
             const side = (n + Blocks.size - 1) / Blocks.size;
             self.moved = .{ .side = side, .on = try a.alloc(bool, side * side) };
             try self.keepFences(a, &.{ m.fence_h, m.fence_v, m.gate_h, m.gate_v });
@@ -432,6 +439,7 @@ const Inputs = struct {
         if (self.fences_moved) try self.keepFences(a, &parts);
         var box = Cells{ .x0 = n + 1, .z0 = n + 1, .x1 = 0, .z1 = 0 };
         @memset(self.moved.on, false);
+        self.only_step = @abs(self.drop - m.lake_drop) < 1.5 * @import("../world/lakes.zig").step_m;
         if (self.drop != m.lake_drop) {
             self.drop = m.lake_drop;
             // The surface moves over every lake, wet cells changed or not.
@@ -443,6 +451,7 @@ const Inputs = struct {
             const was = self.heights[z * (n + 1) ..][0 .. n + 1];
             const now = m.field.heights[z * (n + 1) ..][0 .. n + 1];
             if (std.mem.eql(f32, was, now)) continue;
+            self.only_step = false;
             for (was, now, 0..) |p, q, x| if (p != q) self.widen(&box, x -| 1, z -| 1, @min(n, x + 1), @min(n, z + 1));
             @memcpy(was, now);
         }
@@ -456,9 +465,23 @@ const Inputs = struct {
                 var moved = self.deck[row + x] != m.deck[row + x];
                 inline for (.{ m.flags, m.tree, m.hole, m.bridge }, 0..) |field, k|
                     moved = moved or self.bytes[(k * n + z) * n + x] != field[row + x];
-                if (moved) self.widen(&box, x, z, x + 1, z + 1);
+                if (!moved) continue;
+                self.widen(&box, x, z, x + 1, z + 1);
+                if (!lakeAt(m, x, z)) self.only_step = false;
             }
             self.store(m, z, z + 1);
+        }
+        // Water that a channel joins to the sea, or a dam cuts off, changes
+        // its level where nothing else does (`Map.levelAt`, which looks at
+        // the cells around).
+        const sea = self.bytes[4 * n * n ..][0 .. n * n];
+        for (0..n) |z| {
+            const was = sea[z * n ..][0..n];
+            const now = m.sea[z * n ..][0..n];
+            if (std.mem.eql(u8, was, now)) continue;
+            self.only_step = false;
+            if (m.lake_drop != 0) for (was, now, 0..) |p, q, x| if (p != q) self.widen(&box, x -| 1, z -| 1, @min(n, x + 2), @min(n, z + 2));
+            @memcpy(was, now);
         }
         return box;
     }
@@ -477,7 +500,7 @@ const Inputs = struct {
     fn store(self: *Inputs, m: *const Map, z0: usize, z1: usize) void {
         const n = self.n;
         @memcpy(self.deck[z0 * n .. z1 * n], m.deck[z0 * n .. z1 * n]);
-        inline for (.{ m.flags, m.tree, m.hole, m.bridge }, 0..) |field, k|
+        inline for (.{ m.flags, m.tree, m.hole, m.bridge, m.sea }, 0..) |field, k|
             @memcpy(self.bytes[(k * n + z0) * n ..][0 .. (z1 - z0) * n], field[z0 * n .. z1 * n]);
     }
 
@@ -514,10 +537,14 @@ fn tileKey(m: *const Map, x: usize, z: usize) u64 {
     }
     if (m.lake_drop != 0) {
         var lake = false;
-        for (z -| 1..@min(n, z + tile_size + 1)) |row| for (x -| 1..@min(n, x + tile_size + 1)) |col| {
+        for (z -| 2..@min(n, z + tile_size + 2)) |row| for (x -| 2..@min(n, x + tile_size + 2)) |col| {
             lake = lake or lakeAt(m, col, row);
         };
-        if (lake) h.update(std.mem.asBytes(&m.lake_drop));
+        if (lake) {
+            h.update(std.mem.asBytes(&m.lake_drop));
+            // The sea keeps its level beside a lake.
+            for (z -| 2..@min(n, z + tile_size + 2)) |row| h.update(m.sea[row * n ..][x -| 2..@min(n, x + tile_size + 2)]);
+        }
     }
     return h.final();
 }
@@ -1635,4 +1662,56 @@ test "changed blocks cover every cell near a change and none far away" {
     try t.expect(blocks.any(.{ .x0 = 15, .z0 = 23, .x1 = 90, .z1 = 90 }));
     try t.expect(!blocks.any(.{ .x0 = 16, .z0 = 0, .x1 = 24, .z1 = 24 }));
     try t.expect(!blocks.any(.{ .x0 = 0, .z0 = 0, .x1 = 24, .z1 = 16 }));
+}
+
+test "a lake joined to the sea and cut off again takes the right level all over" {
+    const t = std.testing;
+    const n = 80;
+    const m = try t.allocator.create(Map);
+    defer t.allocator.destroy(m);
+    m.init();
+    defer m.deinit();
+    const heights: [(n + 1) * (n + 1)]f32 = @splat(-3);
+    var bed = park.storage.host.PackedFloat32Array.fromSlice(&heights);
+    defer bed.deinit();
+    try t.expect(m.setHeights(&bed, n, 2));
+    const empty: [n * n]u8 = @splat(0);
+    const deck: [n * n]f32 = @splat(0);
+    try t.expect(m.setCells(n, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    m.water_level = 0;
+    m.lake_drop = 1;
+    @memset(m.flags, cells.WATER);
+    @memset(m.sea, 0);
+    var kept = Cache{ .allocator = t.allocator };
+    defer kept.deinit();
+    const build = struct {
+        fn at(c: *Cache, map: *Map, lakes: *Mesh) !void {
+            var land = Mesh.init(t.allocator);
+            defer land.deinit();
+            lakes.clear();
+            land.terrain_cache = c;
+            try c.compare(map, 1);
+            _ = try addLayers(&land, lakes, map, false);
+            c.finish();
+        }
+    }.at;
+    var warm = Mesh.init(t.allocator);
+    defer warm.deinit();
+    try build(&kept, m, &warm);
+    for ([_]usize{ n, n / 2 + 3, 0 }) |salt| {
+        // Only the sea's reach changes: no cell gets wet or dry.
+        @memset(m.sea, 0);
+        @memset(m.sea[0 .. salt * n], 1);
+        try build(&kept, m, &warm);
+        try t.expect(!kept.gradual());
+        var cold = Cache{ .allocator = t.allocator };
+        defer cold.deinit();
+        var fresh = Mesh.init(t.allocator);
+        defer fresh.deinit();
+        try build(&cold, m, &fresh);
+        try t.expectEqualSlices(Vertex, fresh.vertices.items, warm.vertices.items);
+    }
+    m.lake_drop += 0.05;
+    try build(&kept, m, &warm);
+    try t.expect(kept.gradual());
 }
