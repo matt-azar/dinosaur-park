@@ -12,9 +12,11 @@ It builds on [item-215](dinosaur-rest.md) and replaces what that note says about
 - **Meters.** The played plate shows Health, Food, Water, Stamina and Rest. A mission's rex shows Stamina and no Rest. The inspector's Rested bar is sleep only.
 - **Sprint.** Hold Shift (`sprint` in the bindings, listed on the key card and in Controls). 1.4 times the run (`animals.SPRINT`), which is unchanged and uses no stamina. The played row keeps the key in `DF_SPRINT`, so saves need no new field.
 - **Every dinosaur.** One fleeing for its life, and a hunter in its final chase of another dinosaur, sprint by the same rule. Livestock and people have no sprint, so a hunter runs them down at its old pace.
-- **Deinosuchus.** Hauled out on land in a reserve, a played one cannot sprint, and its slow run still wears it out in 12 s, after which it walks.
+- **Deinosuchus.** Hauled out on land in a reserve, a played one cannot sprint, and its slow run still wears it out in about 12 s, after which it walks. In the water it sprints like the rest.
 
 ## Measured
+
+- Reserve, 256-cell islands, 30 days, 6 paired seeds, before and after: dinosaurs 3,165 to 2,176, hunters 487 to 516, Thescelosaurus 1,710 to 896, everything else 1,455 to 1,280 (-12%), Triceratops 151 to 137. At day 15 the totals are 13% lower. No species is lost more often. Seeds differ a lot (one gained 88%). Measured before the review fixes, which only touch a played animal and what counts as empty.
 
 ## Choices made (not confirmed by Matt)
 
@@ -24,7 +26,7 @@ It builds on [item-215](dinosaur-rest.md) and replaces what that note says about
 
 ## Tests
 
-- `zig build test`: `rest_test.zig` ("a sprint is faster than the run", "a dinosaur sprints for its life"), `key_hints.zig` (every key on the card works).
+- `zig build test`: `rest_test.zig` ("a sprint is faster than the run", "a dinosaur sprints for its life"), `key_hints.zig` (every key on the card works), `lurker_test.zig` ("sprints in the water, and on land its slow run soon drops to a walk").
 - `tests/run_all.sh -q`.
 
 ## Left

@@ -106,6 +106,36 @@ test "lurker: the sink key takes a played Deinosuchus under, a wake gives it awa
     try equal(0, lurker.sunk(b, i));
 }
 
+test "lurker: a played Deinosuchus sprints in the water, and on land its slow run soon drops to a walk" {
+    const rest = @import("../dinosaurs/rest.zig");
+    var w: Pond = undefined;
+    try w.init();
+    defer w.p.deinit();
+    try w.play(32);
+    const plan = &w.batch().plans[w.croc.index];
+    const all_out = struct {
+        fn go(pond: *Pond, yaw: f64) !void {
+            try pond.p.s.submit(.{ .animal = .{ .input = .{ .yaw = yaw, .forward = 1, .running = true, .sprint = true, .ticks = 900 } } });
+        }
+    }.go;
+    try all_out(&w, std.math.pi / 2.0);
+    try w.steps(clock.HZ);
+    try expect(lurker.inWater(w.row()) and rest.sprinting(w.row()) and plan.spent > 0);
+
+    const d = w.row();
+    const at = park.world.get().map.cellCenter(60, 43);
+    d.x, d.z = .{ at.x, at.z };
+    d.y = park.world.get().map.roadY(at.x, at.z);
+    plan.spent = 0;
+    try all_out(&w, 0);
+    try w.steps(3 * clock.HZ);
+    try expect(!lurker.inWater(d) and !rest.sprinting(d) and d.speed > 1.05 * d.walk);
+    try w.steps(12 * clock.HZ);
+    try expect(rest.isBlown(d));
+    try w.steps(2 * clock.HZ);
+    try expect(d.speed < 1.05 * d.walk);
+}
+
 test "lurker: a played lunge grips a goat on the bank, drags it in and drowns it, and the meal follows in the water" {
     var w: Pond = undefined;
     try w.init();

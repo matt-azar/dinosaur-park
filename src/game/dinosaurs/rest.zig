@@ -41,6 +41,9 @@ const wild_share = 0.75;
 
 /// Game seconds of sprinting from fresh to spent, for every dinosaur.
 pub const sprint_s = 25.0;
+/// This close to spent counts as out of stamina: a run gives a sliver back
+/// between the step that spends the last of it and the check.
+const empty = 0.98;
 /// Out of stamina, it can sprint or take off again from here down.
 const recovered = 0.7;
 /// Game seconds standing still, or lying down, from spent to fresh.
@@ -141,7 +144,7 @@ fn mark(d: *an.Dino, p: *const dinos.Plan) void {
     };
     var next = bits(d) & ~@as(u32, winded_bit | blown_bit);
     if (p.fatigue >= limit) next |= winded_bit;
-    if (p.spent >= @as(f64, if (isBlown(d)) recovered else 1)) next |= blown_bit;
+    if (p.spent >= @as(f64, if (isBlown(d)) recovered else empty)) next |= blown_bit;
     d.dflags = @floatFromInt(next);
 }
 /// A mission's animal needs no sleep, for there is no time for it. A

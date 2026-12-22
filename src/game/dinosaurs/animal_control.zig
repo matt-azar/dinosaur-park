@@ -610,6 +610,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     switch (a.action) {
         .lunge, .grip => {
             d.lease = 0;
+            d.go = 0;
             return if (a.action == .lunge) lurker.lunge(b, i, dt) else lurker.playedHold(b, i, dt);
         },
         else => {},
@@ -679,7 +680,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     }
     // Hauled out on land a Deinosuchus cannot sprint, and spent it can
     // only walk (`lurker.playedTick`).
-    const hauled = lurker.ashore(b, i) < 1;
+    const hauled = lurker.ashore(b, i) < 1 and !lurker.inWater(d);
     const sprint = bits(d) & an.DF.DF_SPRINT != 0 and !hauled;
     const go: u32 = if (!a.run or (hauled and tired.isBlown(d))) 0 else if (sprint) an.GO.GO_RUN | an.GO.GO_SPRINT else an.GO.GO_RUN;
     b.go(i, go);

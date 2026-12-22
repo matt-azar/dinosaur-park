@@ -158,7 +158,7 @@ test "a pack that is spotted from far off gives up together" {
     for (0..15) |_| {
         a.state = an.ST.ST_FLEE;
         _ = try run(&s.b, 1);
-        try expect(d.go != an.GO.GO_RUN and mate.go != an.GO.GO_RUN);
+        try expect(@as(u32, @intFromFloat(d.go)) & an.GO.GO_RUN == 0 and @as(u32, @intFromFloat(mate.go)) & an.GO.GO_RUN == 0);
     }
     try expect(!d.has(sp.STALKING) and !mate.has(sp.STALKING));
     try expect(d.hunt_rest > 0 and d.hunt_rest <= 15 and mate.hunt_rest > 0 and mate.hunt_rest <= 15);
