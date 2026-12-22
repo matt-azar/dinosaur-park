@@ -37,6 +37,8 @@ Headless on a cloud machine, dev b7b80077 against the same with this change. 24 
 - In the earlier runs one island lost 36 animals to thirst in a day. A pond dried and the way to the next lake ran past carnivores. This can happen again.
 - One step on a Huge island takes 33 ms (44 ms before the sea was kept), at most once per 15 seconds. It is about a ninth of the cells on a 256-cell island. Not measured on `dellpc`.
 
+Later the same day new islands got [more ponds](../concepts/islands.md#ponds-and-small-lakes). The same 24 seeds with them: 269 died of thirst, 252 starved, 3,856 killed, 6,655 born, 3,396 herbivores, 1,625 carnivores and 291 goats and pigs left.
+
 ## Choices made
 
 Unconfirmed by Matt: survival has moving lakes and missions do not. A day without rain takes 1 to 19 cm by season, an ordinary storm brings about half a meter, 4% of the missing water seeps back each day, and the lowest level is 1.5 m down. Steps are 5 cm.
@@ -53,4 +55,5 @@ Unconfirmed by Matt: survival has moving lakes and missions do not. A day withou
 
 - A truck caught on a high point of the bed waits there until the lake falls again.
 - A look on `dellpc`, and the hitch of a step on a Huge island there.
+- Matt, 2026-12-22: "The lakes drying up mechanics looks good."
 - If droughts prove too harsh, lower `loss_m` or `lowest_m`.
