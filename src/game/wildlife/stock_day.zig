@@ -13,6 +13,7 @@ const plants = @import("wild_plants.zig");
 const niche = @import("niche.zig");
 const memory = @import("../dinosaurs/memory.zig");
 const risk = @import("../dinosaurs/risk.zig");
+const explore = @import("../dinosaurs/explore.zig");
 const cropping = @import("cropping.zig");
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Hz = @import("../../integration/clock.zig").HZ;
@@ -63,11 +64,20 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need
     var dangers: risk.Dangers = .{};
     dangers.recall(self.batch, who, an.care(a.thirst, 0));
     const known = risk.Known.of(self.batch, who);
+    const aware = explore.Aware.of(self.batch, who, a.x, a.z);
     const range = risk.range(self.batch, who, a, k.tune.Stock_WATER_REACH);
     const foul = @import("../dinosaurs/drinking.zig").avoid_m * an.care(a.thirst, 0);
-    var bank = k.findWater(a, bad_x, bad_z, @min(reach, range), dangers.slice(), known.slice(), foul);
-    if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000, @min(reach, range), dangers.slice(), known.slice(), foul);
-    if (bank < 0) return false;
+    var bank = k.findWater(a, bad_x, bad_z, @min(reach, range), dangers.slice(), known.slice(), aware.slice(), foul);
+    if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000, @min(reach, range), dangers.slice(), known.slice(), aware.slice(), foul);
+    if (bank < 0) {
+        if (near or !explore.lost(self.batch, g, who, @intFromFloat(a.region))) return false;
+        // The herd knows of no water, so it goes and looks for some.
+        if (a.state == ST.ST_MOVE and a.has(SF.SF_GOAL)) return true;
+        const q = explore.stockForWater(self.batch, a, park.world.get().tick) orelse return false;
+        if (!try self.go(i, a, q.x, q.z, a.thirst > 0.8, ST.ST_MOVE)) return false;
+        if (flags & RF.RF_LEAD != 0) anchor(a, q.x, q.z);
+        return true;
+    }
     const q = site(g, bank);
     if (!try self.go(i, a, q.x, q.z, a.thirst > 0.8, ST.ST_WATER)) return false;
     if (flags & RF.RF_LEAD != 0) anchor(a, q.x, q.z);

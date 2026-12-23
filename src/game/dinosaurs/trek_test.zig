@@ -49,6 +49,9 @@ const Herd = struct {
             d.hunger, d.thirst = .{ 0.1, 0.1 };
             b.plans[k].patrol_post = home;
         }
+        // Its band has seen the lake.
+        const bank = m.cellCenter(27, 60);
+        memory.sight(b, memory.dinosaur(b, i).?, .sighted, bank.x, bank.z, 45);
         return .{ .p = p, .i = i, .mate = mate };
     }
 

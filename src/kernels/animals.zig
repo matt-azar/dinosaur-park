@@ -2318,6 +2318,7 @@ pub const Animals = struct {
         held: []const Danger = &.{}, // drinkers it can't push aside: no bank within `reach` of one will do
         foul: f64 = 0, // meters farther that the foulest water counts. Never out of reach
         known: []const Danger = &.{}, // good water it knows. Any other counts as `cost` farther, but never out of reach
+        aware: ?[]const Danger = null, // the only places whose banks it can know of, null for the whole shore
     };
 
     /// The bank a thirsty animal drinks at: of its region's shore cells
@@ -2389,6 +2390,9 @@ pub const Animals = struct {
             // Check only contenders. The ordinary herd preferences
             // apply to every usable bank, even if the nearest is barred.
             if (dist >= best_d or std.mem.findScalar(i64, ask.refused, i) != null) continue;
+            if (ask.aware) |places| for (places) |*p| {
+                if (hyp(p.x - g.center(cx), p.z - g.center(cz)) < p.reach) break;
+            } else continue;
             if (ask.rest_grade) |grade| {
                 if (g.m.cellSlope(cx, cz) > grade * g.cell()) continue;
             }
@@ -2404,8 +2408,8 @@ pub const Animals = struct {
     /// The bank a goat or pig drinks at (`bank`): within `reach`,
     /// not the very same cell as the rest of its herd,
     /// not within two cells of the one it gave up on.
-    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32, reach: f64, danger: []const Danger, known: []const Danger, foul: f64) i64 {
-        return self.bank(.{ .danger = danger, .known = known, .foul = foul, .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = reach, .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
+    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32, reach: f64, danger: []const Danger, known: []const Danger, aware: ?[]const Danger, foul: f64) i64 {
+        return self.bank(.{ .danger = danger, .known = known, .aware = aware, .foul = foul, .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = reach, .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
     }
 
     /// Stock._bank_near: the nearest bank of fresh water in its region within

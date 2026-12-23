@@ -180,8 +180,15 @@ fn swim(self: *Routine) !bool {
         var within: std.ArrayList(i32) = .empty;
         defer within.deinit(alloc);
         const most = if (wants(self)) reach else gap + 20;
-        for (cells) |c| if (distance(self, c) <= most) try within.append(alloc, c);
+        const explore = @import("../dinosaurs/explore.zig");
+        const aware = explore.Aware.of(b, @import("../dinosaurs/memory.zig").dinosaur(b, self.id), self.d.x, self.d.z);
+        for (cells) |c| {
+            const at = self.center(c);
+            if (distance(self, c) <= most and aware.has(at.x, at.z)) try within.append(alloc, c);
+        }
         const near = within.items;
+        // It knows of no pool (`explore.forWater` finds one once it is dry).
+        if (near.len == 0) return false;
         target = if (wants(self)) fish.best(b, near, self.d.x, self.d.z, &self.rng).? else near[@intCast(self.rng.below(near.len))];
     } else if (wants(self)) target = fish.best(b, cells, self.d.x, self.d.z, &self.rng).?;
     const bank = pool.bank(target) orelse return false;

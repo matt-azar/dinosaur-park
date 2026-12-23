@@ -42,12 +42,12 @@ pub const known_reach = 45.0;
 /// It has so little time left that it sleeps and socializes no more.
 pub const parched = 0.85;
 
-/// How far the nearest good water its band remembers is, in meters.
+/// How far the nearest water its band remembers is, in meters.
 pub fn known(b: *const Batch, i: usize) ?f64 {
     const d = b.kernel.dinoRow(i);
     var best: ?f64 = null;
     for (memory.of(b, memory.dinosaur(b, i))) |p| {
-        if (p.kind != .water) continue;
+        if (!p.wet()) continue;
         const gap = an.hyp(p.x - d.x, p.z - d.z);
         if (best == null or gap < best.?) best = gap;
     }
@@ -61,6 +61,15 @@ pub fn late(b: *const Batch, i: usize) bool {
     if (d.thirst < 0.3) return false;
     const gap = known(b, i) orelse return false;
     return d.thirst + 1.6 * gap / @max(0.1, d.walk) * d.thirst_rate > 0.8;
+}
+
+/// Whether its thirst comes before its hunger, however hungry it is. An
+/// empty stomach takes days to kill, a dry one 90 s.
+pub fn pressing(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    if (d.thirst > 0.8 or late(b, i)) return true;
+    // With no water known it needs the time to find some.
+    return d.thirst > 0.45 and @import("explore.zig").lost(b, an.Ground.now(), memory.dinosaur(b, i), b.kernel.dino_region.items[i]);
 }
 
 /// How much danger counts for this animal now, 1 to 0. Hunger makes it bold
@@ -140,7 +149,7 @@ pub const Dangers = struct {
 pub fn range(b: *const Batch, who: ?memory.Who, a: *const an.Stock, usual: f64) f64 {
     var far = usual;
     for (memory.of(b, who)) |p| {
-        if (p.kind == .water) far = @max(far, an.hyp(p.x - a.x, p.z - a.z) + known_reach);
+        if (p.wet()) far = @max(far, an.hyp(p.x - a.x, p.z - a.z) + known_reach);
     }
     return far;
 }

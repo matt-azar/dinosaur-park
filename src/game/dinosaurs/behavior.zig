@@ -16,6 +16,7 @@ const habits = @import("habits.zig");
 const needs_of = @import("needs.zig");
 const tired = @import("rest.zig");
 const risk = @import("risk.zig");
+const explore = @import("explore.zig");
 const memory = @import("memory.zig");
 const drinking = @import("drinking.zig");
 const waterside = @import("waterside.zig");
@@ -397,9 +398,11 @@ pub const Routine = struct {
                 return;
             },
             .to_food, .hunt => {
-                // Godot 0.3.1 breaks a food trip or chase only when thirst
-                // is both above 0.85 and above hunger.
-                if (d.thirst > 0.85 and d.thirst > d.hunger and try self.goDrink(-1, std.math.inf(f64))) return;
+                // Thirst kills in 90 s and hunger in days, so it ends a walk
+                // to food however hungry the animal is. A chase, with a meal
+                // close at hand, only once thirst is also the greater need.
+                const pressing = if (state(d) == .hunt) d.thirst > 0.85 and d.thirst > d.hunger else risk.pressing(self.turn.batch, self.id);
+                if (pressing and try self.seekWater(needs_of.thirst(self.turn.batch, d, self.plan))) return;
                 _ = try needs_of.passing(self);
                 return;
             },
@@ -409,7 +412,7 @@ pub const Routine = struct {
         if (try tired.first(self)) return;
         if (state(d) == .idle and try @import("trek.zig").walk(self, true)) return;
         const dry = needs_of.thirst(self.turn.batch, d, self.plan);
-        const first = d.thirst >= d.hunger or d.thirst > 0.8;
+        const first = d.thirst >= d.hunger or risk.pressing(self.turn.batch, self.id);
         if (first and try self.seekWater(dry)) return;
         const hungry = habits.wantsFood(self);
         if (hungry) {
@@ -431,7 +434,7 @@ pub const Routine = struct {
         if (state(d) != .idle) return;
         if (try @import("nest_site.zig").seek(self)) return;
         if (habits.timeToRest(self)) return habits.seekBed(self);
-        if (try self.seekMate()) return;
+        if (try self.seekMate() or try explore.scout(self)) return;
         if (try water.idle(self) or try social.leisure(self) or try leisure.choose(self)) return;
         const trait = self.plan.wild.temperament(d.number);
         const curious = trait == .curious;
@@ -609,8 +612,13 @@ pub const Routine = struct {
     }
 
     pub fn seekWater(self: *Routine, need: f64) !bool {
-        const reach = if (risk.late(self.turn.batch, self.id)) std.math.inf(f64) else needs_of.detour(need);
-        return needs_of.looks(need, &self.rng) and try self.goDrink(-1, reach);
+        const b = self.turn.batch;
+        const lost = explore.lost(b, self.g, memory.dinosaur(b, self.id), self.region);
+        const reach = if (risk.late(b, self.id)) std.math.inf(f64) else needs_of.detour(need);
+        if (!needs_of.looks(need, &self.rng)) return false;
+        if (try self.goDrink(-1, reach)) return true;
+        // It knows of no water, or cannot get at what it knows.
+        return (lost or std.math.isInf(reach)) and try explore.forWater(self, need);
     }
 
     /// To a bank within `reach` meters, by a companion's if one is given.
@@ -645,10 +653,18 @@ pub const Routine = struct {
         var refused: [8]i64 = undefined;
         for (&refused, self.plan.refused) |*to, from| to.* = from;
         const dangers = risk.Dangers.around(self);
-        const known = risk.Known.of(self.turn.batch, memory.dinosaur(self.turn.batch, self.id));
+        const who = memory.dinosaur(self.turn.batch, self.id);
+        const known = risk.Known.of(self.turn.batch, who);
+        var aware = explore.Aware.of(self.turn.batch, who, d.x, d.z);
+        if (companion >= 0) {
+            // It follows the other to water it need not know.
+            const at = self.center(companion);
+            aware.add(at.x, at.z, 10);
+        }
         var ask: animal.Animals.BankAsk = .{
             .danger = dangers.slice(),
             .known = known.slice(),
+            .aware = aware.slice(),
             .foul = drinking.avoid_m * risk.care(self.turn.batch, self.id),
             .x = d.x,
             .z = d.z,

@@ -577,6 +577,7 @@ fn played(s: *const Simulation) ?usize {
 }
 
 pub fn advance(s: *Simulation) !void {
+    try @import("explore.zig").survey(&s.population.?.herd, s.time.tick);
     if (s.time.tick % Hz != 0) return;
     const b = &s.population.?.herd;
     try memory.tidy(b);

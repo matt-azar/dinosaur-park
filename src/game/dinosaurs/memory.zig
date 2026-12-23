@@ -1,7 +1,8 @@
 //! What a herd or pack remembers of places: where it was attacked, where it
 //! drank in peace and where it killed. Dinosaurs, goats and pigs, in parks
 //! and reserves (Matt, 2026-12-23). In a dry season it also knows the ground
-//! it left and where it is walking to (`trek.zig`).
+//! it left and where it is walking to (`trek.zig`), and always the water it
+//! has found and the ground it has been over (`explore.zig`).
 //!
 //! A band shares one memory, so the young know what their herd knows. Bands
 //! that part each keep it, and one that joins another brings its own. An
@@ -29,6 +30,10 @@ pub const Kind = enum(u8) {
     home,
     /// Where the band is walking to. `tick` is when it set out on this leg.
     bound,
+    /// A bank of water it has seen or smelled (`explore.zig`).
+    sighted,
+    /// Ground it has been over, with water or without.
+    scouted,
 };
 const kinds = std.enums.values(Kind).len;
 
@@ -46,6 +51,11 @@ pub const Place = struct {
     pub fn now(p: *const Place, tick: u64) f64 {
         const age = @as(f64, @floatFromInt(tick -| p.tick)) / hz;
         return p.strength * std.math.pow(f64, 0.5, age / half_s(p.kind));
+    }
+
+    /// Whether it can drink there.
+    pub fn wet(p: *const Place) bool {
+        return p.kind == .water or p.kind == .sighted;
     }
 
     fn valid(p: *const Place, limit: f64) bool {
@@ -81,7 +91,8 @@ fn half_s(kind: Kind) f64 {
         .prey => 1440,
         .water => 2880,
         // It outlasts a dry season of 12 days.
-        .home => 8640,
+        .home, .sighted => 8640,
+        .scouted => 1440,
     };
 }
 /// Below this it is forgotten.
@@ -96,8 +107,13 @@ fn most(kind: Kind) usize {
         .attack => 8,
         .water, .prey => 4,
         .home, .bound => 1,
+        .sighted => 10,
+        .scouted => 16,
     };
 }
+/// The most places a band knows it can drink at.
+pub const waters = most(.water) + most(.sighted);
+pub const grounds = most(.scouted);
 
 const most_all = total: {
     var n: usize = 0;
@@ -155,9 +171,7 @@ pub fn set(b: *Batch, who: Who, kind: Kind, x: f64, z: f64) void {
 }
 
 pub fn forget(b: *Batch, who: Who, kind: Kind) void {
-    const p = single(b, who, kind) orelse return;
-    const all = &b.ecology.places;
-    _ = all.orderedRemove(@divExact(@intFromPtr(p) - @intFromPtr(all.items.ptr), @sizeOf(Place)));
+    drop(b, single(b, who, kind) orelse return);
 }
 
 /// Adds an event to a band's memory. Returns false if it is part of one it
@@ -170,14 +184,10 @@ fn visit(b: *Batch, whose: ?Who, kind: Kind, x: f64, z: f64, weight: f64) bool {
 fn keep(b: *Batch, new: Place) bool {
     const who = Who{ .species = new.species, .band = new.band };
     const tick = park.world.get().tick;
-    var count: usize = 0;
-    var weakest: ?*Place = null;
     var near: ?*Place = null;
     var gap: f64 = same_m;
     for (of(b, who)) |*p| {
         if (p.kind != new.kind) continue;
-        count += 1;
-        if (weakest == null or p.now(tick) < weakest.?.now(tick)) weakest = p;
         const d = an.hyp(p.x - new.x, p.z - new.z);
         if (d >= gap) continue;
         gap = d;
@@ -200,15 +210,56 @@ fn keep(b: *Batch, new: Place) bool {
     var place = new;
     place.strength = strength;
     place.tick = tick;
-    if (count >= most(new.kind)) {
-        if (weakest.?.now(tick) >= strength) return true;
-        weakest.?.* = place;
-        return true;
+    add(b, place);
+    return true;
+}
+
+/// Adds a place, over the weakest of its kind if the band has no room.
+fn add(b: *Batch, place: Place) void {
+    const who = Who{ .species = place.species, .band = place.band };
+    const tick = park.world.get().tick;
+    var count: usize = 0;
+    var weakest: ?*Place = null;
+    for (of(b, who)) |*p| {
+        if (p.kind != place.kind) continue;
+        count += 1;
+        if (weakest == null or p.now(tick) < weakest.?.now(tick)) weakest = p;
+    }
+    if (count >= most(place.kind)) {
+        if (weakest.?.now(tick) < place.now(tick)) weakest.?.* = place;
+        return;
     }
     const all = &b.ecology.places;
     const at = std.sort.upperBound(Place, all.items, who, Who.after);
     all.insert(alloc, at, place) catch @panic("out of memory");
-    return true;
+}
+
+/// Notes what lies at a place now. Seen again it is only fresher, and it
+/// stays where it was first noted, or a walk along a shore would drag it.
+pub fn sight(b: *Batch, who: Who, kind: Kind, x: f64, z: f64, apart: f64) void {
+    const tick = park.world.get().tick;
+    var near: ?*Place = null;
+    var gap = apart;
+    for (of(b, who)) |*p| {
+        const d = an.hyp(p.x - x, p.z - z);
+        if (p.kind != kind or d >= gap) continue;
+        gap = d;
+        near = p;
+    }
+    if (near) |p| {
+        p.strength = 1;
+        p.tick = tick;
+    } else add(b, .{ .species = who.species, .band = who.band, .kind = kind, .x = x, .z = z, .strength = 1, .tick = tick });
+}
+
+/// Forgets one place.
+pub fn drop(b: *Batch, place: *const Place) void {
+    const all = &b.ecology.places;
+    for (of(b, .{ .species = place.species, .band = place.band })) |*p| {
+        if (!std.meta.eql(p.*, place.*)) continue;
+        _ = all.orderedRemove(@divExact(@intFromPtr(p) - @intFromPtr(all.items.ptr), @sizeOf(Place)));
+        return;
+    }
 }
 
 /// A drink nobody disturbed. The place is good water, and an old scare there

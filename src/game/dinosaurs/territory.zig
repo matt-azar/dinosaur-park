@@ -14,6 +14,7 @@ const niche = @import("../wildlife/niche.zig");
 const memory = @import("memory.zig");
 const risk = @import("risk.zig");
 const trek = @import("trek.zig");
+const explore = @import("explore.zig");
 const hz = @import("../../integration/clock.zig").HZ;
 
 pub const Range = struct { x: i64, z: i64, reach: i32 };
@@ -24,22 +25,18 @@ pub const Range = struct { x: i64, z: i64, reach: i32 };
 pub fn rangeFar(r: *Routine) !bool {
     const d = r.d;
     if (@import("behavior.zig").state(d) == .patrol and d.prowl_t > 0 and !r.plan.route.empty()) return true;
-    const m = r.g.m;
-    const here = m.cellOf(d.x, d.z);
     if (d.has(sp.CARNIVORE) and r.turn.searches > 0) if (huntingGround(r.turn.batch, r.g, r.id, r.region)) |cell| {
         if (try r.routeTo(cell, .patrol)) {
             d.prowl_t = 20;
             return true;
         }
     };
+    const b = r.turn.batch;
     for (0..8) |_| {
         if (r.turn.searches == 0) break;
-        const angle = r.rng.range(0, std.math.tau);
-        const distance = r.rng.range(25, 60);
-        const x = here.x + @as(i64, @intFromFloat(@round(@cos(angle) * distance)));
-        const z = here.z + @as(i64, @intFromFloat(@round(@sin(angle) * distance)));
-        if (m.regionOf(x, z) != r.region or !m.isWalkable(x, z)) continue;
-        if (try r.routeTo(@intCast(m.index(x, z)), .patrol)) {
+        // Rather where its band has not been lately.
+        const goal = explore.pick(b, r.g, memory.dinosaur(b, r.id), r.region, d.x, d.z, .{ .least = 25, .most = 60, .must = true }, &r.rng) orelse continue;
+        if (try r.routeTo(goal, .patrol)) {
             d.prowl_t = 20;
             return true;
         }
@@ -199,15 +196,19 @@ pub fn refresh(b: *Batch, band: *const Band, tick: u64) !void {
                 null;
             if (meal) |cell| {
                 anchor = cell;
-            } else if (phase == 0 and hunger > 0.4 and !trek.game(b, g, anchor) and trek.ambush(b, g, band, anchor, &rng)) {
+            } else if (phase == 0 and hunger > 0.4 and !trek.game(b, g, anchor) and
+                (trek.ambush(b, g, band, anchor, &rng) or trek.outing(b, g, band, anchor, true, &rng)))
+            {
                 // It sets out at the next census.
+            } else if (phase == 0 and hunger <= 0.8 and (trek.homeward(b, g, band, anchor) or trek.outing(b, g, band, anchor, false, &rng))) {
+                // The same, to look round or back home.
             } else if (hunger < 0.6 and phase == 0 and suited < poor) {
                 // Fed again after following prey, it goes back to ground
                 // where its way of hunting works.
                 const better = choose(b, g, band, anchor, true, territory * 2, &rng);
                 if (suits(b, g, lead, @rem(better, g.n()), @divTrunc(better, g.n())) > suited + 0.15) anchor = better;
             }
-        } else if (phase == 0 and trek.migrate(b, g, band, anchor, &rng)) {
+        } else if (phase == 0 and (trek.migrate(b, g, band, anchor, &rng) or trek.outing(b, g, band, anchor, false, &rng))) {
             // It sets out at the next census.
         } else if (phase == 0 or (phase == period - 59 and hunger > 0.45)) {
             const bare = b.kernel.grass().at(g, @rem(anchor, g.n()), @divTrunc(anchor, g.n())) < 0.3;

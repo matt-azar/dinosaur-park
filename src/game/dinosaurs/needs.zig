@@ -146,7 +146,9 @@ pub fn passing(r: *ai.Routine) !bool {
         };
     }
     if (was == .to_water or was == .hunt) return false;
-    if (hungry > dry) most *= (1 - hungry) * (1 - hungry);
+    // Badly off for water, it turns aside whatever its hunger, or it dies of
+    // thirst on the way to food.
+    if (dry >= anywhere) most = passing_m else if (hungry > dry) most *= (1 - hungry) * (1 - hungry);
     // The lake a swimmer is bound for can be far. Badly off, it drinks at
     // the first water there is.
     if (was == .to_swim and dry >= anywhere) most = std.math.inf(f64);
