@@ -3,23 +3,13 @@
   "goal": "Find what ends goats, pigs, Deinonychus and Quetzalcoatlus by day 60 of a reserve and fix the causes with realistic behavior or environment",
   "accept": "Causes shown by paired runs, each fix realistic and visible, 60-day figures on 8 islands, choices that weaken Matt's asks brought to him",
   "rank": 100,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/reserve-extinctions.md",
   "risk": "simulation",
-  "next": "Keep goats and pigs alive for 60 long days (10,800 ticks), see Left in the handoff",
+  "next": "Pigs still die out on 6 of 16 islands, and hidden rare-prey rules remain, see Left in the handoff",
   "checkpoint": {
-    "revision": "5de36ba47c635dc07667ea61b98c4eea1f65cef0",
-    "checks": "run_all.sh passed, same bytes on 1 and 4 threads with a restart, 16 reserves over 60 days in the handoff"
-  },
-  "mode": "manual",
-  "owner": "Claude@cloud-goat",
-  "paths": [
-    "src/game/wildlife/",
-    "src/game/dinosaurs/hunting_select.zig",
-    "docs/concepts/animals.md",
-    "src/kernels/breath.zig",
-    "src/game/dinosaurs/rest.zig",
-    "docs/handoffs/reserve-extinctions.md"
-  ]
+    "revision": "d506ac377e7b47998b5f92b091fbdce27cce5dab",
+    "checks": "run_all.sh passed, same bytes on 1 and 4 threads with a restart, 16 islands over 60 long days, reserve.py 60 days"
+  }
 }
