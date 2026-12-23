@@ -2,7 +2,7 @@
 
 Status: open
 
-Matt (2026-12-23): "Is there anything else we can make more realistic". Five ideas were offered, and he answered: "Do all 5. Find a smart way to implement 5 to make it cost as little framerate as possible". His standing rules apply: no caps, no births tied to a count, no hidden protection for rare species, no superficial fixes (2026-12-22). He also said goats and pigs won't be a major part of reserve mode in 1.0, so don't spend balancing effort on them.
+Matt (2026-12-23): "Is there anything else we can make more realistic". Five ideas were offered, and he answered: "Do all 5. Find a smart way to implement 5 to make it cost as little framerate as possible". His standing rules apply: no caps, no births tied to a count, no hidden protection for rare species, no superficial fixes (2026-12-22). Later the same day: "Don't worry about tuning things to meet artificial metrics like ensuring species survive. We can't keep doing that for every single change." So choose realistic figures and check that the feature works. The population risks below are things to know about, not targets to tune for. He also said goats and pigs won't be a major part of reserve mode in 1.0, so they need no special care.
 
 This is a survey. Nothing here is built. "Now" was read in the code at 995120f1, not tested in a run. "Suggested" is a starting point, not a decision by Matt.
 
@@ -45,7 +45,7 @@ This is a survey. Nothing here is built. "Now" was read in the code at 995120f1,
 
 **Suggested:** one slow body condition figure per animal, moved over days by how full it is. It feeds clutch size, the rest between clutches, illness and a leaner drawn body. Not a count of animals, so it fits Matt's rule.
 
-**Watch:** a trial where hungry mothers laid later and fewer, together with 1.5 territories and without the meat check and livestock pace, had 24 herbivores on day 59 against 51 for the territory trial that kept those two ([table](reserve-breeding.md#population-pressure-earlier-trials)). Several things changed at once, so it does not show what hunger did alone. It also predates items 249 and 252. Measure again.
+**Watch:** a trial where hungry mothers laid later and fewer, together with 1.5 territories and without the meat check and livestock pace, had 24 herbivores on day 59 against 51 for the territory trial that kept those two ([table](reserve-breeding.md#population-pressure-earlier-trials)). Several things changed at once, so it does not show what hunger did alone. It also predates items 249 and 252.
 
 ## 3. Herds that follow the seasons
 
@@ -66,7 +66,7 @@ This is a survey. Nothing here is built. "Now" was read in the code at 995120f1,
 
 **Suggested:** try topic 2 first. Females in good condition after the rains may already produce a season without a rule. If not, make them readier to lay as the rains begin, as a slope and never a hard window.
 
-**Watch:** Brachiosaurus lays every 18 days, so a strict season could cost it a year. Follow rare species for at least 60 days, better 120, which is five years.
+**Watch:** Brachiosaurus lays every 18 days, so a strict season could cost it a year. That is realistic for a slow breeder, so mention it to Matt rather than tune it away.
 
 ## 5. Forests that spread and shrink
 
@@ -85,8 +85,8 @@ This is a survey. Nothing here is built. "Now" was read in the code at 995120f1,
 **Suggested**
 
 - Keep seeds and seedlings as light rows without a map change. Publish only when one becomes a real tree, in small batches many seconds apart. `Blocks` in the audit already limits what is rebuilt, and lake steps already hand chunks to Godot gradually.
-- Let grazing hold the forest back: a seedling survives only where the grass is left alone. Then the number of trees can settle near where it began, and the steady cost with it. Check this over 120 days, because nothing guarantees it.
-- Draw growing trees with the existing models at a smaller scale (`Row.scale` in the scenery), so no new draws are added. Far trees use one data row per height, so avoid many odd heights.
+- Let grazing hold the forest back: a seedling survives only where the grass is left alone. Then the number of trees can settle near where it began, and the steady cost with it. Nothing guarantees it, so count the trees over one long run, for the frame rate's sake.
+- Draw growing trees with the existing models at a smaller size (`width`, `height` and `depth` of `Row` in `src/presentation/scenery.zig`), so no new draws are added. Far trees use one data row per height, so avoid many odd heights.
 - Seeds must follow from the island's seed and the clock, as in the other systems, or be saved.
 
 ## Smaller finds
@@ -94,10 +94,11 @@ This is a survey. Nothing here is built. "Now" was read in the code at 995120f1,
 - Rain changes neither sound nor scent. `senses.exposure` takes only the wind.
 - The player on foot in a reserve, including being stalked, is a stage of the realism plan Matt approved on 2026-12-21 and is still to do.
 
-## How to measure
+## How to check
 
-- `tools/balance/reserve.py`, 60 days and 8 islands or more. Runs of 30 days or less miss extinctions. Follow a boom for 120. The scripts and their traps are in [reserve-extinctions.md](reserve-extinctions.md#how-to-measure).
-- Build and measure one topic at a time. They all act on the same populations.
+- Focused tests, `tests/changed.py`, and the determinism check for simulation changes (one thread, four threads, a restart halfway). `tests/run_all.sh -q` once at the end.
+- One ordinary reserve run to see that the feature happens and nothing makes no sense. No long balance runs or retuning for each change (Matt, 2026-12-23).
+- Frame time on `dellpc` for topic 5.
 - Matt wants to see changes: `tools/film.sh`.
 
 ## Left
