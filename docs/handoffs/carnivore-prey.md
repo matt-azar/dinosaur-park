@@ -16,6 +16,7 @@ On dev up to `afa95fb1`. [outsized.zig](../../src/game/dinosaurs/outsized.zig) h
 - **Fear** (`herd.alert`, `wary.giveWay`): it flees a hunter after it or its kind, and a played one at a run. It walks off from a calm, patrolling or creeping one within 30 m and runs from one within 8 m. The 30 m shrinks to as little as half when it easily outruns the other or can fly. An exhibit halves it again. A parched one drinks regardless.
 - **Senses** (`Profile.keen`): Deinonychus and Quetzalcoatlus see farther than other animals.
 - **Flight** (`wild_flight.route`): a fleeing Quetzalcoatlus takes off, from any danger. Just brought down, it runs for 20 s first.
+- **At the water** (`herd.startled`, `07b386c5`): one fishing from the bank or walking to a swim looks up twice a second and sees to a hunter like any other. Before, it noticed nothing. It keeps its errand if its way already leads clear. This holds for every dinosaur on its way to a swim.
 - At a carcass the old ranking still decides (`carcass_rank`), and a small carnivore on its own hunt breaks off only when hunted.
 
 ## Measured
@@ -35,9 +36,11 @@ On dev up to `afa95fb1`. [outsized.zig](../../src/game/dinosaurs/outsized.zig) h
 
 The other carnivores and starvation stay within chance. Small carnivores also eat fewer meals, because they keep away.
 
+Seeing hunters at the water, `reserve.py 50ff0668 07b386c5` (48 reserves, 12.5 days): no row beyond chance. Quetzalcoatlus left 4.67 to 4.81, ±0.58.
+
 ## Review
 
-Two independent reviewers. Fixed: raptors died of thirst beside a sleeping Tyrannosaurus, a hunter creeping after other prey was ignored, a fleeing Quetzalcoatlus came down again at once, and natural sleep did not count as asleep. Both rechecked their findings, the last at `47942095`. `afa95fb1` adds the one line the second reviewer proposed after that.
+Two independent reviewers. Fixed: raptors died of thirst beside a sleeping Tyrannosaurus, a hunter creeping after other prey was ignored, a fleeing Quetzalcoatlus came down again at once, and natural sleep did not count as asleep. Both rechecked their findings, the last at `47942095`. `afa95fb1` adds the one line the second reviewer proposed after that. A third checked the change at the water, had two faults fixed and rechecked `07b386c5`.
 
 ## Choices made
 
@@ -46,9 +49,9 @@ Not confirmed by Matt: 55% of the mass, the hunger at which each is hunted, the 
 ## Tests
 
 - `tests/unit.py outsized wary`, and `tests/run_all.sh -q` at `47942095`. `tests/changed.py` at `afa95fb1`.
-- Not looked at on screen.
+- `tests/unit.py outsized` and `tests/run_all.sh -q` at `07b386c5`. No test covers the three-tick pace of a reserve at the water.
+- Filmed: an Allosaurus runs down a grown Deinonychus on island 4 (project files, `agent-shots/2026-12-23-carnivore-hunt/`). A fishing Quetzalcoatlus taking off has not been filmed.
 
 ## Left
 
-- A Quetzalcoatlus that is fishing does not notice a hunter (`water.live` runs before `herd.live`).
 - Hunters still spare any herbivore species with fewer than ten left until they are 85% hungry (`hunting_select.takes`). That is a hidden protection of the kind Matt does not want.

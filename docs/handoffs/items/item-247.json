@@ -9,7 +9,7 @@
   "risk": "simulation",
   "next": "Matt's verdict on the figures and how it looks in play",
   "checkpoint": {
-    "revision": "afa95fb1f4d5f319eb63a4fa5e6a4b0a31f1be37",
-    "checks": "changed.py passed, run_all.sh passed at 47942095, 48 reserves over 30 days in the handoff"
+    "revision": "07b386c5a53af90239e867aded1424ac026897f5",
+    "checks": "run_all.sh passed, 48 reserves over 12.5 days within chance, 30-day figures in the handoff"
   }
 }
