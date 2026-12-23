@@ -152,6 +152,80 @@ test "outsized: a Quetzalcoatlus takes off from a Tyrannosaurus after it, and th
     try expect(an.hyp(d.x - x, d.z - z) > 20);
 }
 
+test "outsized: a fishing Quetzalcoatlus and one on its way to a swim notice a hunter" {
+    var w = try Pair.init("tyrannosaurus", "quetzalcoatlus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const plan = &b.plans[w.small];
+    const d = b.kernel.dinoRow(w.small);
+    for ([_]ai.State{ .fish, .to_swim }) |doing| {
+        // Seen from its ordinary round it takes off at once. Start over.
+        _ = try w.meet(18, .hunt);
+        plan.wild.airborne = false;
+        plan.wild.air = .{};
+        plan.spent = 0;
+        ai.pause(plan, d, doing, 0);
+        d.y = b.kernel.dinoRow(w.big).y;
+        const cell = park.world.get().map.cellOf(d.x, d.z);
+        plan.route.pts.push(.{ .x = @floatCast(d.x + 20), .z = @floatCast(d.z) });
+        if (doing == .fish) {
+            plan.wild.food = .fish;
+            plan.wild.food_cell = @intCast(park.world.get().map.index(cell.x + 1, cell.z));
+        } else {
+            plan.wild.water.bank = @intCast(park.world.get().map.index(cell.x, cell.z));
+            plan.wild.water.version = b.ecology.survey.revision.?;
+        }
+        var turn = ai.Turn{ .batch = b };
+        var r = ai.Routine.init(&turn, w.small, b.kernel.dino_region.items[w.small], 0);
+        for (0..clock.HZ) |_| {
+            _ = try @import("../wildlife/wild_water.zig").live(&r, clock.TICK);
+            if (plan.wild.airborne) break;
+            park.world.get().tick += 1;
+        }
+        try expect(plan.wild.airborne and plan.wild.food == .none);
+        plan.wild.airborne = false;
+        plan.wild.air = .{};
+    }
+}
+
+test "outsized: a Quetzalcoatlus fishing or bound for a swim keeps clear of a calm Tyrannosaurus" {
+    var w = try Pair.init("tyrannosaurus", "quetzalcoatlus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const plan = &b.plans[w.small];
+    const d = b.kernel.dinoRow(w.small);
+    const map = park.world.get().map;
+    for ([_]ai.State{ .fish, .to_food, .to_swim }) |doing| for ([_]bool{ false, true }) |clear| {
+        // At the bank it stands still. It has no way that leads clear.
+        if (clear and doing == .fish) continue;
+        _ = try w.meet(9, .idle);
+        plan.route.clear();
+        ai.pause(plan, d, doing, 0);
+        const cell = map.cellOf(d.x, d.z);
+        const bank: i32 = @intCast(map.index(cell.x, cell.z));
+        if (doing == .to_swim) {
+            plan.wild.water.bank = bank;
+            plan.wild.water.version = b.ecology.survey.revision.?;
+        } else {
+            plan.wild.food = .fish;
+            plan.wild.food_cell = bank;
+        }
+        if (doing != .fish) plan.route.pts.push(.{ .x = @floatCast(d.x), .z = @floatCast(d.z + @as(f64, if (clear) -30 else 8)) });
+        b.kernel.buildIndex();
+        var turn = ai.Turn{ .batch = b };
+        var r = ai.Routine.init(&turn, w.small, b.kernel.dino_region.items[w.small], 0);
+        try expect(try herd.startled(&r));
+        if (clear) {
+            // It is leaving already, so the errand stands.
+            try equal(doing, ai.state(d));
+            try equal(bank, if (doing == .to_swim) plan.wild.water.bank else plan.wild.food_cell);
+        } else {
+            try equal(.wander, ai.state(d));
+            try expect(plan.wild.food == .none and plan.wild.water.bank < 0);
+        }
+    };
+}
+
 test "outsized: its own kind and one about its own size are neither food nor feared" {
     for ([_][2][]const u8{ .{ "tyrannosaurus", "tyrannosaurus" }, .{ "tyrannosaurus", "spinosaurus" } }) |kinds| {
         var w = try Pair.init(kinds[0], kinds[1]);

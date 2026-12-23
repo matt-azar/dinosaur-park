@@ -113,7 +113,9 @@ pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
     const d = self.d;
     const b = self.turn.batch;
     const hunter = d.has(sp.CARNIVORE);
-    if (hunter) {
+    // Fishing from the bank (`wild_water.live`), not swimming.
+    const angling = self.plan.wild.food == .fish and (ai.state(d) == .to_food or ai.state(d) == .fish);
+    if (hunter and !angling) {
         // Who eats first at a carcass is settled there (`carcass_rank`).
         // Parched, it drinks beside anything, as a desperate plant eater
         // does (`herd.critical` does not count a carnivore's thirst).
@@ -121,12 +123,12 @@ pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
             .to_food, .eat, .yield => return false,
             else => if (d.thirst > 0.8) return false,
         }
-    }
-    if (self.plan.routine.errand == .ranger or tired.dropped(d, self.plan) or !@import("signals.zig").canStartle(d)) return false;
+    } else if (hunter and d.thirst > 0.8) return false;
+    if (self.plan.routine.errand == .ranger or tired.dropped(d, self.plan) or !(angling or ai.state(d) == .to_swim or @import("signals.zig").canStartle(d))) return false;
     // In an exhibit there may be no other water or food.
     if (!b.kernel.env.reserve and @max(d.hunger, d.thirst) > 0.85) return false;
     const busy = switch (ai.state(d)) {
-        .eat, .drink, .to_food, .to_water => true,
+        .eat, .drink, .to_food, .to_water, .fish => true,
         else => false,
     };
     // Every carnivore near, so that it does not walk from one to the next.

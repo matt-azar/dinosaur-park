@@ -626,7 +626,14 @@ pub fn live(self: *Routine, dt: f64) !bool {
     w.cooldown = tm.down(w.cooldown, dt);
     const m = self.g.m;
     const here = m.cellOf(d.x, d.z);
+    // Out of the ordinary round of decisions it still looks up twice a second.
+    // A reserve steps it every third tick, so this asks if the moment has
+    // passed since its last step.
+    const pace = @import("../../integration/clock.zig");
+    const since: f64 = @floatFromInt((park.world.get().tick +% self.id) % (pace.HZ / 2));
+    const looks = since * pace.TICK < dt - pace.TICK / 2;
     if (p.wild.food == .fish and (state(d) == .to_food or state(d) == .fish)) {
+        if (looks and try @import("../dinosaurs/herd.zig").startled(self)) return true;
         if (!p.route.empty()) return true;
         const at = p.wild.food_cell;
         const nx = @rem(at, m.n);
@@ -655,9 +662,9 @@ pub fn live(self: *Routine, dt: f64) !bool {
     }
     if (state(d) == .to_swim) {
         if (!p.route.empty()) {
-            // It sees to a need on the way once or twice a second.
-            const tick = park.world.get().tick;
-            if ((tick +% self.id) % (@import("../../integration/clock.zig").HZ / 2) == 0 and try @import("../dinosaurs/needs.zig").passing(self)) {
+            if (looks and try @import("../dinosaurs/herd.zig").startled(self)) return true;
+            // It sees to a need on the way as well.
+            if (looks and try @import("../dinosaurs/needs.zig").passing(self)) {
                 w.bank = -1;
                 w.target = -1;
                 return true;

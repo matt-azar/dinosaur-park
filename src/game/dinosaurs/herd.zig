@@ -167,7 +167,7 @@ pub fn fireGuards(b: *const @import("dinos.zig").DinoBatch, i: usize, lit: bool)
 /// watch already looks farther (`alert`).
 fn attention(r: *const Routine) f64 {
     return switch (state(r.d)) {
-        .eat, .drink, .doze, .wallow, .bask, .spar => 0.7,
+        .eat, .drink, .fish, .doze, .wallow, .bask, .spar => 0.7,
         else => 1,
     };
 }
@@ -324,6 +324,19 @@ const heed_s = 20;
 /// Badly in need of water or food, an animal in a reserve takes more risks.
 pub fn needy(b: *const Batch, d: *const an.Dino) bool {
     return b.kernel.env.reserve and @max(d.thirst, d.hunger) > 0.6;
+}
+
+/// For an animal whose errand runs outside `live`: walking to a swim or
+/// fishing from the bank. True when it saw to a threat. The errand stands if
+/// the way it is on already leads clear (`wary.giveWay`).
+pub fn startled(self: *Routine) !bool {
+    if (self.region < 0 or self.turn.searches == 0 or !try alert(self)) return false;
+    const water = &self.plan.wild.water;
+    if (state(self.d) != .to_swim) {
+        water.bank = -1;
+        water.target = -1;
+    }
+    return true;
 }
 
 fn alert(self: *Routine) !bool {
