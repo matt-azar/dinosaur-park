@@ -175,7 +175,7 @@ Item-251 (Matt, 2026-12-23). Dinosaurs of a pack or herd keep about a meter apar
 
 ## Measuring and testing
 
-Compare paired reserves: the same seeds, 256 cells and 90,000 ticks (12.5 game days), at least 24 of them, before and after on one machine. Totals of a few runs are noise. Keep kills within about 25% of the baseline and watch starvation and thirst. Current baselines are in the open notes above.
+Pick realistic figures and check that the behavior works, in its tests and in one short reserve run. Don't tune it to keep species alive or to hold kills or deaths near a baseline (Matt, 2026-12-23). Fix a boom or an extinction only if the behavior behind it looks wrong. When Matt asks for a comparison, use [balance runs](../balance-runs.md). Totals of a few runs are noise.
 
 ```sh
 tools/run.sh new 1 256 --mode reserve --save before.save
@@ -216,7 +216,7 @@ These are the agents' choices. Matt has not confirmed them.
 ## Left to do
 
 - Play all of this by hand on a real GPU: played animals, flight, swoop, rest, calls with sound (items 165, 170, 176, 178, 190, 215, 219, 225, 227, 228, 229).
-- The realism plan Matt approved on 2026-12-21 has two stages left: the player on foot in a reserve, including being stalked, then longer balance runs (item-216). Matt wants better animations along the way.
+- The realism plan Matt approved on 2026-12-21 has one stage left: the player on foot in a reserve, including being stalked (item-216). The longer balance runs planned after it are dropped, since Matt no longer wants them for each change (2026-12-23). Matt wants better animations along the way.
 - Rain does not hide sound. A hunter running flat out can be heard farther off than any animal looks for one. Calls use plain distance and could use `park.senses.soundRange` (item-216).
 - A herd alarm carries only a position, so a bold herbivore can flee a raptor it would charge (item-167).
 - AI dinosaurs still snap round to water, feeders and trees on arrival (`Routine.face`, item-165).

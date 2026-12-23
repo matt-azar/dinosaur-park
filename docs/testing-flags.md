@@ -21,7 +21,8 @@ The single checks:
 | Change | Check |
 | --- | --- |
 | Unit tests by name | `tests/unit.py thirst picking`, or all of them with no word (about 4 minutes on 4 cores) |
-| Animal behavior, reserve balance | `tools/balance/reserve.py` ([balance runs](balance-runs.md)) |
+| Animal behavior | Its unit tests and one short reserve run or `tools/film.sh` to see that it works |
+| Reserve balance, only when Matt asks | `tools/balance/reserve.py` ([balance runs](balance-runs.md)) |
 | Core | `zig build test-core` |
 | Simulation, save formats, kernels or shared viewer logic | `zig build test` or `tools/run.sh test` for ReleaseSafe |
 | Godot frontend: input, saves, title, lights, rooms | `tests/godot_host.sh` |

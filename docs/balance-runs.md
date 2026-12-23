@@ -1,5 +1,7 @@
 # Balance runs
 
+Run these only when Matt asks. "Don't worry about tuning things to meet artificial metrics like ensuring species survive. We can't keep doing that for every single change" (Matt, 2026-12-23). An ordinary change to animal behavior needs realistic figures and a check that it works.
+
 `tools/balance/reserve.py` answers one question: did this change move the balance of a reserve, or is it chance? Use it instead of writing another script with its own seeds.
 
 ```sh

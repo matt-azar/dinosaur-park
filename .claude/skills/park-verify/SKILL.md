@@ -28,7 +28,7 @@ It covers the rows below except the ones it names in its notes, runs them side b
 | `data/source.json` or generated catalog | `python3 -B data/export.py --check` |
 | Embedded models, main model pack | `python3 -B data/models.py rebuild --check`, `tools/models.sh --check` |
 | Keys or bindings | `tests/unit.py "input diff"` (about two minutes) |
-| Animal behavior, reserve balance | `tools/balance/reserve.py` against the commit you branched from ([balance runs](../../../docs/balance-runs.md)) |
+| Animal behavior | Its unit tests and one short reserve run or `tools/film.sh` to see that it works. No balance run unless Matt asks ([balance runs](../../../docs/balance-runs.md)) |
 | Any interface view | `zig build test-uidiff` |
 | Godot frontend (`godot/`, `src/godot.zig`, `src/godot/`) | `tests/godot_host.sh`, and `tests/godot_shader_warm.sh` for materials or shaders |
 | Assignment records | `tools/agents/status.sh --check-claims` |
