@@ -48,7 +48,7 @@ tests/unit.py explore: trek: risk: memory:
 tests/changed.py
 ```
 
-6,000 ticks of a reserve give the same bytes on one thread and on four with a restart halfway.
+The whole suite passes at `f0b8298e`. 6,000 ticks of a reserve give the same bytes on one thread and on four with a restart halfway.
 
 ## Left
 
