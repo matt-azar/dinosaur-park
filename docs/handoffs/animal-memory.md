@@ -8,9 +8,9 @@ Topics 1 and 2 of [smarter animals](animal-minds.md) (item-255). Matt (2026-12-2
 
 - **Memory** (`src/game/dinosaurs/memory.zig`). Each band of dinosaurs, goats or pigs keeps up to 8 places where it was attacked, 4 where it drank undisturbed and 4 where it killed. A band shares one memory, so the young know what their herd knows. Bands that split both keep it, and one that joins another brings its own. In a park a species shares one.
 - **Weighing** (`src/game/dinosaurs/risk.zig`, `animals.care`). One figure says how much danger still counts, from 1 down to 0 as thirst or hunger nears death. Danger is put in meters: a place counts as that much farther away. `Animals.bank` adds it to the distance and to the reach, so a slightly thirsty herd goes to a safer lake or waits, and a desperate animal takes the nearest water.
-- The same figure replaces the separate thresholds in `herd.alert`, `wary.zig` and `signals.fright`. Desperate, an animal minds only a hunter within about 6 m, or one running at it within 18 m.
-- A spent animal no longer lies down to sleep when it is about to die of thirst (`rest.collapse`, `rest.first`). A dinosaur walking after a friend turns off for water at 0.6 thirst. A kid leaves its mother for water at 0.7.
-- `risk.late`: it sets out early for water it knows to be far away.
+- The same figure replaces the separate thresholds in `herd.alert`, `wary.zig` and `signals.fright`. Desperate, an animal minds only a hunter that passes within about 4 m, or one running at it within 18 m. Smelling or hearing one is no reason to run then. A mother leaves her nest to drink. Goats and pigs run from one coming at them within 18 m too.
+- A spent animal no longer lies down to sleep when it is about to die of thirst (`rest.collapse`, `rest.first`). A dinosaur walking after a friend turns off for water at 0.6 thirst. The young of goats and pigs are suckled and need no water.
+- `risk.late`: it sets out early for water it knows to be far away. Goats and pigs go past their usual 240 m for water their herd remembers (`risk.range`).
 - Herds move their ground away from where they were attacked, graze and wander there less, and hungry hunters with nothing on the wind return to where they killed.
 - Saves: optional section, bit 4096 of the DIN1 header, last. Older saves open with no memories.
 
@@ -35,7 +35,7 @@ Not confirmed by Matt.
 - A fresh kill makes a place count as up to 150 m farther, a hunter in sight 120 m. Care falls from 0.5 to 0.9 thirst, and from 0.6 to 1 hunger.
 - A band learns of a kill only if one of it was within 60 m.
 - An undisturbed drink takes 30% off an old scare there, so a herd comes back in the end.
-- Hunger makes an animal bold only while it eats or walks to food.
+- Hunger makes an animal bold only while it eats or walks to food. Thirst makes it bold everywhere, also where there is no water to gain.
 - The player's animal decides for itself, but attacks on it are remembered by its band.
 
 ## Tests

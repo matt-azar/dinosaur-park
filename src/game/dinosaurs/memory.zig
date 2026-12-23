@@ -178,8 +178,9 @@ pub fn drankAt(b: *Batch, who: ?Who, x: f64, z: f64) void {
     const tick = park.world.get().tick;
     for (of(b, who)) |*p| {
         if (p.kind != .attack or an.hyp(p.x - x, p.z - z) >= same_m or tick -| p.tick < event_s * hz) continue;
-        p.strength = p.now(tick) * 0.7;
-        p.tick = tick;
+        // The time stays, or a bite right after the drink would pass for
+        // part of the old attack.
+        p.strength *= 0.7;
     }
 }
 
@@ -220,11 +221,15 @@ pub fn share(b: *Batch, from: ?Who, to: ?Who) void {
         var copy = p;
         copy.species = new.species;
         copy.band = new.band;
-        // Known to both already, by an earlier member.
-        const same = for (of(b, new)) |*q| {
-            if (q.kind == p.kind and an.hyp(q.x - p.x, q.z - p.z) < 1) break true;
-        } else false;
-        if (!same) _ = keep(b, copy);
+        // Known to both, the clearer memory stands. It is no new event, or
+        // it would grow with every member that comes over.
+        const both = for (of(b, new)) |*q| {
+            if (q.kind == p.kind and an.hyp(q.x - p.x, q.z - p.z) < same_m) break q;
+        } else null;
+        const tick = park.world.get().tick;
+        if (both) |q| {
+            if (p.now(tick) > q.now(tick)) q.* = copy;
+        } else _ = keep(b, copy);
     }
 }
 
@@ -245,7 +250,7 @@ pub fn tidy(b: *Batch) !void {
     }
     var n: usize = 0;
     for (all.items, alive) |p, lives| {
-        if (!lives or p.now(tick) < faint) continue;
+        if (!lives or p.tick > tick or p.now(tick) < faint) continue;
         all.items[n] = p;
         n += 1;
     }

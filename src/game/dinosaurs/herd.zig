@@ -442,12 +442,12 @@ pub fn startled(self: *Routine) !bool {
     return true;
 }
 
-/// The share of its sight and scent at which a desperate animal still minds a
-/// hunter, about 6 m.
-const least_nerve = 0.17;
+/// The share of its reach at which a desperate animal still minds a hunter
+/// that is not after it, about 4 m.
+const least_nerve = 0.11;
 /// It always runs from a hunter coming at it at a run this near, and in its
 /// last moments only from this near.
-const bolt_m = 18.0;
+const bolt_m = an.bolt_m;
 const last_m = 5.0;
 
 fn dying(d: *const an.Dino) bool {
@@ -554,7 +554,9 @@ fn alert(self: *Routine) !bool {
         // It has a hunter that comes running at it in time, or it would not
         // live to drink. Dying of thirst, it stays for the last chance.
         const charge = victim == self.id and !f.has(sp.STALKING) and gap < @as(f64, if (dying(d)) last_m else bolt_m);
-        const level = if (charge) 1 else notice(self, fi, if (prowl) 0.6 else null, seen, radius, nose);
+        // In need, to smell or hear one is no reason to run.
+        const minded = charge or gap < std.math.lerp(reach * least_nerve, far, care);
+        const level = if (charge) 1 else if (!minded) 0 else notice(self, fi, if (prowl) 0.6 else null, seen, radius, nose);
         const kin = if (victim) |i| i == self.id or (b.plans[i].wild.species == w.species and
             (distance(d, b.kernel.dinoRow(i)) < 24 or b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number)))) else false;
         // A guard sees its own kind being hunted before it makes out the hunter.
@@ -570,6 +572,9 @@ fn alert(self: *Routine) !bool {
         defend = false;
         if (guard and d.health >= 0.35) defend = kin;
     }
+    // Badly in need, a mother leaves her nest and any other its watch.
+    // Dead of thirst she guards nothing.
+    if (care < 0.5) stand = null;
     // A charge never replaces flight from a bigger hunter: it is taken
     // only when nothing else threatens, or when the nearest threat is
     // itself one it would take on.

@@ -58,6 +58,40 @@ const Ponds = struct {
         return ai.Routine.init(turn, self.i, an.Ground.now().regionOf(d.x, d.z), park.world.get().tick);
     }
 
+    /// A grown goat of band 5.
+    fn goat(self: *Ponds, x: f64, z: f64) !*an.Stock {
+        const b = self.batch();
+        _ = try birth.grown(b, sp.GOAT, @intFromFloat(x / 2), @intFromFloat(z / 2));
+        const a = b.kernel.stockRow(b.kernel.stock.used - 1);
+        a.x, a.z = .{ x, z };
+        a.band = 5;
+        a.region = @floatFromInt(an.Ground.now().regionOf(x, z));
+        a.hunger = 0.1;
+        self.calm(a);
+        b.kernel.buildIndex();
+        return a;
+    }
+
+    fn calm(_: *Ponds, a: *an.Stock) void {
+        a.state = an.ST.ST_GRAZE;
+        a.scare_t = 0;
+        a.think = 0;
+        a.put(an.SF.SF_GOAL, false);
+    }
+
+    /// One look round for the goats and pigs.
+    fn live(self: *Ponds, a: *an.Stock) !void {
+        const b = self.batch();
+        for (0..2 * clock.HZ) |_| {
+            b.kernel.buildIndex();
+            park.world.get().tick += 1;
+            const x, const z = .{ a.x, a.z };
+            try @import("hunting.zig").move(b, park.world.get().tick, clock.TICK);
+            a.x, a.z = .{ x, z };
+            if (a.state != an.ST.ST_GRAZE and a.state != an.ST.ST_WATCH) return;
+        }
+    }
+
     /// Which water it sets out for at this thirst.
     fn goes(self: *Ponds, thirst: f64) !enum { nowhere, near, far } {
         const b = self.batch();
@@ -66,8 +100,11 @@ const Ponds = struct {
         r.d.thirst = thirst;
         r.plan.refused = @splat(-1);
         ai.pause(r.plan, r.d, .idle, 0);
-        const reach = if (risk.late(b, self.i)) std.math.inf(f64) else needs.detour(needs.thirst(b, r.d, r.plan));
-        if (!try r.goDrink(-1, reach)) return .nowhere;
+        // It does not look at every chance while it is hardly thirsty.
+        for (0..200) |_| {
+            r.turn.searches = 8;
+            if (try r.seekWater(needs.thirst(b, r.d, r.plan))) break;
+        } else return .nowhere;
         return if (r.center(r.plan.goal).x > r.d.x) .near else .far;
     }
 
@@ -142,6 +179,10 @@ test "risk: a parched animal drinks on beside a hunter, runs only from one comin
         d.thirst = 0.92;
         try equal(doing, try w.meet(14, .patrol, doing));
         try equal(doing, try w.meet(9, .idle, doing));
+        // Smelling one that passes upwind is no reason to run either.
+        b.kernel.env.wind = .{ .z = -1, .strength = 1 };
+        try equal(doing, try w.meet(9, .patrol, doing));
+        b.kernel.env.wind = .{};
         // Another one's hunt is not its business either.
         try equal(doing, try w.meet(30, .hunt, doing));
         try equal(.flee, try w.meet(14, .hunt, doing));
@@ -172,8 +213,22 @@ test "risk: badly thirsty, it leaves its herd, and sleep waits until it has drun
     d.thirst = 0.7;
     // On its way back to the others.
     ai.pause(&b.plans[w.i], d, .follow, 15);
+    const goer = &b.plans[w.i];
+    for ([_]f64{ 0.5, 0.65 }) |thirst| {
+        var turn: ai.Turn = undefined;
+        var r = w.actor(&turn);
+        d.thirst = thirst;
+        ai.pause(goer, d, .idle, 0);
+        try expect(try r.routeTo(44 * side + 40, .follow));
+        goer.timer = 15;
+        goer.routine.focus = -1;
+        try @import("companions.zig").step(&r, clock.TICK);
+        try equal(thirst < 0.6, ai.state(d) == .follow);
+    }
+    d.thirst = 0.7;
+    ai.pause(goer, d, .follow, 15);
     var ticks: usize = 0;
-    while (ai.state(d) != .to_water and ticks < 5 * clock.HZ) : (ticks += 1) try s.step();
+    while (ai.state(d) != .to_water and ticks < clock.HZ) : (ticks += 1) try s.step();
     try equal(.to_water, ai.state(d));
     // Spent, it sleeps where it stands, but not when it would die of it.
     const plan = &b.plans[w.i];
@@ -203,8 +258,131 @@ test "risk: it sets out in time for water it knows to be far off" {
     try expect(!risk.late(b, w.i));
     memory.note(b, memory.dinosaur(b, w.i), .water, 240, 80, memory.drank);
     try expect(!risk.late(b, w.i));
-    d.walk *= 0.3;
-    try expect(risk.late(b, w.i));
+    // Knowing water far away does not make it careless about a hunter here.
+    try equal(an.care(0.5, 0), risk.care(b, w.i));
+    // With only the pond 54 m away, it goes there sooner once it is so slow
+    // that it would be late.
+    b.ecology.places.clearRetainingCapacity();
+    const m = &park.world.get().map;
+    for (38..43) |z| for (50..54) |x| {
+        _ = m.setCell(@intCast(z * side + x), 0, 0, 0, 0, false);
+    };
+    d.walk = 0.02;
+    try equal(.nowhere, try w.goes(0.32));
+    memory.note(b, memory.dinosaur(b, w.i), .water, 26, 80, memory.drank);
+    try equal(.far, try w.goes(0.32));
+}
+
+test "risk: a parched mother leaves her nest to drink though a hunter she cannot take on sleeps by it" {
+    var w = try Ponds.init("thescelosaurus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const d = b.kernel.dinoRow(w.i);
+    const bio = &b.plans[w.i].wild;
+    try b.ecology.nests.append(park.storage.host.allocator, .{ .id = 1, .cell = 40 * side + 40, .species = bio.species, .count = 3, .days = 1, .band = bio.band, .mother = @intFromFloat(d.number), .sire = 0, .genes = @splat(.{}) });
+    d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) & ~sp.MALE);
+    d.thirst = 0.1;
+    try equal(.watch, try w.meet(9, .doze, .idle));
+    d.thirst = 0.95;
+    try equal(.idle, try w.meet(9, .doze, .idle));
+}
+
+/// How often one of many choices of ground is within `near` meters of the
+/// middle of the map, before and after a kill there.
+fn shunned(w: *Ponds, who: ?memory.Who, near: f64, pick: *const fn (*Ponds, *park.rng.Rng) anyerror!?park.map.Point) !void {
+    var beside: [2]usize = @splat(0);
+    for (&beside) |*n| {
+        var rng = park.rng.at(1, 2, 3, 4);
+        for (0..400) |_| {
+            const at = try pick(w, &rng) orelse continue;
+            n.* += @intFromBool(an.hyp(at.x - 128, at.z - 128) < near);
+        }
+        memory.note(w.batch(), who, .attack, 128, 128, memory.killed);
+    }
+    try expect(beside[0] > 40);
+    try expect(beside[1] * 3 < beside[0] * 2);
+}
+
+test "risk: a herd grazes and settles less where it lost one, dinosaurs and goats alike" {
+    var w = try Ponds.init("edmontosaurus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const d = b.kernel.dinoRow(w.i);
+    d.x, d.z = .{ 128, 128 };
+    b.plans[w.i].home = 64 * side + 64;
+    b.plans[w.i].patrol_post = 64 * side + 64;
+    b.kernel.buildIndex();
+    const who = memory.dinosaur(b, w.i);
+    // It has cropped the spot it stands on.
+    b.plans[w.i].crop = .{ .x = 128, .z = 128, .used = @import("../wildlife/cropping.zig").dinosaur_s, .tick = park.world.get().tick };
+    try shunned(&w, who, 10, struct {
+        fn graze(p: *Ponds, rng: *park.rng.Rng) !?park.map.Point {
+            const own = p.batch();
+            const row = own.kernel.dinoRow(p.i);
+            const cell = @import("../wildlife/wild_plants.zig").pasture(own, row, &own.plans[p.i], an.Ground.now().regionOf(row.x, row.z), rng) orelse return null;
+            return park.world.get().map.cellCenter(@rem(cell, side), @divTrunc(cell, side));
+        }
+    }.graze);
+    b.ecology.places.clearRetainingCapacity();
+    try shunned(&w, who, 30, struct {
+        fn settle(p: *Ponds, rng: *park.rng.Rng) !?park.map.Point {
+            const own = p.batch();
+            const g = an.Ground.now();
+            const band: @import("ecology.zig").Band = .{ .region = g.regionOf(128, 128), .lead = p.i, .first = p.i, .size = 1 };
+            const cell = territory.choose(own, g, &band, 64 * side + 64, false, 30, rng);
+            return g.m.cellCenter(@rem(cell, side), @divTrunc(cell, side));
+        }
+    }.settle);
+    const a = try w.goat(64, 64);
+    try shunned(&w, memory.livestock(a), 30, struct {
+        fn stock(p: *Ponds, rng: *park.rng.Rng) !?park.map.Point {
+            const own = p.batch();
+            return @import("../wildlife/stock_day.zig").fresh(own, own.kernel.stockRow(own.kernel.stock.used - 1), 128, 128, 30, rng, false);
+        }
+    }.stock);
+}
+
+test "risk: a parched goat runs from a hunter coming at it and goes as far as the water it knows" {
+    var w = try Ponds.init("edmontosaurus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const k = b.kernel;
+    const a = try w.goat(80, 80);
+    const f = k.dinoRow(w.foe);
+    f.x, f.z = .{ a.x, a.z + 14 };
+    f.heading = std.math.pi;
+    f.skip = @floatFromInt(k.stock.used - 1);
+    // Not thirsty, it runs from a hunt it sees coming from farther off.
+    f.z = a.z + 20;
+    ai.pause(&b.plans[w.foe], f, .hunt, 60);
+    f.flags = @floatFromInt(@as(u32, @intFromFloat(f.flags)) | sp.AFTER_STOCK);
+    for ([_]f64{ 0.1, 0.92 }) |thirst| {
+        w.calm(a);
+        a.thirst = thirst;
+        try w.live(a);
+        try equal(thirst < 0.5, a.state == an.ST.ST_FLEE);
+    }
+    f.z = a.z + 14;
+    // One that passes is let be, one after it is not.
+    for ([_]ai.State{ .patrol, .hunt }) |doing| {
+        ai.pause(&b.plans[w.foe], f, doing, 60);
+        const flags = @as(u32, @intFromFloat(f.flags)) & ~sp.AFTER_STOCK;
+        f.flags = @floatFromInt(if (doing == .hunt) flags | sp.AFTER_STOCK else flags);
+        w.calm(a);
+        a.thirst = 0.92;
+        try w.live(a);
+        try equal(doing == .hunt, a.state == an.ST.ST_FLEE);
+    }
+    // Water beyond its usual range, which its herd remembers.
+    f.x, f.z = .{ 20, 20 };
+    ai.pause(&b.plans[w.foe], f, .idle, 60);
+    k.tune.Stock_WATER_REACH = 15;
+    for ([_]bool{ false, true }) |knows| {
+        if (knows) memory.note(b, memory.livestock(a), .water, Ponds.near_x, 80, memory.drank);
+        w.calm(a);
+        try w.live(a);
+        try equal(knows, a.state == an.ST.ST_WATER);
+    }
 }
 
 test "risk: a goat herd drinks elsewhere after an attack, and a parched goat does not mind" {

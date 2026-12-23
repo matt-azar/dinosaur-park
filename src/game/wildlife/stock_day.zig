@@ -63,8 +63,9 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need
     var dangers: risk.Dangers = .{};
     dangers.recall(self.batch, who, an.care(a.thirst, 0));
     const known = risk.Known.of(self.batch, who);
-    var bank = k.findWater(a, bad_x, bad_z, reach, dangers.slice(), known.slice());
-    if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000, reach, dangers.slice(), known.slice());
+    const range = risk.range(self.batch, who, a, k.tune.Stock_WATER_REACH);
+    var bank = k.findWater(a, bad_x, bad_z, @min(reach, range), dangers.slice(), known.slice());
+    if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000, @min(reach, range), dangers.slice(), known.slice());
     if (bank < 0) return false;
     const q = site(g, bank);
     if (!try self.go(i, a, q.x, q.z, a.thirst > 0.8, ST.ST_WATER)) return false;

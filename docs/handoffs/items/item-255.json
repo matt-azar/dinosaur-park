@@ -38,7 +38,8 @@
     "src/game/wildlife/stock_birth.zig",
     "src/game/dinosaurs/calls.zig",
     "src/game/dinosaurs/outsized_test.zig",
-    "src/game/dinosaurs/routine_test.zig"
+    "src/game/dinosaurs/routine_test.zig",
+    "src/kernels/animals.zig"
   ],
   "risk": "saves"
 }

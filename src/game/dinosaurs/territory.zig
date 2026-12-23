@@ -138,7 +138,7 @@ fn suits(b: *const Batch, g: an.Ground, lead: usize, x: i32, z: i32) f64 {
     return niche.suit(g.m, .{ .dinosaur = b.plans[lead].wild.kind }, x, z);
 }
 
-fn choose(b: *Batch, g: an.Ground, band: *const Band, from: i32, hunter: bool, reach: i32, rng: *Rng) i32 {
+pub fn choose(b: *Batch, g: an.Ground, band: *const Band, from: i32, hunter: bool, reach: i32, rng: *Rng) i32 {
     const region = g.m.regionInfo(band.region) orelse return from;
     var best = from;
     var best_score = -std.math.inf(f64);

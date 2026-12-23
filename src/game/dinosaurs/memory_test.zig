@@ -107,6 +107,15 @@ test "memory: bands that part each keep it and one that joins brings its own, fo
     try expect(for (memory.of(b, one)) |q| {
         if (q.kind == .attack and q.x == 50) break true;
     } else false);
+    // Not even one attack the two remember a little apart.
+    memory.note(b, .{ .species = 0, .band = 20 }, .attack, 135, 120, 0.4);
+    for (0..4) |_| {
+        memory.share(b, .{ .species = 0, .band = 20 }, two);
+        wait(60);
+    }
+    try expect(for (memory.of(b, two)) |*q| {
+        if (q.x == 120 and q.now(park.world.get().tick) < 0.8) break true;
+    } else false);
 }
 
 test "memory: a quiet drink makes an old scare count for less, and not at once after the attack" {

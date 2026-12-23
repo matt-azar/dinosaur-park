@@ -601,7 +601,7 @@ pub const Routine = struct {
         self.turn.stats.rests += 1;
     }
 
-    fn seekWater(self: *Routine, need: f64) !bool {
+    pub fn seekWater(self: *Routine, need: f64) !bool {
         const reach = if (risk.late(self.turn.batch, self.id)) std.math.inf(f64) else needs_of.detour(need);
         return needs_of.looks(need, &self.rng) and try self.goDrink(-1, reach);
     }

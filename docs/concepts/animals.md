@@ -37,6 +37,8 @@ Item-216 and item-224. [senses.zig](../../src/kernels/senses.zig) (`park.senses`
 - `stalking.shows` says how much of a creeping hunter shows (low, still, among trees). Dinosaurs and livestock both use it, for the AI's stalkers and the player's.
 - The player stalks with **C** as any hunter that stalks (`stalking.prowls`, item-243). A sprint ends it on the same step. Prey that makes out a stalker runs instead of walking off. Each species' stalk is drawn by `motion.prowl`, shared with the AI. See the [handoff](../handoffs/stalk-mode.md).
 - An animal that badly needs water or food goes on past a mere hint. Without this, whole Edmontosaurus herds kept running and twice as many died of thirst.
+- **Need against danger** ([risk.zig](../../src/game/dinosaurs/risk.zig), item-255). `care` falls from 1 to 0 between 0.5 and 0.9 thirst and says how much danger still counts. Everything that weighs a carnivore against a need uses it: which bank it picks, how near it lets one come, and whether it leaves its herd or nest. Put no other thirst threshold beside it.
+- **Memory** ([memory.zig](../../src/game/dinosaurs/memory.zig), item-255). Each band keeps the places where it was attacked, drank in peace or killed, in `ecology.places`. Write to it only from serial code. A new way to hurt, drink or kill should call `note`, `attackedDino` or `drankAt`.
 - Goats pay for scattering with more deaths. `nature.bunch` is the knob if they become scarce.
 - There is no on-screen notice when something hunts the player and no stealth on foot in parks (Matt).
 

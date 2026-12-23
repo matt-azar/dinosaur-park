@@ -38,14 +38,6 @@ pub const known_reach = 45.0;
 /// It has so little time left that it sleeps and socializes no more.
 pub const parched = 0.85;
 
-/// The thirst it will have when it gets to the water its band knows.
-fn thirstThere(b: *const Batch, i: usize) f64 {
-    const d = b.kernel.dinoRow(i);
-    if (d.thirst < 0.3) return d.thirst;
-    const gap = known(b, i) orelse return d.thirst;
-    return d.thirst + gap / @max(0.1, d.walk) * d.thirst_rate;
-}
-
 /// How far the nearest good water its band remembers is, in meters.
 pub fn known(b: *const Batch, i: usize) ?f64 {
     const d = b.kernel.dinoRow(i);
@@ -76,7 +68,7 @@ pub fn care(b: *const Batch, i: usize) f64 {
         else => false,
     };
     const hungry = an.care(0, d.hunger);
-    return @min(an.care(thirstThere(b, i), 0), if (feeding) hungry else @max(hungry, 0.4));
+    return @min(an.care(d.thirst, 0), if (feeding) hungry else @max(hungry, 0.4));
 }
 
 /// The dangers an animal knows of, for the choice of a place.
@@ -132,6 +124,16 @@ pub const Dangers = struct {
         return all;
     }
 };
+
+/// How far a goat or pig goes for water: to the farthest its herd remembers,
+/// or `usual` meters if it knows none so far off.
+pub fn range(b: *const Batch, who: ?memory.Who, a: *const an.Stock, usual: f64) f64 {
+    var far = usual;
+    for (memory.of(b, who)) |p| {
+        if (p.kind == .water) far = @max(far, an.hyp(p.x - a.x, p.z - a.z) + known_reach);
+    }
+    return far;
+}
 
 /// Good water a band remembers, as centers of the banks it prefers.
 pub const Known = struct {

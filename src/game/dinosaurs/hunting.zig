@@ -475,8 +475,7 @@ pub const Herd = struct {
             if (if (flags & RF.RF_CALM != 0) try daily.giveWay(self, id, a, x, z) else daily.uneasy(self.batch, id, a, x, z)) return;
         }
         if (sim and a.state == ST.ST_BUTT) return;
-        // Badly thirsty, a young one leaves its mother's side for water.
-        if (sim and a.thirst < 0.7 and try routines.follow(self, id, a)) return;
+        if (sim and try routines.follow(self, id, a)) return;
         const dry = if (sim) needs.stockThirst(self.batch, a) else @max(0, a.thirst - 0.55);
         if ((dry > 0 or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {
             k.giveUp(id, a);

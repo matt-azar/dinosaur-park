@@ -1038,6 +1038,8 @@ const Hunt = struct { row: u32, d2: f64, seen: f64, x: f64, z: f64, after: bool,
 pub const calm_m = 15.0;
 const calm_bolt_m = 6.0;
 pub const pen_share = 0.5;
+/// An animal in need still runs from a hunter coming at a run this near.
+pub const bolt_m = 18.0;
 
 /// A carnivore the player runs with is as plain a threat as a hunter. The
 /// AI's own runs only when it hunts, flees or fights.
@@ -1681,7 +1683,9 @@ pub const Animals = struct {
             if (h.d2 >= best_d) continue;
             const level = senses.exposure(Ground.now().m, self.env.wind, eye, hunterOf(self.dinoRow(h.row), h.seen), sight, nose);
             // Out of sight, what it hears or smells only makes it look.
-            if (level >= 1 and h.after and h.d2 < sight * sight) {
+            // One coming at a run it always minds, or it would not live to drink.
+            const rush = h.after and !h.calm and h.d2 < bolt_m * bolt_m and !self.dinoRow(h.row).has(sp.STALKING) and !creeping(self.dinoRow(h.row));
+            if (rush or (level >= 1 and h.after and h.d2 < sight * sight)) {
                 best_d = h.d2;
                 hunter = h;
             } else if (level >= hint_level) {
@@ -2378,11 +2382,11 @@ pub const Animals = struct {
         return best;
     }
 
-    /// The bank a goat or pig drinks at (`bank`): within `reach`
-    /// and Stock.WATER_REACH, not the very same cell as the rest of its herd,
+    /// The bank a goat or pig drinks at (`bank`): within `reach`,
+    /// not the very same cell as the rest of its herd,
     /// not within two cells of the one it gave up on.
     pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32, reach: f64, danger: []const Danger, known: []const Danger) i64 {
-        return self.bank(.{ .danger = danger, .known = known, .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = @min(reach, self.tune.Stock_WATER_REACH), .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
+        return self.bank(.{ .danger = danger, .known = known, .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = reach, .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
     }
 
     /// Stock._bank_near: the nearest bank of fresh water in its region within
