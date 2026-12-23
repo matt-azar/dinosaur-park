@@ -19,7 +19,10 @@
     "src/game/dinosaurs/safe_prey.zig",
     "src/game/dinosaurs/animal_control.zig",
     "src/game/wildlife/lurker.zig",
-    "src/game/dinosaurs/control_test.zig"
+    "src/game/dinosaurs/control_test.zig",
+    "src/game/wildlife/wild_water.zig",
+    "docs/concepts/animals.md",
+    "src/game/dinosaurs/routine_test.zig"
   ],
   "risk": "simulation"
 }

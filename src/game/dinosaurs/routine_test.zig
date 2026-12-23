@@ -585,10 +585,11 @@ test "herd routine: a grown herbivore charges a small carnivore instead of fleei
     const trike = b.kernel.dinoRow(big);
     const edmonto = b.kernel.dinoRow(grazer);
     const raptor = b.kernel.dinoRow(small);
-    raptor.growth = 0.5;
+    // One gore kills a half-grown one (`heft.zig`).
+    raptor.growth = 0.9;
     try expect(herd.undersized(b, big, small) and herd.undersized(b, grazer, small));
     var turn: ai.Turn = undefined;
-    // A young raptor 8 m away, only passing: the Triceratops lets it be.
+    // A raptor 8 m away, only passing: the Triceratops lets it be.
     try temper(b, big, small, true);
     _ = try decide(&pen, &turn, big);
     try expect(ai.state(trike) != .defend);

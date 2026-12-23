@@ -385,6 +385,8 @@ fn defend(turn: *ai.Turn, row: usize) !void {
     }
     const f = k.dinoRow(i);
     const blow = if (guard) 0.6 * power * length else retaliation(b, row, f.growth) * length;
+    // A carnivore with no defense that has left its hunt does nothing here.
+    if (blow <= 0) return;
     if (damage.strike(b, i, blow, row)) {
         if (guard) {
             p.wild.wins +|= 1;

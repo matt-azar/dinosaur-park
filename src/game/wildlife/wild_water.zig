@@ -587,7 +587,7 @@ pub fn lunge(self: *Routine, dt: f64) !void {
             } else if (!landed and moved == .progress) return;
             const touch = prey.distance(d) < 3.4 * size(p, d) + 4 + 1.5 * prey.bulk and clearStrike(d, prey.x, prey.z);
             const killed = if (!touch) false else if (prey.kind == .quarry)
-                @import("../dinosaurs/dino_damage.zig").hurt(b, prey.row, p.attack * (0.4 + 0.6 * d.growth) * 2.5, self.id)
+                @import("../dinosaurs/dino_damage.zig").hurt(b, prey.row, p.attack * (0.4 + 0.6 * d.growth) * 2.5 * @import("../dinosaurs/heft.zig").hide(b, self.id, prey.row), self.id)
             else
                 prey.bite(b, d, p, 2.5);
             if (killed and prey.kind != .quarry) {
