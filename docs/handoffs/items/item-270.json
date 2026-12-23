@@ -1,0 +1,17 @@
+{
+  "title": "Small carnivores keep clear of big plant eaters",
+  "goal": "Deinonychus and Quetzalcoatlus stop walking under the feet of giants that kick them to death",
+  "accept": "Watch them pass a Brachiosaurus herd in a reserve without being struck while they already run",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/keep-clear.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-dayone",
+  "paths": [
+    "src/game/dinosaurs/wary.zig",
+    "src/game/dinosaurs/wary_test.zig",
+    "src/game/dinosaurs/herd.zig"
+  ],
+  "risk": "simulation"
+}
