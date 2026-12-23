@@ -29,6 +29,12 @@
     "src/game/dinosaurs/rest_test.zig",
     "src/game/wildlife/wild_flight.zig",
     "src/game/wildlife/stock_day_test.zig",
-    "src/kernels/animals.zig"
+    "src/kernels/animals.zig",
+    "data/examples/attractions.json",
+    "src/game/dinosaurs/behavior.zig",
+    "src/game/dinosaurs/bite.zig",
+    "src/game/dinosaurs/bite_test.zig",
+    "src/game/dinosaurs/hunting_owner.zig",
+    "src/game/dinosaurs/outsized_test.zig"
   ]
 }
