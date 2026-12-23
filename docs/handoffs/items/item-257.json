@@ -3,14 +3,8 @@
   "goal": "Giant trees have real bark, ridges and roots up close",
   "accept": "Close pictures of all three giants on Medium and High show bark and roots",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/item-257.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-trunks",
-  "paths": [
-    "src/presentation/near_trees.zig",
-    "tools/trees/",
-    "docs/handoffs/giant-trunks.md"
-  ]
+  "next": "Matt's look at the trunks in the game, then frame time on dellpc"
 }
