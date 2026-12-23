@@ -31,8 +31,8 @@ def options():
     p.add_argument("--minutes", type=float, default=30, help="how long to train")
     p.add_argument("--resume", metavar="RUN", help="start from this run's pack")
     p.add_argument("--pack", type=int, default=5, help="hunters, 1 to 6")
-    p.add_argument("--herd", type=int, default=6, help="prey animals, 1 to 16")
-    p.add_argument("--prey", default="thescelosaurus", help="any species in the catalog")
+    p.add_argument("--herd", type=int, default=4, help="prey animals, 1 to 16")
+    p.add_argument("--prey", default="edmontosaurus", help="any species in the catalog")
     p.add_argument("--growth", type=float, default=1, help="how grown the prey is, 0 to 1")
     p.add_argument("--prey-speed", type=float, default=1, help="prey running speed beside the game's")
     p.add_argument("--prey-health", type=float, default=1, help="bites it takes to kill, beside the game's")
@@ -130,13 +130,16 @@ def main():
         gain = torch.from_numpy(gain.ravel()).to(device)
         rows = torch.from_numpy(np.flatnonzero(live.ravel())).to(device)
         for _ in range(4):
-            for part in rows[torch.randperm(len(rows), device=device)].split(max(1024, len(rows) // 4)):
+            for part in rows[torch.randperm(len(rows), device=device)].tensor_split(max(1, min(4, len(rows) // 1024))):
                 now, open_, expected = brain.judge(seen[part], orders[part])
                 ratio = (now - likely[part]).exp()
                 g = gain[part]
                 g = (g - g.mean()) / (g.std() + 1e-8)
-                loss = (-torch.min(g * ratio, g * ratio.clamp(0.8, 1.2)).mean() - args.curious * open_.mean()
-                        + 0.5 * (expected - target[part]).square().mean())
+                loss = 0.5 * (expected - target[part]).square().mean()
+                # A resumed pack first learns what its new hunts are worth.
+                # Otherwise the first lessons, wrong about that, undo it.
+                if not args.resume or lesson >= 10:
+                    loss = loss - torch.min(g * ratio, g * ratio.clamp(0.8, 1.2)).mean() - args.curious * open_.mean()
                 learner.zero_grad()
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(brain.parameters(), 0.5)

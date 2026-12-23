@@ -3,8 +3,8 @@
 Trains a pack of Deinonychus with reinforcement learning inside the game's own simulation. The arena is a reserve island with its real terrain, water, wind, senses, stamina, bites and wounds. Nothing here changes or runs in the game.
 
 ```sh
-tools/training/run.sh train mypack --prey-health 6 --prey-speed 1.25   # 30 minutes
-tools/training/run.sh watch mypack                                     # writes a page to open in a browser
+tools/training/run.sh train mypack --minutes 10   # five Deinonychus, four grown Edmontosaurus
+tools/training/run.sh watch mypack                # writes a page to open in a browser
 ```
 
 It needs [uv](https://docs.astral.sh/uv/) and the game's Zig setup (`tools/setup.sh`). The first run downloads PyTorch and builds the arena. `run.sh train --help` lists every option.
@@ -12,7 +12,7 @@ It needs [uv](https://docs.astral.sh/uv/) and the game's Zig setup (`tools/setup
 ## The loop
 
 1. Edit [scoring.py](scoring.py). It says what a kill, a wound or a second is worth, and `SHARED` sets how much of a hunter's reward its packmates get.
-2. Train under a new name. Each run keeps a copy of the scoring it used. `--resume RUN` carries on from an earlier pack, for example against harder prey.
+2. Train under a new name. Each run keeps a copy of the scoring it used. `--resume RUN` carries on from an earlier pack, for example against harder prey. Its first ten lessons only relearn what a hunt is worth.
 3. Compare. A run ends with the kills of today's hunting code and of the trained pack, on islands the pack never trained on. Those tests are only about 20 hunts, so a difference of 10 or 20 points can be chance.
 4. Watch. The page plays the trained pack and today's code side by side on the same islands.
 
@@ -33,8 +33,8 @@ Runs are in `~/.cache/dinopark/training/runs/NAME/`. `log.csv` has one row for e
 
 ## Getting teamwork to emerge
 
-- **The prey must be too much for one hunter.** In the game's rules it seldom is: a trained loner kills ordinary Thescelosaurus and even grown Edmontosaurus. `--prey-health` and `--prey-speed` make prey tougher and faster in the arena only. Train a loner with `--pack 1` on the same prey. If it does as well as the pack, there is nothing to cooperate for.
-- **Compare with `--shared 0`**, where each hunter keeps what it earns. If the shared pack is no better, it is five hunters running at the same animal, not a team.
+- **The prey must be too much for one hunter**, or there is nothing to cooperate for. Grown Edmontosaurus is, because [size decides what a bite does](../../docs/handoffs/size-matters.md): a trained loner never killed one. Check other prey with `--pack 1`. `--prey-health` and `--prey-speed` make prey tougher and faster in the arena only.
+- **Compare with `--shared 0`**, where each hunter keeps what it earns. A pack that killed Edmontosaurus in nine of ten hunts all but stopped within minutes of training that way.
 - Prey that outruns the pack favors ambush and heading off. Research with learning hunters saw roles appear when prey was faster and the catch was shared ([Tsutsui et al.](https://elifesciences.org/articles/85694)).
 - Reward results. A pack paid for surrounding prey surrounds prey, and shows nothing.
 

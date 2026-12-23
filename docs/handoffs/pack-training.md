@@ -1,6 +1,6 @@
 # Train Deinonychus packs to hunt
 
-Status: open
+Status: done
 
 Matt, 2026-12-23: "I want to do some experimenting with training animal behavior with ML models" and "I don't like the idea of training a single deinonychus because I want to see pack hunting techniques emerge."
 
@@ -14,6 +14,8 @@ How to use it: [tools/training/README.md](../../tools/training/README.md).
 - The replay page, the loner and unshared comparisons (`--pack 1`, `--shared 0`), and prey made tougher or faster in the arena only.
 
 ## Measured
+
+### Before [size decided what a bite does](size-matters.md)
 
 In a 4-core cloud container, single runs, about 20 test hunts each, so 10 to 20 points can be chance.
 
@@ -30,7 +32,33 @@ In a 4-core cloud container, single runs, about 20 test hunts each, so 10 to 20 
 - On dellpc (6 cores, 12 threads, GTX 1660 Ti), one minute each: cpu 40,600 decisions a second with 6 workers and 46,700 with 12, cuda 84,000 and 109,300. The trainer picks cuda where it can. After one minute at the fastest, the default prey fell in 95% of hunts in 18 s, against 86% in 38 s for today's code.
 - The processor read 100°C, its limit, just after those runs, while another agent's game was starting. Long runs may slow down.
 - Trained packs rush in together. `round` stays at 0.2 or below, so no technique has shown yet, and sharing the reward has made no clear difference.
-- In the game's rules one Deinonychus can kill a grown Edmontosaurus in about 30 seconds (300 health against 16 damage a second, hardly any defense). Today's hunters only don't because their own rules tell them not to try. Not changed.
+- In the game's rules then, one Deinonychus could kill a grown Edmontosaurus in about 30 seconds. That led to item-266.
+
+On dellpc, version `ad9b27c4`, Thescelosaurus with health 6 and speed 1.25, 240 to 390 test hunts a row:
+
+| | Kills | Time |
+|---|---|---|
+| Today's pack | 21% | 50 s |
+| Trained loner, 20 min | 51% | 45 s |
+| Trained pack, `--shared 0`, 8 min | 64% | 40 s |
+| Trained pack, 20 min | 86% | 33 s |
+
+At 8 minutes of training the last was at 82% on its training islands, against 63% unshared and 39% alone. In 400 filmed hunts each, a hunter was ahead of the chased prey 24% of the time in the sharing pack, 14% unshared and 11% in today's code. The widest open angle around the prey was 260, 296 and 322 degrees. Hunters standing at random would leave about 200, so no pack surrounds its prey. Nobody keeps a role other than behind. The sharing pack had trained longer, so part of this gap may be training.
+
+### After it, four grown Edmontosaurus
+
+In the cloud, 20 to 40 test hunts each:
+
+| | Kills |
+|---|---|
+| Today's pack | 25% |
+| Loner trained under the old rules | 0% |
+| The same, trained 5 more minutes | 0% |
+| Pack trained from nothing, 5 min | 85% |
+| Trained pack, 3 to 5 more minutes, shared reward, 3 seeds | 83%, 92%, 98% |
+| The same pack, `--shared 0`, 3 seeds | 0%, 0%, 5% |
+
+- Unshared, a kill still paid each hunter more than a failed hunt, yet all three packs stopped making them. Why was not looked into. Free riding, where each leaves the kicks to the others, would fit.
 
 ## Choices made
 
@@ -47,4 +75,5 @@ Not confirmed by Matt:
 
 ## Left
 
-- Longer runs on dellpc, then replays checked for techniques.
+- Prey that learns too, or ground that favors ambush, if Matt wants to push for roles.
+- Runs on Edmontosaurus have been short and in the cloud only. The dellpc teamwork scripts are in `~/.cache/dinopark/training/teamwork/` there and are not in the repository.
