@@ -9,7 +9,7 @@ const weather = @import("../../world/weather.zig");
 const Allocator = std.mem.Allocator;
 
 pub fn forecast(s: *const Simulation) weather.State {
-    return @import("../missions/scenario.zig").forecast(s,s.time.tick,0);
+    return @import("../missions/scenario.zig").forecast(s, s.time.tick, 0);
 }
 
 pub const Exposure = struct {

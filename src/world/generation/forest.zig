@@ -153,6 +153,42 @@ pub fn rockRow(seed: u64, n: usize, cell: f64, corners: []const f32, index: usiz
     return place(.{ .n = @intCast(n), .cell = cell, .heights = corners }, x, z, &rng, .rock, shape, tint, stones[shape], width);
 }
 
+/// A tree that seeded itself: its parent's kind, `size` of its full growth
+/// (0 to 1) and foliage as `parched` as its ground. Always the same for its
+/// cell, so it keeps its place and shape as it grows.
+pub fn wildRow(seed: u64, n: usize, cell: f64, corners: []const f32, index: usize, kind: scenery.Kind, variant: u8, size: f32, parched: f32) Row {
+    const x = index % n;
+    const z = index / n;
+    var rng = random(seed, x, z, .grow);
+    const family = families[@backingInt(kind)];
+    const shade = rng.float();
+    const lush = color(family.tint, 0x6d8f45, shade * 0.4, 0.88 + 0.12 * shade);
+    const tint = color(lush, 0xa39a52, 0.6 * parched, 1);
+    const grow = grown(&rng, 0.6, 1.5);
+    const spread = grow * grown(&rng, 0.85, 1.2);
+    const full = family.variants[variant];
+    return placeIn(.{ .n = @intCast(n), .cell = cell, .heights = corners }, x, z, &rng, 0.42, kind, variant, tint, .{ full[0] * spread, full[1] * grow, full[2] * spread }, size);
+}
+
+/// The share of the land around a place that it can keep under trees, as
+/// `Map.treeFraction` counts it over 6 cells. Dampness, height and steepness
+/// decide, as for a new island (`sprout`), so an ungrazed island holds about
+/// as many trees as it began with.
+pub fn support(seed: u64, ground: Climate, x: usize, z: usize, height: f64, slope: f64) f64 {
+    if (height < sand_top or slope > 2.5) return 0;
+    const line = tree_line + 7 * (patch(seed, x, z, 9, .gaps) - 0.5);
+    const alpine = smooth((height - alpine_from) / (line - alpine_from));
+    const thin = (1 - alpine) * (1 - 0.75 * smooth((slope - 1.2) / 1.3));
+    if (!ground.known()) return 0.10 * thin;
+    const at = [2]f64{ @as(f64, @floatFromInt(x)) + 0.5, @as(f64, @floatFromInt(z)) + 0.5 };
+    const wood = ground.forest(at[0], at[1]);
+    const dry = ground.savanna(at[0], at[1]);
+    return thin * (wood_share * wood + savanna_share * dry + meadow_share * (1 - wood - dry));
+}
+const wood_share = 0.20;
+const meadow_share = 0.08;
+const savanna_share = 0.03;
+
 const Layout = @import("terrain.zig").Layout;
 
 fn clearing(n: usize, x: usize, z: usize) f64 {
@@ -522,7 +558,7 @@ test "giant tree planting gives new sites a seeded mix of araucaria, sequoia and
     defer park.world.shutdown();
     const data = try grid.bake(t.allocator, m);
     defer t.allocator.free(data);
-    const planted = try edit.rebuild(t.allocator, &grid, &changes, seed, &.{}, m, m, null);
+    const planted = try edit.rebuild(t.allocator, &grid, &changes, seed, &.{}, m, m, &.{}, null);
     defer t.allocator.free(planted);
     try t.expectEqual(21 * 21, planted.len);
     const models = [_][]const u8{ "environment/giant_a", "environment/giant_c", "environment/giant_b" };

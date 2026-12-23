@@ -114,6 +114,9 @@ pub const Cache = struct {
     parts_lost: bool = false,
     /// The lakes' level moved since the build before.
     lake_step: bool = false,
+    /// The woods changed by themselves (woodland.zig), so the ground under
+    /// them can change color over a few frames. Set after `compare`.
+    woods: bool = false,
     /// Triangles of the static scene that no tile or patch makes (fences,
     /// scenery without a model, the open sea), as of the last build.
     rest: []Vertex = &.{},
@@ -201,6 +204,7 @@ pub const Cache = struct {
     pub fn compare(self: *Cache, m: *const Map, seed: u64) !void {
         if (!self.finished) self.last.deinit(self.allocator);
         self.finished = false;
+        self.woods = false;
         self.builds += 1;
         self.lake_step = self.last.n == @as(usize, @intCast(m.n)) and self.last.drop != m.lake_drop;
         self.parts.clearRetainingCapacity();
@@ -223,9 +227,10 @@ pub const Cache = struct {
         return if (self.last.fences_moved) null else c;
     }
 
-    /// Whether one step of the lakes, a few centimeters, is all that changed.
+    /// Whether one step of the lakes, a few centimeters, and trees are all
+    /// that changed.
     pub fn gradual(self: *const Cache) bool {
-        return self.lake_step and self.last.only_step and !self.last.fences_moved;
+        return (self.lake_step or self.woods) and self.last.only_step and !self.last.fences_moved;
     }
 
     /// Tell a renderer that keeps its chunks what the build changed.
@@ -419,7 +424,8 @@ const Inputs = struct {
     fences_moved: bool = true,
     /// The blocks that `update` found changed cells in.
     moved: Blocks = .{},
-    /// `update` found the lakes one step up or down and no other change.
+    /// `update` found the lakes at most one step up or down and trees, but
+    /// no other change.
     only_step: bool = false,
 
     fn deinit(self: *Inputs, a: std.mem.Allocator) void {
@@ -504,12 +510,13 @@ const Inputs = struct {
                 differs = differs or !std.mem.eql(u8, self.bytes[(k * n + z) * n ..][0..n], field[row..][0..n]);
             if (!differs) continue;
             for (0..n) |x| {
+                const tree = self.bytes[(1 * n + z) * n + x] != m.tree[row + x];
                 var moved = self.deck[row + x] != m.deck[row + x];
-                inline for (.{ m.flags, m.tree, m.hole, m.bridge }, 0..) |field, k|
+                inline for (.{ m.flags, m.hole, m.bridge }, .{ 0, 2, 3 }) |field, k|
                     moved = moved or self.bytes[(k * n + z) * n + x] != field[row + x];
-                if (!moved) continue;
+                if (!moved and !tree) continue;
                 self.widen(&box, x, z, x + 1, z + 1);
-                if (!lakeAt(m, x, z)) self.only_step = false;
+                if (moved and !lakeAt(m, x, z)) self.only_step = false;
             }
             self.store(m, z, z + 1);
         }

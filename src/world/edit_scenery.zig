@@ -10,7 +10,8 @@ const Allocator = std.mem.Allocator;
 
 pub const Tool = enum { tree, giant_tree, rock, clear };
 pub const Change = struct {
-    op: enum { keep, clear, plant, rock } = .keep,
+    /// `wild` puts a tree the caller made in place of what stands there.
+    op: enum { keep, clear, plant, rock, wild } = .keep,
     shape: u8 = 0,
     size: u8 = 0,
     existing_rock: bool = false,
@@ -154,7 +155,7 @@ pub fn clearObstructions(g: *Grid, changed: []Change, original: *const park.map.
     }
 }
 
-pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change, seed: u64, rows: []const Row, original: *const park.map.Map, updated: *const park.map.Map, lots: ?[]const Row) ![]Row {
+pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change, seed: u64, rows: []const Row, original: *const park.map.Map, updated: *const park.map.Map, wild: []const Row, lots: ?[]const Row) ![]Row {
     const n = grid.h.n;
     const cell = grid.h.cell;
     var result: std.ArrayList(Row) = .empty;
@@ -176,10 +177,18 @@ pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change,
     }
     for (changes, 0..) |change, i| {
         const row = switch (change.op) {
-            .keep, .clear => continue,
+            .keep, .clear, .wild => continue,
             .plant => forest.treeRow(seed, n, cell, grid.heights, i, grid.tree[i]),
             .rock => forest.rockRow(seed, n, cell, grid.heights, i, change.shape, change.size),
         };
+        if (result.items.len >= scenery.max_rows) return error.InvalidSceneryLength;
+        try result.append(allocator, row);
+    }
+    for (wild) |row| {
+        const x: usize = @intFromFloat(row.x / cell);
+        const z: usize = @intFromFloat(row.z / cell);
+        // A rising lake may have taken the place since.
+        if (changes[z * n + x].op != .wild) continue;
         if (result.items.len >= scenery.max_rows) return error.InvalidSceneryLength;
         try result.append(allocator, row);
     }

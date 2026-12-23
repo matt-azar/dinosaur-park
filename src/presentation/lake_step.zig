@@ -1,4 +1,5 @@
-//! Draw a step of the lakes without holding a frame. The surface moves 5 cm
+//! Draw a step of the lakes, and the trees that come and go with it
+//! (game/wildlife/woodland.zig), without holding a frame. The surface moves 5 cm
 //! at most every 15 seconds, but the banks it moves along run all over an
 //! island, and building them again took about 100 ms on a Huge one. A
 //! thread does it from a copy of the map while the game goes on, and the
@@ -25,6 +26,8 @@ pub const Job = struct {
     seed: u64,
     climate: Climate,
     rails: bool,
+    /// The edit was the island's own, not the player's.
+    natural: bool,
     tiles: *terrain.Cache,
     renderer: *gpu.Renderer,
     land: Mesh,
@@ -50,6 +53,7 @@ pub const Job = struct {
         const m = &self.map;
         const land = &self.land;
         try self.tiles.compare(m, self.seed ^ land.climate.id());
+        self.tiles.woods = self.natural;
         _ = try terrain.addLayers(land, &self.lakes, m, self.rails);
         try terrain.addSurroundings(land, m);
         self.cover_start = try terrain.addMeadow(land, m, self.seed);
@@ -61,16 +65,20 @@ pub const Job = struct {
     }
 };
 
-/// Tells whether `Library.rebuild` would place the same things again.
+/// Tells whether `Library.rebuild` would place the same things again, but
+/// for the trees, which `Library.replant` can change by themselves.
 pub fn sceneryKey(s: anytype) u64 {
-    return if (able) placedKey(std.mem.sliceAsBytes(s.scenery.rows), &park.world.get().map) else 0;
+    return if (able) placedKey(s.scenery.rows, &park.world.get().map) else 0;
 }
 
-/// Scenery, bridges, bollards and fences. A fence over a lake stands on its
-/// surface, so the key changes as that moves.
-fn placedKey(rows: []const u8, m: *const Map) u64 {
+/// Scenery without its trees, bridges, bollards and fences. A fence over a
+/// lake stands on its surface, so the key changes as that moves.
+fn placedKey(rows: []const @import("scenery.zig").Row, m: *const Map) u64 {
     var h = std.hash.Wyhash.init(0);
-    h.update(rows);
+    for (rows) |*row| switch (row.kind) {
+        .conifer, .cycad, .broadleaf, .giant => {},
+        else => h.update(std.mem.asBytes(row)),
+    };
     inline for (.{ "bridge", "deck", "fence_h", "fence_v", "gate_h", "gate_v" }) |name| h.update(std.mem.sliceAsBytes(@field(m, name)));
     for (m.flags, 0..) |flags, i| if (flags & park.map.BOLLARD != 0) h.update(std.mem.asBytes(&i));
     const n: usize = @intCast(m.n);
@@ -88,13 +96,22 @@ fn placedKey(rows: []const u8, m: *const Map) u64 {
     return h.final();
 }
 
-/// Begin to work out the park as it stands, when only the lakes moved since
-/// the last build. False when `Scene.load` must do it.
+/// Whether the island's own edit may wait for a thread: a step of the lakes,
+/// or trees that came and went by themselves.
+pub fn natural(s: anytype) bool {
+    return if (s.landscape) |l| l.natural else false;
+}
+
+/// Begin to work out the park as it stands, when only the lakes and trees
+/// changed since the last build. False when `Scene.load` must do it.
 pub fn start(scene: anytype) bool {
     if (!able or scene.lake_job != null) return false;
     const lib = scene.models orelse return false;
     const tiles = &lib.batch.terrain;
     if (scene.ui.at_title or !tiles.settled() or sceneryKey(scene.world) != scene.scenery_seen) return false;
+    // Before the thread takes the cache. Without a model for some tree the
+    // whole park is built, which draws it in code.
+    if (!(lib.replant(scene.world) catch return false)) return false;
     const job = begin(scene, tiles) catch return false;
     scene.lake_job = job;
     scene.graph_version = scene.world.input.graph_version;
@@ -113,6 +130,7 @@ fn begin(scene: anytype, tiles: *terrain.Cache) !*Job {
         .seed = scene.world.input.seed,
         .climate = scene.world.climate(),
         .rails = scene.rails,
+        .natural = natural(scene.world),
         .tiles = tiles,
         .renderer = scene.renderer,
         .land = undefined,
@@ -234,12 +252,12 @@ test "a fence in a lake is placed again at each step, one on land is not" {
     @memset(m.sea, 0);
     for (m.flags, 0..) |*f, i| f.* = if (i % n < 7) park.map.WATER else 0;
     for ([_]usize{ 12, 3 }) |x| {
-        const bare = placedKey("", m);
+        const bare = placedKey(&.{}, m);
         m.fence_h[5 * n + x] = park.map.FENCE_NONE + 1;
         m.lake_drop = 0;
-        const full = placedKey("", m);
+        const full = placedKey(&.{}, m);
         try t.expect(full != bare);
         m.lake_drop = 0.05;
-        try t.expectEqual(x == 3, placedKey("", m) != full);
+        try t.expectEqual(x == 3, placedKey(&.{}, m) != full);
     }
 }

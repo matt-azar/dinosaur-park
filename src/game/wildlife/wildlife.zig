@@ -1485,6 +1485,8 @@ test "wildlife tree falls, allows use of its cell and regrows after a saved graz
         defer park.world.shutdown();
         var s = try testOpen(archive);
         defer s.deinit();
+        // A park's trees return to their own spots. A reserve's spread.
+        s.progress.mode = .sandbox;
         try s.submit(.{ .edit = &.{
             .{ .tool = .clear, .x = 60, .z = 5, .width = 9, .depth = 6 },
             .{ .tool = .tree, .x = 62, .z = 8 },

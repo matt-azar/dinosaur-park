@@ -17,8 +17,8 @@ fn bole(name: []const u8) ?Trunk {
     // as a fraction of the tree. Keep forked cycads and wispy flowering
     // trees on their own painted branches.
     const trees = .{
-        .{ "giant_a", 0.78, 0.78 },     .{ "giant_b", 0.93, 0.52 },     .{ "giant_c", 1.22, 0.70 },
-        .{ "conifer_a", 0.165, 0.66 },  .{ "conifer_b", 0.16, 0.35 },   .{ "conifer_c", 0.14, 0.42 },
+        .{ "giant_a", 0.78, 0.78 },     .{ "giant_b", 0.93, 0.52 },   .{ "giant_c", 1.22, 0.70 },
+        .{ "conifer_a", 0.165, 0.66 },  .{ "conifer_b", 0.16, 0.35 }, .{ "conifer_c", 0.14, 0.42 },
         .{ "broadleaf_a", 0.32, 0.36 },
     };
     inline for (trees) |row| if (std.mem.endsWith(u8, name, row[0])) return .{ .radius = row[1], .top = row[2] };

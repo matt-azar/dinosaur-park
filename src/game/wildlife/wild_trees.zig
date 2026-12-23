@@ -2,11 +2,15 @@
 //! waits twelve growing days on the open cell. Manual clearing, replanting
 //! or building there cancels the return. Changes to tree solids use a
 //! single terrain transaction only when a tree actually falls or returns.
+//! A reserve's trees spread instead (woodland.zig). There only a giant
+//! returns to its own spot.
 const park = @import("park");
 const std = @import("std");
 const Sim = @import("../simulation/simulation.zig").Simulation;
 const Draft = @import("../../world/edit.zig").Draft;
 const Change = @import("../../world/edit_scenery.zig").Change;
+const woodland = @import("woodland.zig");
+const plants = @import("wild_plants.zig");
 const HZ = @import("../../integration/clock.zig").HZ;
 
 /// Called at the last, infallible stage of a landscape publish, while the
@@ -22,14 +26,25 @@ pub fn edited(s: *Sim, changes: []const Change, natural: bool) void {
         if (op == .keep) {
             rows.items[used] = row;
         } else if (natural and op == .clear and row.stage == .snag) {
+            const giant = m.tree[id] == park.map.TREE_GIANT;
+            if (!giant and woodland.lives(s)) continue;
             rows.items[used] = .{
-                .stage = if (m.tree[id] == park.map.TREE_GIANT) .giant_seed else .seed,
+                .stage = if (giant) .giant_seed else .seed,
                 .cell = row.cell,
                 .last = herd.kernel.pasture.clock,
                 .leaves = 0,
                 .fruit = 0,
                 .strain = 1,
             };
+        } else if (op == .wild) {
+            rows.items[used] = row;
+            const now = &rows.items[used];
+            if (row.seed()) {
+                now.* = .{ .cell = row.cell, .last = herd.kernel.pasture.clock, .leaves = 0.6, .fruit = 0, .stage = .sapling };
+            } else {
+                plants.growth(herd, now);
+                if (now.fruit >= 1) now.stage = .growing;
+            }
         } else if (natural and op == .plant and row.seed()) {
             rows.items[used] = .{ .cell = row.cell, .last = herd.kernel.pasture.clock, .leaves = 0.3 };
         } else continue;
@@ -47,7 +62,7 @@ pub fn edited(s: *Sim, changes: []const Change, natural: bool) void {
     }
 }
 
-fn occupied(s: *const Sim, cell: i32) bool {
+pub fn occupied(s: *const Sim, cell: i32) bool {
     const m = &park.world.get().map;
     const x = @rem(cell, m.n);
     const z = @divTrunc(cell, m.n);
@@ -77,7 +92,17 @@ fn occupied(s: *const Sim, cell: i32) bool {
     return false;
 }
 
+/// Whether a fallen giant's seed can come up on its old spot.
+pub fn giantFits(s: *const Sim, cell: i32) bool {
+    const g = park.animals.Ground.now();
+    const x = @rem(cell, g.n());
+    const z = @divTrunc(cell, g.n());
+    return @import("../../world/edit_scenery.zig").plantable(g.m, x, z) and !g.m.giantNear(x, z, 2) and
+        s.population.?.herd.kernel.grass().at(g, x, z) >= 0.6;
+}
+
 pub fn advance(s: *Sim) !void {
+    if (woodland.lives(s)) return woodland.advance(s);
     if (s.time.tick % HZ != 0) return;
     const b = &s.population.?.herd;
     const k = b.kernel;

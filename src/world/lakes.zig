@@ -30,7 +30,7 @@ const seep = 0.04;
 /// half a meter.
 const rain_m = 0.012;
 /// The lowest a lake falls, meters. A deep lake keeps half its water.
-const lowest_m = 1.5;
+pub const lowest_m = 1.5;
 
 pub const State = struct {
     /// Strides taken since the reserve began.
@@ -80,6 +80,7 @@ pub fn advance(s: *Simulation) !void {
     var draft = try Draft.init(s);
     defer draft.deinit();
     draft.drop = drop;
+    try @import("../game/wildlife/woodland.zig").ride(s, &draft);
     draft.level(s) catch |err| switch (err) {
         // Steep banks all round: the surface moves, no cell does.
         error.NoChange => m.lake_drop = drop,

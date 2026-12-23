@@ -65,6 +65,8 @@ pub const Landscape = struct {
     /// The map section before the last edit, kept to copy the next edit
     /// into without mapping fresh memory (world/edit.zig `Draft`).
     spare: []u8 = &.{},
+    /// The last edit was the lakes' or the woods' own, not the player's.
+    natural: bool = false,
 
     pub fn deinit(self: Landscape, alloc: Allocator) void {
         alloc.free(self.map);

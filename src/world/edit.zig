@@ -235,6 +235,8 @@ pub const Draft = struct {
     version: u64,
     home: *Simulation,
     natural: bool = false,
+    /// Trees that seeded themselves, for the cells changed to `wild`.
+    wild: std.ArrayList(@import("../presentation/scenery.zig").Row) = .empty,
     // Only pure terrain strokes use per-corner protection. Mixed commands
     // and construction retain the all-or-nothing occupancy check. People
     // and animals never hold the ground: residents follow it in reground.
@@ -321,7 +323,14 @@ pub const Draft = struct {
         return self.install(s, &s.buildings, true);
     }
 
-    /// A step of the lakes. The people and animals in the way wade or walk on.
+    /// Put a wild tree, `row`, on its cell, in place of a smaller one there.
+    pub fn grow(self: *Draft, cell: usize, row: @import("../presentation/scenery.zig").Row) !void {
+        try self.wild.append(self.grid.arena.allocator(), row);
+        if (self.grid.tree[cell] == 0) self.grid.tree[cell] = park.map.TREE;
+        self.changed[cell] = .{ .op = .wild };
+    }
+
+    /// A step of the lakes or the woods. The people and animals in the way wade or walk on.
     pub fn level(self: *Draft, s: *Simulation) !void {
         return self.install(s, &s.buildings, true);
     }
@@ -354,7 +363,7 @@ pub const Draft = struct {
         const herd = &s.population.?.herd;
         var feeders = if (data) |d| try feed.Update.prepare(&next, herd, d, s.buildings.rows.items, buildings.rows.items, s.time.tick) else null;
         defer if (feeders) |*f| f.deinit();
-        var placements = Scenery{ .allocator = a, .rows = try decor.rebuild(a, g, self.changed, s.input.seed, s.scenery.rows, old, &next, projected) };
+        var placements = Scenery{ .allocator = a, .rows = try decor.rebuild(a, g, self.changed, s.input.seed, s.scenery.rows, old, &next, self.wild.items, projected) };
         errdefer placements.deinit();
         const scene = try Scenery.encode(a, placements.rows);
         errdefer a.free(scene);
@@ -386,7 +395,7 @@ pub const Draft = struct {
             if (prev.spare.len != 0) a.free(prev.spare);
             spare = prev.map;
         }
-        s.landscape = .{ .map = section, .scenery = scene, .spare = spare };
+        s.landscape = .{ .map = section, .scenery = scene, .spare = spare, .natural = self.natural };
         s.input.map = section;
         s.input.scenery = scene;
         s.input.graph_version += 1;

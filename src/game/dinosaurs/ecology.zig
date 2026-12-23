@@ -406,7 +406,13 @@ pub const Plant = struct {
     fruit: f64 = 1,
     last: f64 = 0,
     strain: f64 = 0,
-    stage: enum(u8) { growing, snag, seed, giant_seed } = .growing,
+    /// A `sapling` is a young tree on the map. Its `fruit` is how far it has
+    /// grown toward its first crop. Saves store the index.
+    stage: enum(u8) { growing, snag, seed, giant_seed, sapling } = .growing,
+
+    pub fn alive(self: Plant) bool {
+        return self.stage == .growing or self.stage == .sapling;
+    }
 
     pub fn seed(self: Plant) bool {
         return self.stage == .seed or self.stage == .giant_seed;

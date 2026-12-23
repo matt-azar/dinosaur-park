@@ -888,6 +888,57 @@ pub const Library = struct {
         return false;
     }
 
+    /// Bring the drawn trees in line with the park's, when nothing else that
+    /// `rebuild` places has changed. The trees that stay keep their level of
+    /// detail. False when a tree has no model and `rebuild` must draw it.
+    pub fn replant(self: *Library, sim: *const Simulation) !bool {
+        const zone = park.trace.zone(@src(), "Replant");
+        defer zone.end();
+        var wanted: std.AutoHashMapUnmanaged(TreeKey, u32) = .empty;
+        defer wanted.deinit(self.a);
+        try wanted.ensureTotalCapacity(self.a, @intCast(sim.scenery.rows.len));
+        for (sim.scenery.rows, 0..) |row, i| {
+            const tree = bounds.Foliage.from(row) orelse continue;
+            const key = places.key(&self.index, row) orelse return false;
+            if (try self.get(key) == null) return false;
+            wanted.putAssumeCapacity(treeKey(tree), @intCast(i));
+        }
+        var i: usize = 0;
+        while (i < self.fixed.items.len) {
+            const tree = self.fixed.items[i].foliage orelse {
+                i += 1;
+                continue;
+            };
+            if (wanted.remove(treeKey(tree))) i += 1 else {
+                self.uproot(i);
+                self.scenery_models -= 1;
+            }
+        }
+        if (wanted.count() == 0) return true;
+        // In the order of the rows, so the picture never depends on a hash.
+        for (sim.scenery.rows, 0..) |row, at| {
+            const tree = bounds.Foliage.from(row) orelse continue;
+            if (wanted.get(treeKey(tree)) != @as(u32, @intCast(at))) continue;
+            if (try self.landmark(row, sim.catalog != null)) self.scenery_models += 1;
+        }
+        self.browse(sim);
+        return true;
+    }
+
+    const TreeKey = [4]u32;
+    fn treeKey(tree: bounds.Foliage) TreeKey {
+        return .{ @bitCast(tree.base[0]), @bitCast(tree.base[1]), @bitCast(tree.base[2]), @bitCast(tree.height) };
+    }
+
+    /// Take a fixed model out. The last one moves into its place.
+    fn uproot(self: *Library, i: usize) void {
+        const last = self.fixed.items.len - 1;
+        const moved = self.spheres.items[last / bounds.lanes].get(last % bounds.lanes);
+        self.spheres.items[i / bounds.lanes].set(i % bounds.lanes, moved);
+        _ = self.fixed.swapRemove(i);
+        if (last % bounds.lanes == 0) _ = self.spheres.pop();
+    }
+
     /// The next color and shadow passes will share the same leaf cover.
     /// Update only instance fields on the pasture clock, leaving uploaded
     /// geometry and every other placement intact.

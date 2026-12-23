@@ -26,23 +26,36 @@ fn index(b: *const Batch, cell: i32) usize {
     return lo;
 }
 
-fn growth(b: *const Batch, row: *Plant) void {
+pub fn growth(b: *const Batch, row: *Plant) void {
     const t = b.kernel.pasture.clock;
-    if (row.stage != .growing) return;
+    if (!row.alive()) return;
     const elapsed = @max(0, t - row.last) / b.kernel.tune.Game_DAY_LENGTH;
     const under = std.math.clamp((0.4 - row.leaves) * 8, 0, elapsed);
-    row.strain = std.math.clamp(row.strain + (2 * under - elapsed) / 8, 0, 1);
+    // A stripped sapling has no reserves. One bare spell can kill it.
+    const young = row.stage == .sapling;
+    const frail = if (young) 4 - 3 * row.fruit else 1;
+    row.strain = std.math.clamp(row.strain + (2 * under * frail - elapsed) / 8, 0, 1);
     row.leaves = @min(1, row.leaves + elapsed / 8);
-    row.fruit = @min(1, row.fruit + elapsed / 12);
+    row.fruit = @min(1, row.fruit + elapsed / @as(f64, if (young) sapling_days else 12));
     row.last = t;
 }
 
-fn now(b: *const Batch, cell: i32) Plant {
+pub fn now(b: *const Batch, cell: i32) Plant {
     const at = index(b, cell);
     const rows = b.ecology.plants.items;
     var row = if (at < rows.len and rows[at].cell == cell) rows[at] else Plant{ .cell = cell, .last = b.kernel.pasture.clock };
     growth(b, &row);
     return row;
+}
+
+/// Growing days from a sapling to a full-grown tree.
+pub const sapling_days = 20;
+
+/// Kilograms of leaves on an ordinary tree, by its size.
+fn leafage(row: *const Plant) f64 {
+    if (row.stage != .sapling) return leaves_kg;
+    const size = @import("woodland.zig").sizeOf(row.fruit);
+    return leaves_kg * size * size;
 }
 
 pub fn snag(b: *const Batch, cell: i32) bool {
@@ -53,11 +66,11 @@ pub fn snag(b: *const Batch, cell: i32) bool {
 pub fn damage(b: *const Batch, cell: i32) [2]f32 {
     if (b.ecology.plants.items.len == 0) return .{ 0, 0 };
     const row = now(b, cell);
-    if (row.stage != .growing) return .{ 1, 1 };
+    if (!row.alive()) return .{ 1, 1 };
     return .{ @floatCast(1 - row.leaves), @floatCast(row.strain * 0.85) };
 }
 
-fn update(b: *Batch, row: Plant) !void {
+pub fn update(b: *Batch, row: Plant) !void {
     const at = index(b, row.cell);
     const rows = &b.ecology.plants;
     if (at < rows.items.len and rows.items[at].cell == row.cell)
@@ -105,7 +118,7 @@ pub fn fodder(b: *const Batch, a: *const an.Stock, cx: i32, cz: i32) Fodder {
         const cell: i32 = @intCast(m.index(cx + dx, cz + dz));
         const left = if (a.kind == park.spatial.PIG) fruit(b, cell) else blk: {
             const row = now(b, cell);
-            break :blk if (row.stage == .growing) row.leaves else 0;
+            break :blk if (row.alive()) row.leaves else 0;
         };
         if (left > best.left) best = .{ .cell = cell, .left = left };
     };
@@ -115,10 +128,10 @@ pub fn fodder(b: *const Batch, a: *const an.Stock, cx: i32, cz: i32) Fodder {
 /// Takes up to `kg` of it. What it got.
 pub fn strip(b: *Batch, a: *const an.Stock, cell: i32, kg: f64) !f64 {
     var row = now(b, cell);
-    if (row.stage != .growing) return 0;
     const pig = a.kind == park.spatial.PIG;
+    if (if (pig) row.stage != .growing else !row.alive()) return 0;
     const left = if (pig) &row.fruit else &row.leaves;
-    const cap: f64 = if (pig) fruit_kg else leaves_kg;
+    const cap: f64 = if (pig) fruit_kg else leafage(&row);
     const got = @min(kg, left.* * cap);
     left.* = @max(0, left.* - got / cap);
     try update(b, row);
@@ -144,14 +157,14 @@ pub fn tend(s: *Sim) void {
     for (rows.items) |item| {
         var row = item;
         if (row.seed() != (tree(row.cell) == 0)) continue;
-        if (row.stage == .growing) {
+        if (row.alive()) {
             var fresh = row;
             growth(b, &fresh);
             if (fresh.strain >= 1) {
                 row = .{ .cell = row.cell, .last = fresh.last, .leaves = 0, .fruit = 0, .strain = 1, .stage = .snag };
                 b.ecology.lost_trees +|= 1;
                 if (b.kernel.env.reserve) b.ecology.records.today.trees +|= 1;
-            } else if (fresh.leaves >= 1 and fresh.fruit >= 1 and fresh.strain == 0) continue;
+            } else if (row.stage == .growing and fresh.leaves >= 1 and fresh.fruit >= 1 and fresh.strain == 0) continue;
         }
         rows.items[used] = row;
         used += 1;
@@ -199,7 +212,7 @@ pub fn browse(b: *const Batch, d: *const an.Dino, p: *const Plan, r: i32, reach:
                 const cell: i32 = @intCast(m.index(x, z));
                 if (std.mem.findScalar(i32, &p.refused, cell) != null) continue;
                 const row = now(b, cell);
-                if (row.stage != .growing or row.leaves < threshold) continue;
+                if (!row.alive() or row.leaves < threshold) continue;
                 const sq = row.leaves * row.leaves;
                 const score = @as(f64, @floatFromInt((x - cx) * (x - cx) + (z - cz) * (z - cz) + 4)) / (sq * sq);
                 if (score >= best.score and (kind != 2 or score >= giant.score)) continue;
@@ -300,8 +313,8 @@ pub fn eat(b: *Batch, d: *an.Dino, p: *Plan, dt: f64) !bool {
     else blk: {
         if (tree(w.food_cell) == 0) return false;
         var row = now(b, w.food_cell);
-        if (row.stage != .growing) return false;
-        const cap: f64 = if (giant) giant_kg else leaves_kg;
+        if (!row.alive()) return false;
+        const cap: f64 = if (giant) giant_kg else leafage(&row);
         const got = @min(wanted, row.leaves * cap);
         row.leaves = @max(0, row.leaves - got / cap);
         try update(b, row);
