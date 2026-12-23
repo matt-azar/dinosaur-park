@@ -3,7 +3,7 @@
   "goal": "Find what ends goats, pigs, Deinonychus and Quetzalcoatlus by day 60 of a reserve and fix the causes with realistic behavior or environment",
   "accept": "Causes shown by paired runs, each fix realistic and visible, 60-day figures on 8 islands, choices that weaken Matt's asks brought to him",
   "rank": 100,
-  "state": "open",
+  "state": "claimed",
   "needs": [],
   "handoff": "docs/handoffs/reserve-extinctions.md",
   "risk": "simulation",
@@ -11,5 +11,19 @@
   "checkpoint": {
     "revision": "d506ac377e7b47998b5f92b091fbdce27cce5dab",
     "checks": "run_all.sh passed, same bytes on 1 and 4 threads with a restart, 16 islands over 60 long days, reserve.py 60 days"
-  }
+  },
+  "mode": "manual",
+  "owner": "Claude@cloud-balance",
+  "paths": [
+    "src/game/dinosaurs/hunting_select.zig",
+    "src/game/dinosaurs/breeding.zig",
+    "src/game/dinosaurs/ecology.zig",
+    "src/game/dinosaurs/brood.zig",
+    "src/game/dinosaurs/territory.zig",
+    "src/game/wildlife/wild_plants.zig",
+    "src/game/wildlife/stock_birth.zig",
+    "src/game/wildlife/stock_routine.zig",
+    "src/game/wildlife/stock_bands.zig",
+    "docs/handoffs/reserve-extinctions.md"
+  ]
 }
