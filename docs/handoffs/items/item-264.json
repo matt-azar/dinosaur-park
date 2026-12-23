@@ -1,0 +1,21 @@
+{
+  "title": "Hunters think ahead",
+  "goal": "Hunters cut the corner to where prey is going, and give up early on a chase they are losing",
+  "accept": "On open ground a hunter runs ahead of moving prey. It gives up within about 8 s of falling behind and runs on while it is about to catch up. Same bytes on one thread, four and after a restart",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/hunters-ahead.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-ahead",
+  "paths": [
+    "src/game/dinosaurs/chase.zig",
+    "src/game/dinosaurs/chase_test.zig",
+    "src/game/dinosaurs/bite.zig",
+    "src/game/dinosaurs/bite_test.zig",
+    "src/game/dinosaurs/hunting_test.zig",
+    "src/game/dinosaurs/stalking_test.zig",
+    "docs/handoffs/hunters-ahead.md"
+  ],
+  "risk": "simulation"
+}
