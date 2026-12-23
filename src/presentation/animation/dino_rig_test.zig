@@ -83,6 +83,31 @@ fn freeStride(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     }
 }
 
+// A lame animal lurches over its bad leg. The knees still bend the right
+// way and the head stays off the ground, upright and in a stalk.
+fn limping(rig: *const Rig, model: *const data.Model, sp: Species, palette: []data.Mat4) !void {
+    const map = &park.world.get().map;
+    var d = park.animals.defaultDino();
+    d.lame = 0.9;
+    d.walk = sp.walk_speed;
+    d.run = sp.run_speed;
+    const skull = for (rig.bones, 0..) |bone, i| {
+        if (std.ascii.findIgnoreCase(bone.name, "head") != null) break @as(i64, @intCast(i));
+    } else return error.NoHead;
+    for ([_]bool{ false, true }) |stalks| {
+        if (stalks and !@import("dino_motion.zig").stalker(rig)) continue;
+        d.flags = if (stalks) park.spatial.STALKING else 0;
+        var input: dino.Input = .{ .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed, .speed = 0.5 * sp.walk_speed, .dino = &d, .map = map, .dt = 1.0 / 30.0 };
+        if (stalks) input.action = .stalk;
+        var state: dino.State = .{ .clock = .{ .stride = 1 }, .prowl = if (stalks) 1 else 0 };
+        for (0..150) |_| {
+            rig.sample(&state, input, palette);
+            try checkBends(rig, palette, input);
+            try t.expect(clearance(model, input, palette, skull, skull) > 0);
+        }
+    }
+}
+
 // Sample exactly one walk cycle, including its wrap. Test the actual hip
 // trajectory at a fixed phase spacing so size and cadence do not skew it.
 fn motion(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
@@ -729,6 +754,7 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
         if (rig.profile.aquatic) try swimming(&rig, sp, palette);
         try collapse(&rig, &model, sp, palette);
         try freeStride(&rig, sp, palette);
+        try limping(&rig, &model, sp, palette);
         try motion(&rig, sp, palette);
         try pivot(&rig, sp, palette);
         if (std.mem.eql(u8, sp.model, "raptor")) try bank(&rig, &model, palette);

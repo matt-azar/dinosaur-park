@@ -206,6 +206,10 @@ pub fn prowl(rig: *const dino.Rig, clock: *const pose.State, p: *pose.Pose, weig
     }
 }
 
+pub fn stalker(rig: *const dino.Rig) bool {
+    return prowls.has(rig.profile.name);
+}
+
 /// How far the arms fold in on a stalk, radians at the shoulder.
 pub fn fold(rig: *const dino.Rig) f64 {
     return if (prowls.get(rig.profile.name)) |style| style.arms else 0;
@@ -226,7 +230,7 @@ pub fn tread(rig: *const dino.Rig, phase: f64, duty: f64) [2]f64 {
 /// It stops in the middle of a step, with one foot still ahead of the other:
 /// how far ahead of its resting place this foot stays, in hip heights.
 pub fn caught(rig: *const dino.Rig, phase: f64, duty: f64) f64 {
-    if (!prowls.has(rig.profile.name)) return 0;
+    if (!stalker(rig)) return 0;
     const along = if (phase <= duty) @cos(std.math.pi * phase / duty) else -@cos(std.math.pi * (phase - duty) / (1 - duty));
     return 0.17 * along;
 }

@@ -24,7 +24,10 @@
     "src/game/staff/dispatch_ranger.zig",
     "src/game/player/played_animal.zig",
     "src/game/wildlife/lurker_test.zig",
-    "src/kernels/pose.zig"
+    "src/kernels/pose.zig",
+    "src/presentation/animation/dino_rig.zig",
+    "src/presentation/animation/dino_rig_test.zig",
+    "src/presentation/animation/dino_motion.zig"
   ],
   "risk": "saves"
 }

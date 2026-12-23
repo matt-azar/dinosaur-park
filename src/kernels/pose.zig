@@ -409,7 +409,7 @@ pub fn animate(s: *State, i: Input) Pose {
         .neck_at = hips_yaw + y1 + y2 * i.neck_w_y + y3 * i.neck_w_z,
         .tail_at = tail_at,
         .body = .{ pitch, hips_yaw, roll },
-        .neck1 = .{ s.head_pitch * 0.45 + s.curl + s.neck_lag_x + reach + 0.4 * hitch, y1, 0 },
+        .neck1 = .{ s.head_pitch * 0.45 + s.curl + s.neck_lag_x + reach + 0.15 * hitch, y1, 0 },
         .neck2 = .{ s.head_pitch * 0.35 + reach * 0.4, y2, 0 },
         .head = .{ s.head_pitch * (0.2 - 0.9 * s.creep) - s.curl - s.neck_lag_x - reach * 1.4, y3, s.tilt },
         .tail = tail,
