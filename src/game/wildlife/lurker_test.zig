@@ -242,6 +242,21 @@ test "lurker: prey runs from a played Deinosuchus it can see and grazes on besid
             fled = fled or ai.state(o) == .flee;
         }
         try equal(!down, fled);
+        // Nor does it see a lunge from under the water coming, however thirsty.
+        if (down) for ([_]f64{ 0.1, 0.92 }) |thirst| {
+            const d = b.kernel.dinoRow(w.croc.index);
+            o.thirst = thirst;
+            ai.pause(&b.plans[prey.index], o, .drink, 60);
+            b.plans[w.croc.index].wild.manual.action = .lunge;
+            d.speed = d.run;
+            d.heading = std.math.atan2(o.x - d.x, o.z - d.z);
+            try expect(an.rushesAt(d, o.x, o.z));
+            b.kernel.buildIndex();
+            var turn: ai.Turn = .{ .batch = b };
+            var r = ai.Routine.init(&turn, prey.index, an.Ground.now().regionOf(o.x, o.z), 0);
+            _ = try @import("../dinosaurs/herd.zig").live(&r, 1.0 / 15.0, true);
+            try equal(.drink, ai.state(o));
+        };
     }
 }
 

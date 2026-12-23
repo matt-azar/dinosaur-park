@@ -1687,14 +1687,16 @@ pub const Animals = struct {
         var hint_level: f64 = senses.uneasy;
         for (self.hunt.slice()) |h| {
             if (h.d2 >= best_d) continue;
-            const level = senses.exposure(Ground.now().m, self.env.wind, eye, hunterOf(self.dinoRow(h.row), h.seen), sight, nose);
-            // Out of sight, what it hears or smells only makes it look.
-            // One coming at a run it always minds, or it would not live to drink.
-            // Otherwise its senses decide, or no hunter could surprise it.
+            // One coming at it at a run it notices as well as if it needed
+            // nothing, or it would not live to drink.
             const f = self.dinoRow(h.row);
-            const rush = nerve < 1 and h.d2 < bolt_m * bolt_m and
-                (rushesAt(f, a.x, a.z) or (h.after and !h.calm and f.skip == @as(f64, @floatFromInt(row)) and !f.has(sp.STALKING)));
-            if (rush or (level >= 1 and h.after and h.d2 < sight * sight)) {
+            const rush = h.d2 < bolt_m * bolt_m and
+                (rushesAt(f, a.x, a.z) or (h.after and !h.calm and f.target == @as(f64, @floatFromInt(row)) and !f.has(sp.STALKING)));
+            const alert = if (rush) 1 / nerve else 1;
+            const seen_m = sight * alert;
+            const level = senses.exposure(Ground.now().m, self.env.wind, eye, hunterOf(f, h.seen), seen_m, nose * alert);
+            // Out of sight, what it hears or smells only makes it look.
+            if (level >= 1 and h.after and h.d2 < seen_m * seen_m) {
                 best_d = h.d2;
                 hunter = h;
             } else if (level >= hint_level) {

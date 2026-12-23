@@ -39,7 +39,8 @@
     "src/game/dinosaurs/calls.zig",
     "src/game/dinosaurs/outsized_test.zig",
     "src/game/dinosaurs/routine_test.zig",
-    "src/kernels/animals.zig"
+    "src/kernels/animals.zig",
+    "src/game/wildlife/lurker_test.zig"
   ],
   "risk": "saves",
   "review": {

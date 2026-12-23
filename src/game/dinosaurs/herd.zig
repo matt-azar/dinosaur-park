@@ -551,12 +551,14 @@ fn alert(self: *Routine) !bool {
             continue;
         }
         if (gap >= best) continue;
-        // It has a hunter that comes running at it in time, or it would not
-        // live to drink. Dying of thirst, it stays for the last chance.
+        // One that comes running at it, it notices as well as if it needed
+        // nothing, or it would not live to drink. Dying of thirst, it stays
+        // for the last chance.
         const charge = (an.rushesAt(f, d.x, d.z) or (victim == self.id and !f.has(sp.STALKING))) and gap < @as(f64, if (dying(d)) last_m else bolt_m);
         // In need, to smell one or hear its steps is no reason to run.
         const minded = charge or gap < std.math.lerp(reach * least_nerve, far, care);
-        const level = if (charge) 1 else if (!minded) 0 else notice(self, fi, if (prowl) 0.6 else null, seen, radius, nose);
+        const open: ?f64 = if (prowl) 0.6 else null;
+        const level = if (charge) notice(self, fi, open, seen, reach * dark * keen.sight, reach) else if (minded) notice(self, fi, open, seen, radius, nose) else 0;
         const kin = if (victim) |i| i == self.id or (b.plans[i].wild.species == w.species and
             (distance(d, b.kernel.dinoRow(i)) < 24 or b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number)))) else false;
         // A guard sees its own kind being hunted before it makes out the hunter.

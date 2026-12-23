@@ -363,7 +363,8 @@ test "risk: a parched goat runs from a hunter coming at it and goes as far as th
     const f = k.dinoRow(w.foe);
     f.x, f.z = .{ a.x, a.z + 14 };
     f.heading = std.math.pi;
-    f.skip = @floatFromInt(k.stock.used - 1);
+    const hunting = @import("hunting.zig");
+    const row = k.stock.used - 1;
     // Not thirsty, it runs from a hunt it sees coming from farther off.
     f.z = a.z + 20;
     ai.pause(&b.plans[w.foe], f, .hunt, 60);
@@ -378,9 +379,9 @@ test "risk: a parched goat runs from a hunter coming at it and goes as far as th
     // One that passes is let be, one after it is not.
     for ([_]ai.State{ .patrol, .hunt }) |doing| {
         ai.pause(&b.plans[w.foe], f, doing, 60);
-        f.skip = @floatFromInt(k.stock.used - 1);
-        const flags = @as(u32, @intFromFloat(f.flags)) & ~sp.AFTER_STOCK;
-        f.flags = @floatFromInt(if (doing == .hunt) flags | sp.AFTER_STOCK else flags);
+        hunting.forget(f);
+        if (doing == .hunt) hunting.lookup(b, row, true, hunting.any).?.choose(f, &b.plans[w.foe]);
+        f.flags = @floatFromInt(@as(u32, @intFromFloat(f.flags)) & ~sp.STALKING);
         w.calm(a);
         a.thirst = 0.92;
         try w.live(a);
@@ -388,7 +389,7 @@ test "risk: a parched goat runs from a hunter coming at it and goes as far as th
     }
     // Nor does it leave its drink when a neighbor is chased, but it does when
     // the player runs at it.
-    f.skip = 99;
+    f.target = 99;
     for ([_]f64{ 0.92, 0.92 }, 0..) |thirst, turn| {
         w.calm(a);
         a.thirst = thirst;
@@ -403,6 +404,20 @@ test "risk: a parched goat runs from a hunter coming at it and goes as far as th
     }
     f.dflags = 0;
     f.speed = 0;
+    // One that needs nothing can be surprised from behind in the dark.
+    k.env.dark = true;
+    ai.pause(&b.plans[w.foe], f, .hunt, 60);
+    hunting.lookup(b, row, true, hunting.any).?.choose(f, &b.plans[w.foe]);
+    f.flags = @floatFromInt(@as(u32, @intFromFloat(f.flags)) & ~sp.STALKING);
+    f.z = a.z + 17;
+    w.calm(a);
+    a.thirst = 0.1;
+    a.heading = std.math.pi;
+    try w.live(a);
+    try expect(a.state != an.ST.ST_FLEE);
+    k.env.dark = false;
+    hunting.forget(f);
+    a.thirst = 0.92;
     // Water beyond its usual range, which its herd remembers.
     f.x, f.z = .{ 20, 20 };
     ai.pause(&b.plans[w.foe], f, .idle, 60);
