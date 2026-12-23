@@ -3,23 +3,9 @@
   "goal": "Grass grows back and animals eat at realistic rates, so crowded grazers run short of food by themselves",
   "accept": "Rates backed by published figures, 60-day reserve comparison on 8 islands, stock_birth.pace gone or its need shown",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/grass-appetites.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-grass",
-  "paths": [
-    "docs/handoffs/grass-appetites.md",
-    "src/game/wildlife/stock_birth.zig",
-    "src/game/simulation/population.zig",
-    "src/kernels/animals.zig",
-    "docs/concepts/animals.md",
-    "src/presentation/livestock.zig",
-    "src/game/wildlife/refuge_test.zig",
-    "src/presentation/wild_cover.zig",
-    "src/game/wildlife/wild_plants.zig",
-    "src/game/wildlife/stock.zig",
-    "src/world/weather.zig"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Matt's look at a reserve through a dry season"
 }
