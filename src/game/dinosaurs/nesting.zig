@@ -20,6 +20,9 @@ const peak_day = 2.0;
 /// The pace at the quietest time of the year, half a year from the peak.
 const least = 0.1;
 
+/// How long before the rains the first nests of the season appear.
+const early = 4.0;
+
 /// How fast she gets ready for her next clutch, beside the year's average:
 /// 2.5 at the peak. At that pace even the quickest breeder's clutch has
 /// hatched before she lays again.
@@ -44,6 +47,14 @@ pub const Calendar = struct {
 
     pub fn now(self: Calendar) f64 {
         return pace(self.date);
+    }
+
+    /// Whether it is dry now and `days` from now reaches the season that
+    /// opens shortly before the rains.
+    pub fn untilRains(self: Calendar, days: f64) bool {
+        const today = @mod(self.date, rules.days);
+        const opens = rules.days - early;
+        return today >= rules.days / 2 and today < opens and today + days >= opens;
     }
 
     /// Calendar days until she has rested for `days` more, at `vigor`.

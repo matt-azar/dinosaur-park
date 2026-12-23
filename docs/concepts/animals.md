@@ -119,6 +119,7 @@ Item-249. In a reserve illness spreads ([contagion.zig](../../src/game/wildlife/
 Item-222. Pigs raid nests, played or not (Matt, 2026-12-21). Matt's condition was that eaten eggs must not wipe species out. Until item-249 a hidden rule saw to that by sparing any species with fewer than ten animals. Now the herd does.
 
 - A herd stays round its clutch until the eggs hatch (`territory.refresh`). The mother feeds within 14 m of it and returns when no other of her band is there (`brood.tend`, `brood.clutch`). Any grown one of the band nearby keeps raiders off and strikes one that comes (`brood.keeps`). An unwatched nest of any species can be raided.
+- Dinosaurs lay mostly around the start of the rains, in every mode, and as often in a year as they would without a season ([nesting.zig](../../src/game/dinosaurs/nesting.zig), item-261, [handoff](../handoffs/nesting-season.md)).
 - A rested female with no male near walks to one up to 200 m away, and in a reserve a male of another herd will do (`Routine.seekMate`, `breeding.sire`). Small bands join others of their kind from 250 m (`bands.join`).
 - A reserve pig raids when half grown, with hunger over 0.5, a nest within 12 m and no grown parent watching (`brood.guarded`). One raid is usually one egg. AI animals never raid in parks.
 - A played pig, Deinonychus, Quetzalcoatlus or Allosaurus can eat eggs at any age with the eat key (`herd.eatsEggs`). A dinosaur never eats its own species' eggs. A parent beside the nest strikes the thief.

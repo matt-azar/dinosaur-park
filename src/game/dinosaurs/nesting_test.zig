@@ -84,6 +84,11 @@ test "nesting: the census follows the season and the forecast is right" {
     try t.expect(waited > 3 and waited < 12);
     try t.expectApproxEqAbs(waited, condition.layDays(b, &b.plans[i], tick), 0.05);
 
+    // The card names the rains only when she waits for them.
+    try t.expect(Calendar.of(b, tick).untilRains(6));
+    try t.expect(!Calendar.of(b, tick).untilRains(2));
+    try t.expect(!(Calendar{ .date = 9, .rest = 1.5 }).untilRains(20));
+
     // A park's day has no night, so the same tick is later in its year.
     b.kernel.env.reserve = false;
     const park_days = Calendar.of(b, tick);

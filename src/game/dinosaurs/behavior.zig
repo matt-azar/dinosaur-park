@@ -493,7 +493,8 @@ pub const Routine = struct {
         const d = self.d;
         const w = &self.plan.wild;
         if (!b.kernel.env.reserve or d.has(sp.CARNIVORE | sp.MALE) or d.hunger > 0.6 or d.thirst > 0.6) return false;
-        if (w.breeding != .mate_far and w.breeding != .unmated or w.breed_days < w.kind.profile().every * 0.95) return false;
+        if (w.breeding != .mate_far and w.breeding != .unmated) return false;
+        if (@import("condition.zig").layDays(b, self.plan, park.world.get().tick) > 0.5) return false;
         const breeding = @import("breeding.zig");
         const m = b.kernel.dinoRow(breeding.suitorNear(b, d, w.species, 200) orelse return false);
         const gap = animal.hyp(m.x - d.x, m.z - d.z);

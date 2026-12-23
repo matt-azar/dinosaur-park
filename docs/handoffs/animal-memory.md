@@ -57,6 +57,10 @@ Seen on screen (software drawing): a thirsty herd between a pond and a lake spli
 
 An independent review of `c5538835` and `49b1a91d` found no fault in saves or replay. Its behavior findings are fixed in `49b1a91d` and `9ccf3091`, each with a test. The last commit was not reviewed again.
 
+## Notes from others
+
+- Item-261 (nesting season) changed three lines of the pace in `breeding.lay`, the mating check `receptive` and the readiness check in `seekMate`.
+
 ## Left
 
 1. Drinks taken while swimming are not remembered (`wild_water.zig`).

@@ -339,6 +339,8 @@ pub fn receptive(b: *const Batch, i: usize) bool {
     if (d.state == DS.DS_SLEEP or w.airborne) return false;
     const every = w.kind.profile().every;
     if (w.breed_days + 1e-10 >= every) return false;
+    // Her last clutch has to hatch first.
+    for (b.ecology.nests.items) |n| if (n.mother == @as(u32, @intFromFloat(d.number))) return false;
     return switch (w.breeding) {
         .ready => w.breed_days >= every * 0.5,
         .unmated, .mate_far, .neutered => w.breed_days >= every * 0.5,

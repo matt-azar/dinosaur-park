@@ -11,7 +11,7 @@ This is a survey. Nothing here is built. "Now" was read in the code at 995120f1,
 | 1 | Wounds that last | Now, thread "Make animal wounds last" |
 | 2 | Hunger that shows and builds up | After item-252 (grass and appetites) |
 | 3 | Herds that follow the seasons | After item-252 |
-| 4 | A nesting season | After item-252 |
+| 4 | A nesting season | Built, item-261, [handoff](nesting-season.md) |
 | 5 | Forests that spread and shrink | Now, thread "Make forests spread and shrink" |
 
 **Overlap.** Item-252 claims `src/kernels/animals.zig`, `src/game/wildlife/wild_plants.zig`, `src/game/simulation/population.zig` and `docs/concepts/animals.md`. Topics 1 and 5 both need some of them. Check `work.py active` and follow rule 13 in [assignments](assignments.md).
@@ -61,6 +61,8 @@ This is a survey. Nothing here is built. "Now" was read in the code at 995120f1,
 **Watch:** thirst deaths rose from 544 to 691 when lakes began to move. Crowded banks already kill some Brachiosaurus ([animals](../concepts/animals.md#left-to-do)), and crowding spreads illness. Long walks need routes across the whole island, so keep to one search per herd within the shared route budget.
 
 ## 4. A nesting season
+
+Built as item-261, see [the handoff](nesting-season.md). Before that:
 
 **Now:** `breeding.lay` counts `breed_days` up to `Profile.every` (8 to 18 days) and never reads the season. `stock_birth.zig` doesn't either. A year is 24 days, 12 wet then 12 dry. Growth of grass is `weather.growthRate`, 1.6 to 0.4 of the average.
 

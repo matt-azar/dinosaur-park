@@ -65,7 +65,7 @@ fn breedingNote(buf: []u8, b: *const @import("../../game/dinosaurs/dinos.zig").D
         .ready => {
             const wait = condition.layDays(b, plan, tick);
             if (wait < 1.5) return "Lays her next eggs in about a day.";
-            const slow = Calendar.of(b, tick).now() < 0.5;
+            const slow = Calendar.of(b, tick).untilRains(wait);
             return if (slow) try print(buf, "Waits for the rains. Lays in about {d:.0} days.", .{wait}) else try print(buf, "Lays her next eggs in about {d:.0} days.", .{wait});
         },
         .old => "Too old to breed.",
