@@ -170,7 +170,7 @@ pub const Target = struct {
     pub fn pursue(self: Target, b: *Batch, d: *an.Dino, p: *dinos.Plan, dt: f64) void {
         const creeping = d.has(sp.STALKING);
         p.timer = tm.add(p.timer, if (creeping) dt else dt * chase.toll(b, d, p, self));
-        if (!creeping or stalking.waits(b, d, self)) return;
+        if (!creeping or stalking.of(p.wild.kind).pack and stalking.waits(b, d, self)) return;
         if (p.timer >= stalking.of(p.wild.kind).patience_s) run(d) else self.rush(d, p);
         if (!d.has(sp.STALKING)) self.spring(b, d, p);
     }

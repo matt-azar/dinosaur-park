@@ -540,6 +540,29 @@ test "crew: those that lie in wait don't stay down when they lose the driver" {
     try expect(going);
 }
 
+test "crew: nobody lies and watches while the driver fights prey that stands or is cornered" {
+    var c = try Crew.init();
+    defer c.p.deinit();
+    _ = (try c.drive()).?;
+    const b = c.herd();
+    const f = b.kernel.dinoRow(c.prey);
+    const lead = b.kernel.dinoRow(c.rows[0]);
+    lead.x = f.x;
+    lead.z = f.z - 3.5;
+    f.speed = 0;
+    b.kernel.buildIndex();
+    for ([_]f64{ an.DS.DS_DEFEND, an.DS.DS_FLEE, an.DS.DS_WATCH }) |doing| {
+        f.state = doing;
+        const target = hunting.lookup(b, c.prey, false, hunting.any).?;
+        for (c.rows[1..]) |row| try expect(!stalking.waits(b, b.kernel.dinoRow(row), target));
+    }
+    // Before it gets that near they stay down.
+    lead.z = f.z - 14;
+    b.kernel.buildIndex();
+    const target = hunting.lookup(b, c.prey, false, hunting.any).?;
+    try expect(stalking.waits(b, b.kernel.dinoRow(c.rows[1]), target));
+}
+
 test "crew: a drive goes on the same after a save in the middle of it" {
     defer park.world.shutdown();
     var bytes: [3]std.Io.Writer.Allocating = undefined;

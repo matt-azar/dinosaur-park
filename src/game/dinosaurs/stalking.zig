@@ -365,6 +365,8 @@ const pounce_s = 1.5;
 const wide_m = 16.0;
 /// Prey that stands its ground they rush once a driver is this near it.
 const faced_m = 9.0;
+/// Cornered or brought to a stop, when a driver is this near it.
+const caught_m = 4.0;
 
 /// Whether `d`, on the stalk, lies low because its pack is driving the prey
 /// toward it. This follows from where they all are, so a pack that loses one
@@ -372,6 +374,7 @@ const faced_m = 9.0;
 pub fn waits(b: *const Batch, d: *const an.Dino, prey: hunting.Target) bool {
     if (!d.has(sp.STALKING) or !prey.living()) return false;
     var count: usize = 0;
+    var here = false;
     var driver: ?*const an.Dino = null;
     var nearest = std.math.inf(f64);
     var near = b.kernel.index.near(prey.x, prey.z, 60);
@@ -379,7 +382,10 @@ pub fn waits(b: *const Batch, d: *const an.Dino, prey: hunting.Target) bool {
         if (e.kind() != sp.DINO) continue;
         const o = b.kernel.dinoRow(e.row());
         if (o.has(sp.DEAD | sp.CARRIED | sp.GONE) or o.state != an.DS.DS_HUNT or o.target != d.target or o.skip != d.skip) continue;
-        if (o == d and !of(b.plans[e.row()].wild.kind).pack) return false;
+        if (o == d) {
+            if (!of(b.plans[e.row()].wild.kind).pack) return false;
+            here = true;
+        }
         count += 1;
         if (o.has(sp.STALKING) or prey.distance(o) >= nearest) continue;
         nearest = prey.distance(o);
@@ -387,12 +393,13 @@ pub fn waits(b: *const Batch, d: *const an.Dino, prey: hunting.Target) bool {
     }
     const lead = driver orelse return false;
     const gap = prey.distance(d);
-    if (count < crew or gap < pounce_m) return false;
+    if (!here or count < crew or gap < pounce_m) return false;
     const to = chase.motion(b, prey);
+    const bolting = if (prey.kind == .quarry) b.kernel.dinoRow(prey.row).state == an.DS.DS_FLEE else prey.fleeing;
     // It has not got going yet. Those on the far side of it from the driver stay.
     if (to.speed < setting_off) {
         const past = park.map.wrapPi(std.math.atan2(d.x - prey.x, d.z - prey.z) - std.math.atan2(prey.x - lead.x, prey.z - lead.z));
-        return @abs(past) < 1.6 and (nearest > faced_m or prey.fleeing);
+        return @abs(past) < 1.6 and nearest > @as(f64, if (bolting) caught_m else faced_m);
     }
     const dx = d.x - prey.x;
     const dz = d.z - prey.z;

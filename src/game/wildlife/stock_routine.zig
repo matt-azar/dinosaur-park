@@ -23,10 +23,10 @@ pub fn gore(self: *Herd, pig: *const an.Stock, foe: usize, dt: f64) !void {
     const b = self.batch;
     const d = b.kernel.dinoRow(foe);
     const strength = @import("../dinosaurs/strike.zig").stockStrength(pig);
-    const before = d.health;
-    const killed = damage.hurt(b, foe, strength * dt, null);
-    lessons.hurt(b, foe, if (pig.kind == sp.GOAT) lessons.goat else lessons.pig, before - d.health);
-    if (killed or d.state != an.DS.DS_HUNT) return;
+    // Before the blow, while a hunter it kills still has its packmates.
+    const share = strength * dt / damage.health(b, foe);
+    if (!d.has(sp.DEAD | sp.CARRIED)) lessons.hurt(b, foe, if (pig.kind == sp.GOAT) lessons.goat else lessons.pig, if (share < d.health) share else 1);
+    if (damage.hurt(b, foe, strength * dt, null) or d.state != an.DS.DS_HUNT) return;
     var turn = @import("../dinosaurs/behavior.zig").Turn{ .batch = b, .searches = self.searches };
     const region = an.Ground.now().regionOf(d.x, d.z);
     try @import("../dinosaurs/herd.zig").repel(&turn, foe, region, pig.x, pig.z, strength * 0.6, false);

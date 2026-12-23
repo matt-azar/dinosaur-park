@@ -9,7 +9,7 @@ Topics 4 and 5 of [smarter animals](animal-minds.md) (item-267). Matt (2026-12-2
 **Pack roles** (`parts` and `waits` in `src/game/dinosaurs/stalking.zig`). Only kinds that hunt as a pack, which is Deinonychus, in every mode.
 
 - With three or more on the stalk, the oldest drives the prey, or the oldest two of a pack of five or more. The rest go round, crouched and 28 m or more away, to where the prey is likely to bolt (`herd.bolts`), and lie down there.
-- Once all are in place the driver runs in. The others stay down until the prey is 11 m or 1.5 s away, turns off or stands its ground, and then go for it from the front.
+- Once all are in place the driver runs in. The others stay down until the prey is 11 m or 1.5 s away, turns off, or stands or is cornered with a driver on it, and then go for it from the front.
 - Prey that watches the driver no longer freezes the whole pack. The others go on round it.
 - Nothing about roles is saved. They follow from who is stalking and where they are, so a pack that loses its driver picks the next one.
 - Two hunters still come from two sides at once, as before.
@@ -34,7 +34,11 @@ Topics 4 and 5 of [smarter animals](animal-minds.md) (item-267). Matt (2026-12-2
 | 5 on Thescelosaurus | 24 in 39 s | 24 in 36 s |
 | 3 on Thescelosaurus | 24 in 37 s | 24 in 39 s |
 
-No hunter died in any of them.
+No hunter died in any of them. These rows are from before the review fix below.
+
+One ordinary reserve of 256 cells for 45,000 ticks (6 days) ran before and after: 18 and 22 animals killed, 4 by Deinonychus in both, 3 and 4 Deinonychus lost. One run each, so it only shows that nothing broke.
+
+In a crowded reserve (`--stock full`, 1,100 dinosaurs) nearly all Deinonychus and Quetzalcoatlus die on the first day, mostly to Brachiosaurus and Triceratops. That is the same without this change.
 
 ## Choices made
 
@@ -46,6 +50,12 @@ Not confirmed by Matt: every figure above, and that the oldest drives.
 tests/unit.py crew: lessons: stalk
 tests/changed.py
 ```
+
+One thread, and two threads with a restart halfway, gave the same bytes over 45,000 ticks on that reserve and 12,000 on the crowded one.
+
+## Review
+
+An independent review found no fault in saves or memory. It found that packmates stayed down while the driver fought prey that stood its ground, that a pack learned nothing from a pig or goat that killed one of them, and that other kinds of hunter could be taken for one lying in wait from over 60 m. All three are fixed, the first two with a test.
 
 ## Left
 

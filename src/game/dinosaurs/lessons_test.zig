@@ -145,3 +145,21 @@ test "lessons: a save keeps them, and a damaged one is refused" {
     for ([_][]const u8{ good[0 .. good.len - 1], bytes[1].written(), bytes[2].written(), bytes[3].written() }) |bad|
         try t.expectError(error.InvalidLesson, Batch.restore(bad));
 }
+
+test "lessons: a pack learns from the pig that kills one of them" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const one = (try p.founder("deinonychus", 40, 40, true)).index;
+    const mate = (try p.founder("deinonychus", 43, 40, false)).index;
+    try p.census();
+    after(b, &.{ one, mate }, one);
+    b.kernel.dinoRow(one).health = 1e-6;
+    var pig = an.defaultStock();
+    pig.kind = sp.PIG;
+    pig.growth = 1;
+    var herd = hunting.Herd{ .batch = b };
+    try @import("../wildlife/stock_routine.zig").gore(&herd, &pig, one, 1);
+    try expect(b.kernel.dinoRow(one).has(sp.DEAD));
+    try equal(0.5, lessons.wariness(b, b.kernel.dinoRow(mate), lessons.pig));
+}
