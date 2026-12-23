@@ -46,7 +46,10 @@ fn trait(buf: []u8, v: f64, low: Text, high: Text) !Text {
 fn sick(d: *const an.Dino) bool {
     return @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0;
 }
-fn breedingNote(buf: []u8, d: *const an.Dino, plan: *const Plan) !Text {
+const Calendar = @import("../../game/dinosaurs/nesting.zig").Calendar;
+fn breedingNote(buf: []u8, b: *const @import("../../game/dinosaurs/dinos.zig").DinoBatch, i: usize, tick: u64) !Text {
+    const d = b.kernel.dinoRow(i);
+    const plan = &b.plans[i];
     const w = &plan.wild;
     const male = d.has(sp.MALE);
     if (w.spay_wanted) return if (male) "Neutering requested." else "Spaying requested.";
@@ -59,7 +62,12 @@ fn breedingNote(buf: []u8, d: *const an.Dino, plan: *const Plan) !Text {
         return "Adult male.";
     }
     return switch (w.breeding) {
-        .ready => if (condition.layDays(plan) < 1.5) "Lays her next eggs in about a day." else try print(buf, "Lays her next eggs in about {d:.0} days.", .{condition.layDays(plan)}),
+        .ready => {
+            const wait = condition.layDays(b, plan, tick);
+            if (wait < 1.5) return "Lays her next eggs in about a day.";
+            const slow = Calendar.of(b, tick).now() < 0.5;
+            return if (slow) try print(buf, "Waits for the rains. Lays in about {d:.0} days.", .{wait}) else try print(buf, "Lays her next eggs in about {d:.0} days.", .{wait});
+        },
         .old => "Too old to breed.",
         .outside => "Lays only in an exhibit.",
         .hungry => "Too hungry or thirsty to breed.",
@@ -505,7 +513,7 @@ const Inspector = struct {
         }
         const contests = s.isReserve() and d.has(sp.CARNIVORE) and (w.wins > 0 or d.beaten > 0);
         if (w.sterile or w.spay_wanted or d.growth < 1 or !d.has(sp.MALE) or contests) {
-            try self.line(try breedingNote(&buf, d, &b.plans[h.index]), if (w.breeding == .ready) good else dim, "");
+            try self.line(try breedingNote(&buf, b, h.index, s.time.tick), if (w.breeding == .ready) good else dim, "");
         }
         for (b.ecology.nests.items) |n| {
             if (n.mother != number and n.sire != number) continue;

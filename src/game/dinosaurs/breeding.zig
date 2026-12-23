@@ -11,6 +11,7 @@ const eco = @import("ecology.zig");
 const memory = @import("memory.zig");
 const wildlife = @import("../wildlife/wildlife.zig");
 const condition = @import("condition.zig");
+const nesting = @import("nesting.zig");
 const hatch = @import("hatch.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const stock = @import("../wildlife/stock_birth.zig");
@@ -398,7 +399,7 @@ fn roomFor(pen: *const eco.Pen, def: *const Species) usize {
     return (room -| pen.space) / def.space;
 }
 
-fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: *Island, days: f64, suitor: ?usize) !eco.Block {
+fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: *Island, days: f64, season: f64, suitor: ?usize) !eco.Block {
     const b = &s.population.?.herd;
     const k = b.kernel;
     const e = &b.ecology;
@@ -418,6 +419,7 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     // stomach of the moment does not.
     const vigor = condition.vigor(p);
     if (vigor == 0) return .thin;
+    const rested = days * vigor * season;
     if (d.health < 0.5) return .injured;
     if (pen != null and w.comfort < 0.35) return .comfort;
     if (profile.one_mother and band.eldest != i) return .subordinate;
@@ -425,14 +427,14 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
         // Rest is rest, with or without a male about. It stops just short
         // of her interval, so she lays soon after one comes near and a
         // played male can still court her (Matt, 2026-12-20).
-        w.breed_days = @max(w.breed_days, @min(profile.every * 0.999, w.breed_days + vigor * days));
+        w.breed_days = @max(w.breed_days, @min(profile.every * 0.999, w.breed_days + rested));
         return unavailableMate(b, band);
     };
     if (k.env.reserve and hunter and @import("territory.zig").contested(b, i)) return .contested;
     if (counts.free == 0) return .capacity;
     const room = if (pen) |space| @min(counts.free, roomFor(space, def)) else counts.free;
     if (room == 0) return .crowded;
-    w.breed_days = @min(profile.every, w.breed_days + vigor * days);
+    w.breed_days = @min(profile.every, w.breed_days + rested);
     if (w.breed_days + 1e-10 < profile.every) return .ready;
     const m = &park.world.get().map;
     const c = m.cellOf(d.x, d.z);
@@ -561,6 +563,7 @@ pub fn advance(s: *Simulation) !void {
     if (k.dinos.used == 0) return;
     var counts = try survey(s);
     const suitor = played(s);
+    const season = nesting.Calendar.of(b, s.time.tick).now();
     for (k.d_live, 0..) |live, i| {
         if (live == 0 or k.dinoRow(i).has(sp.DEAD | sp.CARRIED)) continue;
         const w = &b.plans[i].wild;
@@ -573,7 +576,7 @@ pub fn advance(s: *Simulation) !void {
         const pen = if (k.env.reserve) null else e.pens.getPtr(regionOf(b, i));
         if (pen) |room| w.feeder_coverage = @min(1.0, float(room.feeders) * 400 / @max(1.0, room.herbivore_kg));
         w.comfort = comfort(b, i, pen);
-        w.breeding = try lay(s, i, band, pen, &counts, days, suitor);
+        w.breeding = try lay(s, i, band, pen, &counts, days, season, suitor);
     }
     if (k.env.reserve and s.time.tick % (2 * Hz) == 0) {
         for (k.d_live, 0..) |live, i| {

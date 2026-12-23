@@ -41,6 +41,7 @@ fn weather(s: *const Sim, e: *Exchange) void {
     if (w.warning) |kind| e.add("The forecast warns of a {s}. ", .{kind.label()});
     if (e.intent == .seasons) {
         e.add("The wet and dry seasons each last 12 days. Eaten grass grows back only in the wet season. {s}", .{@as([]const u8, if (w.wet) "It is growing now." else "It waits for the rains.")});
+        e.add(" Dinosaurs lay most of their eggs around the start of the rains.", .{});
         return;
     }
     if (w.stormy()) {

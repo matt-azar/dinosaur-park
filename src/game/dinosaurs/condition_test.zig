@@ -103,6 +103,8 @@ test "condition: a thin female rests longer between clutches and a starved one w
     for ([_]f64{ 1, 0.475 }, &gained) |flesh, *g| {
         b.plans[i].flesh = flesh;
         b.plans[i].wild.breed_days = 1;
+        // The same day, because the season sets the pace too.
+        p.s.time.tick = 0;
         try p.census();
         try t.expectEqual(.ready, b.plans[i].wild.breeding);
         g.* = b.plans[i].wild.breed_days - 1;

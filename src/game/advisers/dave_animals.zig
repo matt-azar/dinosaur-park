@@ -191,7 +191,7 @@ fn breeding(s: *const Sim, e: *Exchange, d: *const Dino, p: *const @import("../d
             .male => "Males can sire young. Check the female to see what's holding up a nest.",
         };
         e.add(" {s}", .{reason});
-        if (w.breeding == .ready) e.add(" About {d:.1} days remain if conditions hold.", .{@import("../dinosaurs/condition.zig").layDays(p)});
+        if (w.breeding == .ready) e.add(" About {d:.1} days remain if conditions hold.", .{@import("../dinosaurs/condition.zig").layDays(&s.population.?.herd, p, s.time.tick)});
     }
     var found = false;
     for (s.population.?.herd.ecology.nests.items) |nest| {

@@ -60,10 +60,10 @@ pub fn vigor(p: *const Plan) f64 {
     return std.math.clamp((p.flesh - thin) / (sound - thin), 0, 1);
 }
 
-/// Days until she lays, at her present condition.
-pub fn layDays(p: *const Plan) f64 {
+/// Calendar days until she lays, at her present condition.
+pub fn layDays(b: *const Batch, p: *const Plan, tick: u64) f64 {
     const left = @max(0, p.wild.kind.profile().every - p.wild.breed_days);
-    return left / @max(0.1, vigor(p));
+    return @import("nesting.zig").Calendar.of(b, tick).wait(left, @max(0.1, vigor(p)));
 }
 
 /// The eggs of a clutch that a well-fed female would have laid `full` of.
