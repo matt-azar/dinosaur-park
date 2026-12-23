@@ -35,6 +35,8 @@ def options():
     p.add_argument("--prey", default="thescelosaurus", help="any species in the catalog")
     p.add_argument("--growth", type=float, default=1, help="how grown the prey is, 0 to 1")
     p.add_argument("--prey-speed", type=float, default=1, help="prey running speed beside the game's")
+    p.add_argument("--prey-health", type=float, default=1, help="bites it takes to kill, beside the game's")
+    p.add_argument("--shared", type=float, help="use this in place of SHARED in scoring.py, 0 to 1")
     p.add_argument("--seconds", type=float, default=60, help="how long a hunt may last")
     p.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2)), help="arenas at once")
     p.add_argument("--steps", type=int, default=512, help="decisions in each arena between two lessons")
@@ -72,9 +74,11 @@ def main():
     if not args.no_build:
         arena.build()
     torch.manual_seed(args.seed)
+    shared = scoring.SHARED if args.shared is None else args.shared
     run = RUNS / args.name
     run.mkdir(parents=True, exist_ok=True)
-    setup = dict(pack=args.pack, herd=args.herd, prey=args.prey, growth=args.growth, prey_speed=args.prey_speed, seconds=args.seconds)
+    setup = dict(pack=args.pack, herd=args.herd, prey=args.prey, growth=args.growth, prey_speed=args.prey_speed,
+                 prey_health=args.prey_health, seconds=args.seconds)
     (run / "setup.json").write_text(json.dumps(setup, indent=1))
     shutil.copy(HERE / "scoring.py", run / "scoring.py")
 
@@ -110,7 +114,7 @@ def main():
         shape = pack.shape
         teams = (pack * e.here).reshape(shape[0], -1, args.pack)
         together = np.broadcast_to(teams.sum(-1, keepdims=True), teams.shape)
-        teams = scoring.SHARED * together + (1 - scoring.SHARED) * teams
+        teams = shared * together + (1 - shared) * teams
         reward = ((teams.reshape(shape) + own) * e.here).astype(np.float32)
         # A dead hunter no longer learns from the hunt.
         ends = np.maximum(e.over, e.died)

@@ -20,7 +20,7 @@ PACK_MOST, HERD_MOST = 6, 16
 class Setup(C.Structure):
     """`Setup` in src/training/arena.zig, which explains each one."""
     _fields_ = [("seed", C.c_uint64), ("size", C.c_uint32), ("pack", C.c_uint32), ("herd", C.c_uint32),
-                ("prey", C.c_uint32), ("growth", C.c_float), ("prey_speed", C.c_float), ("near_m", C.c_float),
+                ("prey", C.c_uint32), ("growth", C.c_float), ("prey_speed", C.c_float), ("prey_health", C.c_float), ("near_m", C.c_float),
                 ("far_m", C.c_float), ("seconds", C.c_float), ("think", C.c_uint32), ("hunts", C.c_uint32),
                 ("game", C.c_uint32)]
 
@@ -48,7 +48,7 @@ class Arena:
             raise RuntimeError("arena.py does not match src/training/arena.zig")
         prey = lib.arena_species(str(setup.pop("prey", "thescelosaurus")).encode())
         self._check(prey)
-        fields = dict(seed=1, size=128, pack=5, herd=6, growth=1, prey_speed=1, near_m=45, far_m=80, seconds=60,
+        fields = dict(seed=1, size=128, pack=5, herd=6, growth=1, prey_speed=1, prey_health=1, near_m=45, far_m=80, seconds=60,
                       think=3, hunts=12, game=0) | setup
         self.setup = Setup(prey=prey, **fields)
         self._check(lib.arena_open(C.byref(self.setup)))

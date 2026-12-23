@@ -32,6 +32,8 @@ pub const Setup = extern struct {
     growth: f32 = 1,
     /// The prey's running speed beside its own in the game.
     prey_speed: f32 = 1,
+    /// The bites it takes to kill it, beside its own in the game.
+    prey_health: f32 = 1,
     /// How far from the herd the pack starts, in meters.
     near_m: f32 = 45,
     far_m: f32 = 80,
@@ -112,7 +114,8 @@ pub const Arena = struct {
 
     pub fn init(setup: Setup) !Arena {
         if (setup.pack == 0 or setup.pack > pilot.pack_most or setup.herd == 0 or setup.herd > pilot.herd_most or setup.think == 0 or
-            !(setup.near_m > 0 and setup.near_m <= setup.far_m) or !(setup.growth >= 0 and setup.growth <= 1)) return error.InvalidSetup;
+            !(setup.near_m > 0 and setup.near_m <= setup.far_m) or !(setup.growth >= 0 and setup.growth <= 1) or
+            !(setup.prey_speed > 0 and setup.prey_speed <= 4) or !(setup.prey_health > 0 and setup.prey_health <= 100)) return error.InvalidSetup;
         var a = Arena{ .setup = setup, .catalog = try Catalog.defaults(alloc), .random = .init(setup.seed) };
         if (setup.prey >= a.catalog.data().species.len) return error.InvalidSetup;
         ai.pilot = if (setup.game == 0) pilot.steer else null;
@@ -148,6 +151,8 @@ pub const Arena = struct {
         const input = try Capture.parse(a.bytes);
         try sim.loadMap(input, alloc);
         a.s = try sim.Simulation.init(input, alloc);
+        // This island's own copy of the catalog.
+        @constCast(&a.s.?.catalog.?.data().species[a.setup.prey]).health *= a.setup.prey_health;
     }
 
     /// Clears the last hunt away and sets out the next.
