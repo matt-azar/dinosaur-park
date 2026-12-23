@@ -20,5 +20,10 @@
     "src/presentation/models.zig",
     "src/view.zig"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "Claude subagent, independent of the author",
+    "summary": "Two passes: 92ec547c and the fixes in 97e03e39. All five findings fixed. Two low ones left: a returning giant beside a camp, fixed in 69cdee02 by the author, and a dead sapling giving full wood, left as it is.",
+    "revision": "97e03e398b889b009c68ec80068c538c6f58c2c6"
+  }
 }
