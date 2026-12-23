@@ -43,7 +43,7 @@ def options():
     p.add_argument("--rate", type=float, default=1e-3, help="learning rate")
     p.add_argument("--curious", type=float, default=0.01, help="how strongly it is kept from settling on one habit")
     p.add_argument("--seed", type=int, default=1)
-    p.add_argument("--device", default="cpu", help="cpu or cuda. The network is so small that cpu is often faster")
+    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu", help="cuda learns on the graphics card, cpu without one")
     p.add_argument("--no-build", action="store_true", help="use the arena library as it is")
     return p.parse_args()
 
