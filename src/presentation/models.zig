@@ -608,8 +608,19 @@ pub const Library = struct {
                 .skin = skin,
             };
         }
-        const level = try self.sceneryLevel(upload.allocator(), key, blob, &model);
-        const rigid_far = !@import("rendering/host.zig").page and
+        // A giant tree's modeled trunk wears its own bark (near_trees.zig).
+        var barked: [2]draw.Material = undefined;
+        const giant = if (bake) |*b| b.near.body else null;
+        if (giant != null) {
+            barked[0] = maps[0];
+            barked[1] = .{
+                .albedo = try self.image(try std.fmt.bufPrint(&buf, "{s}_bark.png", .{key}), null),
+                .normal = try self.image(try std.fmt.bufPrint(&buf, "{s}_bark_normal.png", .{key}), null),
+            };
+        }
+        const near_maps: []const draw.Material = if (giant != null) &barked else maps;
+        const level = if (giant == null) try self.sceneryLevel(upload.allocator(), key, blob, &model) else null;
+        const rigid_far = giant == null and !@import("rendering/host.zig").page and
             (std.mem.startsWith(u8, key, "buildings/") or std.mem.startsWith(u8, key, "environment/"));
         const smallest = if (rigid_far or (rig != null and level != null))
             try self.sceneryLevel(upload.allocator(), try std.fmt.bufPrint(&buf, "far/{s}", .{key}), blob, &model)
@@ -630,7 +641,7 @@ pub const Library = struct {
         if (level) |low| level_error_m[1] = low.error_m;
         const asset = try arena.create(Asset);
         asset.* = .{
-            .group = try self.batch.modelWithChain(&model, maps, &chain),
+            .group = if (giant) |*body| try self.batch.model(body, near_maps) else try self.batch.modelWithChain(&model, maps, &chain),
             .far_error_m = if (smallest) |low| low.error_m else 0,
             .scenery_error_m = if (level) |low| low.error_m else 0,
             .level_error_m = level_error_m,
@@ -648,7 +659,7 @@ pub const Library = struct {
         if (bake) |*b| {
             const reduced = try self.batch.model(&b.reduced, maps);
             asset.distant_tree = reduced;
-            if (b.near.close) |*near| asset.close_tree = try self.batch.model(near, maps);
+            if (b.near.close) |*near| asset.close_tree = try self.batch.model(near, near_maps);
             if (b.cluster) |*cluster| {
                 const image_data = cluster.image;
                 const albedo = try self.batch.texture(image_data.width, image_data.height, image_data.pixels);

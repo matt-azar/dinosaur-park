@@ -361,6 +361,10 @@ def stage(directory):
     for group in ("people", "environment"):
         for name in manifest[group]:
             add_model(files, group, ART / group / (identifier(name) + ".glb"))
+            # The giant trees' trunks are modeled in the game (near_trees.zig).
+            # No GLB names their bark.
+            for bark in sorted((ART / group).glob(name + "_bark*.png")):
+                files[f"{group}/{bark.name}"] = source(bark)
     files["buildings/index.json"] = building_index(files, catalog, manifest)
     directory.mkdir()
     for name, data in files.items():
