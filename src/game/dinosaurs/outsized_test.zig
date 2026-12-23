@@ -102,8 +102,10 @@ test "outsized: a Deinonychus too fast to run down is left alone unless it is ne
     d.health = 0.4;
     try equal(w.small, w.meal(0.9).?);
     d.health = 1;
-    ai.pause(&b.plans[w.small], d, .sleep, 60);
-    try equal(w.small, w.meal(0.9).?);
+    for ([_]ai.State{ .sleep, .doze }) |rest| {
+        ai.pause(&b.plans[w.small], d, rest, 60);
+        try equal(w.small, w.meal(0.9).?);
+    }
 }
 
 test "outsized: a parched Deinonychus drinks beside a Tyrannosaurus, and one creeping after others is given room" {
@@ -136,10 +138,18 @@ test "outsized: a Quetzalcoatlus takes off from a Tyrannosaurus after it, and th
     const b = w.batch();
     try equal(.idle, try w.meet(18, .idle));
     try equal(.wander, try w.meet(12, .idle));
-    try equal(.flee, try w.meet(18, .hunt));
+    _ = try w.meet(18, .hunt);
     try expect(b.plans[w.small].wild.airborne);
     const row = b.kernel.dinoRow(w.big);
     try expect(@import("hunting.zig").current(b, row, b.kernel.dino_region.items[w.big]) == null);
+    // It stays up until it is well away.
+    const d = b.kernel.dinoRow(w.small);
+    const x = d.x;
+    const z = d.z;
+    var ticks: usize = 0;
+    while (b.plans[w.small].wild.airborne and ticks < 600) : (ticks += 1) try w.p.s.step();
+    try expect(ticks > 60 and ticks < 600);
+    try expect(an.hyp(d.x - x, d.z - z) > 20);
 }
 
 test "outsized: its own kind and one about its own size are neither food nor feared" {

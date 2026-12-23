@@ -45,7 +45,7 @@ pub fn tempts(b: *const Batch, d: *const an.Dino, p: *const Plan, prey: usize) b
 /// place. A faster one gets away from a long run, so it is worth going for
 /// only near by, unless it is asleep or badly hurt.
 pub fn trouble(d: *const an.Dino, prey: *const an.Dino) f64 {
-    if (prey.has(sp.ASLEEP) or prey.state == an.DS.DS_SLEEP or prey.health < 0.5) return reluctance;
+    if (prey.state == an.DS.DS_SLEEP or prey.state == an.DS.DS_DOZE or prey.health < 0.5) return reluctance;
     const faster = @max(1, prey.run / @max(0.1, d.run));
     return reluctance * faster * faster;
 }

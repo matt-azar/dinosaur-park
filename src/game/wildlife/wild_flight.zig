@@ -26,7 +26,7 @@ pub fn ready(b: *const Batch, i: usize) bool {
     const d = b.kernel.dinoRow(i);
     const p = &b.plans[i];
     return b.ecology.species.len != 0 and d.growth >= 0.5 and b.ecology.species[p.wild.species].flies and tired.canLaunch(d, p) and
-        p.wild.foray < 0 and !p.wild.airborne and p.wild.air.rest <= 0;
+        p.wild.foray < 0 and !p.wild.airborne and p.wild.air.rest <= 0 and p.wild.manual.action != .held;
 }
 
 fn canLeave(self: *Routine) bool {
@@ -116,7 +116,10 @@ pub fn route(self: *Routine, goal: i32) void {
     const far = an.hyp(to.x - self.d.x, to.z - self.d.z);
     // It takes wing from danger rather than run.
     if (state(self.d) == .flee) {
-        if (far >= flush_m and self.plan.wild.air.rest <= 0) begin(self, goal, .none);
+        if (far < flush_m or !ready(b, self.id)) return;
+        // In the air `.flee` means shot out of it (`wild_impact.advance`).
+        pause(self.plan, self.d, .wander, 0);
+        begin(self, goal, .none);
         return;
     }
     if (far < @as(f64, if (b.kernel.env.reserve) 36 else 50)) return;
