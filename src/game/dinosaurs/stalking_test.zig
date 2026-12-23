@@ -440,3 +440,135 @@ test "a Spinosaurus leaves prey far from water alone until it is starving" {
     d.hunger = 0.8;
     try expect(stalking.fromHere(d, way, prey, 20));
 }
+
+/// Four Deinonychus on the near side of one herbivore that stands and grazes.
+const Crew = struct {
+    p: @import("life_test.zig").Scene,
+    rows: [4]usize,
+    prey: usize,
+
+    fn init() !Crew {
+        var p = try @import("life_test.zig").Scene.init(true);
+        errdefer p.deinit();
+        var rows: [4]usize = undefined;
+        for (&rows, 0..) |*r, i| r.* = (try p.founder("deinonychus", @intCast(41 + 2 * i), 46, i == 0)).index;
+        const prey = (try p.founder("edmontosaurus", 45, 66, true)).index;
+        try p.census();
+        const b = &p.s.population.?.herd;
+        for (rows) |i| {
+            const d = b.kernel.dinoRow(i);
+            d.hunger = 0.7;
+            d.growth = 1;
+            b.plans[i].wild.band = 1;
+        }
+        b.kernel.buildIndex();
+        return .{ .p = p, .rows = rows, .prey = prey };
+    }
+
+    fn herd(c: *Crew) *Batch {
+        return &c.p.s.population.?.herd;
+    }
+
+    /// Radians round the prey between hunters `i` and `j`.
+    fn apart(c: *Crew, i: usize, j: usize) f64 {
+        const k = c.herd().kernel;
+        const f = k.dinoRow(c.prey);
+        const a = k.dinoRow(c.rows[i]);
+        const o = k.dinoRow(c.rows[j]);
+        return @abs(map.wrapPi(std.math.atan2(a.x - f.x, a.z - f.z) - std.math.atan2(o.x - f.x, o.z - f.z)));
+    }
+
+    /// Runs until the first of them goes for the prey, and says which.
+    fn drive(c: *Crew) !?usize {
+        for (0..1200) |_| {
+            _ = try run(c.herd(), 1);
+            for (c.rows, 0..) |row, i| {
+                const d = c.herd().kernel.dinoRow(row);
+                if (d.state == an.DS.DS_HUNT and !d.has(sp.STALKING)) return i;
+            }
+        }
+        return null;
+    }
+
+    fn lying(c: *Crew) usize {
+        var n: usize = 0;
+        for (c.rows) |row| n += @intFromBool(c.herd().kernel.dinoRow(row).has(sp.STALKING));
+        return n;
+    }
+};
+
+test "crew: one of a pack drives the prey while the others lie in wait on its far side, then join in" {
+    var c = try Crew.init();
+    defer c.p.deinit();
+    // The oldest drives. They all came from one side.
+    try equal(0, (try c.drive()).?);
+    try expect(c.lying() == 3);
+    for (1..4) |i| try expect(c.apart(0, i) > 1.5);
+    var joined: usize = 0;
+    for (0..450) |_| {
+        _ = try run(c.herd(), 1);
+        joined = 0;
+        for (c.rows[1..]) |row| {
+            const d = c.herd().kernel.dinoRow(row);
+            joined += @intFromBool(d.state == an.DS.DS_HUNT and !d.has(sp.STALKING));
+        }
+        if (joined == 3) break;
+    }
+    try equal(3, joined);
+}
+
+test "crew: those that lie in wait don't stay down when they lose the driver" {
+    var c = try Crew.init();
+    defer c.p.deinit();
+    _ = (try c.drive()).?;
+    const b = c.herd();
+    const target = hunting.lookup(b, c.prey, false, hunting.any).?;
+    const lone = b.kernel.dinoRow(c.rows[1]);
+    try expect(stalking.waits(b, lone, target));
+    try expect(@import("dino_damage.zig").hurt(b, c.rows[0], 1e6, null));
+    try expect(!stalking.waits(b, lone, target));
+    // The next one takes over the drive.
+    var going = false;
+    for (0..1200) |_| {
+        _ = try run(b, 1);
+        for (c.rows[1..]) |row| {
+            const d = b.kernel.dinoRow(row);
+            going = going or (d.state == an.DS.DS_HUNT and !d.has(sp.STALKING));
+        }
+        if (going) break;
+    }
+    try expect(going);
+}
+
+test "crew: a drive goes on the same after a save in the middle of it" {
+    defer park.world.shutdown();
+    var bytes: [3]std.Io.Writer.Allocating = undefined;
+    for (&bytes) |*out| out.* = .init(testing.allocator);
+    defer for (&bytes) |*out| out.deinit();
+    var tick: u64 = 0;
+    const seed = 876;
+    {
+        var c = try Crew.init();
+        defer c.p.deinit();
+        _ = (try c.drive()).?;
+        try expect(c.lying() == 3);
+        try c.herd().writeState(&bytes[0].writer);
+        tick = park.world.get().tick;
+        park.world.get().seed = seed;
+        c.herd().ecology.species = c.p.s.catalog.?.data().species;
+        _ = try run(c.herd(), 200);
+        try c.herd().writeState(&bytes[1].writer);
+    }
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(testing.allocator);
+    defer catalog.deinit();
+    const m = try fixture.habitat(128);
+    m.water_level = -1;
+    for (0..128) |z| _ = m.setCell(@intCast(z * 128 + 6), map.WATER, 0, 0, 0, false);
+    park.world.get().tick = tick;
+    var b = try Batch.restore(bytes[0].written());
+    defer b.deinit();
+    b.ecology.species = catalog.data().species;
+    _ = try run(&b, 200);
+    try b.writeState(&bytes[2].writer);
+    try testing.expectEqualSlices(u8, bytes[1].written(), bytes[2].written());
+}

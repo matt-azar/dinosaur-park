@@ -13,6 +13,7 @@ const Herd = @import("../dinosaurs/hunting.zig").Herd;
 const damage = @import("../dinosaurs/dino_damage.zig");
 const herd = @import("../dinosaurs/herd.zig");
 const daily = @import("stock_day.zig");
+const lessons = @import("../dinosaurs/lessons.zig");
 const needs = @import("../dinosaurs/needs.zig");
 
 // Stock.gore counts as a defender's blow: a pig's tusks or a goat's front
@@ -22,7 +23,10 @@ pub fn gore(self: *Herd, pig: *const an.Stock, foe: usize, dt: f64) !void {
     const b = self.batch;
     const d = b.kernel.dinoRow(foe);
     const strength = @import("../dinosaurs/strike.zig").stockStrength(pig);
-    if (damage.hurt(b, foe, strength * dt, null) or d.state != an.DS.DS_HUNT) return;
+    const before = d.health;
+    const killed = damage.hurt(b, foe, strength * dt, null);
+    lessons.hurt(b, foe, if (pig.kind == sp.GOAT) lessons.goat else lessons.pig, before - d.health);
+    if (killed or d.state != an.DS.DS_HUNT) return;
     var turn = @import("../dinosaurs/behavior.zig").Turn{ .batch = b, .searches = self.searches };
     const region = an.Ground.now().regionOf(d.x, d.z);
     try @import("../dinosaurs/herd.zig").repel(&turn, foe, region, pig.x, pig.z, strength * 0.6, false);

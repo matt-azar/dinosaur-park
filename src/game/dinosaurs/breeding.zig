@@ -580,6 +580,7 @@ pub fn advance(s: *Simulation) !void {
     if (s.time.tick % Hz != 0) return;
     const b = &s.population.?.herd;
     try memory.tidy(b);
+    try @import("lessons.zig").tidy(b);
     const k = b.kernel;
     const e = &b.ecology;
     const days = 1 / k.tune.Game_DAY_LENGTH;

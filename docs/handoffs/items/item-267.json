@@ -14,7 +14,8 @@
     "src/game/dinosaurs/stalking_test.zig",
     "src/game/dinosaurs/lessons.zig",
     "src/game/dinosaurs/lessons_test.zig",
-    "src/game/dinosaurs/hunting.zig"
+    "src/game/dinosaurs/hunting.zig",
+    "docs/handoffs/animal-minds.md"
   ],
   "risk": "simulation"
 }

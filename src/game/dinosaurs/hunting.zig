@@ -70,6 +70,13 @@ pub const Target = struct {
         return self.kind == .alive or self.kind == .quarry;
     }
 
+    /// Its place in the catalog, or a goat's or pig's (`lessons.zig`).
+    pub fn species(self: Target, b: *const Batch) u16 {
+        if (self.kind == .dinosaur or self.kind == .quarry) return b.plans[self.row].wild.species;
+        const records = @import("../survival/reserve_records.zig");
+        return if (b.kernel.stockRow(self.row).kind == sp.GOAT) records.goat else records.pig;
+    }
+
     pub fn distance(self: Target, d: *const an.Dino) f64 {
         return an.hyp(d.x - self.x, d.z - self.z);
     }
@@ -137,12 +144,14 @@ pub const Target = struct {
         while (near.next()) |e| {
             if (e.kind() != sp.DINO or e.flags & (sp.CARRIED | sp.DEAD | sp.GONE) != 0) continue;
             const other = b.kernel.dinoRow(e.row());
+            // One of a pack that lies in wait lets the others drive the prey to it.
             if (other == d or other.state != an.DS.DS_HUNT or other.has(sp.STALKING) == creeping or
                 d.target != other.target or d.skip != other.skip or an.hyp(other.x - d.x, other.z - d.z) > 60) continue;
             if (creeping) {
-                run(d);
+                if (!stalking.waits(b, d, self)) run(d);
                 return;
             }
+            if (stalking.waits(b, other, self)) continue;
             run(other);
             b.plans[e.row()].timer = 0;
         }
@@ -161,7 +170,7 @@ pub const Target = struct {
     pub fn pursue(self: Target, b: *Batch, d: *an.Dino, p: *dinos.Plan, dt: f64) void {
         const creeping = d.has(sp.STALKING);
         p.timer = tm.add(p.timer, if (creeping) dt else dt * chase.toll(b, d, p, self));
-        if (!creeping) return;
+        if (!creeping or stalking.waits(b, d, self)) return;
         if (p.timer >= stalking.of(p.wild.kind).patience_s) run(d) else self.rush(d, p);
         if (!d.has(sp.STALKING)) self.spring(b, d, p);
     }
@@ -171,6 +180,7 @@ pub const Target = struct {
     pub fn bite(self: Target, batch: *Batch, d: *an.Dino, p: *const dinos.Plan, dt: f64) bool {
         if (harm(batch, self.row, p.attack * (0.4 + 0.6 * d.growth) * dt, p.wild.species)) {
             memory.note(batch, memory.hunter(batch, p), .prey, self.x, self.z, memory.caught);
+            @import("lessons.zig").won(batch, d, self.species(batch));
             return true;
         }
         // A grown goat rears and kicks the hunter.

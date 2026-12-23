@@ -11,8 +11,8 @@ This is a survey, and nothing here is built. "Now" was read in the code at 8930b
 | 1 | Memory of places | Built, see [animal memory](animal-memory.md) |
 | 2 | Weighing need against risk (Matt's emphasis) | Built, the same note |
 | 3 | Hunters that think ahead | Built, see [hunters ahead](hunters-ahead.md) |
-| 4 | Pack roles | Queued |
-| 5 | Learning from experience | Queued, needs 1 |
+| 4 | Pack roles | Built, see [pack roles](pack-roles.md) |
+| 5 | Learning from experience | Built, the same note |
 | 6 | No free knowledge of water | Queued, last, needs 1 and 2 |
 
 ## How decisions are made now
@@ -119,5 +119,5 @@ Which of these kills most is not known. Log the state, the threat and the distan
 
 ## Left
 
-1. Topics 4, 5 and 6 in this order.
+1. Topic 6.
 2. Fold this note into [animals](../concepts/animals.md) when all six are done.

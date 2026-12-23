@@ -12,6 +12,7 @@ const an = park.animals;
 const sp = park.spatial;
 const needs = @import("needs.zig");
 const safe = @import("safe_prey.zig");
+const lessons = @import("lessons.zig");
 const DS = an.DS;
 
 fn hp(b: *const Batch, d: *const an.Dino, p: *const dinos.Plan) f64 {
@@ -116,6 +117,8 @@ fn takes(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, prey: usize, pack: 
     if (victim.state == DS.DS_SLEEP) return true;
     const hunter_hp = hp(b, d, p);
     if (w.kind.profile().safe and victim.growth >= 0.8 and victim.health > 0.4) return false;
+    // It has been hurt by that kind, or never catches it.
+    if (lessons.shuns(b, d, prey)) return false;
     const risk = guards(b, prey);
     if (risk >= 18 and d.health < 0.55 and d.hunger < 0.85) return false;
     return risk * strength * victim.health / @max(1, pack.bite) <= d.health * hunter_hp * @as(f64, if (d.hunger >= 0.85) 0.6 else 0.4);
@@ -339,6 +342,7 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
             // Young prey first, at any hunger, in a park as well. There
             // livestock still comes before any dinosaur (`rank`).
             score *= tender(b, t);
+            score *= 1 + 2 * lessons.minds(b, d, t.species(b), if (t.kind == .quarry) k.dinoRow(t.row).growth else k.stockRow(t.row).growth, t.health);
             if (!desperate) score *= an.trouble(d, t.x, t.z);
             if (rank < priority or score < best_score or pack.assisting != null) score *= safe.weight(safe.cost(b, d, p, t) orelse continue);
             if (pack.assisting) |ally| {

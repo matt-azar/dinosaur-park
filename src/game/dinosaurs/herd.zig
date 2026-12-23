@@ -100,6 +100,15 @@ fn openGround(self: *Routine, heading: f64) ?i32 {
     return goal;
 }
 
+/// Which way animal `i` would bolt from a hunter at (x, z), as far as a
+/// packmate watching it can tell.
+pub fn bolts(turn: *ai.Turn, i: usize, region: i32, x: f64, z: f64) f64 {
+    var self = Routine.init(turn, i, region, park.world.get().tick);
+    const heading = flightHeading(&self, x, z);
+    const at = self.center(openGround(&self, heading) orelse return heading);
+    return std.math.atan2(at.x - self.d.x, at.z - self.d.z);
+}
+
 /// Its way to `site`, over open ground, as one straight run. From cell to
 /// cell it would slow down at each bend, while the hunter runs straight at it.
 fn straighten(self: *Routine, site: i32) void {

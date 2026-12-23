@@ -5,6 +5,7 @@ const hunting = @import("hunting.zig");
 const wounds = @import("wounds.zig");
 const memory = @import("memory.zig");
 const heft = @import("heft.zig");
+const lessons = @import("lessons.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const an = park.animals;
 const sp = park.spatial;
@@ -59,6 +60,7 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     const before = d.health;
     d.health = @max(0, before - damage / health(b, i));
     const lost = before - d.health;
+    if (by) |row| if (b.plans[row].wild.species != b.plans[i].wild.species) lessons.hurt(b, i, b.plans[row].wild.species, if (d.health > 0) lost else 1);
     wounds.cut(&b.plans[i], if (by) |row| lost * wounds.depth(b, row) else lost);
     if (d.health > 0) {
         // A wound wakes a sleeping played animal.
@@ -83,6 +85,7 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     b.ecology.last_dead = i + 1;
     if (by) |predator| {
         const w = &b.plans[predator].wild;
+        lessons.won(b, b.kernel.dinoRow(predator), p.wild.species);
         @import("../survival/reserve_records.zig").prey(b, w.species, p.wild.species);
         w.killed_tick = park.world.get().tick;
         w.kill_x = d.x;

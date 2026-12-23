@@ -295,7 +295,9 @@ fn born(p: *Population, data: *const Data, baby: *Baby, genome: f64) !entities.H
         const fraction_ready = (genome - threshold) / (1 - threshold);
         baby.row.life *= rules.genome_life_low + (1 - rules.genome_life_low) * fraction_ready;
     }
-    return p.hatch(baby.row, baby.plan);
+    const handle = try p.hatch(baby.row, baby.plan);
+    if (baby.plan.wild.mother != 0) @import("lessons.zig").inherit(&p.herd, @intFromFloat(p.herd.kernel.dinoRow(handle.index).number), baby.plan.wild.mother);
+    return handle;
 }
 
 const fixture = @import("behavior_test.zig");

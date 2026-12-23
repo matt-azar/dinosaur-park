@@ -887,6 +887,7 @@ pub const Routine = struct {
             if (!d.has(sp.STALKING) and p.timer > chase.patience_s) {
                 if (batch.kernel.env.reserve and stalking.scented(prey, p)) return stalking.trail(d, p);
                 d.hunt_rest = chase.recovery(p);
+                @import("lessons.zig").failed(batch, d, prey.species(batch));
                 return pause(p, d, .watch, 3);
             }
             if (bite.quarry(batch, self.id) != null) return;
