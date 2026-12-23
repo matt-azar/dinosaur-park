@@ -1046,6 +1046,18 @@ pub const Map = struct {
         }
         return @as(f64, @floatFromInt(trees)) / @max(1.0, @as(f64, @floatFromInt(land)));
     }
+    /// The mean grade of the cell and eight others `step` cells around it,
+    /// 1 for a slope of one in two or more.
+    pub fn grade(self: *const Map, cx: i64, cz: i64, step: i64) f64 {
+        var sum: f64 = 0;
+        var count: f64 = 0;
+        for ([_]i64{ -step, 0, step }) |dz| for ([_]i64{ -step, 0, step }) |dx| {
+            if (!self.inBounds(cx + dx, cz + dz)) continue;
+            sum += self.cellSlope(cx + dx, cz + dz);
+            count += 1;
+        };
+        return @min(1, 2 * sum / (@max(1, count) * self.cellSize()));
+    }
     /// ParkMap.giant_near: a giant tree stands within `r` cells of (cx, cz).
     pub fn giantNear(self: *const Map, cx: i64, cz: i64, r: i64) bool {
         var z = @max(0, cz - r);

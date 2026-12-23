@@ -8,6 +8,7 @@ const gd = @import("storage.zig").host;
 const rows = @import("rows.zig");
 const rng = @import("rng.zig");
 const tm = @import("timers.zig");
+const breath = @import("breath.zig");
 const sp = @import("spatial.zig");
 const senses = @import("senses.zig");
 const world = @import("world.zig");
@@ -413,6 +414,10 @@ pub const SF = struct {
     pub const SF_GONE = 1024; // let go this tick: counts for nothing
     pub const SF_MALE = 2048;
     pub const SF_CONTROLLED = 4096;
+    /// Out of stamina: it can run, but not sprint (`breath.zig`).
+    pub const SF_BLOWN = 8192;
+    /// The player asks it to sprint.
+    pub const SF_SPRINT = 16384;
 };
 
 /// What a goat or a pig is doing (`Stock.state`, by name in the script).
@@ -468,7 +473,6 @@ pub const Rec = enum(usize) {
     R_HUNTER_X,
     R_HUNTER_Z,
     R_SCARE, // its fright, after what it saw and heard
-    R_PASTURE, // grass where it stands
     R_X,
     R_Z,
 };
@@ -599,11 +603,20 @@ const Nature = struct {
     /// meters.
     agility: f64 = 6.5,
     reach: f64 = 0.95,
+    /// How much faster its sprint is than its run. `SPRINT` for a dinosaur.
+    sprint: f64 = SPRINT,
+    /// How much longer than `Stock_THIRST_DAYS` it lasts between drinks.
+    dry: f64 = 1,
+    /// Where it is safe from what it can't outrun.
+    refuge: Refuge = .wood,
 };
+/// Rough ground a small animal knows its way through and a big hunter
+/// doesn't.
+pub const Refuge = enum { crag, wood };
 const nature: [sp.KINDS]Nature = blk: {
     var of: [sp.KINDS]Nature = @splat(.{});
-    of[sp.GOAT] = .{ .sight = 1.2, .nose = 0.8, .ears = 1.25, .bunch = 0, .agility = 8, .reach = 0.75 };
-    of[sp.PIG] = .{ .nose = 1.5, .agility = 6.5, .reach = 0.95 };
+    of[sp.GOAT] = .{ .sight = 1.2, .nose = 0.8, .ears = 1.25, .bunch = 0, .agility = 8, .reach = 0.75, .sprint = 1.7, .dry = 2, .refuge = .crag };
+    of[sp.PIG] = .{ .nose = 1.5, .agility = 6.5, .reach = 0.95, .sprint = 2.4, .dry = 4.0 / 3.0 };
     break :blk of;
 };
 pub const KIND_N: usize = @sizeOf(StockKind) / @sizeOf(f64);
@@ -768,9 +781,52 @@ pub const Ground = struct {
     }
 };
 
+/// 0 for a small, light dinosaur that runs on over any ground, 1 for a big
+/// one that has to weave between trunks and labors up and down a slope.
+pub fn bulk(d: *const Dino) f64 {
+    return clamp((d.girth - 0.55) / 0.6, 0.0, 1.0);
+}
+
+/// How much of its run a dinosaur keeps on the ground it is on. None of
+/// them is as sure-footed on a crag as a goat.
+fn footing(d: *const Dino, g: Ground) f64 {
+    const heavy = bulk(d);
+    const cx = g.cellOf(d.x);
+    const cz = g.cellOf(d.z);
+    if (g.m.isWater(cx, cz)) return 1;
+    return 1.0 - @min(0.7, 1.5 * heavy * g.m.treeFraction(cx, cz, 2) + 0.6 * @max(heavy, 0.5) * g.m.grade(cx, cz, 1));
+}
+
+/// How much farther off prey counts as to a hunter that sees how hard it
+/// would be to run down where it stands, on a crag or in a thicket.
+pub fn trouble(d: *const Dino, x: f64, z: f64) f64 {
+    if (bulk(d) < 0.3) return 1;
+    const g = Ground.now();
+    const cx = g.cellOf(x);
+    const cz = g.cellOf(z);
+    return if (g.m.grade(cx, cz, 1) >= 0.8 or g.m.treeFraction(cx, cz, 2) >= 0.2) 3 else 1;
+}
+
+/// A bolting goat or pig this near what it runs from, meters, runs straight
+/// away and leaves its herd and its refuge for later.
+const at_heels = 6.0;
+
+/// How good a refuge a cell is for a goat or pig, 0 to 1.
+pub fn haven(a: *const Stock, g: Ground, cx: i64, cz: i64) f64 {
+    return switch (nature[@intFromFloat(a.kind)].refuge) {
+        .crag => g.m.grade(cx, cz, 1),
+        .wood => @min(1.0, 4.0 * g.m.treeFraction(cx, cz, 2)),
+    };
+}
+
 /// The grass: what is left on each patch of `patch` cells square and when it
 /// was last eaten (Livestock.pasture). It grows back by the grass clock.
 pub const Pasture = struct {
+    /// Under trees ferns, shoots and shaded grass grow back faster than open
+    /// grass, three times as fast where a quarter of the cells have trees.
+    /// It is what woodland feeds its animals on through the dry season.
+    const undergrowth = 8.0;
+
     side: usize = 0,
     patch: i32 = 4,
     left: []f32 = &.{},
@@ -822,7 +878,17 @@ pub const Pasture = struct {
     pub fn at(self: *const Pasture, g: Ground, cx: i32, cz: i32) f64 {
         if (!g.inBounds(cx, cz) or g.paved(cx, cz)) return 0.0;
         const b = self.block(cx, cz) orelse return 1.0;
-        return @min(1.0, @as(f64, self.left[b]) + (self.clock - self.then[b]) / self.regrow);
+        return self.grown(g.m, b);
+    }
+    /// What is left on patch `b`, 0..1.
+    pub fn grown(self: *const Pasture, m: *const map_zig.Map, b: usize) f64 {
+        const bare: f64 = self.left[b];
+        const open = (self.clock - self.then[b]) / self.regrow;
+        if (bare + open >= 1.0 or open <= 0.0) return @min(1.0, bare + open);
+        const half = @divTrunc(self.patch, 2);
+        const cx = @as(i64, @intCast(b % self.side)) * self.patch + half;
+        const cz = @as(i64, @intCast(b / self.side)) * self.patch + half;
+        return @min(1.0, bare + open * (1.0 + undergrowth * m.treeFraction(cx, cz, half)));
     }
     /// An animal at the cell eats up to `want` of its patch: what it got.
     pub fn graze(self: *Pasture, g: Ground, cx: i32, cz: i32, want: f64) f64 {
@@ -998,6 +1064,7 @@ pub const Animals = struct {
     /// by row. Not saved: it is the row's `heading` less its `pheading`,
     /// taken as the tick begins (`stockTurned`).
     stock_turn: List(f64),
+    stock_spent: List(f64), // stamina used up, 0 to 1 (`breath.zig`)
     /// Rows let go since the index was built: freed (and their numbers given
     /// out again) only when it is built next, so nothing met this tick is
     /// mistaken for a newcomer.
@@ -1049,6 +1116,7 @@ pub const Animals = struct {
         self.dino_sent = .{};
         self.routes = .{};
         self.stock_turn = .{};
+        self.stock_spent = .{};
         self.watches = .{};
         self.footwork = .{};
         self.stock_freed = .{};
@@ -1088,6 +1156,7 @@ pub const Animals = struct {
         for (self.routes.slice()) |*r| r.pts.deinit();
         self.routes.deinit();
         self.stock_turn.deinit();
+        self.stock_spent.deinit();
         self.watches.deinit();
         self.footwork.deinit();
         self.stock_freed.deinit();
@@ -1142,13 +1211,15 @@ pub const Animals = struct {
         self.stock_sent.grow(self.stock.slots, .{ 0, 0, 0 });
         self.routes.grow(self.stock.slots, .{});
         self.stock_turn.grow(self.stock.slots, 0);
-        if (self.stock_ids.len < self.stock.slots or self.stock_sent.len < self.stock.slots or self.routes.len < self.stock.slots or self.stock_turn.len < self.stock.slots) {
+        self.stock_spent.grow(self.stock.slots, 0);
+        if (self.stock_ids.len < self.stock.slots or self.stock_sent.len < self.stock.slots or self.routes.len < self.stock.slots or self.stock_turn.len < self.stock.slots or self.stock_spent.len < self.stock.slots) {
             self.stock.remove(i);
             return -1;
         }
         self.stock_ids.items[i] = owner;
         self.routes.items[i].clear();
         self.stock_turn.items[i] = 0;
+        self.stock_spent.items[i] = 0;
         self.stockRow(i).* = defaultStock();
         return @intCast(i);
     }
@@ -1232,10 +1303,10 @@ pub const Animals = struct {
         return &self.pasture;
     }
 
-    inline fn sizeOf(self: *const Animals, a: *const Stock) f64 {
+    pub inline fn sizeOf(self: *const Animals, a: *const Stock) f64 {
         return lerp(self.tune.Stock_YOUNG_SIZE, 1.0, a.growth);
     }
-    inline fn kindOf(self: *const Animals, a: *const Stock) *const StockKind {
+    pub inline fn kindOf(self: *const Animals, a: *const Stock) *const StockKind {
         const k: usize = @intFromFloat(clamp(a.kind, 0.0, @floatFromInt(sp.KINDS - 1)));
         return &self.kinds[k];
     }
@@ -1424,7 +1495,7 @@ pub const Animals = struct {
             rf |= RF.RF_SUCKLED;
         } else {
             a.hunger = @min(1.0, a.hunger + days / t.Stock_HUNGER_DAYS);
-            a.thirst = @min(1.0, a.thirst + days / t.Stock_THIRST_DAYS);
+            a.thirst = @min(1.0, a.thirst + days / self.thirstDays(a));
         }
         if (a.thirst >= 1.0) a.health -= days / t.Stock_PARCH_DAYS;
         if (a.hunger >= 1.0) a.health -= days / t.Stock_STARVE_DAYS;
@@ -1610,7 +1681,6 @@ pub const Animals = struct {
         rec[ri(.R_FROM_HERD)] = hyp(a.center_x - a.x, a.center_z - a.z);
         rec[ri(.R_FROM_ANCHOR)] = hyp(a.anchor_x - a.x, a.anchor_z - a.z);
         if (g.byWater(cx, cz, self.env.reserve)) rf |= RF.RF_BY_WATER;
-        rec[ri(.R_PASTURE)] = self.grass().at(g, cx, cz);
 
         // You on foot, and vehicles driving by.
         if (self.env.player_on) {
@@ -1768,6 +1838,8 @@ pub const Animals = struct {
         };
         self.said.ready(self.stock.slots);
         var ctx: Ctx = .{ .a = self, .dt = dt };
+        // A bolting animal asks for regions, which are flooded on demand.
+        Ground.now().m.settle();
         jobs.each(&ctx, self.stock.slots, Ctx.body);
         self.said.merge(&self.plans);
     }
@@ -1775,6 +1847,7 @@ pub const Animals = struct {
         const f = bits(a.flags);
         // The player's step moves a played one (`animal_control.moveStock`).
         if (f & (SF.SF_GONE | SF.SF_DEAD | SF.SF_CONTROLLED) != 0) return;
+        self.breathe(i, a, dt);
         if (a.speed < 0.01 and f & SF.SF_GOAL == 0 and a.state != ST.ST_FLEE) {
             // Uneasy, it turns to look at what it noticed.
             if (a.state == ST.ST_WATCH and f & SF.SF_THREAT != 0 and a.scare_t <= 0) {
@@ -1790,6 +1863,61 @@ pub const Animals = struct {
             if (!self.moveOne(i, a, h, out)) break;
         }
         a.y = Ground.now().roadY(a.x, a.z);
+    }
+
+    /// Days a goat or pig goes from a full drink to parched.
+    pub fn thirstDays(self: *const Animals, a: *const Stock) f64 {
+        return self.tune.Stock_THIRST_DAYS * nature[@intFromFloat(a.kind)].dry;
+    }
+
+    /// How much faster than its run a goat or pig goes all out, 1 once it is
+    /// out of breath.
+    pub fn dash(_: *const Animals, a: *const Stock) f64 {
+        return if (a.has(SF.SF_BLOWN)) 1 else nature[@intFromFloat(a.kind)].sprint;
+    }
+
+    /// A step of a goat or pig's stamina, the same as a dinosaur's. It
+    /// sprints for its life, or at the player's word.
+    pub fn breathe(self: *Animals, row: usize, a: *Stock, dt: f64) void {
+        const spent = &self.stock_spent.items[row];
+        const pace = a.speed / self.kindOf(a).walk;
+        const g = Ground.now();
+        const cx = g.cellOf(a.x);
+        const cz = g.cellOf(a.z);
+        const swims = g.m.isWater(cx, cz) and !g.m.isBridge(cx, cz);
+        const keen = !swims and if (a.has(SF.SF_CONTROLLED)) a.has(SF.SF_SPRINT) else a.state == ST.ST_FLEE;
+        if (keen and pace > 1.05 and !a.has(SF.SF_BLOWN)) breath.exert(spent, dt / breath.sprint_s) else breath.ease(spent, pace, dt);
+        a.put(SF.SF_BLOWN, breath.isOut(spent.*, a.has(SF.SF_BLOWN)));
+    }
+
+    /// Bolting, it bears toward rough ground if some lies ahead of it: a
+    /// goat up the steepest way, a pig in among the trees. It never turns
+    /// back toward what it runs from.
+    fn takeCover(self: *const Animals, a: *const Stock, dir_x: *f64, dir_z: *f64) void {
+        const g = Ground.now();
+        const ahead = 14.0;
+        const from = .{ dir_x.*, dir_z.* };
+        var sum = [2]f64{ 0, 0 };
+        for ([_]f64{ 0, 0.5, -0.5, 1.0, -1.0 }) |turn| {
+            const c = @cos(turn);
+            const s = @sin(turn);
+            const tx = from[0] * c + from[1] * s;
+            const tz = from[1] * c - from[0] * s;
+            const x = a.x + tx * ahead;
+            const z = a.z + tz * ahead;
+            if (!self.ok(a, x, z)) continue;
+            const climb: f64 = if (nature[@intFromFloat(a.kind)].refuge == .crag) 0.5 * (g.roadY(x, z) - a.y) / ahead else 0;
+            const kept = tx * @sin(a.heading) + tz * @cos(a.heading);
+            // The better ways count for more. Taking only the best would make
+            // it weave as the ground changes from cell to cell.
+            const share = @exp(3.0 * (c + kept + 2.0 * (haven(a, g, g.cellOf(x), g.cellOf(z)) + climb)));
+            sum[0] += share * tx;
+            sum[1] += share * tz;
+        }
+        const len = hyp(sum[0], sum[1]);
+        if (len <= 0) return;
+        dir_x.* = sum[0] / len;
+        dir_z.* = sum[1] / len;
     }
 
     fn moveOne(self: *Animals, row: usize, a: *Stock, dt: f64, out: *List(i32)) bool {
@@ -1813,7 +1941,9 @@ pub const Animals = struct {
             dir_z = az / len;
             // Pigs bolt together, each leaning toward the middle of the herd.
             // Goats don't, so they scatter.
-            if (bunch > 0 and a.herd > 1.0 and a.has(SF.SF_CENTER)) {
+            // With the hunter at its heels it only gets away.
+            const chased = len < at_heels;
+            if (!chased and bunch > 0 and a.herd > 1.0 and a.has(SF.SF_CENTER)) {
                 const tx = a.center_x - a.x;
                 const tz = a.center_z - a.z;
                 const tl = hyp(tx, tz);
@@ -1827,7 +1957,8 @@ pub const Animals = struct {
                     }
                 }
             }
-            want = kd.run * lerp(0.7, 1.0, a.growth);
+            if (!chased) self.takeCover(a, &dir_x, &dir_z);
+            want = kd.run * lerp(0.7, 1.0, a.growth) * self.dash(a);
         } else if (a.has(SF.SF_GOAL)) {
             const charge = a.state == ST.ST_DEFEND or (a.state == ST.ST_BUTT and a.has(SF.SF_RUSHING));
             var to_x: f64 = 0.0;
@@ -2828,6 +2959,8 @@ pub const Animals = struct {
                     (if (g.wet.ashore < 1 and !g.m.isWater(g.cellOf(d.x), g.cellOf(d.z))) g.wet.ashore else 1);
                 want = if (run and bits(d.dflags) & DF.DF_WINDED == 0) top else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
                 want *= lerp(0.6, 1.0, d.growth) * (if (bits(d.dflags) & DF.DF_SICK != 0) @as(f64, 0.6) else 1.0) * self.vigorOf(d);
+                // The player's own keeps its run until Matt says otherwise.
+                if (run and bits(d.dflags) & DF.DF_CONTROLLED == 0) want *= footing(d, g);
                 if (d.stagger > 0.0) want *= 1.0 - t.Dinosaur_STAGGER_SLOW * clamp(d.stagger / 0.4, 0.0, 1.0);
                 // Steers round animals in its way instead of walking through
                 // them, and slows while it is close to one ahead.

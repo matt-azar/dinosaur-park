@@ -16,7 +16,7 @@ For manual builds from the repository root the simulator mapping is `--dep park 
 | `owned.zig`, `storage.zig`, `rows.zig`, `jobs.zig`, `check.zig` | Owned buffers, row storage, parallel work and checks |
 | `map.zig`, `spatial.zig`, `route.zig`, `route_cache.zig`, `body_route.zig`, `body_spacing.zig` | Grid queries, nearby entities, paths, cached breadth-first trees for repeated origins, body clearance and steering cues between trunks |
 | `height_field.zig`, `erosion.zig`, `ground.zig` | Height calculations, erosion and ground geometry |
-| `guest_kernel.zig`, `guests.zig`, `animals.zig`, `upkeep.zig` | Guest and animal updates and upkeep |
+| `guest_kernel.zig`, `guests.zig`, `animals.zig`, `breath.zig`, `upkeep.zig` | Guest and animal updates, stamina and upkeep |
 | `pose.zig`, `pose_apply.zig` | Animation pose calculations and application |
 
 Keep bulk data in owned buffers. Respect their lifetimes, size hot-path storage before stepping and merge work in stable order. Keep policies such as prices, mission outcomes and progression in [game](../src/game). World generation and editing use [world](../src/world).

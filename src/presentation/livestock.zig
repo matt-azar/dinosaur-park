@@ -203,7 +203,7 @@ fn need(s: *const Sim, a: *const an.Stock) ?Text {
     if (r < 0) return null;
     const area = map.regionInfo(r) orelse return null;
     if (area.fresh.len == 0) return "No water it can walk to: it drinks from ponds and lakes.";
-    if (a.hunger > 0.4 and s.population.?.herd.kernel.pasture.at(an.Ground.now(), @intCast(tile.x), @intCast(tile.z)) < 0.08) return "The ground here is eaten bare.";
+    if (a.hunger > 0.4 and @import("../game/wildlife/stock_day.zig").foodAt(&s.population.?.herd, a, @intCast(tile.x), @intCast(tile.z)) < 0.08) return "The ground here is eaten bare.";
     return null;
 }
 

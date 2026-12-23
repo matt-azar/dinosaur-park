@@ -150,7 +150,7 @@ fn integer(v: f64, low: f64, high: f64) bool {
 fn checkRow(a: *const an.Stock, extra: Extra) !void {
     const fields: *const [an.STOCK_W]f64 = @ptrCast(a);
     for (fields) |v| if (!(@abs(v) <= 1 << 53)) return error.InvalidStockField;
-    if (!integer(a.kind, sp.GOAT, sp.PIG) or !integer(a.flags, 0, 8191) or a.has(an.SF.SF_GONE) or
+    if (!integer(a.kind, sp.GOAT, sp.PIG) or !integer(a.flags, 0, 32767) or a.has(an.SF.SF_GONE) or
         !integer(a.state, 0, an.ST.ST_TRAFFIC) or !integer(a.number, 0, std.math.maxInt(i32)) or
         !integer(a.region, -2, std.math.maxInt(i32)) or !integer(a.mother, -1, max_slots - 1) or
         a.age < 0 or a.life <= 0 or @abs(a.side) != 1 or a.speed < 0 or a.speed > 128 or

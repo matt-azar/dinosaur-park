@@ -283,7 +283,8 @@ test "stock day: a hungry goat stays on grass past its bare grazing ground and g
     defer p.deinit();
     const k = p.s.population.?.herd.kernel;
     for ([_]f64{ 0.1, 0.55 }, 0..) |hunger, i| {
-        const a = try animal(&p, sp.GOAT, @intCast(40 + 40 * i), 64);
+        // One of each kind, or the two would set off to join each other.
+        const a = try animal(&p, if (i == 0) sp.GOAT else sp.PIG, @intCast(40 + 40 * i), 64);
         a.band = @floatFromInt(i + 1);
         a.hunger = hunger;
     }

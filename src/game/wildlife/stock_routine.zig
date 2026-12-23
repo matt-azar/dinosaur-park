@@ -12,6 +12,7 @@ const ACT = an.ACT;
 const Herd = @import("../dinosaurs/hunting.zig").Herd;
 const damage = @import("../dinosaurs/dino_damage.zig");
 const herd = @import("../dinosaurs/herd.zig");
+const daily = @import("stock_day.zig");
 const needs = @import("../dinosaurs/needs.zig");
 
 // Stock.gore counts as a defender's blow: a pig's tusks or a goat's front
@@ -218,11 +219,11 @@ pub fn forages(a: *const an.Stock) bool {
     return a.hunger > @as(f64, if (a.state == ST.ST_REST) 0.4 else 0.2);
 }
 
-/// Whether the grass on its grazing ground is hardly richer than what it stands on.
-fn grazedOut(k: *an.Animals, a: *const an.Stock) bool {
+/// Whether its grazing ground hardly has more to eat than where it stands.
+fn grazedOut(b: *const Batch, a: *const an.Stock) bool {
     const g = an.Ground.now();
-    const there = k.grass().at(g, g.cellOf(a.anchor_x), g.cellOf(a.anchor_z));
-    return there < k.grass().at(g, g.cellOf(a.x), g.cellOf(a.z)) + 0.15;
+    const there = daily.foodAt(b, a, g.cellOf(a.anchor_x), g.cellOf(a.anchor_z));
+    return there < daily.foodAt(b, a, g.cellOf(a.x), g.cellOf(a.z)) + 0.15;
 }
 
 pub fn rejoin(self: *Herd, i: usize, a: *an.Stock, flags: u32, dt: f64) !bool {
@@ -244,7 +245,7 @@ pub fn rejoin(self: *Herd, i: usize, a: *an.Stock, flags: u32, dt: f64) !bool {
     // A hungry one that found better grass past the edge of the ground stays
     // on it. Called back each time, it would starve beside a good meadow.
     if (a.has(SF.SF_ANCHOR) and an.hyp(a.x - a.anchor_x, a.z - a.anchor_z) > spread * 1.6 and
-        !(forages(a) and grazedOut(k, a)))
+        !(forages(a) and grazedOut(self.batch, a)))
     {
         // Each member has its own place on the grazing ground. If the pen
         // changed underfoot, give up the old ground and graze where we are.

@@ -75,7 +75,7 @@ test "stalk, run, catch and finish a small meal identically across a mid-chase c
         var fled = false;
         for (0..rest) |_| {
             total.add(try run(&batch, 1));
-            ran = ran or d.go == an.GO.GO_RUN;
+            ran = ran or d.go == an.GO.GO_RUN | an.GO.GO_SPRINT;
             if (batch.kernel.s_live[target] != 0 and a.state == an.ST.ST_FLEE and a.speed > 0) fled = true;
         }
         try expect(ran and fled);

@@ -17,6 +17,9 @@
   "paths": [
     "src/game/wildlife/",
     "src/game/dinosaurs/hunting_select.zig",
-    "docs/concepts/animals.md"
+    "docs/concepts/animals.md",
+    "src/kernels/breath.zig",
+    "src/game/dinosaurs/rest.zig",
+    "docs/handoffs/reserve-extinctions.md"
   ]
 }

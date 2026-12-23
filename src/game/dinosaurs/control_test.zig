@@ -183,7 +183,7 @@ test "herd control: a goat and a pig, played or bolting, come round in a curve, 
             const x = a.x;
             const z = a.z;
             if (played) {
-                try control.steerStock(&p.s, n, 0, -1, true);
+                try control.steerStock(&p.s, n, 0, -1, true, false);
                 control.moveStock(&p.s, clock.TICK);
             } else k.stockMove(clock.TICK);
             const turn = park.map.wrapPi(a.heading - a.pheading) / clock.TICK;
@@ -217,7 +217,7 @@ test "herd control: a played goat runs along a fence at an angle without slowing
     const z = a.z;
     for (0..3 * clock.HZ) |_| {
         b.kernel.stockTurned(0, clock.TICK);
-        try control.steerStock(&p.s, n, 1, 1, true);
+        try control.steerStock(&p.s, n, 1, 1, true, false);
         control.moveStock(&p.s, clock.TICK);
     }
     try expect(a.x < 82 and a.z - z > 8);
@@ -267,10 +267,10 @@ test "herd control: rooting breaks on movement and pig tusks rise through one di
     try equal(an.ST.ST_GRAZE, pig.state);
     try control.needs(b, 0.4);
     try expect(pig.hunger < 0.8);
-    try control.steerStock(&p.s, n, 1, 0, false);
+    try control.steerStock(&p.s, n, 1, 0, false, false);
     try equal(.none, b.stock.social[0].manual.action);
     try expect(!pig.has(an.SF.SF_HEAD_DOWN));
-    try control.steerStock(&p.s, n, 0, 0, false);
+    try control.steerStock(&p.s, n, 0, 0, false, false);
     // Between where a piglet's tusks carry and where a grown boar's do.
     pig.growth = 0;
     const young = @import("strike.zig").vicinity(b, 0, true);
@@ -403,7 +403,7 @@ test "herd control: release a swimming pig far from the bank and restore its own
     };
     try p.census();
     const pig = b.kernel.stockRow(0);
-    try control.steerStock(&p.s, n, 1, 0, true);
+    try control.steerStock(&p.s, n, 1, 0, true, false);
     try expect(control.swimming(pig));
     control.moveStock(&p.s, 0.2);
     const x = pig.x;

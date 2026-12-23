@@ -156,6 +156,10 @@ fn quarryHunter(b: *const Batch, p: *const dinos.Plan, small: bool) bool {
     return small and !def.aquatic and !def.fisher;
 }
 
+/// As far as a hungry hunter follows its nose to prey it can't see, meters.
+/// It used to be the whole island, so nothing lived out of its reach.
+const scent_m = 150;
+
 // Scent gives a destination, never a lock on distant prey. At the next
 // decision nearby meat, water or danger can interrupt the approach. Sample
 // evenly from the stable slots, rotating the sample as the hunter moves.
@@ -168,7 +172,7 @@ pub fn scent(b: *Batch, id: usize, region: i32) ?i32 {
     if (!quarry and d.hunger <= 0.65) return null;
     const pack = gather(b, d, p, region);
     var best: ?i32 = null;
-    var nearest: f64 = 2000;
+    var nearest: f64 = scent_m;
     var preferred = false;
     for ([_]bool{ false, true }) |stock| {
         if (stock and (preferred or d.hunger <= 0.65)) break;
@@ -179,7 +183,7 @@ pub fn scent(b: *Batch, id: usize, region: i32) ?i32 {
             const row = (offset + i * slots / samples) % slots;
             const target = hunting.lookup(b, row, stock, region) orelse continue;
             if (!target.living() or std.mem.findScalar(i32, &p.refused, target.cell) != null) continue;
-            const distance = target.distance(d);
+            const distance = target.distance(d) * if (d.hunger < 0.85) an.trouble(d, target.x, target.z) else 1;
             const natural = !stock and quarry and b.plans[row].wild.kind.profile().quarry and distance < 300;
             if (!natural and (d.hunger <= 0.65 or preferred)) continue;
             if (preferred == natural and distance >= nearest) continue;
@@ -332,6 +336,7 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
                     rank = 3;
                 } else score *= @as(f64, if (small) 0.6 else 1.6);
             }
+            if (!desperate) score *= an.trouble(d, t.x, t.z);
             if (pack.assisting) |ally| {
                 if (ally.kind == t.kind and ally.row == t.row) score = -1;
             }

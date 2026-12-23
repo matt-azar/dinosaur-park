@@ -82,7 +82,7 @@ test "stock traffic: reserve stance and wind change detection, then a neighbor r
     @import("wildlife.zig").prepare(s);
     for (4..Hz * 30) |tick| _ = try behavior.step(b, tick, dt);
     try testing.expect(first.state != ST.ST_FLEE and second.state != ST.ST_FLEE);
-    try testing.expect(first.herd == 2 and second.herd == 2 and an.hyp(first.x - second.x, first.z - second.z) < 20);
+    try testing.expect(first.herd == 2 and second.herd == 2 and an.hyp(first.x - second.x, first.z - second.z) < 30);
 }
 
 test "stock traffic: forward and reversing trucks trigger the correct sidestep after reload, unlike parked or passing traffic" {

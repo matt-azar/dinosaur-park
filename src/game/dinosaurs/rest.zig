@@ -39,18 +39,11 @@ const played_share = 1.0 / 3.0;
 /// builds a little slower, so big grazers keep the hours they need to eat.
 const wild_share = 0.75;
 
-/// Game seconds of sprinting from fresh to spent, for every dinosaur.
-/// Matt (2026-12-22) had all stamina run out twice as fast as at first.
-pub const sprint_s = 12.5;
-/// This close to spent counts as out of stamina: a run gives a sliver back
-/// between the step that spends the last of it and the check.
-const empty = 0.98;
-/// Out of stamina, it can sprint or take off again from here down.
-const recovered = 0.7;
-/// Game seconds standing still, or lying down, from spent to fresh.
-/// Walking takes twice as long, a run four times.
-pub const breath_s = 30.0;
-/// The same for a flyer that glides. Soaring rests it, slowly.
+/// Shared with goats and pigs, which sprint on the same stamina.
+const breath = park.breath;
+pub const sprint_s = breath.sprint_s;
+pub const breath_s = breath.breath_s;
+/// Game seconds of gliding from spent to fresh. Soaring rests a flyer, slowly.
 const soar_s = 240.0;
 /// Joules a grown Quetzalcoatlus of 250 kg flaps with from fresh to
 /// spent: 37 s at cruise power, 12 s at a full burst. Animals its size
@@ -71,7 +64,7 @@ pub fn stamina(p: *const dinos.Plan) f64 {
 }
 /// Hard effort uses up stamina.
 pub fn exert(p: *dinos.Plan, amount: f64) void {
-    p.spent = @min(1, p.spent + amount);
+    breath.exert(&p.spent, amount);
 }
 /// A step of flapping that did `joules` of work.
 pub fn flapped(p: *dinos.Plan, joules: f64) void {
@@ -102,8 +95,7 @@ fn breathe(d: *const an.Dino, p: *dinos.Plan, dt: f64) void {
     }
     const pace = d.speed / d.walk;
     if (sprinting(d)) return exert(p, dt / sprint_s);
-    const ease: f64 = if (pace > 1.05) 0.25 else 1 - 0.5 * @min(1, pace);
-    p.spent = @max(0, p.spent - dt * ease / breath_s);
+    breath.ease(&p.spent, pace, dt);
 }
 
 fn bits(d: *const an.Dino) u32 {
@@ -150,7 +142,7 @@ fn mark(d: *an.Dino, p: *const dinos.Plan) void {
     };
     var next = bits(d) & ~@as(u32, winded_bit | blown_bit);
     if (p.fatigue >= limit) next |= winded_bit;
-    if (p.spent >= @as(f64, if (isBlown(d)) recovered else empty)) next |= blown_bit;
+    if (breath.isOut(p.spent, isBlown(d))) next |= blown_bit;
     d.dflags = @floatFromInt(next);
 }
 /// A mission's animal needs no sleep, for there is no time for it. A

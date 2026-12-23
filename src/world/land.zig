@@ -21,14 +21,7 @@ pub fn height(m: *const Map, x: i64, z: i64) f64 {
 
 /// The mean grade around a cell, 1 for a slope of one in two or more.
 pub fn steepness(m: *const Map, x: i64, z: i64) f64 {
-    var sum: f64 = 0;
-    var count: f64 = 0;
-    for ([_]i64{ -3, 0, 3 }) |dz| for ([_]i64{ -3, 0, 3 }) |dx| {
-        if (!m.inBounds(x + dx, z + dz)) continue;
-        sum += m.cellSlope(x + dx, z + dz);
-        count += 1;
-    };
-    return @min(1, 2 * sum / (@max(1, count) * m.cellSize()));
+    return m.grade(x, z, 3);
 }
 
 /// Cells to water, or `reach` with none that near. Looks along lines

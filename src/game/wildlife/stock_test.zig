@@ -213,7 +213,7 @@ fn advanceBands(b: *Batch, start: u64, seconds: u64) !void {
     for (start * Hz..(start + seconds) * Hz) |tick| {
         park.world.get().tick = tick;
         k.buildIndex();
-        if (tick % Hz == 0) try b.stock.bands.gather(k, &b.stock.next_band);
+        if (tick % Hz == 0) try b.stock.bands.gather(b, &b.stock.next_band);
         try @import("../dinosaurs/hunting.zig").move(b, tick, dt);
     }
 }
@@ -303,7 +303,7 @@ test "stock family: a crowded feeder parts a thousand newcomers without mixing t
         _ = try b.stock.add(row, .{});
     }
     k.buildIndex();
-    try b.stock.bands.gather(k, &b.stock.next_band);
+    try b.stock.bands.gather(b, &b.stock.next_band);
     var counts: [n + 1]usize = @splat(0);
     var total: usize = 0;
     for (0..n) |i| {
@@ -499,4 +499,5 @@ test {
 
 test {
     _ = @import("stock_day_test.zig");
+    _ = @import("refuge_test.zig");
 }

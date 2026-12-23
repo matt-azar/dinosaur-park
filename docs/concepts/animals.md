@@ -15,7 +15,7 @@ These neighboring notes are still open. They own their figures and current reser
 - One mechanic serves the AI and the played animal, in parks, reserves and missions. The played animal's keys start the same strike, rest, meal or birth.
 - A played row (`DF_CONTROLLED`, `SF_CONTROLLED`) skips the AI's routine.
 - Player commands search saved rows, not the spatial index. The index is rebuilt at another moment after a load, so a command that used it could differ. The index can also be a tick old, so check each entry against its row (`strike.fresh`).
-- New state goes into an optional save section, so older saves open. The owner's sections follow each other as `ANML`, `GRIP` and `CALL` ([owner.zig](../../src/game/player/owner.zig)). The herd has `has_spent` and `has_crop` ([dinos.zig](../../src/game/dinosaurs/dinos.zig)). `Manual.action` is saved by index, so add new actions at the end.
+- New state goes into an optional save section, so older saves open. The owner's sections follow each other as `ANML`, `GRIP` and `CALL` ([owner.zig](../../src/game/player/owner.zig)). The herd has `has_spent`, `has_crop` and `has_breath` ([dinos.zig](../../src/game/dinosaurs/dinos.zig)). `Manual.action` is saved by index, so add new actions at the end.
 - Check a behavior change with the same seed on one thread, on four threads and with a save and reload halfway. All three must end in the same bytes.
 
 ## Senses
@@ -52,7 +52,9 @@ Item-167. Every animal has an attack, herbivores included (Matt, 2026-12-20). [s
 
 **Large carnivores eat and scare smaller ones** ([outsized.zig](../../src/game/dinosaurs/outsized.zig), item-247, Matt 2026-12-22). One of another kind up to 55% of the hunter's mass is prey to it from 75% hunger (85% for the heaviest), and keeps away from it, less far the more easily it outruns it. The hunter leaves alone one that is faster unless it is near, asleep or hurt. The same rule holds in exhibits. See the [handoff](../handoffs/carnivore-prey.md).
 
-**Flight** (`herd.fleeFrom`, item-249). A fleeing animal picks the farthest open ground it can run straight to, more or less away from the danger, and runs there in one line. It turns aside at water or a fence instead of rounding it into the hunter's jaws, and runs on while a hunter runs after it within 40 m (`pursuer`). Prey up to a quarter of the hunter's mass jinks aside as the jaws come (`sidestep`), unless it is asleep, dozing or winded. In `animals.walkStep` a running animal that misses a point of its way carries on to the next.
+**Flight** (`herd.fleeFrom`, item-249). A fleeing animal picks the farthest open ground it can run straight to, more or less away from the danger, and runs there in one line. It turns aside at water or a fence instead of rounding it into the hunter's jaws, and runs on while a hunter runs after it within 40 m (`pursuer`). Prey up to a quarter of the hunter's mass, goats and pigs included, jinks aside as the jaws come (`sidestep`, `sidestepStock`), unless it is asleep, dozing or winded. In `animals.walkStep` a running animal that misses a point of its way carries on to the next.
+
+**Refuges** (item-249). Goats and pigs last because there is ground where big hunters can't follow them. A bolting goat bears toward the steepest way ahead of it and a bolting pig toward trees (`animals.takeCover`), never back at the hunter. Their herds also graze and sleep there while they are not hungry (`stock_day.fresh`). By half hungry they leave for food, or goats starve on bare crags. A big dinosaur runs slower among trees and on slopes, up to 70% slower (`animals.footing`). Choosing prey, it counts what stands there as three times as far away (`animals.trouble`) until it is 85% hungry. Deinonychus follows anywhere, though even it is up to 30% slower on a crag. A hungry hunter smells its way to prey up to 150 m off. It used to be the whole island. The dinosaur the player plays keeps its full speed on any ground until Matt decides.
 
 **Parents defend nests** ([brood.zig](../../src/game/dinosaurs/brood.zig)). A grown parent tending its nest rushes a carnivore of another species within 12 m of the clutch, up to 2.5 times its own mass. It only faces a bigger one.
 
@@ -68,15 +70,17 @@ Items 215, 225 and 230. [rest.zig](../../src/game/dinosaurs/rest.zig) holds two 
 
 - **Rest** (`Plan.fatigue`) is the need for sleep. At 85% tired an animal cannot run or take off and looks for its bed. Fear and fights carry an AI animal at a run until it is fully spent, or tired herds are run down far too easily. Fully spent, it lies down where it stands.
 - **Stamina** (`Plan.spent`) is short effort. A sprint lasts 12.5 s from full. At zero an animal still runs but cannot sprint or take off until 30% is back. Standing refills it in 30 s, walking in 60 s, running in 2 minutes.
-- **Sprint** is 1.4 times the run (`animals.SPRINT`). The player holds Shift. The AI sprints when fleeing for its life and in the final chase of another dinosaur. Goats and pigs have none.
+- **Sprint** is 1.4 times the run (`animals.SPRINT`). The player holds Shift. The AI sprints when fleeing for its life and in the final chase of an animal. A goat sprints at 1.7 times its run and a pig at 2.4 (`animals.nature`), which makes 8.5 and 10.3 m/s.
 - A played animal tires at a third of the normal rate, the AI's at three quarters. B sleeps from 25% tired, and time then runs at 4x. Moving wakes it unless it is still over 85% tired. A wound always does.
-- Livestock never tire. A mission's animal needs no sleep, and a mission's flyer flaps without using stamina. Ridge Lift has its own limit.
+- Goats and pigs sprint on the same stamina ([breath.zig](../../src/kernels/breath.zig)) but never need more rest. A mission's animal needs no sleep, and a mission's flyer flaps without using stamina. Ridge Lift has its own limit.
 
 A 30-day test when rest first landed (256-cell reserves, 6 seeds, cloud, `d4b08847` against that change) left 31% fewer dinosaurs, Triceratops 43% fewer. Doubling the stamina drain cost another 14%. Single species swing widely between seeds.
 
 ## Grazing
 
 Item-228. A grazer must keep moving (Matt, 2026-12-22). One spot gives 4 seconds of eating to a dinosaur and 8 to a goat or pig ([cropping.zig](../../src/game/wildlife/cropping.zig)). Then it steps on, 1.5 m plus its girth for a dinosaur and 1.5 m for livestock. Left alone for 10 s a spot starts to come back, so an AI animal in a tiny pen can still feed. A played animal always has to move. Leaves, feeders and carcasses are not limited, and `animals.Pasture` still decides how much food the land holds.
+
+Item-249. Woodland feeds its animals through the dry season. Grass under trees grows back faster, three times as fast where a quarter of the cells have trees (`Pasture.undergrowth`). Once the grass is poor a goat strips the leaves of a tree beside it and a pig roots for the fruit under one (`wild_plants.fodder`). Both come out of the same store that dinosaurs and the player use, so a tree can be stripped bare. Goats last 3 days between drinks and pigs 2. Big grazers leave grass on crags to goats unless they are starving.
 
 Young goats and pigs may graze up to 3.5 m from their mother. With less, following her pulls them back onto the cropped spot.
 
@@ -179,12 +183,12 @@ These are the agents' choices. Matt has not confirmed them.
 - **Fighting:** which herbivores charge small hunters, how often, and how hard mothers defend. Raptors in a mixed exhibit get driven off again and again.
 - **Carnivores as prey:** the 55% of the mass, that the hunter must be 75% hungry, how far off it leaves faster prey alone, and the sharp eyes of Deinonychus and Quetzalcoatlus.
 - **Aiming:** how far and how wide a played attack reaches, and when a struck animal fights instead of running.
-- **Rest:** how fast animals tire and recover, that goats and pigs never tire or sprint, and the lower number of Triceratops in reserves.
+- **Rest:** how fast animals tire and recover, and the lower number of Triceratops in reserves.
 - **Sprint:** 1.4 times the run for 12.5 seconds.
 - **Grazing:** how long a spot lasts, and that eating from trees is not limited.
 - **Habitat:** the ground each species prefers, such as Allosaurus at the forest edge and Tyrannosaurus in nearly open country.
 - **Eggs as food:** which animals can eat them, and that wild raiders spare species with fewer than ten animals.
-- **Goats and pigs:** how quickly they turn, and that a few more are now caught.
+- **Goats and pigs:** how quickly they turn, how fast they sprint, how long they last without water, that crags and thickets slow big hunters but not the dinosaur the player plays, and how far a hunter smells prey.
 - **Leaving an animal:** Tab leaves it. A mission's animal cannot be left.
 - **Inspecting:** E inspects before it mates, so mating takes two presses. The card leaves out names.
 - **Mating:** the player can at most double a female's rate, and only a short message shows it.

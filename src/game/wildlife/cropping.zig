@@ -80,7 +80,7 @@ pub const Step = struct {
     /// The least and most it walks.
     near: f64,
     far: f64,
-    /// It passes over ground with less grass than this.
+    /// It passes over ground with less to eat than this.
     least: f64,
     /// The spot it leaves, and how far off is clear of it.
     spot: Crop,
@@ -91,10 +91,10 @@ pub const Step = struct {
 };
 
 /// The next few steps of a grazer: ahead of it for choice, onto the better
-/// grass, and not away from its herd. `who.fits(x, z)` rules places out.
-pub fn next(k: *an.Animals, ask: Step, rng: *park.rng.Rng, who: anytype) ?park.map.Point {
+/// feeding, and not away from its herd. `who.fits(x, z)` rules places out and
+/// `who.food(cx, cz)` says what it can eat at a cell, 0 to 1.
+pub fn next(ask: Step, rng: *park.rng.Rng, who: anytype) ?park.map.Point {
     const g = an.Ground.now();
-    const grass = k.grass();
     var best = -std.math.inf(f64);
     var at: ?park.map.Point = null;
     for ([_]f64{ 0, 0.5, -0.5, 1.1, -1.1, 1.9, -1.9, std.math.pi }) |side| {
@@ -105,7 +105,7 @@ pub fn next(k: *an.Animals, ask: Step, rng: *park.rng.Rng, who: anytype) ?park.m
         if (an.hyp(x - ask.spot.x, z - ask.spot.z) < ask.clear) continue;
         const cx = g.cellOf(x);
         const cz = g.cellOf(z);
-        const lush = grass.at(g, cx, cz);
+        const lush = who.food(cx, cz);
         if (lush < ask.least or !g.walkable(cx, cz)) continue;
         var score = lush + 0.4 * @cos(turn) + rng.range(0, 0.3);
         if (ask.center) |c| score -= 0.1 * @max(0, an.hyp(x - c.x, z - c.z) - ask.spread);

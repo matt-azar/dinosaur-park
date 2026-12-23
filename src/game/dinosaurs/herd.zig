@@ -695,15 +695,46 @@ fn dodge(self: *Routine, i: usize, gap: f64) !void {
     f.hunt_rest = @max(f.hunt_rest, @as(f64, if (critical(b, f)) 8 else 25));
 }
 
+/// Prey this much of its hunter's mass or less is quick enough to jink.
+const small_share = 0.25;
+/// How far to the side it leaps, radians off the straight way out.
+const jink = 1.2;
+
+/// A goat or pig jinks as `sidestep` does, unless it is out of breath, lies
+/// asleep or stands to fight.
+pub fn sidestepStock(b: *Batch, hunter: usize, i: usize) void {
+    const d = b.kernel.dinoRow(hunter);
+    const a = b.kernel.stockRow(i);
+    const kind = b.stock.kinds[@intFromFloat(a.kind)];
+    const manual = &b.stock.social[i].manual;
+    if (kind.meat_kg > small_share * damage.bodyMass(b, hunter) or a.has(an.SF.SF_CONTROLLED | an.SF.SF_DEAD | an.SF.SF_BLOWN) or manual.action == .held) return;
+    const way = std.math.atan2(a.x - d.x, a.z - d.z);
+    const doing: u32 = @intFromFloat(a.state);
+    const sees = @abs(park.map.wrapPi(way + std.math.pi - a.heading)) < dodge_view;
+    if (doing == an.ST.ST_REST or doing == an.ST.ST_DEFEND or doing != an.ST.ST_FLEE and !sees) return;
+    const aside = way + std.math.copysign(@as(f64, jink), park.map.wrapPi(a.heading - way));
+    b.kernel.giveUp(i, a);
+    a.state = an.ST.ST_FLEE;
+    // So near that it only runs, and doesn't steer for its herd or a refuge.
+    a.threat_x = a.x - @sin(aside);
+    a.threat_z = a.z - @cos(aside);
+    a.put(an.SF.SF_THREAT, true);
+    a.put(an.SF.SF_HEAD_DOWN, false);
+    a.scare_t = 2;
+    a.hops = 0;
+    // The leap comes before its next thought.
+    a.think = @max(a.think, 0.5);
+}
+
 /// Small prey awake to its hunter jinks to a side just as the jaws come, and
 /// the heavy hunter carries on past it. One too tired to run is caught.
 pub fn sidestep(turn: *ai.Turn, hunter: usize, i: usize) !void {
     const b = turn.batch;
     const d = b.kernel.dinoRow(hunter);
     const f = b.kernel.dinoRow(i);
-    if (damage.bodyMass(b, i) > 0.25 * damage.bodyMass(b, hunter) or !nimble(b, i) or state(f) == .doze or
+    if (damage.bodyMass(b, i) > small_share * damage.bodyMass(b, hunter) or !nimble(b, i) or state(f) == .doze or
         @import("rest.zig").isWinded(f) or (state(f) != .flee and !watches(b, i, d.x, d.z))) return;
-    _ = try leapAside(turn, d, i, 1.2);
+    _ = try leapAside(turn, d, i, jink);
 }
 
 /// Whether it is on its feet, awake and free to leap.

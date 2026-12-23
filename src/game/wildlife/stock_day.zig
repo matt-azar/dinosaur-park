@@ -9,6 +9,7 @@ const SF = an.SF;
 const ST = an.ST;
 const RF = an.RF;
 const Herd = @import("../dinosaurs/hunting.zig").Herd;
+const plants = @import("wild_plants.zig");
 const niche = @import("niche.zig");
 const cropping = @import("cropping.zig");
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
@@ -64,12 +65,26 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need
     return true;
 }
 
+/// Trees feed a goat or pig a little worse than fresh grass does.
+const browse = 0.7;
+/// What a goat or pig can eat at a cell, 0 to 1: the grass, or the trees
+/// beside it once those are richer. Trees stay green through the dry season.
+pub fn foodAt(b: *const Batch, a: *const an.Stock, cx: i32, cz: i32) f64 {
+    const grass = b.kernel.grass().at(an.Ground.now(), cx, cz);
+    return if (grass >= browse) grass else @max(grass, browse * plants.fodder(b, a, cx, cz).left);
+}
+
+/// How far a refuge outweighs other ground for one that is not hungry. By
+/// half hungry it leaves for food, or it would starve on a bare crag.
+const shelter = 10.0;
+
 // A random sample of six cells, as for a herd split. Goats prefer a
 // slope uphill and pigs favor low ground, each within its niche. A hungry
 // one looks for grass before anything else.
-pub fn fresh(k: *an.Animals, a: *an.Stock, cx: f64, cz: f64, reach: i32, rng: *park.rng.Rng, bed: bool) ?park.map.Point {
+pub fn fresh(b: *const Batch, a: *const an.Stock, cx: f64, cz: f64, reach: i32, rng: *park.rng.Rng, bed: bool) ?park.map.Point {
+    const k = b.kernel;
     const g = an.Ground.now();
-    const grass = k.grass();
+    const refuge = shelter * if (bed) 1 else @max(0, 1 - 2 * a.hunger);
     const width: u64 = @intCast(reach * 2 + 1);
     const liking: f64 = if (a.hunger > 0.4) 2 else 10;
     var best: f64 = -std.math.inf(f64);
@@ -79,10 +94,11 @@ pub fn fresh(k: *an.Animals, a: *an.Stock, cx: f64, cz: f64, reach: i32, rng: *p
         const z = g.cellOf(cz) + @as(i32, @intCast(rng.below(width))) - reach;
         if (!g.walkable(x, z) or !k.ok(a, g.center(x), g.center(z))) continue;
         const candidate = g.m.cellCenter(x, z);
-        const score = if (bed)
-            rng.float() + grass.at(g, x, z) * 2 + (if (a.kind == sp.GOAT) candidate.y * 0.6 else g.m.treeFraction(x, z, 2) * 12)
+        const food = foodAt(b, a, x, z);
+        const score = refuge * an.haven(a, g, x, z) + if (bed)
+            rng.float() + food * 2 + (if (a.kind == sp.GOAT) candidate.y * 0.6 else g.m.treeFraction(x, z, 2) * 12)
         else
-            liking * niche.suit(g.m, if (a.kind == sp.GOAT) .goat else .pig, x, z) + candidate.y * @as(f64, if (a.kind == sp.GOAT) 0.4 else -0.4) + grass.at(g, x, z) * 8 + rng.range(0, 2);
+            liking * niche.suit(g.m, if (a.kind == sp.GOAT) .goat else .pig, x, z) + candidate.y * @as(f64, if (a.kind == sp.GOAT) 0.4 else -0.4) + food * 8 + rng.range(0, 2);
         if (score <= best) continue;
         best = score;
         at = candidate;
@@ -120,7 +136,7 @@ pub fn lead(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, tick:
         // while it gathers on high ground or in cover before dusk.
         if (t - elapsed / k.tune.Game_DAY_LENGTH <= 0.86) {
             var rng = park.rng.at(park.world.get().seed, number, tick, 0x62656473);
-            if (fresh(k, a, a.x, a.z, 12, &rng, true)) |q| anchor(a, q.x, q.z);
+            if (fresh(b, a, a.x, a.z, 12, &rng, true)) |q| anchor(a, q.x, q.z);
         }
         return false;
     }
@@ -137,7 +153,7 @@ pub fn lead(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, tick:
     if (due(tick, elapsed, 50 + number *% 37 % 81)) {
         var rng = park.rng.at(park.world.get().seed, number, tick, 0x6c656164);
         for (0..3) |_| {
-            const q = fresh(k, a, a.anchor_x, a.anchor_z, 12, &rng, false) orelse continue;
+            const q = fresh(b, a, a.anchor_x, a.anchor_z, 12, &rng, false) orelse continue;
             if (an.hyp(q.x - a.anchor_x, q.z - a.anchor_z) <= 4) continue;
             anchor(a, q.x, q.z);
             break;
@@ -201,20 +217,33 @@ pub fn uneasy(b: *@import("../dinosaurs/dinos.zig").DinoBatch, i: usize, a: *an.
 
 /// Head down on the grass where it stands for `seconds`. False once the
 /// spot is cropped or bare.
-pub fn crop(b: *Batch, i: usize, a: *an.Stock, seconds: f64) bool {
+pub fn crop(b: *Batch, i: usize, a: *an.Stock, seconds: f64) !bool {
     const k = b.kernel;
     const time = b.stock.crops[i].take(a.x, a.z, cropping.stock_reach, cropping.stock_s, seconds);
-    return time > 0 and k.eat(a, time / k.tune.Game_DAY_LENGTH) < 2;
+    if (time <= 0) return false;
+    const days = time / k.tune.Game_DAY_LENGTH;
+    const g = an.Ground.now();
+    const cx = g.cellOf(a.x);
+    const cz = g.cellOf(a.z);
+    if (foodAt(b, a, cx, cz) <= k.grass().at(g, cx, cz)) return k.eat(a, days) < 2;
+    const stomach = k.kindOf(a).eat * k.sizeOf(a);
+    const bite = @min(a.hunger, days / k.tune.Stock_MEAL_DAYS);
+    const got = try plants.strip(b, a, plants.fodder(b, a, cx, cz).cell, bite * stomach * plants.patch_kg) / (stomach * plants.patch_kg);
+    a.hunger = @max(0, a.hunger - got);
+    return got >= 0.2 * bite;
 }
 
 const Mover = struct {
-    k: *an.Animals,
+    b: *const Batch,
     a: *an.Stock,
     mother: ?*const an.Stock,
+    pub fn food(m: Mover, cx: i32, cz: i32) f64 {
+        return foodAt(m.b, m.a, cx, cz);
+    }
     pub fn fits(m: Mover, x: f64, z: f64) bool {
         // Farther than this a young one is called back (`follow`).
         if (m.mother) |o| if (an.hyp(x - o.x, z - o.z) > @import("stock_routine.zig").by_mother - 0.1) return false;
-        return m.k.ok(m.a, x, z) and an.Ground.now().clear(m.a.x, m.a.z, x, z);
+        return m.b.kernel.ok(m.a, x, z) and an.Ground.now().clear(m.a.x, m.a.z, x, z);
     }
 };
 
@@ -224,7 +253,7 @@ const Mover = struct {
 fn moveOn(self: *Herd, i: usize, a: *an.Stock, rng: *park.rng.Rng) !void {
     const k = self.batch.kernel;
     const mother = if (a.mother < 0) null else k.stockAt(@intFromFloat(a.mother));
-    const q = cropping.next(k, .{
+    const q = cropping.next(.{
         .x = a.x,
         .z = a.z,
         .heading = a.heading,
@@ -236,10 +265,10 @@ fn moveOn(self: *Herd, i: usize, a: *an.Stock, rng: *park.rng.Rng) !void {
         .clear = cropping.stock_reach + 0.5,
         .center = if (a.herd > 1) .{ .x = a.center_x, .y = 0, .z = a.center_z } else null,
         .spread = @import("stock_bands.zig").spread(a),
-    }, rng, Mover{ .k = k, .a = a, .mother = mother });
+    }, rng, Mover{ .b = self.batch, .a = a, .mother = mother });
     if (q) |at| if (try self.go(i, a, at.x, at.z, false, ST.ST_GRAZE)) return;
-    if (mother == null and a.hunger > 0.4) if (fresh(k, a, a.x, a.z, 10, rng, false)) |at| {
-        if (k.grass().at(an.Ground.now(), an.Ground.now().cellOf(at.x), an.Ground.now().cellOf(at.z)) >= 0.08 and
+    if (mother == null and a.hunger > 0.4) if (fresh(self.batch, a, a.x, a.z, 10, rng, false)) |at| {
+        if (foodAt(self.batch, a, an.Ground.now().cellOf(at.x), an.Ground.now().cellOf(at.z)) >= 0.08 and
             an.hyp(at.x - a.x, at.z - a.z) > cropping.stock_reach + 0.5 and
             try self.go(i, a, at.x, at.z, false, ST.ST_FORAGE)) return;
     };
@@ -274,13 +303,13 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
     a.state = ST.ST_GRAZE;
     const down = a.has(SF.SF_HEAD_DOWN);
     if (down) {
-        const more = if (a.hunger > 0.02) crop(b, i, a, elapsed) else b.stock.crops[i].take(a.x, a.z, cropping.stock_reach, cropping.stock_s, elapsed) > 0;
+        const more = if (a.hunger > 0.02) try crop(b, i, a, elapsed) else b.stock.crops[i].take(a.x, a.z, cropping.stock_reach, cropping.stock_s, elapsed) > 0;
         if (!more) data.rest = 0;
     }
     const seek = a.hunger > 0.4;
-    const bare = seek and k.grass().at(g, g.cellOf(a.x), g.cellOf(a.z)) < 0.08;
+    const bare = seek and foodAt(b, a, g.cellOf(a.x), g.cellOf(a.z)) < 0.08;
     if (bare) {
-        if (fresh(k, a, a.x, a.z, 10, rng, false)) |q| {
+        if (fresh(b, a, a.x, a.z, 10, rng, false)) |q| {
             if (try self.go(i, a, q.x, q.z, false, ST.ST_FORAGE)) {
                 if (flags & RF.RF_LEAD != 0) anchor(a, q.x, q.z);
                 return;

@@ -63,8 +63,8 @@ pub const Pasture = struct {
         // Both grids use four cells per patch. The second channel only
         // shortens grass in managed parks. Grazing can expose bare soil.
         var used = false;
-        for (grass.left, grass.then, 0..) |left, then, i| {
-            const quantity = @as(f64, left) + (grass.clock - then) / grass.regrow;
+        for (0..grass.left.len) |i| {
+            const quantity = grass.grown(m, i);
             const eaten: u8 = @intFromFloat(@round(255 * std.math.clamp(1 - quantity, 0, 1)));
             const cut: u8 = if (clock) |c| @intFromFloat(@round(255 * (1 - m.upkeep.length(@intCast(i), c)))) else 0;
             const dst = self.pixels[i * 2 ..][0..2];

@@ -125,7 +125,7 @@ fn row(s: *const Simulation, h: Handle) ?*park.animals.Dino {
 }
 
 /// Stamina is for sprinting and flying. Rest is what sleep gives back, null
-/// in a mission, which has no time for it.
+/// in a mission, which has no time for it, and for goats and pigs.
 pub const Vigor = struct { stamina: f64, rest: ?f64 };
 pub const Body = struct {
     x: f64,
@@ -138,7 +138,7 @@ pub const Body = struct {
     health: f64,
     hunger: f64,
     thirst: f64,
-    /// Null for livestock, eggs and a mission's flyer, which never tire.
+    /// Null for eggs and a mission's flyer, which never tire.
     vigor: ?Vigor = null,
     size: f64 = 1,
     speed: f64,
@@ -151,7 +151,11 @@ pub fn body(s: *const Simulation) ?Body {
 }
 pub fn bodyOf(s: *const Simulation, t: Target) ?Body {
     switch (t) {
-        .stock => |n| return rowBody(control.stockAt(s, n) orelse return null, 0.7),
+        .stock => |n| {
+            var out = rowBody(control.stockAt(s, n) orelse return null, 0.7);
+            out.vigor = .{ .stamina = control.stockStamina(s, n), .rest = null };
+            return out;
+        },
         .egg => |n| return egg.body(s, n),
         .dinosaur => |h| {
             const d = row(s, h) orelse return null;
@@ -227,7 +231,7 @@ pub fn steer(s: *Simulation, told: Input) !void {
             if (s.owner.animal.egg() == n) inputOf(s).* = i;
             return;
         },
-        .stock => |n| try control.steerStock(s, n, x, z, i.running),
+        .stock => |n| try control.steerStock(s, n, x, z, i.running, i.sprint),
         // A flyer in the air, or taking off, steers as the helicopter
         // does on its next step (`played_flight.step`).
         .dinosaur => |h| if (!flying(s) and !(i.lift > 0 and flight.canFly(s, h))) try control.steer(s, h, x, z, i.running, i.sprint),

@@ -62,6 +62,11 @@ pub fn stockAt(s: *const Sim, number: u32) ?*an.Stock {
     const i = stockRow(s, number) orelse return null;
     return s.population.?.herd.kernel.stockRow(i);
 }
+/// What is left of a goat or pig's stamina, 0 to 1.
+pub fn stockStamina(s: *const Sim, number: u32) f64 {
+    const i = stockRow(s, number) orelse return 0;
+    return 1 - s.population.?.herd.kernel.stock_spent.items[i];
+}
 pub fn stockControllable(s: *const Sim, number: u32) bool {
     const a = stockAt(s, number) orelse return false;
     return !a.has(SF.SF_DEAD | SF.SF_GONE);
@@ -152,7 +157,7 @@ pub fn releaseStock(s: *Sim, n: u32) void {
         a.px, a.py, a.pz = .{ pt.x, pt.y, pt.z };
         a.region = @floatFromInt(m.regionOf(bank.x, bank.z));
     }
-    a.put(SF.SF_CONTROLLED | SF.SF_HEAD_DOWN, false);
+    a.put(SF.SF_CONTROLLED | SF.SF_SPRINT | SF.SF_HEAD_DOWN, false);
     a.speed = 0;
     b.kernel.giveUp(i, a);
     a.state = ST.ST_GRAZE;
@@ -257,14 +262,15 @@ fn walk(d: *an.Dino, p: *@import("dinos.zig").Plan, a: *const Manual, wet: park.
     }
 }
 
-pub fn steerStock(s: *Sim, n: u32, dx: f64, dz: f64, run: bool) !void {
+pub fn steerStock(s: *Sim, n: u32, dx: f64, dz: f64, pace: bool, sprint: bool) !void {
     try check(dx, dz);
     const i = try takeStock(s, n);
     const b = &s.population.?.herd;
     const k = b.kernel;
     const a = k.stockRow(i);
     const manual = &b.stock.social[i].manual;
-    direction(manual, dx, dz, run);
+    direction(manual, dx, dz, pace or sprint);
+    a.put(SF.SF_SPRINT, sprint);
     k.giveUp(i, a);
     if (manual.action == .none) a.put(SF.SF_HEAD_DOWN, false);
 }
@@ -287,6 +293,7 @@ pub fn moveStock(s: *Sim, dt: f64) void {
         if (live == 0) continue;
         const a = k.stockRow(i);
         if (!a.has(SF.SF_CONTROLLED) or a.has(SF.SF_DEAD | SF.SF_GONE)) continue;
+        k.breathe(i, a, dt);
         // One a played flyer carries or let fall is moved by the swoop.
         const grip = &s.owner.grip;
         const input = &b.stock.social[i].manual;
@@ -305,7 +312,7 @@ pub fn moveStock(s: *Sim, dt: f64) void {
             continue;
         }
         const kind = k.kinds[@intFromFloat(a.kind)];
-        const speed = if (input.run) kind.run else kind.walk;
+        const speed = if (!input.run) kind.walk else if (a.has(SF.SF_SPRINT)) kind.run * k.dash(a) else kind.run;
         const pace = if (swimming(a)) @min(speed, 2.0) else speed;
         const canStep = @import("../player/owner.zig").canStep;
         const x = a.x;
@@ -494,7 +501,7 @@ pub fn feedStock(s: *Sim, n: u32) !bool {
             }
         }
     }
-    if (state == ST.ST_GRAZE and (b.kernel.grass().at(g, cx, cz) <= 0.001 or !freshStockGround(b, i))) return false;
+    if (state == ST.ST_GRAZE and (stock_day.foodAt(b, a, cx, cz) <= 0.001 or !freshStockGround(b, i))) return false;
     action.* = .{ .action = .eat, .remaining = time };
     // A played animal has no other use for this clock. It marks a meal of
     // eggs, so a carcass that runs out is not finished with an egg.
@@ -787,7 +794,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
                 } else if (stock_food.carrion(b, a, true)) |meal| {
                     stock_food.takeMeat(b, a, meal, dt);
                 } else manual.remaining = 0;
-            } else if (a.state == ST.ST_GRAZE and !stock_day.crop(b, i, a, dt)) manual.remaining = 0;
+            } else if (a.state == ST.ST_GRAZE and !try stock_day.crop(b, i, a, dt)) manual.remaining = 0;
         },
         .strike => {
             if (strike_move.atImpact(before, manual.remaining, strike_move.stockPeriod(a))) try contact(b, i, true, manual.*, a.x, a.z, a.heading);
@@ -826,7 +833,7 @@ pub fn needs(b: *Batch, dt: f64) !void {
             continue;
         }
         a.hunger = @min(1, a.hunger + days / t.Stock_HUNGER_DAYS);
-        a.thirst = @min(1, a.thirst + days / t.Stock_THIRST_DAYS);
+        a.thirst = @min(1, a.thirst + days / k.thirstDays(a));
         if (a.hunger >= 1) a.health -= days / t.Stock_STARVE_DAYS;
         if (a.thirst >= 1) a.health -= days / t.Stock_PARCH_DAYS;
         if (a.health <= 0) {

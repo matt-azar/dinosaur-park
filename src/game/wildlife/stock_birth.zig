@@ -184,7 +184,7 @@ pub fn advance(s: *Sim) !void {
     const k = b.kernel;
     if (k.stock.used == 0) return;
     const st = &b.stock;
-    if (s.time.tick % Hz == 0) try st.bands.gather(k, &st.next_band);
+    if (s.time.tick % Hz == 0) try st.bands.gather(b, &st.next_band);
     for (k.s_live, 0..) |live, i| {
         if (live == 0) continue;
         const a = k.stockRow(i);

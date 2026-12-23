@@ -8,6 +8,7 @@ const an = park.animals;
 const sp = park.spatial;
 const SF = an.SF;
 const alloc = park.storage.host.allocator;
+const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Key = struct { kind: u32, region: u32, band: u32 };
 const Group = struct { first: u16, last: u16, count: u16 };
 const Point = struct { x: f64, z: f64 };
@@ -19,6 +20,10 @@ fn key(a: *const an.Stock) Key {
 fn limit(a: *const an.Stock) u16 {
     return if (a.kind == sp.GOAT) 16 else 10;
 }
+
+/// A few left on their own set out to find another herd this far off, by its
+/// scent and tracks, meters.
+const search = 250;
 
 pub fn spread(a: *const an.Stock) f64 {
     return if (a.kind == sp.GOAT) 9 else 5.5;
@@ -38,13 +43,13 @@ fn join(a: *an.Stock, other: *const an.Stock) void {
 }
 
 const Axis = struct {
-    k: *an.Animals,
+    b: *const Batch,
     x: f64,
     z: f64,
 
     fn left(self: Axis, i: u16, j: u16) bool {
-        const a = self.k.stockRow(i);
-        const b = self.k.stockRow(j);
+        const a = self.b.kernel.stockRow(i);
+        const b = self.b.kernel.stockRow(j);
         const p = a.x * self.x + a.z * self.z;
         const q = b.x * self.x + b.z * self.z;
         return if (p == q) a.number < b.number else p > q;
@@ -99,7 +104,8 @@ pub const Bands = struct {
         return closest;
     }
 
-    pub fn gather(self: *Bands, k: *an.Animals, next: *u32) !void {
+    pub fn gather(self: *Bands, b: *const Batch, next: *u32) !void {
+        const k = b.kernel;
         const m = &park.world.get().map;
         m.settle();
         self.groups.clearRetainingCapacity();
@@ -142,9 +148,9 @@ pub const Bands = struct {
             const g = self.groups.getPtr(key(a)) orelse continue;
             if (g.first != i) continue;
             if (g.count >= limit(a)) {
-                try self.part(k, g.*, next);
+                try self.part(b, g.*, next);
             } else if (g.count < 4) {
-                const o = self.neighbor(k, a, g.count, 80) orelse continue;
+                const o = self.neighbor(k, a, g.count, search) orelse continue;
                 var row = g.first;
                 for (0..g.count) |_| {
                     const member = k.stockRow(row);
@@ -158,7 +164,8 @@ pub const Bands = struct {
         }
     }
 
-    fn part(self: *Bands, k: *an.Animals, g: Group, next: *u32) !void {
+    fn part(self: *Bands, b: *const Batch, g: Group, next: *u32) !void {
+        const k = b.kernel;
         try self.order.resize(alloc, g.count);
         const rows = self.order.items;
         var center = Point{ .x = 0, .z = 0 };
@@ -176,7 +183,7 @@ pub const Bands = struct {
         center.x /= n;
         center.z /= n;
         cy /= n;
-        var axis = Axis{ .k = k, .x = 0, .z = 0 };
+        var axis = Axis{ .b = b, .x = 0, .z = 0 };
         var far: f64 = -1;
         for (rows) |row| {
             const a = k.stockRow(row);
@@ -231,7 +238,7 @@ fn freshGround(axis: Axis, center: Point, lead: *an.Stock, rng: *park.rng.Rng) P
     for ([_]f64{ 5, 3.5, 2 }) |reach| {
         const x = center.x + spread(lead) * reach * axis.x;
         const z = center.z + spread(lead) * reach * axis.z;
-        const ground = @import("stock_day.zig").fresh(axis.k, lead, x, z, 4, rng, false) orelse continue;
+        const ground = @import("stock_day.zig").fresh(axis.b, lead, x, z, 4, rng, false) orelse continue;
         return .{ .x = ground.x, .z = ground.z };
     }
     return .{ .x = lead.x, .z = lead.z };

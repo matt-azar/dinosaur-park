@@ -18,7 +18,8 @@ plan=$here/../data/examples/year.json
 "$exe" new 12345 128 --save "$out/start.save"
 "$exe" commands "$out/start.save" "$here/../data/examples/park.json" 41200 --threads 1 --save "$out/open.save" >"$out/spring"
 "$exe" commands "$out/open.save" "$plan" 131600 --threads 1 --save "$out/year.save" >"$out/events"
-if grep -E '"kind":"(rejected|hatch_failed|granted)"' "$out/spring" "$out/events"; then exit 1; fi
+# A release can find an animal on the spot at that tick, as in operations.sh.
+if grep -E '"kind":"(rejected|hatch_failed|granted)"' "$out/spring" "$out/events" | grep -v HatchSiteOccupied; then exit 1; fi
 # Both branches use the same purchased lots, visitor prices and staffing.
 grep -v '"marketing":' "$plan" >"$out/organic.json"
 "$exe" commands "$out/open.save" "$out/organic.json" 43200 --threads 4 --save "$out/organic.save" >"$out/organic"

@@ -174,11 +174,11 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
             d.go = 0;
             continue;
         }
-        // It sprints for its life, or after another dinosaur. Livestock and
-        // people have no sprint, so a hunter runs them down as before.
+        // It sprints for its life, or after prey that can sprint too. People
+        // can't, so it runs them down.
         const all_out = animal.GO.GO_RUN | animal.GO.GO_SPRINT;
         const go: u32 = switch (state(d)) {
-            .hunt => if (d.has(sp.STALKING)) animal.GO.GO_STALK else if (d.skip >= 0 and d.target < 0) all_out else animal.GO.GO_RUN,
+            .hunt => if (d.has(sp.STALKING)) animal.GO.GO_STALK else if (d.skip >= 0 or d.target >= 0) all_out else animal.GO.GO_RUN,
             .flee => all_out,
             .defend, .fight, .play => animal.GO.GO_RUN,
             else => 0,
@@ -632,6 +632,10 @@ pub const Routine = struct {
         return !self.refuses(goal) and self.stance(goal) == .forward;
     }
 
+    pub fn food(self: *Routine, cx: i32, cz: i32) f64 {
+        return self.turn.batch.kernel.grass().at(self.g, cx, cz);
+    }
+
     /// The spot under it is cropped: a few steps on to the next one.
     fn stepOn(self: *Routine) !bool {
         if (self.turn.searches == 0) return false;
@@ -639,7 +643,7 @@ pub const Routine = struct {
         const w = &self.plan.wild;
         const near = cropping.dinosaurReach(d) + 0.75 * self.g.cell();
         const company = w.group_size > 1;
-        const q = cropping.next(self.turn.batch.kernel, .{
+        const q = cropping.next(.{
             .x = d.x,
             .z = d.z,
             .heading = d.heading,
@@ -786,7 +790,9 @@ pub const Routine = struct {
                 // `bite.land` does the damage when the jaws close. Until
                 // then and after it, it keeps up (`bite.close`).
                 p.timer = 0;
-                if (bite.snap(batch, self.id, prey.x, prey.z) and prey.kind == .quarry) try social.sidestep(self.turn, self.id, prey.row);
+                if (bite.snap(batch, self.id, prey.x, prey.z)) {
+                    if (prey.kind == .quarry) try social.sidestep(self.turn, self.id, prey.row) else social.sidestepStock(batch, self.id, prey.row);
+                }
                 return;
             }
             // Keep the standalone park's recovery interval after a

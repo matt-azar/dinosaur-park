@@ -12,6 +12,9 @@ const clock = @import("../../integration/clock.zig");
 const niche = @import("niche.zig");
 const cropping = @import("cropping.zig");
 
+/// Grass on a full patch of pasture, kilograms.
+pub const patch_kg = 90;
+
 fn index(b: *const Batch, cell: i32) usize {
     const rows = b.ecology.plants.items;
     var lo: usize = 0;
@@ -69,12 +72,55 @@ fn tree(cell: i32) u8 {
     return m.treeAt(@rem(cell, m.n), @divTrunc(cell, m.n));
 }
 
-pub fn forageLeft(s: *const Sim, cell: i32) f64 {
-    if (s.population == null or tree(cell) != 1) return 0;
+/// The fruit and nuts on a tree, 0 to 1. One in four bears any.
+fn fruit(b: *const Batch, cell: i32) f64 {
+    if (tree(cell) != 1) return 0;
     var rng = park.rng.at(park.world.get().seed, @intCast(cell), 0, 0x6672756974);
     if (rng.float() >= 0.25) return 0;
-    const row = now(&s.population.?.herd, cell);
+    const row = now(b, cell);
     return if (row.stage != .growing) 0 else row.fruit;
+}
+
+pub fn forageLeft(s: *const Sim, cell: i32) f64 {
+    return if (s.population == null) 0 else fruit(&s.population.?.herd, cell);
+}
+
+/// Leaves on an ordinary tree and on a giant one, kilograms.
+const leaves_kg = 350;
+const giant_kg = 1750;
+/// Fruit under a tree in full crop: five handfuls (`forage.handful`).
+const fruit_kg = 35;
+
+/// The best tree a goat or pig can feed from where it stands, and how much
+/// it has left, 0 to 1. A goat strips the leaves within its reach. A pig
+/// roots for the fruit and nuts on the ground.
+pub const Fodder = struct { cell: i32 = -1, left: f64 = 0 };
+pub fn fodder(b: *const Batch, a: *const an.Stock, cx: i32, cz: i32) Fodder {
+    const m = &park.world.get().map;
+    var best: Fodder = .{};
+    for ([_]i32{ -1, 0, 1 }) |dz| for ([_]i32{ -1, 0, 1 }) |dx| {
+        if (!m.inBounds(cx + dx, cz + dz) or m.treeAt(cx + dx, cz + dz) != 1 or !m.canStep(cx, cz, cx + dx, cz + dz)) continue;
+        const cell: i32 = @intCast(m.index(cx + dx, cz + dz));
+        const left = if (a.kind == park.spatial.PIG) fruit(b, cell) else blk: {
+            const row = now(b, cell);
+            break :blk if (row.stage == .growing) row.leaves else 0;
+        };
+        if (left > best.left) best = .{ .cell = cell, .left = left };
+    };
+    return best;
+}
+
+/// Takes up to `kg` of it. What it got.
+pub fn strip(b: *Batch, a: *const an.Stock, cell: i32, kg: f64) !f64 {
+    var row = now(b, cell);
+    if (row.stage != .growing) return 0;
+    const pig = a.kind == park.spatial.PIG;
+    const left = if (pig) &row.fruit else &row.leaves;
+    const cap: f64 = if (pig) fruit_kg else leaves_kg;
+    const got = @min(kg, left.* * cap);
+    left.* = @max(0, left.* - got / cap);
+    try update(b, row);
+    return got;
 }
 
 pub fn takeForage(s: *Sim, cell: i32, want: f64) !f64 {
@@ -214,6 +260,8 @@ pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.
         const bias = if (reserve) rng.float() * 0.1 else -0.008 * an.hyp(g.center(x) - d.x, g.center(z) - d.z);
         // Starving, it takes the grass wherever it grows.
         const suited = if (far) 0 else 0.25 * niche.suit(g.m, .{ .dinosaur = p.wild.kind }, x, z);
+        // A big grazer leaves a crag's grass to goats unless it is starving.
+        if (d.hunger <= 0.85 and an.bulk(d) >= 0.3 and g.m.grade(x, z, 1) >= 0.8) continue;
         const lush = grass.at(g, x, z);
         const value = lush + bias + suited;
         if (lush + bias <= bare or value <= top) continue;
@@ -240,12 +288,12 @@ pub fn eat(b: *Batch, d: *an.Dino, p: *Plan, dt: f64) !bool {
     if (time <= 0) return false;
     const wanted = stomach * @min(d.hunger, time / @import("../dinosaurs/needs.zig").plants_s * @as(f64, if (giant) 1.8 else 1));
     const kg = if (grazing)
-        b.kernel.grass().graze(g, x, z, wanted / 90) * 90
+        b.kernel.grass().graze(g, x, z, wanted / patch_kg) * patch_kg
     else blk: {
         if (tree(w.food_cell) == 0) return false;
         var row = now(b, w.food_cell);
         if (row.stage != .growing) return false;
-        const cap: f64 = if (giant) 1750 else 350;
+        const cap: f64 = if (giant) giant_kg else leaves_kg;
         const got = @min(wanted, row.leaves * cap);
         row.leaves = @max(0, row.leaves - got / cap);
         try update(b, row);
