@@ -32,9 +32,6 @@ pub const pen_share = 0.5;
 /// A carnivore asleep or at a meal is let nearer, and so is any by a
 /// herbivore at its own food or water.
 const settled_share = 0.7;
-/// One that needs water or food this badly lets it nearer still.
-const need = 0.6;
-const need_share = 0.5;
 /// Nothing misses one this near that does not hide.
 const plain_m = 14.0;
 /// What a shore hunter shows of itself as it stands waiting at the water.
@@ -77,18 +74,15 @@ fn waits(b: *const Batch, i: usize) bool {
 }
 
 /// Too small a carnivore to give way to, or nothing that would dare.
-fn harmless(b: *const Batch, i: usize, fi: usize) bool {
+pub fn harmless(b: *const Batch, i: usize, fi: usize) bool {
     if (b.kernel.dinoRow(i).has(sp.CARNIVORE)) return !outsized.menaces(b, fi, i);
     return herd.undersized(b, i, fi) or damage.bodyMass(b, fi) < 0.1 * damage.bodyMass(b, i);
 }
 
-fn wanting(d: *const an.Dino) bool {
-    return @max(d.hunger, d.thirst) > need;
-}
-
 /// How far this animal wants to be from that carnivore. `busy` when it is
-/// at its food or water, or on the way there.
-fn room(b: *const Batch, i: usize, fi: usize, busy: bool) f64 {
+/// at its food or water, or on the way there. `care` is how much danger
+/// counts for it now (`risk.care`).
+fn room(b: *const Batch, i: usize, fi: usize, busy: bool, care: f64) f64 {
     const d = b.kernel.dinoRow(i);
     // The young of an armed kind stay with their guards.
     var reach: f64 = if (d.armed != 0) armed_space_m else space_m;
@@ -96,7 +90,7 @@ fn room(b: *const Batch, i: usize, fi: usize, busy: bool) f64 {
     // nearer.
     if (d.has(sp.CARNIVORE)) reach /= if (flight.ready(b, i)) 2 else std.math.clamp(d.run / @max(0.1, b.kernel.dinoRow(fi).run), 1, 2);
     if (!b.kernel.env.reserve) reach *= pen_share;
-    if (wanting(d)) return reach * need_share;
+    reach *= care;
     const settled = switch (ai.state(b.kernel.dinoRow(fi))) {
         .sleep, .doze, .bask, .eat => true,
         else => busy,
@@ -117,16 +111,16 @@ pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
     const angling = self.plan.wild.food == .fish and (ai.state(d) == .to_food or ai.state(d) == .fish);
     if (hunter and !angling) {
         // Who eats first at a carcass is settled there (`carcass_rank`).
-        // Parched, it drinks beside anything, as a desperate plant eater
-        // does (`herd.critical` does not count a carnivore's thirst).
         switch (ai.state(d)) {
             .to_food, .eat, .yield => return false,
-            else => if (d.thirst > 0.8) return false,
+            else => {},
         }
-    } else if (hunter and d.thirst > 0.8) return false;
+    }
     if (self.plan.routine.errand == .ranger or tired.dropped(d, self.plan) or !(angling or ai.state(d) == .to_swim or @import("signals.zig").canStartle(d))) return false;
-    // In an exhibit there may be no other water or food.
-    if (!b.kernel.env.reserve and @max(d.hunger, d.thirst) > 0.85) return false;
+    // The worse it needs water or food, the nearer it lets one come, until
+    // it eats or drinks beside anything.
+    const care = @import("risk.zig").care(b, self.id);
+    if (care <= 0) return false;
     const busy = switch (ai.state(d)) {
         .eat, .drink, .to_food, .to_water, .fish => true,
         else => false,
@@ -146,7 +140,7 @@ pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
         const creeps = f.has(sp.STALKING);
         if (seen == 0 or (creeps and !hunter) or harmless(b, self.id, fi) or self.g.regionOf(f.x, f.z) != self.region) continue;
         const gap = an.hyp(d.x - f.x, d.z - f.z);
-        const foe = Foe{ .x = f.x, .z = f.z, .gap = gap, .room = room(b, self.id, fi, busy), .walking = room(b, self.id, fi, false) };
+        const foe = Foe{ .x = f.x, .z = f.z, .gap = gap, .room = room(b, self.id, fi, busy, care), .walking = room(b, self.id, fi, false, care) };
         if ((gap >= plain_m or creeps or lurker.isPlayed(f) or waits(b, fi)) and herd.notice(self, fi, if (creeps) null else seen, null, sight, nose) < 1) continue;
         if (count < foes.len) {
             foes[count] = foe;
@@ -158,7 +152,7 @@ pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
     // It does not leave its clutch to one that is only near.
     if (@import("brood.zig").sits(self)) return false;
     const armed = d.armed != 0 and d.growth > 0.7;
-    if (b.kernel.env.reserve and !armed and foe.gap < bolt_m * @as(f64, if (wanting(d)) need_share else 1)) {
+    if (b.kernel.env.reserve and !armed and foe.gap < bolt_m * care) {
         if (try herd.warned(self, foe.x, foe.z)) return true;
     }
     if (leaving(self, foe, foes[0..count])) return true;
@@ -171,7 +165,8 @@ pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
         const under_way = !self.plan.route.empty();
         if (try self.routeTo(goal, .wander)) {
             // Where it was bound for is no place to go back to just now.
-            if (under_way and old >= 0 and !self.refuses(old)) {
+            // One in need may have no other.
+            if (care > 0.5 and under_way and old >= 0 and !self.refuses(old)) {
                 self.plan.goal = old;
                 ai.refuse(self.plan, d);
                 self.plan.goal = goal;

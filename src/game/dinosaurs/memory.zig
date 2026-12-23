@@ -1,0 +1,294 @@
+//! What a herd or pack remembers of places: where it was attacked, where it
+//! drank in peace and where it killed. Dinosaurs, goats and pigs, in parks
+//! and reserves (Matt, 2026-12-23).
+//!
+//! A band shares one memory, so the young know what their herd knows. Bands
+//! that part each keep it, and one that joins another brings its own. An
+//! animal that walks off alone still belongs to its band. In a park, where
+//! dinosaurs have no bands, a species shares one: what lies in another
+//! exhibit is out of its reach anyway.
+//!
+//! A memory fades by half in a set time and is gone below `faint`. The list
+//! is sorted by species and band, and saved (`dinos.zig`). What an animal
+//! makes of it, weighed against its needs, is in `risk.zig`.
+const std = @import("std");
+const park = @import("park");
+const eco = @import("ecology.zig");
+const Batch = @import("dinos.zig").DinoBatch;
+const an = park.animals;
+const sp = park.spatial;
+const alloc = park.storage.host.allocator;
+const hz = @import("../../integration/clock.zig").HZ;
+
+pub const Kind = enum(u8) { attack, water, prey };
+
+pub const Place = struct {
+    species: u16,
+    band: u32,
+    kind: Kind,
+    x: f64,
+    z: f64,
+    /// 0 to 1, at `tick`.
+    strength: f64,
+    tick: u64,
+
+    /// How strong the memory is now.
+    pub fn now(p: *const Place, tick: u64) f64 {
+        const age = @as(f64, @floatFromInt(tick -| p.tick)) / hz;
+        return p.strength * std.math.pow(f64, 0.5, age / half_s(p.kind));
+    }
+
+    fn valid(p: *const Place, limit: f64) bool {
+        return (p.band != 0 or p.species < goat) and p.species <= pig and p.strength > 0 and p.strength <= 1 and
+            p.x >= 0 and p.x < limit and p.z >= 0 and p.z < limit and p.tick <= std.math.maxInt(i64);
+    }
+};
+
+/// Whose memory it is.
+pub const Who = struct {
+    species: u16,
+    band: u32,
+
+    fn order(w: Who, p: *const Place) std.math.Order {
+        const by = std.math.order(w.species, p.species);
+        return if (by == .eq) std.math.order(w.band, p.band) else by;
+    }
+
+    fn after(w: Who, p: Place) std.math.Order {
+        return w.order(&p);
+    }
+};
+
+/// Goats and pigs, beside the dinosaurs' places in the catalog.
+pub const goat = @import("../survival/reserve_records.zig").goat;
+pub const pig = @import("../survival/reserve_records.zig").pig;
+
+/// Seconds in which a memory fades by half. A reserve's day and night is
+/// 720 s. A kill is remembered for about three days, a scare for one.
+fn half_s(kind: Kind) f64 {
+    return switch (kind) {
+        .attack => 720,
+        .prey => 1440,
+        .water => 2880,
+    };
+}
+/// Below this it is forgotten.
+pub const faint = 0.1;
+/// Two events this near each other happened at one place, in meters.
+const same_m = 25.0;
+/// The bites of one attack, or the drinks of one herd, count once.
+const event_s = 30;
+/// How many places of each kind a band keeps, the strongest.
+fn most(kind: Kind) usize {
+    return if (kind == .attack) 8 else 4;
+}
+
+/// How far off a bandmate notices one of them being killed, in meters.
+const witness_m = 60.0;
+
+pub const bitten = 0.4;
+pub const killed = 0.8;
+/// It ran from a hunter that never touched it.
+pub const chased = 0.2;
+pub const drank = 0.5;
+pub const caught = 0.6;
+
+pub fn dinosaur(b: *const Batch, i: usize) ?Who {
+    return hunter(b, &b.plans[i]);
+}
+
+pub fn hunter(b: *const Batch, plan: *const @import("dinos.zig").Plan) ?Who {
+    const w = &plan.wild;
+    if (!b.kernel.env.reserve) return .{ .species = w.species, .band = 0 };
+    return if (w.band == 0) null else .{ .species = w.species, .band = w.band };
+}
+
+pub fn livestock(a: *const an.Stock) ?Who {
+    if (!(a.band >= 1)) return null;
+    return .{ .species = if (a.kind == sp.GOAT) goat else pig, .band = @intFromFloat(a.band) };
+}
+
+/// All that a band remembers.
+pub fn of(b: *const Batch, who: ?Who) []Place {
+    const w = who orelse return &.{};
+    const all = b.ecology.places.items;
+    const from, const to = std.sort.equalRange(Place, all, w, Who.after);
+    return all[from..to];
+}
+
+pub fn note(b: *Batch, whose: ?Who, kind: Kind, x: f64, z: f64, weight: f64) void {
+    _ = visit(b, whose, kind, x, z, weight);
+}
+
+/// Adds an event to a band's memory. Returns false if it is part of one it
+/// has just noted there.
+fn visit(b: *Batch, whose: ?Who, kind: Kind, x: f64, z: f64, weight: f64) bool {
+    const who = whose orelse return false;
+    return keep(b, .{ .species = who.species, .band = who.band, .kind = kind, .x = x, .z = z, .strength = weight, .tick = park.world.get().tick });
+}
+
+fn keep(b: *Batch, new: Place) bool {
+    const who = Who{ .species = new.species, .band = new.band };
+    const tick = park.world.get().tick;
+    var count: usize = 0;
+    var weakest: ?*Place = null;
+    var near: ?*Place = null;
+    var gap: f64 = same_m;
+    for (of(b, who)) |*p| {
+        if (p.kind != new.kind) continue;
+        count += 1;
+        if (weakest == null or p.now(tick) < weakest.?.now(tick)) weakest = p;
+        const d = an.hyp(p.x - new.x, p.z - new.z);
+        if (d >= gap) continue;
+        gap = d;
+        near = p;
+    }
+    const strength = new.now(tick);
+    if (near) |p| {
+        const was = p.now(tick);
+        const fresh = tick -| p.tick >= event_s * hz;
+        // It moves toward the latest event, where the danger or the good
+        // water was last.
+        if (fresh or strength > was) {
+            p.x = std.math.lerp(p.x, new.x, 0.5);
+            p.z = std.math.lerp(p.z, new.z, 0.5);
+            p.strength = if (fresh) was + (1 - was) * strength else strength;
+            p.tick = tick;
+        }
+        return fresh;
+    }
+    var place = new;
+    place.strength = strength;
+    place.tick = tick;
+    if (count >= most(new.kind)) {
+        if (weakest.?.now(tick) >= strength) return true;
+        weakest.?.* = place;
+        return true;
+    }
+    const all = &b.ecology.places;
+    const at = std.sort.upperBound(Place, all.items, who, Who.after);
+    all.insert(alloc, at, place) catch @panic("out of memory");
+    return true;
+}
+
+/// A drink nobody disturbed. The place is good water, and an old scare there
+/// counts for less: a herd comes back in the end.
+pub fn drankAt(b: *Batch, who: ?Who, x: f64, z: f64) void {
+    if (!visit(b, who, .water, x, z, drank)) return;
+    const tick = park.world.get().tick;
+    for (of(b, who)) |*p| {
+        if (p.kind != .attack or an.hyp(p.x - x, p.z - z) >= same_m or tick -| p.tick < event_s * hz) continue;
+        p.strength = p.now(tick) * 0.7;
+        p.tick = tick;
+    }
+}
+
+/// A carnivore's bite has landed on dinosaur `i`. Its herd learns of a death
+/// only if one of them was near enough to notice.
+pub fn attackedDino(b: *Batch, i: usize, dead: bool) void {
+    const d = b.kernel.dinoRow(i);
+    const who = dinosaur(b, i);
+    if (dead) {
+        var near = b.kernel.index.near(d.x, d.z, witness_m);
+        const seen = while (near.next()) |e| {
+            if (e.kind() != sp.DINO or e.row() == i or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+            const f = b.kernel.dinoRow(e.row());
+            if (std.meta.eql(dinosaur(b, e.row()), who) and an.hyp(f.x - d.x, f.z - d.z) < witness_m) break true;
+        } else false;
+        if (!seen) return;
+    }
+    note(b, who, .attack, d.x, d.z, if (dead) killed else bitten);
+}
+
+/// The same for a goat or pig. The kernel counts its herd in sight.
+pub fn attackedStock(b: *Batch, a: *const an.Stock, dead: bool) void {
+    if (dead and a.herd <= 1) return;
+    note(b, livestock(a), .attack, a.x, a.z, if (dead) killed else bitten);
+}
+
+/// Members of `from` now belong to `to`, and bring what they know.
+pub fn share(b: *Batch, from: ?Who, to: ?Who) void {
+    const old = from orelse return;
+    const new = to orelse return;
+    if (std.meta.eql(old, new)) return;
+    // `keep` can move the list, so copy the few there are.
+    var known: [16]Place = undefined;
+    const source = of(b, old);
+    const count = source.len;
+    @memcpy(known[0..count], source);
+    for (known[0..count]) |p| {
+        var copy = p;
+        copy.species = new.species;
+        copy.band = new.band;
+        // Known to both already, by an earlier member.
+        const same = for (of(b, new)) |*q| {
+            if (q.kind == p.kind and an.hyp(q.x - p.x, q.z - p.z) < 1) break true;
+        } else false;
+        if (!same) _ = keep(b, copy);
+    }
+}
+
+/// Once a minute: forgets what has faded, and bands that are gone.
+pub fn tidy(b: *Batch) !void {
+    const tick = park.world.get().tick;
+    const all = &b.ecology.places;
+    if (all.items.len == 0 or tick % (60 * hz) != 0) return;
+    const alive = try alloc.alloc(bool, all.items.len);
+    defer alloc.free(alive);
+    @memset(alive, false);
+    const k = b.kernel;
+    for (k.d_live, 0..) |live, i| {
+        if (live != 0 and !k.dinoRow(i).has(sp.DEAD)) mark(all.items, alive, dinosaur(b, i));
+    }
+    for (k.s_live, 0..) |live, i| {
+        if (live != 0 and !k.stockRow(i).has(an.SF.SF_DEAD)) mark(all.items, alive, livestock(k.stockRow(i)));
+    }
+    var n: usize = 0;
+    for (all.items, alive) |p, lives| {
+        if (!lives or p.now(tick) < faint) continue;
+        all.items[n] = p;
+        n += 1;
+    }
+    all.shrinkRetainingCapacity(n);
+}
+
+fn mark(all: []const Place, alive: []bool, who: ?Who) void {
+    const from, const to = std.sort.equalRange(Place, all, who orelse return, Who.after);
+    @memset(alive[from..to], true);
+}
+
+/// Bytes of one saved place.
+const width = 2 + 4 + 1 + 4 * 8;
+
+pub fn write(b: *const Batch, out: *std.Io.Writer) !void {
+    const all = b.ecology.places.items;
+    try out.writeInt(u32, @intCast(all.len), .little);
+    for (all) |p| try eco.encode(out, p);
+}
+
+pub fn read(b: *Batch, in: *std.Io.Reader) !void {
+    const count = try in.takeInt(u32, .little);
+    if (count == 0 or count > in.bufferedLen() / width) return error.InvalidPlace;
+    const all = &b.ecology.places;
+    try all.ensureTotalCapacity(alloc, count);
+    const m = &park.world.get().map;
+    const limit = @as(f64, @floatFromInt(m.n)) * m.cellSize();
+    var kinds: [3]usize = @splat(0);
+    for (0..count) |_| {
+        var p: Place = undefined;
+        try eco.decode(in, &p);
+        if (!p.valid(limit)) return error.InvalidPlace;
+        if (all.getLastOrNull()) |last| switch ((Who{ .species = p.species, .band = p.band }).order(&last)) {
+            .lt => return error.InvalidPlace,
+            .gt => kinds = @splat(0),
+            .eq => {},
+        };
+        kinds[@backingInt(p.kind)] += 1;
+        if (kinds[@backingInt(p.kind)] > most(p.kind)) return error.InvalidPlace;
+        all.appendAssumeCapacity(p);
+    }
+}
+
+test {
+    _ = @import("memory_test.zig");
+}

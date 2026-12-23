@@ -8,6 +8,7 @@ const an = park.animals;
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 const Species = @import("../../integration/catalog.zig").Species;
 const eco = @import("ecology.zig");
+const memory = @import("memory.zig");
 const wildlife = @import("../wildlife/wildlife.zig");
 const hatch = @import("hatch.zig");
 const Batch = @import("dinos.zig").DinoBatch;
@@ -69,6 +70,8 @@ fn assign(b: *Batch, i: usize) !void {
     const w = &b.plans[i].wild;
     const e = &b.ecology;
     const profile = w.kind.profile();
+    const before = memory.dinosaur(b, i);
+    defer memory.share(b, before, memory.dinosaur(b, i));
     if (w.band != 0) {
         if (e.bands.getPtr(key(w.band, w.species))) |band| {
             if (band.region == regionOf(b, i)) return;
@@ -546,6 +549,7 @@ fn played(s: *const Simulation) ?usize {
 pub fn advance(s: *Simulation) !void {
     if (s.time.tick % Hz != 0) return;
     const b = &s.population.?.herd;
+    try memory.tidy(b);
     const k = b.kernel;
     const e = &b.ecology;
     const days = 1 / k.tune.Game_DAY_LENGTH;

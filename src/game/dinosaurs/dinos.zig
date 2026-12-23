@@ -25,6 +25,8 @@ const has_crop = 128; // the spot each live animal last grazed
 const has_breath = 256; // stamina used up, one figure for each live goat and pig
 const has_illness = 512; // illness and immunity, of each live animal
 const has_wounds = 1024; // `Plan.wound` of each live dinosaur
+const has_places = 4096; // `ecology.places`, what each band remembers
+const memory = @import("memory.zig");
 const Crop = @import("../wildlife/cropping.zig").Crop;
 const Illness = @import("../wildlife/contagion.zig").Illness;
 const wounds = @import("wounds.zig");
@@ -223,7 +225,7 @@ const Header = extern struct {
     fn check(h: Header, steps: u32) !void {
         if (!std.mem.eql(u8, &h.magic, "DPDINOS1") or h.width != an.DINO_W or h.tuning != an.TUNE_N or
             h.slots > max_slots or h.rows > h.slots or h.points > max_points or h.feeders > max_feeders or
-            h.steps != steps or h.env > 2047 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
+            h.steps != steps or h.env > 8191 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
             return error.InvalidDinoHeader;
     }
 
@@ -566,6 +568,7 @@ pub const DinoBatch = struct {
             if (!w.valid()) return error.InvalidWound;
             batch.plans[id].wound = w;
         };
+        if (h.env & has_places != 0) try memory.read(&batch, in);
         if (steps == 0 and in.bufferedLen() != 0) return error.InvalidDinoLength;
         // Early captures stored a hunter's target row but omitted the
         // livestock table. Preserve those fields for the oracle only.
@@ -657,6 +660,7 @@ pub const DinoBatch = struct {
         const hurt = for (k.d_live, 0..) |live, id| {
             if (live != 0 and !std.meta.eql(self.plans[id].wound, wounds.Wound{})) break true;
         } else false;
+        const remembered = self.ecology.places.items.len > 0;
         const h: Header = .{
             .slots = @intCast(self.slots),
             .rows = @intCast(k.dinos.used),
@@ -665,7 +669,7 @@ pub const DinoBatch = struct {
             .env = @as(u32, @intFromBool(k.env.dark)) | @as(u32, @intFromBool(k.env.reserve)) << 1 |
                 @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock | wild | (if (impacts > 0) @as(u32, has_impact) else 0) | (if (spent) @as(u32, has_spent) else 0) |
                 (if (crops) @as(u32, has_crop) else 0) | (if (breaths) @as(u32, has_breath) else 0) | (if (ill) @as(u32, has_illness) else 0) |
-                (if (hurt) @as(u32, has_wounds) else 0),
+                (if (hurt) @as(u32, has_wounds) else 0) | (if (remembered) @as(u32, has_places) else 0),
             .player_x = k.env.player_x,
             .player_z = k.env.player_z,
         };
@@ -713,6 +717,7 @@ pub const DinoBatch = struct {
         if (hurt) for (k.d_live, 0..) |live, id| {
             if (live != 0) try out.writeStruct(self.plans[id].wound, .little);
         };
+        if (remembered) try memory.write(self, out);
     }
 
     /// Herd tick through the point where the script normally chooses actions.

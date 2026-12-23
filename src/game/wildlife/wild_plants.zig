@@ -11,6 +11,7 @@ const Plant = @import("../dinosaurs/ecology.zig").Plant;
 const clock = @import("../../integration/clock.zig");
 const niche = @import("niche.zig");
 const cropping = @import("cropping.zig");
+const risk = @import("../dinosaurs/risk.zig");
 
 /// Grass on a full patch of pasture, kilograms.
 pub const patch_kg = 90;
@@ -270,6 +271,9 @@ pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.
     const bare: f64 = if (reserve) 0.25 else 0;
     var top = bare;
     const attempts: usize = if (reserve) 8 else 32;
+    // The hungrier, the less it minds ground where its herd was attacked.
+    const who = @import("../dinosaurs/memory.zig").hunter(b, p);
+    const wary = an.care(d.thirst, d.hunger);
     for (0..attempts) |_| {
         const x = cx + @as(i32, @intCast(rng.below(width))) - reach;
         const z = cz + @as(i32, @intCast(rng.below(width))) - reach;
@@ -284,7 +288,7 @@ pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.
         // A big grazer leaves a crag's grass to goats unless it is starving.
         if (d.hunger <= 0.85 and an.bulk(d) >= 0.3 and g.m.grade(x, z, 1) >= 0.8) continue;
         const lush = grass.at(g, x, z);
-        const value = lush + bias + suited;
+        const value = lush + bias + suited - wary * risk.dread(b, who, g.center(x), g.center(z));
         if (lush + bias <= bare or value <= top) continue;
         top = value;
         best = id;

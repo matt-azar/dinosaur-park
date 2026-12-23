@@ -8,8 +8,8 @@ This is a survey, and nothing here is built. "Now" was read in the code at 8930b
 
 | | Topic | When |
 | --- | --- | --- |
-| 1 | Memory of places | Thread "Make animals remember and weigh risk" |
-| 2 | Weighing need against risk (Matt's emphasis) | The same thread |
+| 1 | Memory of places | Built, see [animal memory](animal-memory.md) |
+| 2 | Weighing need against risk (Matt's emphasis) | Built, the same note |
 | 3 | Hunters that think ahead | Queued after it |
 | 4 | Pack roles | Queued |
 | 5 | Learning from experience | Queued, needs 1 |

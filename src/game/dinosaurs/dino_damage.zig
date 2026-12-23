@@ -3,6 +3,7 @@ const std = @import("std");
 const park = @import("park");
 const hunting = @import("hunting.zig");
 const wounds = @import("wounds.zig");
+const memory = @import("memory.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const an = park.animals;
 const sp = park.spatial;
@@ -56,6 +57,7 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
         if (damage > 0) if (by) |row| {
             @import("animal_tracks.zig").wound(b, i);
             wounds.lame(b, i, before - d.health, row);
+            remember(b, i, row, false);
         };
         return false;
     }
@@ -78,9 +80,19 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
         w.kill_z = d.z;
         w.kills +|= 1;
         b.ecology.kills += 1;
+        remember(b, i, predator, true);
     } else @import("../survival/reserve_records.zig").death(b, .killed);
     b.kernel.scareNear(d.x, d.y, d.z, 30, 6);
     return true;
+}
+
+/// The place where a hunter struck. Rivals of one kind and a herbivore that
+/// hits back teach nobody to stay away from a place.
+fn remember(b: *Batch, i: usize, by: usize, dead: bool) void {
+    if (!b.kernel.dinoRow(by).has(sp.CARNIVORE) or b.plans[by].wild.species == b.plans[i].wild.species) return;
+    memory.attackedDino(b, i, dead);
+    const d = b.kernel.dinoRow(i);
+    if (dead) memory.note(b, memory.dinosaur(b, by), .prey, d.x, d.z, memory.caught);
 }
 
 /// It jerks away from the teeth and loses a step, more for a deeper wound

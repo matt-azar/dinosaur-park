@@ -11,6 +11,8 @@ const Bio = @import("ecology.zig").Bio;
 const Rng = park.rng.Rng;
 const Routine = @import("behavior.zig").Routine;
 const niche = @import("../wildlife/niche.zig");
+const memory = @import("memory.zig");
+const risk = @import("risk.zig");
 const hz = @import("../../integration/clock.zig").HZ;
 
 pub const Range = struct { x: i64, z: i64, reach: i32 };
@@ -23,6 +25,12 @@ pub fn rangeFar(r: *Routine) !bool {
     if (@import("behavior.zig").state(d) == .patrol and d.prowl_t > 0 and !r.plan.route.empty()) return true;
     const m = r.g.m;
     const here = m.cellOf(d.x, d.z);
+    if (d.has(sp.CARNIVORE) and r.turn.searches > 0) if (huntingGround(r.turn.batch, r.g, r.id, r.region)) |cell| {
+        if (try r.routeTo(cell, .patrol)) {
+            d.prowl_t = 20;
+            return true;
+        }
+    };
     for (0..8) |_| {
         if (r.turn.searches == 0) break;
         const angle = r.rng.range(0, std.math.tau);
@@ -36,6 +44,32 @@ pub fn rangeFar(r: *Routine) !bool {
         }
     }
     return false;
+}
+
+/// Where the band of this hunter remembers a kill, the clearest and nearest.
+/// It came to nothing if it is there already, and that place fades.
+fn huntingGround(b: *Batch, g: an.Ground, i: usize, region: i32) ?i32 {
+    const d = b.kernel.dinoRow(i);
+    const tick = park.world.get().tick;
+    var best: ?i32 = null;
+    var top: f64 = 0;
+    for (memory.of(b, memory.dinosaur(b, i))) |*p| {
+        if (p.kind != .prey) continue;
+        const gap = an.hyp(p.x - d.x, p.z - d.z);
+        if (gap < 25) {
+            p.strength = p.now(tick) * 0.5;
+            p.tick = tick;
+            continue;
+        }
+        const score = p.now(tick) / (1 + gap / 150);
+        const c = g.m.cellOf(p.x, p.z);
+        if (score <= top or p.now(tick) < memory.faint or !g.m.inBounds(c.x, c.z)) continue;
+        const cell: i32 = @intCast(g.m.index(c.x, c.z));
+        if (!valid(g, cell, region)) continue;
+        top = score;
+        best = cell;
+    }
+    return best;
 }
 
 fn valid(g: an.Ground, cell: i32, region: i32) bool {
@@ -95,6 +129,8 @@ fn spacing(b: *Batch, g: an.Ground, lead: usize, x: i32, z: i32, hunter: bool) f
 /// of its kind, and to a herd, where the lushest grass is worth 8.
 const hunter_ground = 20;
 const herd_ground = 6;
+/// What a place where the herd has just lost a member counts against it.
+const herd_dread = 12;
 /// Below this the band looks farther afield for ground that suits it.
 const poor = 0.5;
 
@@ -121,6 +157,9 @@ fn choose(b: *Batch, g: an.Ground, band: *const Band, from: i32, hunter: bool, r
             score += suited * herd_ground;
             score += b.kernel.grass().at(g, x, z) * 8 + rng.float() * 2;
             if (!watered(region.fresh, g.n(), x, z)) score -= 8;
+            // The herd moves away from where it was attacked.
+            const at = g.m.cellCenter(x, z);
+            score -= herd_dread * risk.dread(b, memory.dinosaur(b, band.lead.?), at.x, at.z);
         }
         if (score > best_score) {
             best_score = score;
@@ -157,7 +196,8 @@ pub fn refresh(b: *Batch, band: *const Band, tick: u64) void {
         const suited = if (phase == 0) suits(b, g, lead, @rem(anchor, g.n()), @divTrunc(anchor, g.n())) else 1;
         if (territory != 0) {
             if (hunger > 0.8 and phase == 0) {
-                if (@import("hunting_select.zig").scent(b, lead, band.region)) |meal| anchor = meal;
+                // With nothing on the wind, to where it made a kill before.
+                if (@import("hunting_select.zig").scent(b, lead, band.region) orelse huntingGround(b, g, lead, band.region)) |meal| anchor = meal;
             } else if (hunger < 0.6 and phase == 0 and suited < poor) {
                 // Fed again after following prey, it goes back to ground
                 // where its way of hunting works.

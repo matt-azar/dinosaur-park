@@ -530,6 +530,8 @@ fn drown(b: *Batch, i: usize, q: Prey, share: f64) bool {
     if (!hunting.harm(b, q.row, share * hp, b.plans[i].wild.species)) return false;
     b.ecology.kills += 1;
     b.plans[i].wild.kills +|= 1;
+    const memory = @import("../dinosaurs/memory.zig");
+    memory.note(b, memory.dinosaur(b, i), .prey, a.x, a.z, memory.caught);
     return true;
 }
 

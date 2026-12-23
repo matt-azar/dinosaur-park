@@ -2,6 +2,7 @@
 //! mature male hunters in a reserve. Resolve both sides together. Any grown
 //! hunter drives other rivals off its band's ground without a fight.
 const std = @import("std");
+const memory = @import("memory.zig");
 const park = @import("park");
 const ai = @import("behavior.zig");
 const Batch = @import("dinos.zig").DinoBatch;
@@ -180,11 +181,19 @@ fn score(b: *const Batch, i: usize, hard: bool) f64 {
     return d.health * p.growth.build * rng.range(0.7, 1.3);
 }
 
+/// The loser is on its own from now on, and remembers what its band knew.
+fn evict(b: *Batch, i: usize) void {
+    const before = memory.dinosaur(b, i);
+    b.plans[i].wild.band = b.ecology.next_band;
+    b.ecology.next_band += 1;
+    memory.share(b, before, memory.dinosaur(b, i));
+}
+
 fn displace(b: *Batch, winner: usize, loser: usize) void {
     const lead = &b.plans[winner].wild;
     const beaten = &b.plans[loser].wild;
     if (lead.band == beaten.band) {
-        beaten.band = 0;
+        evict(b, loser);
         return;
     }
     // A contest may finish between censuses or immediately after loading.
@@ -203,9 +212,11 @@ fn displace(b: *Batch, winner: usize, loser: usize) void {
         if (w.band == beaten.band) takes_band = true;
     }
     if (!has_mate and takes_band) {
+        const before = memory.dinosaur(b, winner);
         lead.band = beaten.band;
+        memory.share(b, before, memory.dinosaur(b, winner));
         b.plans[winner].patrol_post = -1;
-        beaten.band = 0;
+        evict(b, loser);
     }
 }
 

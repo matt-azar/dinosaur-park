@@ -31,7 +31,16 @@
     "src/game/dinosaurs/signals.zig",
     "src/game/wildlife/stock_day.zig",
     "src/game/wildlife/stock_bands.zig",
-    "docs/handoffs/animal-memory.md"
+    "docs/handoffs/animal-memory.md",
+    "src/game/dinosaurs/risk.zig",
+    "src/game/dinosaurs/risk_test.zig",
+    "src/kernels/animals.zig",
+    "src/game/wildlife/wild_plants.zig",
+    "src/game/wildlife/lurker.zig",
+    "src/game/dinosaurs/rivalry.zig",
+    "src/game/wildlife/stock_birth.zig",
+    "docs/concepts/animals.md",
+    "src/game/dinosaurs/calls.zig"
   ],
   "risk": "saves"
 }

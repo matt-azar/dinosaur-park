@@ -161,9 +161,15 @@ pub fn canLie(d: *const an.Dino, p: *const dinos.Plan) bool {
     return m.inBounds(at.x, at.z) and (!m.isWater(at.x, at.z) or m.isBridge(at.x, at.z));
 }
 
+/// It would die of thirst before it had slept enough. It walks on to the
+/// water, too tired to run.
+fn parched(d: *const an.Dino) bool {
+    return d.thirst >= @import("risk.zig").parched;
+}
+
 /// A spent AI animal lies down on the spot.
 pub fn collapse(r: *ai.Routine) bool {
-    if (r.plan.fatigue < 1 or r.plan.wild.foray >= 0) return false;
+    if (r.plan.fatigue < 1 or r.plan.wild.foray >= 0 or parched(r.d)) return false;
     switch (ai.state(r.d)) {
         .idle, .wander, .patrol, .watch, .investigate, .to_food, .to_water, .to_rest, .hunt, .follow, .greet, .play, .spar => {},
         else => return false,
@@ -178,7 +184,7 @@ pub fn collapse(r: *ai.Routine) bool {
 pub fn first(r: *ai.Routine) !bool {
     const p = r.plan;
     const d = r.d;
-    if (dropped(d, p)) return true;
+    if (dropped(d, p) and !parched(d)) return true;
     if (d.hunger >= 0.7 or d.thirst >= 0.7) return false;
     switch (ai.state(d)) {
         .doze => return p.fatigue > light,

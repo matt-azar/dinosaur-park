@@ -14,6 +14,8 @@ const water = @import("../wildlife/wild_water.zig");
 const habits = @import("habits.zig");
 const needs_of = @import("needs.zig");
 const tired = @import("rest.zig");
+const risk = @import("risk.zig");
+const memory = @import("memory.zig");
 const Registry = @import("../simulation/entities.zig").Registry;
 const leisure = @import("leisure.zig");
 const brood = @import("brood.zig");
@@ -446,7 +448,9 @@ pub const Routine = struct {
                 const x = range.x + @as(i32, @intCast(self.rng.below(side))) - reach;
                 const z = range.z + @as(i32, @intCast(self.rng.below(side))) - reach;
                 if ((x == here.x and z == here.z) or self.g.m.regionOf(x, z) != self.region) continue;
-                const suited = niche.suit(self.g.m, .{ .dinosaur = self.plan.wild.kind }, x, z) + self.rng.range(0, 0.3);
+                const at = self.g.m.cellCenter(x, z);
+                const suited = @max(0, niche.suit(self.g.m, .{ .dinosaur = self.plan.wild.kind }, x, z) + self.rng.range(0, 0.3) -
+                    risk.dread(self.turn.batch, memory.dinosaur(self.turn.batch, self.id), at.x, at.z));
                 if (suited <= best) continue;
                 best = suited;
                 cx = x;
@@ -592,10 +596,12 @@ pub const Routine = struct {
     }
 
     fn seekWater(self: *Routine, need: f64) !bool {
-        return needs_of.looks(need, &self.rng) and try self.goDrink(-1, needs_of.detour(need));
+        const reach = if (risk.late(self.turn.batch, self.id)) std.math.inf(f64) else needs_of.detour(need);
+        return needs_of.looks(need, &self.rng) and try self.goDrink(-1, reach);
     }
 
     /// To a bank within `reach` meters, by a companion's if one is given.
+    /// Danger counts as distance, by how badly it needs the drink (`risk.zig`).
     pub fn goDrink(self: *Routine, companion: i32, reach: f64) !bool {
         const kernel = self.turn.batch.kernel;
         const d = self.d;
@@ -615,7 +621,11 @@ pub const Routine = struct {
         var shapes: [3]Shape = undefined;
         var refused: [8]i64 = undefined;
         for (&refused, self.plan.refused) |*to, from| to.* = from;
+        const dangers = risk.Dangers.around(self);
+        const known = risk.Known.of(self.turn.batch, memory.dinosaur(self.turn.batch, self.id));
         const bank = kernel.bank(.{
+            .danger = dangers.slice(),
+            .known = known.slice(),
             .x = d.x,
             .z = d.z,
             .region = self.region,
@@ -946,6 +956,7 @@ pub const Routine = struct {
                 if (p.timer == needs_of.drink_s) self.turn.stats.drinks += 1;
                 p.timer = tm.sub(p.timer, dt);
                 d.thirst = @max(0, d.thirst - dt / needs_of.drink_s);
+                if (d.thirst <= 0.02) memory.drankAt(self.turn.batch, memory.dinosaur(self.turn.batch, self.id), d.x, d.z);
                 if (d.thirst <= 0.02 or p.timer <= 0) pause(p, d, .idle, 0);
             },
             .wander, .patrol => if (p.route.empty()) {
@@ -1028,6 +1039,8 @@ test {
     _ = needs_of;
     _ = @import("needs_test.zig");
     _ = tired;
+    _ = memory;
+    _ = risk;
     _ = @import("hunting.zig");
     _ = @import("strike.zig");
     _ = @import("../wildlife/lurker.zig");

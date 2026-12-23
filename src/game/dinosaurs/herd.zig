@@ -13,6 +13,8 @@ const brood = @import("brood.zig");
 const damage = @import("dino_damage.zig");
 const flight = @import("../wildlife/wild_flight.zig");
 const outsized = @import("outsized.zig");
+const risk = @import("risk.zig");
+const memory = @import("memory.zig");
 const an = park.animals;
 const sp = park.spatial;
 const DS = an.DS;
@@ -427,11 +429,6 @@ fn chargeable(self: *Routine, i: usize) bool {
 /// Seconds between a guard's or a calm giant's calls about a hunter.
 const heed_s = 20;
 
-/// Badly in need of water or food, an animal in a reserve takes more risks.
-pub fn needy(b: *const Batch, d: *const an.Dino) bool {
-    return b.kernel.env.reserve and @max(d.thirst, d.hunger) > 0.6;
-}
-
 /// For an animal whose errand runs outside `live`: walking to a swim or
 /// fishing from the bank. True when it saw to a threat. The errand stands if
 /// the way it is on already leads clear (`wary.giveWay`).
@@ -443,6 +440,18 @@ pub fn startled(self: *Routine) !bool {
         water.target = -1;
     }
     return true;
+}
+
+/// The share of its sight and scent at which a desperate animal still minds a
+/// hunter, about 6 m.
+const least_nerve = 0.17;
+/// It always runs from a hunter coming at it at a run this near, and in its
+/// last moments only from this near.
+const bolt_m = 18.0;
+const last_m = 5.0;
+
+fn dying(d: *const an.Dino) bool {
+    return @max(d.thirst, d.hunger) >= 1 and d.health < 0.5;
 }
 
 fn alert(self: *Routine) !bool {
@@ -457,8 +466,10 @@ fn alert(self: *Routine) !bool {
     // Nothing hunts a healthy grown Brachiosaurus, so it carries on.
     const serene = w.kind.profile().safe and d.growth >= 0.8 and d.health > 0.4;
     const dark: f64 = if (reserve and b.kernel.env.dark) b.kernel.tune.Dinosaur_NIGHT_SIGHT else 1;
-    const desperate = critical(b, d);
-    const nerve: f64 = if (desperate) 0.6 else 1;
+    // Danger is weighed against its needs (`risk.zig`). Desperate, it only
+    // minds a hunter that is almost on it.
+    const care = risk.care(b, self.id);
+    const nerve = std.math.lerp(least_nerve, 1, care);
     const keen = w.kind.profile().keen;
     const radius = reach * dark * nerve * keen.sight;
     const nose = reach * nerve;
@@ -467,7 +478,7 @@ fn alert(self: *Routine) !bool {
     const brood_range: f64 = if (d.growth >= 1 and b.ecology.nests.items.len != 0) 53 else 24;
     // Notice carries past the sight radius: from `uneasy` an animal looks up.
     // Its best sense sets how far it can tell.
-    const far = @max(radius, nose * keen.nose * park.senses.scent_share, reach * nerve * keen.ears) / park.senses.uneasy;
+    const far = @max(bolt_m, @max(radius, nose * keen.nose * park.senses.scent_share, reach * nerve * keen.ears) / park.senses.uneasy);
     var near = b.kernel.index.near(d.x, d.z, @max(far, brood_range));
     var nearest: ?usize = null;
     var best = far;
@@ -540,7 +551,10 @@ fn alert(self: *Routine) !bool {
             continue;
         }
         if (gap >= best) continue;
-        const level = notice(self, fi, if (prowl) 0.6 else null, seen, radius, nose);
+        // It has a hunter that comes running at it in time, or it would not
+        // live to drink. Dying of thirst, it stays for the last chance.
+        const charge = victim == self.id and !f.has(sp.STALKING) and gap < @as(f64, if (dying(d)) last_m else bolt_m);
+        const level = if (charge) 1 else notice(self, fi, if (prowl) 0.6 else null, seen, radius, nose);
         const kin = if (victim) |i| i == self.id or (b.plans[i].wild.species == w.species and
             (distance(d, b.kernel.dinoRow(i)) < 24 or b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number)))) else false;
         // A guard sees its own kind being hunted before it makes out the hunter.
@@ -564,8 +578,8 @@ fn alert(self: *Routine) !bool {
         defend = true;
     };
     const foe = nearest orelse {
-        if ((stand == null or undersized(b, self.id, stand.?)) and !desperate and !serene and try @import("wary.zig").giveWay(self, radius, nose)) return true;
-        const i = stand orelse if (needy(b, d) or desperate or serene or (d.has(sp.CARNIVORE) and !@import("signals.zig").canStartle(d))) return false else hint orelse return false;
+        if ((stand == null or undersized(b, self.id, stand.?)) and !serene and try @import("wary.zig").giveWay(self, radius, nose)) return true;
+        const i = stand orelse if (care < 0.75 or serene or (d.has(sp.CARNIVORE) and !@import("signals.zig").canStartle(d))) return false else hint orelse return false;
         const f = b.kernel.dinoRow(i);
         watchAt(self, f.x, f.z);
         return true;
@@ -589,7 +603,11 @@ fn alert(self: *Routine) !bool {
         watchAt(self, f.x, f.z);
         return true;
     }
+    const hunted = state(f) == .hunt and !f.has(sp.AFTER_STOCK);
+    const x = d.x;
+    const z = d.z;
     if (!try warned(self, f.x, f.z)) return false;
+    if (state(d) == .flee and hunted) memory.note(b, memory.dinosaur(b, self.id), .attack, x, z, memory.chased);
     if (state(d) == .flee and !d.has(sp.CARNIVORE)) {
         const loud = w.kind.profile().calls;
         try @import("signals.zig").warnHerd(self.turn, self.id, f.x, f.z, if (watch or loud) 28 else 12);

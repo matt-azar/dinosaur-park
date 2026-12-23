@@ -115,7 +115,7 @@ test "outsized: a parched Deinonychus drinks beside a Tyrannosaurus, and one cre
     const d = b.kernel.dinoRow(w.small);
     _ = try w.meet(14, .doze);
     ai.pause(&b.plans[w.small], d, .drink, 60);
-    d.thirst = 0.7;
+    d.thirst = 0.62;
     b.kernel.dinoRow(w.big).z = d.z + 6;
     try equal(.wander, try w.look());
     ai.pause(&b.plans[w.small], d, .drink, 60);

@@ -108,8 +108,9 @@ const rally_m = 28.0;
 const heed_m = 40.0;
 /// How far the call of a species that warns its herd carries.
 const call_m = 60.0;
-/// A needy animal still runs from a hunter this near.
-const near_m = 20.0;
+/// An animal in some need still runs from a hunter this near, a desperate
+/// one hardly at all.
+const near_m = 28.0;
 
 /// One armed adult has noticed a hunter at (x, z). The others near it turn
 /// to face it too, and the young get behind them.
@@ -158,7 +159,8 @@ pub fn heed(turn: *ai.Turn, source: usize, x: f64, z: f64) !void {
 /// water or food only looks up while the hunter is far off.
 fn fright(r: *ai.Routine, x: f64, z: f64) !void {
     const d = r.d;
-    if (herd.needy(r.turn.batch, d) and an.hyp(x - d.x, z - d.z) > near_m) return calls.look(r, x, z);
+    const care = @import("risk.zig").care(r.turn.batch, r.id);
+    if (care < 0.75 and an.hyp(x - d.x, z - d.z) > near_m * care) return calls.look(r, x, z);
     if (try herd.warned(r, x, z)) d.lease = 0;
 }
 

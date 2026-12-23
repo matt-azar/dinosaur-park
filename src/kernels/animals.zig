@@ -521,6 +521,26 @@ pub fn felt(need: f64) f64 {
     return @max(0, (need - spare) / (1 - spare));
 }
 
+/// How much danger still counts for an animal this thirsty and hungry (as
+/// stored, not as felt): 1 while it can wait, 0 once it takes any risk.
+/// Thirst kills sooner than hunger, so it makes bold earlier.
+pub fn care(thirst: f64, hunger: f64) f64 {
+    return std.math.clamp(@min((0.9 - thirst) / 0.4, (1 - hunger) / 0.4), 0, 1);
+}
+
+/// Danger round (x, z): the spot itself counts as `cost` meters farther away
+/// than it is, less toward the edge of `reach`.
+pub const Danger = struct {
+    x: f64,
+    z: f64,
+    reach: f64,
+    cost: f64,
+
+    pub fn at(self: *const Danger, x: f64, z: f64) f64 {
+        return self.cost * @max(0, 1 - hyp(self.x - x, self.z - z) / self.reach);
+    }
+};
+
 /// What an action call answers (`keepClear`, `makeRoom`, `rejoin`).
 pub const ACT = struct {
     pub const ACT_NONE = 0;
@@ -1637,10 +1657,12 @@ pub const Animals = struct {
         // One with its head up sees further than one with its nose in the
         // grass, and the one keeping watch further still.
         const look: f64 = if (a.state == ST.ST_WATCH) 1.6 else if (a.has(SF.SF_HEAD_DOWN)) 0.85 else 1.3;
-        const sight = kd.alarm * look * company * nature[kind].sight;
+        // Parched, it lets a hunter come nearer before it runs.
+        const nerve = @max(0.3, care(a.thirst, 0));
+        const sight = kd.alarm * look * company * nature[kind].sight * nerve;
         const eye: senses.Observer = .{ .x = a.x, .eye = a.y + 0.8, .z = a.z, .heading = a.heading, .nose = nature[kind].nose, .ears = nature[kind].ears };
         // It smells as well with its head down.
-        const nose = kd.alarm * 1.3 * company;
+        const nose = kd.alarm * 1.3 * company * nerve;
         var hunter: ?Hunt = null;
         var best_d = std.math.inf(f64);
         // The clearest hint of a hunter that is not yet alarming. One after
@@ -2269,6 +2291,8 @@ pub const Animals = struct {
         near: i64 = -1, // a companion's bank: two cells² further a cell² away from it; -1 none
         busy: []const i64 = &.{}, // banks others drink at or make for
         room: f64 = 0, // meters it keeps from those, 0: just not the same bank
+        danger: []const Danger = &.{}, // a bank is this much farther than it is, also for its reach
+        known: []const Danger = &.{}, // good water it knows. Any other counts as `cost` farther, but never out of reach
     };
 
     /// The bank a thirsty animal drinks at: of its region's shore cells
@@ -2319,6 +2343,18 @@ pub const Animals = struct {
                     break;
                 }
             }
+            if (ask.danger.len > 0 or ask.known.len > 0) {
+                const bank_x = g.center(cx);
+                const bank_z = g.center(cz);
+                const way = hyp(px, pz);
+                var farther: f64 = 0;
+                for (ask.danger) |*danger| farther += danger.at(bank_x, bank_z);
+                if (way + farther >= ask.reach) continue;
+                farther += for (ask.known) |*good| {
+                    if (hyp(good.x - bank_x, good.z - bank_z) < good.reach) break 0;
+                } else if (ask.known.len > 0) ask.known[0].cost else 0;
+                dist += farther * (farther + 2 * way);
+            }
             // Check only contenders. The ordinary herd preferences
             // apply to every usable bank, even if the nearest is barred.
             if (dist >= best_d or std.mem.findScalar(i64, ask.refused, i) != null) continue;
@@ -2337,8 +2373,8 @@ pub const Animals = struct {
     /// The bank a goat or pig drinks at (`bank`): within `reach`
     /// and Stock.WATER_REACH, not the very same cell as the rest of its herd,
     /// not within two cells of the one it gave up on.
-    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32, reach: f64) i64 {
-        return self.bank(.{ .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = @min(reach, self.tune.Stock_WATER_REACH), .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
+    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32, reach: f64, danger: []const Danger, known: []const Danger) i64 {
+        return self.bank(.{ .danger = danger, .known = known, .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = @min(reach, self.tune.Stock_WATER_REACH), .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
     }
 
     /// Stock._bank_near: the nearest bank of fresh water in its region within

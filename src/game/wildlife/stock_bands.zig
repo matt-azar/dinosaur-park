@@ -7,6 +7,7 @@ const park = @import("park");
 const an = park.animals;
 const sp = park.spatial;
 const SF = an.SF;
+const memory = @import("../dinosaurs/memory.zig");
 const alloc = park.storage.host.allocator;
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Key = struct { kind: u32, region: u32, band: u32 };
@@ -35,7 +36,8 @@ fn newBand(next: *u32) !f64 {
     return @floatFromInt(n);
 }
 
-fn join(a: *an.Stock, other: *const an.Stock) void {
+fn join(b: *Batch, a: *an.Stock, other: *const an.Stock) void {
+    memory.share(b, memory.livestock(a), memory.livestock(other));
     a.band = other.band;
     a.anchor_x = other.anchor_x;
     a.anchor_z = other.anchor_z;
@@ -104,7 +106,7 @@ pub const Bands = struct {
         return closest;
     }
 
-    pub fn gather(self: *Bands, b: *const Batch, next: *u32) !void {
+    pub fn gather(self: *Bands, b: *Batch, next: *u32) !void {
         const k = b.kernel;
         const m = &park.world.get().map;
         m.settle();
@@ -136,7 +138,7 @@ pub const Bands = struct {
             if (live == 0) continue;
             const a = k.stockRow(i);
             if (a.band != 0 or a.region < 0 or a.has(SF.SF_DEAD | SF.SF_GONE)) continue;
-            if (self.neighbor(k, a, 1, 32)) |o| join(a, o) else a.band = try newBand(next);
+            if (self.neighbor(k, a, 1, 32)) |o| join(b, a, o) else a.band = try newBand(next);
             self.append(a, @intCast(i));
         }
         // Visit each first member in slot order. Hash iteration would change
@@ -155,7 +157,7 @@ pub const Bands = struct {
                 for (0..g.count) |_| {
                     const member = k.stockRow(row);
                     const following = self.links.items[row];
-                    join(member, o);
+                    join(b, member, o);
                     self.append(member, row);
                     row = following;
                 }
@@ -164,7 +166,7 @@ pub const Bands = struct {
         }
     }
 
-    fn part(self: *Bands, b: *const Batch, g: Group, next: *u32) !void {
+    fn part(self: *Bands, b: *Batch, g: Group, next: *u32) !void {
         const k = b.kernel;
         try self.order.resize(alloc, g.count);
         const rows = self.order.items;
@@ -210,7 +212,9 @@ pub const Bands = struct {
         }
         std.mem.sort(u16, rows, axis, Axis.left);
         const band = try newBand(next);
+        const before = memory.livestock(k.stockRow(g.first));
         for (rows[0 .. rows.len / 2]) |row| k.stockRow(row).band = band;
+        memory.share(b, before, if (before) |w| .{ .species = w.species, .band = @intFromFloat(band) } else null);
         var lead: ?*an.Stock = null;
         for (rows) |row| {
             const a = k.stockRow(row);

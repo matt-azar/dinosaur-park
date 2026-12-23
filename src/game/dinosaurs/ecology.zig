@@ -431,6 +431,8 @@ pub const State = struct {
     next_band: u32 = 1,
     plants: std.ArrayList(Plant) = .empty,
     lost_trees: u32 = 0,
+    /// What each band remembers of places, by species and band (`memory.zig`).
+    places: std.ArrayList(@import("memory.zig").Place) = .empty,
     fish: std.ArrayList(fishery.Patch) = .empty,
     caught: f64 = 0,
     survey: fishery.Survey = .{},
@@ -466,6 +468,7 @@ pub const State = struct {
     pub fn deinit(self: *State) void {
         if (self.tracks) |tracks| tracks.deinit();
         self.nests.deinit(allocator);
+        self.places.deinit(allocator);
         self.plants.deinit(allocator);
         self.fish.deinit(allocator);
         self.survey.deinit();

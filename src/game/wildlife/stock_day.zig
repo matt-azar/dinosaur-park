@@ -11,6 +11,8 @@ const RF = an.RF;
 const Herd = @import("../dinosaurs/hunting.zig").Herd;
 const plants = @import("wild_plants.zig");
 const niche = @import("niche.zig");
+const memory = @import("../dinosaurs/memory.zig");
+const risk = @import("../dinosaurs/risk.zig");
 const cropping = @import("cropping.zig");
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Hz = @import("../../integration/clock.zig").HZ;
@@ -56,8 +58,13 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need
     // is easy prey, and one seldom beside a mate has fewer young.
     const near = a.herd > 1 and a.thirst <= @as(f64, if (flags & RF.RF_LEAD != 0) 0.4 else 0.55);
     const reach = @min(@as(f64, if (near) 20 else std.math.inf(f64)), @import("../dinosaurs/needs.zig").detour(need));
-    var bank = k.findWater(a, bad_x, bad_z, reach);
-    if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000, reach);
+    // The need weighed against where the herd was attacked (`risk.zig`).
+    const who = memory.livestock(a);
+    var dangers: risk.Dangers = .{};
+    dangers.recall(self.batch, who, an.care(a.thirst, 0));
+    const known = risk.Known.of(self.batch, who);
+    var bank = k.findWater(a, bad_x, bad_z, reach, dangers.slice(), known.slice());
+    if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000, reach, dangers.slice(), known.slice());
     if (bank < 0) return false;
     const q = site(g, bank);
     if (!try self.go(i, a, q.x, q.z, a.thirst > 0.8, ST.ST_WATER)) return false;
@@ -77,6 +84,9 @@ pub fn foodAt(b: *const Batch, a: *const an.Stock, cx: i32, cz: i32) f64 {
 /// How far a refuge outweighs other ground for one that is not hungry. By
 /// half hungry it leaves for food, or it would starve on a bare crag.
 const shelter = 10.0;
+/// And how far a place where one of them was killed counts against it. The
+/// lushest grass is worth 8.
+const dread_ground = 14.0;
 
 // A random sample of six cells, as for a herd split. Goats prefer a
 // slope uphill and pigs favor low ground, each within its niche. A hungry
@@ -95,10 +105,11 @@ pub fn fresh(b: *const Batch, a: *const an.Stock, cx: f64, cz: f64, reach: i32, 
         if (!g.walkable(x, z) or !k.ok(a, g.center(x), g.center(z))) continue;
         const candidate = g.m.cellCenter(x, z);
         const food = foodAt(b, a, x, z);
-        const score = refuge * an.haven(a, g, x, z) + if (bed)
+        const liked = refuge * an.haven(a, g, x, z) + if (bed)
             rng.float() + food * 2 + (if (a.kind == sp.GOAT) candidate.y * 0.6 else g.m.treeFraction(x, z, 2) * 12)
         else
             liking * niche.suit(g.m, if (a.kind == sp.GOAT) .goat else .pig, x, z) + candidate.y * @as(f64, if (a.kind == sp.GOAT) 0.4 else -0.4) + food * 8 + rng.range(0, 2);
+        const score = liked - dread_ground * an.care(a.thirst, a.hunger) * risk.dread(b, memory.livestock(a), candidate.x, candidate.z);
         if (score <= best) continue;
         best = score;
         at = candidate;

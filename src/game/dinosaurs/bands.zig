@@ -4,13 +4,16 @@ const std = @import("std");
 const park = @import("park");
 const sp = park.spatial;
 const eco = @import("ecology.zig");
+const memory = @import("memory.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const alloc = park.storage.host.allocator;
 const key = @import("breeding.zig").key;
 
 fn rehome(b: *Batch, i: usize, band: u32) void {
     const p = &b.plans[i];
+    const before = memory.dinosaur(b, i);
     p.wild.band = band;
+    memory.share(b, before, memory.dinosaur(b, i));
     p.patrol_post = -1;
     p.bed = -1;
     // Her clutch goes with her, so her new herd guards it.

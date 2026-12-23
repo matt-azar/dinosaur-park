@@ -150,7 +150,7 @@ pub fn step(r: *Routine, dt: f64) !void {
     const greeting = ai.state(d) == .greet;
     const prior = p.timer;
     p.timer = tm.sub(p.timer, dt);
-    if (p.timer <= 0 or d.hunger >= 0.75 or d.thirst >= 0.75) return ai.pause(p, d, .idle, 0);
+    if (p.timer <= 0 or d.hunger >= 0.75 or d.thirst >= 0.6) return ai.pause(p, d, .idle, 0);
     if (!greeting) {
         if (p.routine.focus < 0) { // Rejoining a dispersed band.
             if (p.route.empty()) ai.pause(p, d, .idle, 0);

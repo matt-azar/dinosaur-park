@@ -16,6 +16,7 @@ const ACT = an.ACT;
 const water = @import("../wildlife/wild_water.zig");
 const lurker = @import("../wildlife/lurker.zig");
 const stalking = @import("stalking.zig");
+const memory = @import("memory.zig");
 const needs = @import("needs.zig");
 const gone = 0.05; // Carcass.GONE, kg
 // Keep searches local on large maps. This covers a park exhibit and
@@ -165,7 +166,10 @@ pub const Target = struct {
     /// Dinosaur.bite and Stock.take_damage. A second hunter this tick
     /// sees the same carcass, so the meat is assigned only once.
     pub fn bite(self: Target, batch: *Batch, d: *an.Dino, p: *const dinos.Plan, dt: f64) bool {
-        if (harm(batch, self.row, p.attack * (0.4 + 0.6 * d.growth) * dt, p.wild.species)) return true;
+        if (harm(batch, self.row, p.attack * (0.4 + 0.6 * d.growth) * dt, p.wild.species)) {
+            memory.note(batch, memory.hunter(batch, p), .prey, self.x, self.z, memory.caught);
+            return true;
+        }
         // A grown goat rears and kicks the hunter.
         @import("strike.zig").provokeStock(batch, self.row, d.x, d.z);
         return false;
@@ -270,6 +274,7 @@ pub fn harm(batch: *Batch, row: usize, amount: f64, hunter: ?u8) bool {
     const a = batch.kernel.stockRow(row);
     const species = batch.stock.kinds[@intFromFloat(a.kind)];
     a.health -= amount / (species.hp * (0.4 + 0.6 * a.growth));
+    if (hunter != null) memory.attackedStock(batch, a, a.health <= 0);
     if (a.health > 0) return false;
     const records = @import("../survival/reserve_records.zig");
     if (hunter) |by| records.prey(batch, by, if (a.kind == sp.GOAT) records.goat else records.pig) else records.death(batch, .killed);
@@ -470,7 +475,8 @@ pub const Herd = struct {
             if (if (flags & RF.RF_CALM != 0) try daily.giveWay(self, id, a, x, z) else daily.uneasy(self.batch, id, a, x, z)) return;
         }
         if (sim and a.state == ST.ST_BUTT) return;
-        if (sim and try routines.follow(self, id, a)) return;
+        // Badly thirsty, a young one leaves its mother's side for water.
+        if (sim and a.thirst < 0.7 and try routines.follow(self, id, a)) return;
         const dry = if (sim) needs.stockThirst(self.batch, a) else @max(0, a.thirst - 0.55);
         if ((dry > 0 or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {
             k.giveUp(id, a);
@@ -478,6 +484,7 @@ pub const Herd = struct {
             if (sim) self.batch.stock.social[id].rest = 0;
             a.thirst = @max(0, a.thirst - dt / needs.drink_s);
             a.state = if (a.thirst <= 0.02) ST.ST_GRAZE else ST.ST_DRINK;
+            if (sim and a.thirst <= 0.02) memory.drankAt(self.batch, memory.livestock(a), a.x, a.z);
             return;
         }
         const g = Ground.now();
