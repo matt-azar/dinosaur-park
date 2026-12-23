@@ -179,10 +179,11 @@ test "risk: a parched animal drinks on beside a hunter, runs only from one comin
         d.thirst = 0.92;
         try equal(doing, try w.meet(14, .patrol, doing));
         try equal(doing, try w.meet(9, .idle, doing));
-        // Smelling one that passes upwind is no reason to run either.
-        b.kernel.env.wind = .{ .z = -1, .strength = 1 };
+        // Nor is hearing one walk by.
+        const walker = b.kernel.dinoRow(w.foe);
+        walker.speed = walker.walk;
         try equal(doing, try w.meet(9, .patrol, doing));
-        b.kernel.env.wind = .{};
+        walker.speed = 0;
         // Another one's hunt is not its business either.
         try equal(doing, try w.meet(30, .hunt, doing));
         try equal(.flee, try w.meet(14, .hunt, doing));
@@ -191,6 +192,17 @@ test "risk: a parched animal drinks on beside a hunter, runs only from one comin
         try equal(doing, try w.meet(14, .hunt, doing));
         d.health = 1;
     }
+    // Nor does it mind the player's hunter running by, only one running at it.
+    d.thirst = 0.92;
+    const f = b.kernel.dinoRow(w.foe);
+    f.dflags = an.DF.DF_CONTROLLED;
+    f.speed = f.run;
+    for ([_]f64{ 0, std.math.pi }) |heading| {
+        f.heading = heading;
+        try equal(if (heading == 0) ai.State.drink else .flee, try w.meet(14, .idle, .drink));
+    }
+    f.dflags = 0;
+    f.speed = 0;
     // Having run, it goes straight back to the water.
     d.thirst = 0.92;
     try equal(.near, try w.goes(0.92));
@@ -366,6 +378,7 @@ test "risk: a parched goat runs from a hunter coming at it and goes as far as th
     // One that passes is let be, one after it is not.
     for ([_]ai.State{ .patrol, .hunt }) |doing| {
         ai.pause(&b.plans[w.foe], f, doing, 60);
+        f.skip = @floatFromInt(k.stock.used - 1);
         const flags = @as(u32, @intFromFloat(f.flags)) & ~sp.AFTER_STOCK;
         f.flags = @floatFromInt(if (doing == .hunt) flags | sp.AFTER_STOCK else flags);
         w.calm(a);
@@ -373,6 +386,23 @@ test "risk: a parched goat runs from a hunter coming at it and goes as far as th
         try w.live(a);
         try equal(doing == .hunt, a.state == an.ST.ST_FLEE);
     }
+    // Nor does it leave its drink when a neighbor is chased, but it does when
+    // the player runs at it.
+    f.skip = 99;
+    for ([_]f64{ 0.92, 0.92 }, 0..) |thirst, turn| {
+        w.calm(a);
+        a.thirst = thirst;
+        a.heading = std.math.pi;
+        if (turn == 1) {
+            ai.pause(&b.plans[w.foe], f, .idle, 60);
+            f.dflags = an.DF.DF_CONTROLLED;
+            f.speed = f.run;
+        }
+        try w.live(a);
+        try equal(turn == 1, a.state == an.ST.ST_FLEE);
+    }
+    f.dflags = 0;
+    f.speed = 0;
     // Water beyond its usual range, which its herd remembers.
     f.x, f.z = .{ 20, 20 };
     ai.pause(&b.plans[w.foe], f, .idle, 60);

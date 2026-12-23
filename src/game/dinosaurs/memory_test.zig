@@ -153,6 +153,29 @@ test "memory: a save keeps it, and a damaged one is refused" {
     try t.expectEqualDeep(before, p.s.population.?.herd.ecology.places.items);
 }
 
+test "memory: a bite right after a drink is a new attack, and a place from the future is dropped" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const who = memory.Who{ .species = 0, .band = 7 };
+    memory.note(b, who, .attack, 50, 50, 0.4);
+    wait(60);
+    memory.drankAt(b, who, 50, 50);
+    wait(5);
+    memory.note(b, who, .attack, 50, 50, 0.2);
+    const now = park.world.get().tick;
+    try expect(memory.of(b, who)[0].kind == .attack and memory.of(b, who)[0].now(now) > 0.4);
+    const id = (try p.founder("edmontosaurus", 40, 40, true)).index;
+    try p.census();
+    const own = memory.dinosaur(b, id);
+    memory.note(b, own, .attack, 50, 50, 0.4);
+    memory.note(b, own, .water, 90, 50, 0.4);
+    memory.of(b, own)[0].tick += 100000;
+    park.world.get().tick += 60 * clock.HZ - park.world.get().tick % (60 * clock.HZ);
+    try memory.tidy(b);
+    try equal(1, memory.of(b, own).len);
+}
+
 test "memory: a damaged save is refused" {
     defer park.world.shutdown();
     _ = try @import("behavior_test.zig").habitat(41);

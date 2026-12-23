@@ -1047,6 +1047,12 @@ pub fn charging(d: *const Dino) bool {
     return d.has(sp.CARNIVORE) and bits(d.dflags) & DF.DF_CONTROLLED != 0 and d.speed > 0.5 * (d.walk + d.run);
 }
 
+/// Whether the player runs with it straight at a point.
+pub fn rushesAt(d: *const Dino, x: f64, z: f64) bool {
+    const gap = hyp(x - d.x, z - d.z);
+    return charging(d) and (x - d.x) * @sin(d.heading) + (z - d.z) * @cos(d.heading) > 0.8 * gap;
+}
+
 /// Whether the player stalks with it. The AI's own stalks are a hunt's.
 pub fn creeping(d: *const Dino) bool {
     return d.has(sp.STALKING) and bits(d.dflags) & DF.DF_CONTROLLED != 0;
@@ -1684,7 +1690,10 @@ pub const Animals = struct {
             const level = senses.exposure(Ground.now().m, self.env.wind, eye, hunterOf(self.dinoRow(h.row), h.seen), sight, nose);
             // Out of sight, what it hears or smells only makes it look.
             // One coming at a run it always minds, or it would not live to drink.
-            const rush = h.after and !h.calm and h.d2 < bolt_m * bolt_m and !self.dinoRow(h.row).has(sp.STALKING) and !creeping(self.dinoRow(h.row));
+            // Otherwise its senses decide, or no hunter could surprise it.
+            const f = self.dinoRow(h.row);
+            const rush = nerve < 1 and h.d2 < bolt_m * bolt_m and
+                (rushesAt(f, a.x, a.z) or (h.after and !h.calm and f.skip == @as(f64, @floatFromInt(row)) and !f.has(sp.STALKING)));
             if (rush or (level >= 1 and h.after and h.d2 < sight * sight)) {
                 best_d = h.d2;
                 hunter = h;
