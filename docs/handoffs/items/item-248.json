@@ -3,17 +3,13 @@
   "goal": "Make a small pond hold fewer fish than a lake and run out sooner under fishing",
   "accept": "A fished pond empties in measurably fewer days than now, large lakes keep feeding fishers, reserve.py shows the effect",
   "rank": 100,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/pond-fish.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-fish",
-  "paths": [
-    "src/game/wildlife/fishery.zig",
-    "src/game/dinosaurs/habitat_test.zig",
-    "src/game/wildlife/wildlife.zig",
-    "src/game/wildlife/wild_flight.zig",
-    "src/game/player/played_flight_test.zig"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Matt looks at it in play and says if ponds run out soon enough",
+  "checkpoint": {
+    "revision": "52d558c218f633925b2dd0355368963bff66ea0b",
+    "checks": "run_all.sh -q passes, reserve.py 0 of 51 rows moved"
+  }
 }
