@@ -1,0 +1,22 @@
+{
+  "title": "Quetzalcoatlus nest on crags and choose safe prey",
+  "goal": "Quetzalcoatlus nest on high, steep ground and fly far for food that cannot hurt them",
+  "accept": "A female ready to lay flies to a crag and lays there. A fed one passes up guarded or dangerous prey and flies to a safer meal farther off. A starving one still takes risks.",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/smart-flyers.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-quetz",
+  "paths": [
+    "src/game/dinosaurs/safe_prey.zig",
+    "src/game/dinosaurs/safe_prey_test.zig",
+    "src/game/dinosaurs/nest_site.zig",
+    "src/game/dinosaurs/hunting_select.zig",
+    "src/game/wildlife/wild_flight.zig",
+    "src/game/wildlife/wild_water.zig",
+    "src/game/wildlife/stock_routine.zig",
+    "docs/handoffs/smart-flyers.md"
+  ],
+  "risk": "simulation"
+}
