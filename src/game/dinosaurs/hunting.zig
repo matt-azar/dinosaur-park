@@ -60,6 +60,8 @@ pub const Target = struct {
     fleeing: bool,
     bulk: f64 = 0,
     health: f64 = 1,
+    /// A wound still fresh enough to leave a trail of blood.
+    bleeds: bool = false,
 
     pub fn living(self: Target) bool {
         return self.kind == .alive or self.kind == .quarry;
@@ -200,6 +202,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
     var fleeing = false;
     var bulk: f64 = 0;
     var health: f64 = 1;
+    var bleeds = false;
     if (stock) {
         const a = k.stockAt(@intCast(row)) orelse return null;
         if (a.has(SF.SF_GONE) or @import("../wildlife/wild_flight.zig").aloft(batch, row)) return null;
@@ -209,6 +212,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
         z = a.z;
         fleeing = a.state == ST.ST_FLEE;
         health = a.health;
+        bleeds = true; // a goat's or pig's wounds close within a day
     } else {
         const other = k.dinoAt(@intCast(row)) orelse return null;
         if (other.has(sp.CARRIED) or batch.plans[row].wild.airborne) return null;
@@ -219,6 +223,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
             kind = .quarry;
             fleeing = other.state == an.DS.DS_FLEE or other.state == an.DS.DS_DEFEND;
             health = other.health;
+            bleeds = batch.plans[row].wound.bleed_s > 0;
             bulk = batch.ecology.species[batch.plans[row].wild.species].bulk * (0.4 + 0.6 * other.growth);
         }
         x = other.x;
@@ -228,7 +233,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
     if (region == any) {
         if (!g.m.inBounds(at.x, at.z)) return null;
     } else if (region < 0 or g.m.regionOf(at.x, at.z) != region) return null;
-    return .{ .row = row, .kind = kind, .x = x, .z = z, .cell = @intCast(g.m.index(at.x, at.z)), .fleeing = fleeing, .bulk = bulk, .health = health };
+    return .{ .row = row, .kind = kind, .x = x, .z = z, .cell = @intCast(g.m.index(at.x, at.z)), .fleeing = fleeing, .bulk = bulk, .health = health, .bleeds = bleeds };
 }
 
 pub fn current(batch: *Batch, d: *const an.Dino, region: i32) ?Target {

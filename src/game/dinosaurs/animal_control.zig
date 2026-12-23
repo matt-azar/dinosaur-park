@@ -821,7 +821,7 @@ pub fn needs(b: *Batch, dt: f64) !void {
         d.thirst = @min(1, d.thirst + dt * d.thirst_rate);
         if (d.hunger >= 1) d.health -= dt / d.starve;
         if (d.thirst >= 1) d.health -= dt / 90;
-        if (d.hunger < 0.7 and d.thirst < 0.7 and bits(d) & an.DF.DF_SICK == 0) d.health = @min(1, d.health + dt / 240);
+        if (d.hunger < 0.7 and d.thirst < 0.7 and bits(d) & an.DF.DF_SICK == 0) d.health = @min(b.plans[i].wound.limit(), d.health + dt / 240);
     }
     for (k.s_live, 0..) |live, i| {
         if (live == 0) continue;

@@ -2,6 +2,7 @@
 const std = @import("std");
 const park = @import("park");
 const hunting = @import("hunting.zig");
+const wounds = @import("wounds.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const an = park.animals;
 const sp = park.spatial;
@@ -45,11 +46,16 @@ pub fn mounted(b: *Batch, i: usize, damage: f64) bool {
 fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     const d = b.kernel.dinoRow(i);
     if (d.has(sp.DEAD)) return false;
-    d.health = @max(0, d.health - damage / health(b, i));
+    const before = d.health;
+    d.health = @max(0, before - damage / health(b, i));
+    wounds.cut(&b.plans[i], before - d.health);
     if (d.health > 0) {
         // A wound wakes a sleeping played animal.
         if (damage > 0 and b.plans[i].wild.manual.action == .rest) b.plans[i].wild.manual = .{};
-        if (damage > 0 and by != null) @import("animal_tracks.zig").wound(b, i);
+        if (damage > 0) if (by) |row| {
+            @import("animal_tracks.zig").wound(b, i);
+            wounds.lame(b, i, before - d.health, row);
+        };
         return false;
     }
     const p = &b.plans[i];

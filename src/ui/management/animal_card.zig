@@ -328,9 +328,19 @@ const Inspector = struct {
         try self.field(fields[3], if (wild) "KILLS" else "EATS", value, ink, food_tip);
     }
 
+    /// Why its health stays down, and for how long.
+    fn wounded(d: *const an.Dino, plan: *const Plan, buf: []u8) !Text {
+        const limp: Text = if (d.lame >= 0.1) " It limps." else "";
+        if (plan.wound.depth < 0.03) return if (limp.len > 0) limp[1..] else "";
+        const days = plan.wound.days();
+        if (days < 1) return print(buf, "Wounded. Heals within a day if it eats, drinks and rests.{s}", .{limp});
+        return print(buf, "Wounded. Heals in about {d:.0} day{s} if it eats, drinks and rests.{s}", .{ days, if (@round(days) == 1) @as(Text, "") else "s", limp });
+    }
+
     fn meters(self: *Inspector, d: *const an.Dino, plan: *const Plan) !void {
         const names = [_]Text{ "Health", "Comfort", "Fed", "Watered", "Rested" };
         const values = [_]f64{ d.health, plan.wild.comfort, 1 - felt(d.hunger), 1 - felt(d.thirst), 1 - plan.fatigue };
+        var note: [96]u8 = undefined;
         // Two wide bars, then the three needs.
         for ([_]usize{ 0, 2 }, [_]usize{ 2, 3 }) |at, count| {
             const y = self.sheet.take(29) orelse continue;
@@ -342,6 +352,7 @@ const Inspector = struct {
                 var buf: [20]u8 = undefined;
                 const pct = try print(&buf, "{d:.0}%", .{@round(v * 100)});
                 try inspection.meter(self.c, bar.x, y, bar.w, names[at + j], pct, v);
+                if (at + j == 0) self.hover(bar.x, y, bar.w, 25, try wounded(d, plan, &note));
             }
         }
     }

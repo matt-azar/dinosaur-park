@@ -352,10 +352,14 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
                     s.ops.services.totals.sterilized += 1;
                 },
                 .care => {
-                    const d = s.population.?.herd.kernel.dinoRow(o.work.subject.?.index);
+                    const herd = &s.population.?.herd;
+                    const row = o.work.subject.?.index;
+                    const d = herd.kernel.dinoRow(row);
                     // Dinosaur.cure and Jobs.treat.
                     d.dflags = @floatFromInt(@as(u32, @intFromFloat(d.dflags)) & ~@as(u32, park.animals.DF.DF_SICK));
-                    d.health = @min(1, d.health + 0.15);
+                    const plan = &herd.plans[row];
+                    @import("../dinosaurs/wounds.zig").dress(d, plan);
+                    d.health = @min(plan.wound.limit(), d.health + 0.15);
                     s.ops.billed.treatments += 1;
                     stats.care += 1;
                 },

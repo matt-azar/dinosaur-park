@@ -85,14 +85,15 @@ pub fn prowls(b: *const Batch, i: usize) bool {
 
 /// Seconds before a hunter that let its prey go looks for prey again.
 pub const regroup_s = 15.0;
-/// Wounded below this, whoever did it, prey is trailed by its blood.
+/// Below this health, whoever wounded it, prey is trailed by its blood
+/// while the wound is fresh.
 const bleeding = 0.75;
 /// Seconds it walks on the trail before it tries another rush.
 const breather_s = 20.0;
 
 /// Prey it does not give up on.
 pub fn scented(prey: hunting.Target, p: *const Plan) bool {
-    return of(p.wild.kind).nose_m > 0 and prey.living() and prey.health < bleeding;
+    return of(p.wild.kind).nose_m > 0 and prey.living() and prey.bleeds and prey.health < bleeding;
 }
 
 /// It follows this prey at a walk instead of running after it: wounded,

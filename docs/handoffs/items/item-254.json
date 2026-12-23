@@ -15,7 +15,11 @@
     "src/game/dinosaurs/dinos.zig",
     "src/game/dinosaurs/animal_control.zig",
     "src/game/staff/dispatch.zig",
-    "src/ui/management/animal_card.zig"
+    "src/ui/management/animal_card.zig",
+    "src/game/dinosaurs/wounds_test.zig",
+    "src/game/dinosaurs/hunting.zig",
+    "src/game/dinosaurs/stalking.zig",
+    "src/game/dinosaurs/stalking_test.zig"
   ],
   "risk": "saves"
 }
