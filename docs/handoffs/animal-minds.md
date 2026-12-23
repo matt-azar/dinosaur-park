@@ -119,5 +119,5 @@ Which of these kills most is not known. Log the state, the threat and the distan
 
 ## Left
 
-1. Topic 6.
-2. Fold this note into [animals](../concepts/animals.md) when all six are done.
+1. Matt's look at all six.
+2. Fold this note into [animals](../concepts/animals.md) after that.
