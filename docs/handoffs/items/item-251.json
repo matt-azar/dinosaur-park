@@ -1,0 +1,24 @@
+{
+  "title": "Room between animals in packs and herds",
+  "goal": "Dinosaurs of a pack or herd keep a little apart and do not walk or stand inside each other (Matt, 2026-12-23)",
+  "accept": "park run --stats CROWD shows far less torso overlap in reserves and the showcase, no balance row moves beyond chance or it is reported, and herds look right on screen",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/herd-spacing.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-herd",
+  "paths": [
+    "src/kernels/animals.zig",
+    "src/kernels/body_spacing.zig",
+    "src/game/dinosaurs/elbow_room.zig",
+    "src/game/dinosaurs/crowding.zig",
+    "src/game/dinosaurs/behavior.zig",
+    "src/game/dinosaurs/companions.zig",
+    "src/game/dinosaurs/habits.zig",
+    "src/game/dinosaurs/herd.zig",
+    "src/game/dinosaurs/dinos.zig",
+    "docs/handoffs/herd-spacing.md"
+  ],
+  "risk": "simulation"
+}
