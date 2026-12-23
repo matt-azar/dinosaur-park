@@ -5,6 +5,8 @@ const t = std.testing;
 const equal = t.expectEqual;
 const park = @import("park");
 const damage = @import("dino_damage.zig");
+const sp = park.spatial;
+const birth = @import("../wildlife/stock_birth.zig");
 const select = @import("hunting_select.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const Scene = @import("life_test.zig").Scene;
@@ -84,4 +86,58 @@ test "young prey: a hatchling has a sixth of a grown one's health" {
     const whole = damage.health(b, i);
     b.kernel.dinoRow(i).growth = 0;
     try t.expectApproxEqAbs(0.16 * whole, damage.health(b, i), 1e-6);
+}
+
+test "young prey: scent and an ambush lead to a hatchling before a nearer grown animal" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = field(&p);
+    const h = try place(&p, "tyrannosaurus", 40, 40, 1);
+    const grown = try place(&p, "edmontosaurus", 40, 43, 1);
+    const baby = try place(&p, "edmontosaurus", 45, 40, 0);
+    try p.census();
+    const d = b.kernel.dinoRow(h);
+    d.hunger = 0.8;
+    d.thirst = 0;
+    b.kernel.buildIndex();
+    const region = b.kernel.dino_region.items[h];
+    const m = &park.world.get().map;
+    for ([_]f64{ 0, 1 }, [_]usize{ baby, grown }) |growth, prey| {
+        b.kernel.dinoRow(baby).growth = growth;
+        const q = b.kernel.dinoRow(prey);
+        const at = m.cellOf(q.x, q.z);
+        try equal(@as(i32, @intCast(m.index(at.x, at.z))), select.scent(b, h, region).?);
+        try equal(prey, select.ambush(b, d, &b.plans[h], region).?.row);
+    }
+}
+
+test "young prey: a kid goes before a nearer grown goat" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = field(&p);
+    const h = try place(&p, "tyrannosaurus", 40, 40, 1);
+    _ = try birth.grown(b, sp.GOAT, 40, 44);
+    _ = try birth.grown(b, sp.GOAT, 47, 40);
+    try p.census();
+    const d = b.kernel.dinoRow(h);
+    d.hunger = 0.8;
+    d.thirst = 0;
+    b.kernel.stockRow(1).growth = 0;
+    b.kernel.buildIndex();
+    const region = b.kernel.dino_region.items[h];
+    try equal(1, select.pick(b, d, &b.plans[h], region).?.row);
+    b.kernel.stockRow(1).growth = 1;
+    try equal(0, select.pick(b, d, &b.plans[h], region).?.row);
+}
+
+test "young prey: a young carnivore in an exhibit gets no preference" {
+    var q = try Scene.init(true);
+    defer q.deinit();
+    const c = field(&q);
+    const rex = try place(&q, "tyrannosaurus", 40, 40, 1);
+    _ = try place(&q, "allosaurus", 48, 40, 0);
+    const prey = try place(&q, "edmontosaurus", 40, 45, 1);
+    try q.census();
+    c.kernel.env.reserve = false;
+    try equal(prey, meal(c, rex, 0.8));
 }

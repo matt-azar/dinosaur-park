@@ -125,8 +125,9 @@ const young = 0.7;
 
 /// How much nearer young prey counts than a grown animal in the same place:
 /// 0.35 for a hatchling, which is slow and can't defend itself, rising to 0.6
-/// for one nearly grown.
+/// for one nearly grown. A young carnivore gets no such bonus.
 fn tender(b: *const Batch, prey: Target) f64 {
+    if (prey.kind == .quarry and b.kernel.dinoRow(prey.row).has(sp.CARNIVORE)) return 1;
     const growth = if (prey.kind == .quarry) b.kernel.dinoRow(prey.row).growth else b.kernel.stockRow(prey.row).growth;
     return if (growth < young) std.math.lerp(0.35, 0.6, growth / young) else 1;
 }
@@ -329,7 +330,8 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
                     rank = 3;
                 } else score *= @as(f64, if (small) 0.6 else 1.6);
             }
-            // Young prey first, at any hunger, in a park as well.
+            // Young prey first, at any hunger, in a park as well. There
+            // livestock still comes before any dinosaur (`rank`).
             score *= tender(b, t);
             if (!desperate) score *= an.trouble(d, t.x, t.z);
             if (pack.assisting) |ally| {
