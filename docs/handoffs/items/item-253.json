@@ -1,0 +1,24 @@
+{
+  "title": "Forests spread and shrink in reserves",
+  "goal": "Trees seed open ground, grow, age and die, and herds keep plains open, without costing frame rate",
+  "accept": "Woods visibly move over reserve seasons, no added mean frame time and no longer hitch than a lake step",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/living-forests.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-forest",
+  "paths": [
+    "docs/handoffs/living-forests.md",
+    "src/game/wildlife/woodland.zig",
+    "src/game/wildlife/wild_trees.zig",
+    "src/world/lakes.zig",
+    "src/world/edit.zig",
+    "src/world/edit_scenery.zig",
+    "src/world/generation/forest.zig",
+    "src/presentation/lake_step.zig",
+    "src/presentation/models.zig",
+    "src/view.zig"
+  ],
+  "risk": "simulation"
+}
