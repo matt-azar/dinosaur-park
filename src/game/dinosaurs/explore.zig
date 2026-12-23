@@ -226,8 +226,8 @@ const scout_herd = 0.02;
 const scout_hunter = 0.04;
 
 /// One with nothing to do goes for a look at ground its band has not seen,
-/// and comes back. A band that knows no second water sends more. The curious
-/// go most. So a herd held by a clutch learns the land too.
+/// and comes back. A band that knows no second water sends more, and
+/// one whose water is failing more still. The curious go most. So a herd held by a clutch learns the land too.
 pub fn scout(r: *Routine) !bool {
     const b = r.turn.batch;
     const d = r.d;
@@ -241,6 +241,8 @@ pub fn scout(r: *Routine) !bool {
     var chance: f64 = if (d.has(sp.CARNIVORE)) scout_hunter else scout_herd;
     if (w.temperament(d.number) == .curious) chance *= 2;
     if (sources(b, who) < 2) chance *= 3;
+    // Their water is failing.
+    if (@import("trek.zig").supply(b, who) < @import("trek.zig").dry) chance *= 3;
     if (r.rng.float() >= chance / @as(f64, @floatFromInt(@max(1, w.group_size)))) return false;
     const goal = pick(b, r.g, who, r.region, d.x, d.z, .{ .least = 25, .most = 55 }, &r.rng) orelse return false;
     if (!try r.routeTo(goal, .patrol)) return false;

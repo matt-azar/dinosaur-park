@@ -43,7 +43,7 @@ const together = 0.6;
 const wait_s = 360;
 /// Below these a herd looks for other ground across the island.
 const bare = 0.3;
-const dry = 0.35;
+pub const dry = 0.35;
 /// What its home has to offer again before it goes back.
 const recovered = 0.5;
 const refilled = 0.45;
@@ -74,9 +74,10 @@ pub fn worth(b: *Batch, g: an.Ground, lead: usize, region: i32, x: i32, z: i32) 
     var food: f64 = 0;
     if (browse < 1) food += (1 - browse) * grass(b, g, region, x, z);
     if (browse > 0) food += browse * leaves(b, g, region, x, z);
-    // Out of reach of water is no place for a herd that knows of none.
-    return .{ .food = food, .water = shore(g.m, region, x, z) orelse
-        if (explore.lost(b, g, memory.dinosaur(b, lead), region)) 0 else farOut(g.m) };
+    // Out of reach of water a place is only as good as the water the herd
+    // knows elsewhere. With none, or a last pond that is failing, it has to
+    // look for more.
+    return .{ .food = food, .water = shore(g.m, region, x, z) orelse farOut(g.m) * supply(b, memory.dinosaur(b, lead)) };
 }
 
 /// The grass round a place, where the herd would graze.
@@ -127,6 +128,28 @@ fn farOut(m: *const Map) f64 {
     return far_out * (1 - std.math.clamp(m.lake_drop / drought_m, 0, 1));
 }
 
+/// How well the lake at a shore cell keeps a herd as it stands now.
+fn keeps(m: *const Map, cell: i32) f64 {
+    const l = m.lakeAt(@rem(cell, m.n), @divTrunc(cell, m.n)) orelse return 1 - std.math.clamp(m.lake_drop / drought_m, 0, 1);
+    const down = std.math.clamp((m.lake_drop + l.taken) / drought_m, 0, 1);
+    return (1 - foul_share * l.foul()) * (1 - down * (1 - l.lasting));
+}
+
+/// The best water a band knows, 0 with none and 1 if it has yet to look
+/// round for the first time.
+pub fn supply(b: *const Batch, who: ?memory.Who) f64 {
+    const g = an.Ground.now();
+    var been = false;
+    var best: f64 = 0;
+    for (memory.of(b, who)) |*p| {
+        been = been or p.kind == .scouted;
+        if (!p.wet()) continue;
+        const cell = cellAt(g, p);
+        best = @max(best, if (cell < 0) 0 else keeps(g.m, cell));
+    }
+    return if (been or best > 0) best else 1;
+}
+
 /// The same, or null with no water within reach.
 fn shore(m: *Map, region: i32, x: i32, z: i32) ?f64 {
     const banks = (m.regionInfo(region) orelse return null).fresh;
@@ -138,10 +161,7 @@ fn shore(m: *Map, region: i32, x: i32, z: i32) ?f64 {
         const dx = @rem(c, m.n) - x;
         const dz = @divTrunc(c, m.n) - z;
         if (dx * dx + dz * dz > water_reach * water_reach) continue;
-        const lake = m.lakeAt(@rem(c, m.n), @divTrunc(c, m.n));
-        const down = if (lake) |l| std.math.clamp((m.lake_drop + l.taken) / drought_m, 0, 1) else low;
-        const clean = if (lake) |l| 1 - foul_share * l.foul() else 1;
-        const good = clean * (1 - down * (1 - lakes.lasting(m, c)));
+        const good = keeps(m, c);
         if (good >= 1) return 1;
         last = @max(last orelse 0, good);
     }

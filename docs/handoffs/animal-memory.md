@@ -62,5 +62,5 @@ Independent reviews of `c5538835`, `49b1a91d`, `9ccf3091` and `15a70d57` found n
 ## Left
 
 1. Drinks taken while swimming are not remembered (`wild_water.zig`).
-2. Three of the last four thirst deaths were herbivores that spent two minutes or so walking to food at over 0.7 thirst, one of them with water 12 m away. Probably they were as hungry as thirsty. Not looked into.
+2. The last thirst deaths, of animals walking to food while thirsty, are dealt with in [finding water](finding-water.md).
 3. Ideas 3 to 6 of [smarter animals](animal-minds.md).

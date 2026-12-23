@@ -234,3 +234,21 @@ test "trek: a herd leaves its clutch once the pond beside it is all but gone, an
     try expect(w.migrates(Herd.home));
     try expect(@rem(Herd.cellOf(memory.single(b, w.who(), .bound).?), side) < 65);
 }
+
+test "trek: good grazing is no reason to stay where the only water known is failing" {
+    var w = try Herd.init("edmontosaurus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const m = &park.world.get().map;
+    m.lake_drop = 0;
+    const at = m.cellCenter(100, 100);
+    memory.sight(b, w.who(), .scouted, at.x, at.z, 40);
+    try expect(!w.migrates(Herd.home));
+    m.lakes[0].lasting = 0.02;
+    m.lakes[0].taken = 0.45;
+    try expect(trek.supply(b, w.who()) < 0.2);
+    try expect(w.migrates(Herd.home));
+    // To ground it has not seen.
+    const bound = memory.single(b, w.who(), .bound).?;
+    try expect(an.hyp(bound.x - at.x, bound.z - at.z) >= 45);
+}

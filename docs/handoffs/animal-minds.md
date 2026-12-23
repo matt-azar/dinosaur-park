@@ -13,7 +13,7 @@ This is a survey, and nothing here is built. "Now" was read in the code at 8930b
 | 3 | Hunters that think ahead | Built, see [hunters ahead](hunters-ahead.md) |
 | 4 | Pack roles | Built, see [pack roles](pack-roles.md) |
 | 5 | Learning from experience | Built, the same note |
-| 6 | No free knowledge of water | Queued, last, needs 1 and 2 |
+| 6 | No free knowledge of water, and more exploring | Built, see [finding water](finding-water.md) |
 
 ## How decisions are made now
 
