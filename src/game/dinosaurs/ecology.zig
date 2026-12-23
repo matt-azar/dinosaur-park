@@ -187,6 +187,11 @@ pub const Manual = struct {
     dx: f64 = 0,
     dz: f64 = 0,
     run: bool = false,
+    /// Between two moves: a hunter's breath after a bite, or an animal that
+    /// a much bigger one threw (`heft.throw`). It can start nothing yet.
+    pub fn recovering(a: Manual) bool {
+        return a.action == .none and a.remaining > 0;
+    }
     pub fn valid(a: Manual) bool {
         return a.remaining >= 0 and a.remaining <= 8 and @abs(a.dx) <= 1 and @abs(a.dz) <= 1;
     }

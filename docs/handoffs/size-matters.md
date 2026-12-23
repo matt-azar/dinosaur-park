@@ -7,7 +7,7 @@ Matt (2026-12-23) said yes to "Shall I make large prey harder for one small hunt
 ## Done
 
 - **Small jaws, thick hide** (`heft.hide`). Catalog health hardly grows with the body, so a small bite did far too much. Past eight times the hunter's weight a bite counts by the cube root of the difference: 0.49 for Deinonychus on a grown Edmontosaurus, 0.43 on a Triceratops. Every other pair of hunter and prey under eight times is unchanged, Allosaurus on Edmontosaurus for one.
-- **A big animal's kick is worth more and throws a small one off** (`heft.of`, `heft.throw`). The same cube root the other way. The small one stumbles, loses the bite it was at and can't bite for 1.5 s. Thrown and badly hurt (30 to 60% health, by hunger), it gives up and runs.
+- **A big animal's kick is worth more and throws a small one off** (`heft.of`, `heft.throw`). The same cube root the other way. The small one stumbles, loses the bite it was at and can't bite, eat, drink or lie down for 1.5 s. A meal or drink it was at stops too. Thrown and badly hurt (30 to 60% health, by hunger), it gives up and runs.
 - **No rule for packs.** A kicking animal hits one hunter at a time, so the others go on biting.
 - **Hatchlings stay easy prey.** A bigger animal's weight counts only as it grows.
 - One implementation for the AI, the played animal, the trainer and the Quetzalcoatlus' own reckoning of danger (`safe_prey`), in every mode. No new save state.
@@ -44,6 +44,5 @@ tests/changed.py
 ## Left
 
 - Not looked at on screen. The stumble and flinch are the ones a bite already causes.
-- A played animal can skip the 1.5 s by starting to eat or drink.
 
 - `tools/training/train.py` stopped once with NaN after a learning batch of one row (`g.std()` of a single value). Reported to item-260, which owns it.

@@ -47,11 +47,15 @@ pub fn hide(b: *const Batch, by: usize, on: usize) f64 {
 }
 
 /// A blow from a much bigger animal has landed on `i`. It loses its footing
-/// and the bite it was at. False if the attacker is not that much bigger.
+/// and the bite, meal or drink it was at. False if the attacker is not that much bigger.
 pub fn throw(b: *Batch, i: usize, by: usize) bool {
     if (of(b, by, i) <= 1) return false;
     const a = &b.plans[i].wild.manual;
-    if (a.action == .strike or a.action == .none) a.* = .{ .remaining = thrown_s, .dx = a.dx, .dz = a.dz, .run = a.run };
+    const stops = switch (a.action) {
+        .none, .strike, .eat, .drink, .fish => true,
+        .rest, .lunge, .grip, .held => false,
+    };
+    if (stops) a.* = .{ .remaining = thrown_s, .dx = a.dx, .dz = a.dz, .run = a.run };
     const d = b.kernel.dinoRow(by);
     damage.recoil(b, i, 1, d.x, d.z);
     return true;

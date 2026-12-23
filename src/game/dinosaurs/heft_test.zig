@@ -3,6 +3,7 @@ const std = @import("std");
 const t = std.testing;
 const expect = t.expect;
 const near = t.expectApproxEqAbs;
+const park = @import("park");
 const heft = @import("heft.zig");
 const damage = @import("dino_damage.zig");
 const strike = @import("strike.zig");
@@ -72,4 +73,36 @@ test "heft: the kick of a bitten Edmontosaurus throws a Deinonychus off, and a b
     try expect(!try control.strike(s, h, 1, 0));
     b.plans[h.index].wild.manual.remaining = 0;
     try expect(try control.strike(s, h, 1, 0));
+}
+
+test "heft: a thrown played animal can't drink or eat until it has caught itself, and drops the drink it was at" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const big = (try p.founder("edmontosaurus", 40, 40, false)).index;
+    const h = try p.founder("deinonychus", 44, 40, false);
+    try p.census();
+    const m = &park.world.get().map;
+    const d = b.kernel.dinoRow(h.index);
+    const at = m.cellOf(d.x, d.z);
+    _ = m.setCell(@intCast(m.index(at.x + 1, at.z)), park.map.WATER, 0, 0, 0, false);
+    // A carcass at its feet.
+    const dead = (try p.founder("thescelosaurus", 44, 41, false)).index;
+    b.kernel.dinoRow(dead).x = d.x;
+    b.kernel.dinoRow(dead).z = d.z + 1;
+    try expect(damage.hurt(b, dead, 1e6, null));
+    d.hunger = 0.8;
+    d.thirst = 0.8;
+    const hand = &b.plans[h.index].wild.manual;
+    hand.* = .{};
+    try expect(try control.drink(s, h));
+    try expect(heft.throw(b, h.index, big));
+    try expect(hand.recovering());
+    try expect(!try control.drink(s, h));
+    try expect(!try control.feed(s, h));
+    try expect(hand.recovering());
+    hand.remaining = 0;
+    try expect(try control.feed(s, h));
+    try expect(try control.drink(s, h));
 }

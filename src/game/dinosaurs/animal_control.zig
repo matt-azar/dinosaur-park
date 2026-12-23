@@ -184,7 +184,7 @@ fn direction(action: *Manual, dx: f64, dz: f64, run: bool) void {
         return;
     }
     // Thrown by a big animal (`heft.throw`), it still has to catch itself.
-    const down = if (action.action == .none) action.remaining else 0;
+    const down = if (action.recovering()) action.remaining else 0;
     action.* = .{ .remaining = down, .dx = dx / length, .dz = dz / length, .run = run };
 }
 
@@ -347,7 +347,7 @@ fn fresh(x: f64, z: f64) bool {
     return forage.water(x, z) == .fresh;
 }
 fn beginDrink(a: *Manual, x: f64, z: f64) bool {
-    if (!fresh(x, z) or (a.action != .none and a.action != .eat and a.action != .fish) or a.dx != 0 or a.dz != 0) return false;
+    if (!fresh(x, z) or a.recovering() or (a.action != .none and a.action != .eat and a.action != .fish) or a.dx != 0 or a.dz != 0) return false;
     a.* = .{ .action = .drink, .remaining = drink_time };
     return true;
 }
@@ -402,7 +402,7 @@ pub fn feed(s: *Sim, h: Handle) !bool {
     const d = k.dinoRow(h.index);
     const p = &b.plans[h.index];
     const w = &p.wild;
-    if ((w.manual.action != .none and w.manual.action != .drink) or w.manual.dx != 0 or w.manual.dz != 0 or d.hunger < 0.001) return false;
+    if (w.manual.recovering() or (w.manual.action != .none and w.manual.action != .drink) or w.manual.dx != 0 or w.manual.dz != 0 or d.hunger < 0.001) return false;
     const g = an.Ground.now();
     const r = mealRegion(b, h.index);
     if (r == -1) return false;
@@ -533,7 +533,7 @@ pub fn strike(s: *Sim, h: Handle, dx: f64, dz: f64) !bool {
     const b = try take(s, h);
     const d = b.kernel.dinoRow(h.index);
     const p = &b.plans[h.index];
-    if (p.wild.manual.action == .rest) return false;
+    if (p.wild.manual.action == .rest or p.wild.manual.recovering()) return false;
     // From the water it lunges. A second press lets go of what it holds.
     if (p.wild.manual.action == .grip) {
         var turn = behavior.Turn{ .batch = b };
@@ -542,7 +542,6 @@ pub fn strike(s: *Sim, h: Handle, dx: f64, dz: f64) !bool {
         return true;
     }
     if (lurker.inWater(d) and lurker.ambusher(b, h.index)) return lurker.spring(b, h.index, dx, dz);
-    if (p.wild.manual.action == .none and p.wild.manual.remaining > 0) return false;
     if (!strike_move.start(&p.wild.manual, dx, dz, d.heading, strike_move.period(b, h.index))) return false;
     p.route.clear();
     hunting.forget(d);
@@ -576,7 +575,7 @@ pub fn rest(s: *Sim, h: Handle) !void {
     }
     if (!tired.canLie(d, p)) return error.FindDryGround;
     // A drink can wait, and it takes long.
-    if (a.action != .none and a.action != .drink) return error.AnimalBusy;
+    if (a.recovering() or (a.action != .none and a.action != .drink)) return error.AnimalBusy;
     if (p.fatigue < nap_from) return error.NotTired;
     lieDown(d, p);
 }
