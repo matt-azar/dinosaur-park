@@ -1,0 +1,10 @@
+{
+  "title": "Species that die out in reserves",
+  "goal": "Find what ends goats, pigs, Deinonychus and Quetzalcoatlus by day 60 of a reserve and fix the causes with realistic behavior or environment",
+  "accept": "Causes shown by paired runs, each fix realistic and visible, 60-day figures on 8 islands, choices that weaken Matt's asks brought to him",
+  "rank": 100,
+  "state": "open",
+  "needs": [],
+  "handoff": "docs/handoffs/reserve-extinctions.md",
+  "risk": "simulation"
+}
