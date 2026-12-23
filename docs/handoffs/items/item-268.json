@@ -1,0 +1,19 @@
+{
+  "title": "Animals find their own water and explore",
+  "goal": "Animals know only the water their herd has found, and explore, carnivores most",
+  "accept": "Unit tests, one reserve run listing thirst deaths, an independent review, the full suite",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/finding-water.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-explore",
+  "paths": [
+    "src/game/dinosaurs/explore.zig",
+    "src/game/dinosaurs/explore_test.zig",
+    "src/game/dinosaurs/risk.zig",
+    "src/game/wildlife/stock_day.zig",
+    "docs/handoffs/finding-water.md"
+  ],
+  "risk": "saves"
+}
