@@ -18,12 +18,20 @@ pub fn massOf(d: *const an.Dino, p: *const @import("dinos.zig").Plan) f64 {
     return p.mass_kg * size * size * size;
 }
 
+/// How much of a grown one's health a body this grown has. By its length
+/// alone a hatchling had 40%, with 6% of the weight, so a baby Triceratops
+/// was too tough for a Deinonychus. By the cross-section of its body it has 16%.
+pub fn vigor(growth: f64) f64 {
+    const size = 0.4 + 0.6 * growth;
+    return size * size;
+}
+
 pub fn health(b: *const Batch, i: usize) f64 {
     const p = &b.plans[i];
     const build = p.growth.build;
     if (p.wild.species >= b.ecology.species.len) return 100;
     const hp: f64 = b.ecology.species[p.wild.species].health;
-    return @max(1, hp * (0.4 + 0.6 * b.kernel.dinoRow(i).growth) * build * build);
+    return @max(1, hp * vigor(b.kernel.dinoRow(i).growth) * build * build);
 }
 
 /// Player equipment reports a fraction of an animal's health.
@@ -121,4 +129,8 @@ pub fn bite(b: *Batch, predator: usize, prey: usize, dt: f64) bool {
     // only when the player does.
     if (b.plans[prey].wild.species < b.ecology.species.len) @import("strike.zig").provoke(b, prey, a.x, a.z);
     return false;
+}
+
+test {
+    _ = @import("young_prey_test.zig");
 }

@@ -14,7 +14,7 @@ const needs = @import("needs.zig");
 const DS = an.DS;
 
 fn hp(b: *const Batch, d: *const an.Dino, p: *const dinos.Plan) f64 {
-    const rated = @as(f64, b.ecology.species[p.wild.species].health) * (0.4 + 0.6 * d.growth);
+    const rated = @as(f64, b.ecology.species[p.wild.species].health) * @import("dino_damage.zig").vigor(d.growth);
     return if (b.kernel.env.reserve) rated * p.growth.build * p.growth.build else rated;
 }
 
@@ -120,6 +120,17 @@ fn takes(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, prey: usize, pack: 
     return risk * strength * victim.health / @max(1, pack.bite) <= d.health * hunter_hp * @as(f64, if (d.hunger >= 0.85) 0.6 else 0.4);
 }
 
+/// Up to this grown an animal counts as young prey.
+const young = 0.7;
+
+/// How much nearer young prey counts than a grown animal in the same place:
+/// 0.35 for a hatchling, which is slow and can't defend itself, rising to 0.6
+/// for one nearly grown.
+fn tender(b: *const Batch, prey: Target) f64 {
+    const growth = if (prey.kind == .quarry) b.kernel.dinoRow(prey.row).growth else b.kernel.stockRow(prey.row).growth;
+    return if (growth < young) std.math.lerp(0.35, 0.6, growth / young) else 1;
+}
+
 fn fed(b: *const Batch, r: i32) bool {
     const g = an.Ground.now();
     for (b.stock.feeders) |f| {
@@ -155,10 +166,12 @@ pub fn scent(b: *Batch, id: usize, region: i32) ?i32 {
             if (!target.living() or std.mem.findScalar(i32, &p.refused, target.cell) != null) continue;
             const distance = target.distance(d) * if (d.hunger < 0.85) an.trouble(d, target.x, target.z) else 1;
             // A failed close approach shouldn't become a perpetual patrol.
-            if (distance >= nearest or distance < 3) continue;
+            if (distance >= scent_m or distance < 3) continue;
+            const score = distance * tender(b, target);
+            if (score >= nearest) continue;
             if (!stock and (b.kernel.dinoRow(row).has(sp.CARNIVORE) or !takes(b, d, p, row, pack))) continue;
             if (stalking.of(p.wild.kind).shore > 0 and d.hunger < 0.75 and !stalking.byShore(target)) continue;
-            nearest = distance;
+            nearest = score;
             best = target.cell;
         }
     }
@@ -195,7 +208,8 @@ const least_chase = 5.0;
 
 pub const ambush_reach = 18.0;
 
-/// A lurker strikes the nearest living animal on its own bank. A carcass
+/// A lurker strikes the nearest living animal on its own bank, a young one
+/// before a grown one a little nearer. A carcass
 /// or a highly ranked herd farther afield must not hide a passing drinker.
 pub fn ambush(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, home: i32) ?Target {
     if (home < 0 or p.attack <= 0) return null;
@@ -215,13 +229,16 @@ pub fn ambush(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, home: i32) ?Ta
         const dx = target.x - d.x;
         const dz = target.z - d.z;
         const gap = dx * dx + dy * dy + dz * dz;
-        if (gap >= closest) continue;
+        if (gap >= ambush_reach * ambush_reach) continue;
+        const ease = tender(b, target);
+        const score = gap * ease * ease;
+        if (score >= closest) continue;
         if (!stock) {
             if (pack == null) pack = gather(b, d, p, home);
             if (!takes(b, d, p, entry.row(), pack.?)) continue;
         }
         best = target;
-        closest = gap;
+        closest = score;
     }
     return best;
 }
@@ -302,7 +319,6 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
                     if (easy) {
                         if (score >= 30 or (victim.growth >= 0.7 and victim.health >= 0.6 and victim.state != DS.DS_SLEEP)) continue;
                     } else {
-                        if (victim.growth < 0.7) score *= 0.6;
                         if (victim.growth > 0.7) score *= 1 + @as(f64, b.ecology.species[vw.species].defense) / 25;
                         if (victim.health < 0.6) score *= if (way.nose_m > 0) 0.4 else 0.7;
                     }
@@ -313,6 +329,8 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
                     rank = 3;
                 } else score *= @as(f64, if (small) 0.6 else 1.6);
             }
+            // Young prey first, at any hunger, in a park as well.
+            score *= tender(b, t);
             if (!desperate) score *= an.trouble(d, t.x, t.z);
             if (pack.assisting) |ally| {
                 if (ally.kind == t.kind and ally.row == t.row) score = -1;
