@@ -6,7 +6,7 @@ from pathlib import Path
 LICENSES = Path(__file__).resolve().parents[2] / "assets" / "licenses"
 # Only the notices a license requires us to ship, plus the CMU motion
 # capture credit Matt asked to keep (2026-12-21).
-CHAPTERS = ("Dinosaur models", "Motion capture", "Word list", "Fonts", "Native library")
+CHAPTERS = ("Motion capture", "Word list", "Fonts", "Native library")
 
 
 def pages():
