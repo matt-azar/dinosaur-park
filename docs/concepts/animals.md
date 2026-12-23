@@ -90,6 +90,8 @@ Item-220. [niche.zig](../../src/game/wildlife/niche.zig) is the only table of wh
 
 Item-234. In a new reserve Deinosuchus and Spinosaurus start beside a pool of at least 48 cells, and every other herd within about 100 m of walking from fresh water ([wild_seed.zig](../../src/game/wildlife/wild_seed.zig)). A swimmer keeps to water it can reach before it needs a drink ([wild_water.zig](../../src/game/wildlife/wild_water.zig)). Each cell of a lake leads to its nearest bank ([fishery.zig](../../src/game/wildlife/fishery.zig)). Parks keep their own choices and random draws. On 16 Huge islands over 9 days (cloud, before is `b94257a7`) this took swimmers' thirst deaths from 18 to 0.
 
+Item-248. How many fish a pond holds follows from how much water is in it: 2.5 kg for each meter of depth in a cell, up to 10 kg at 4 m (`capacity` in [fishery.zig](../../src/game/wildlife/fishery.zig)). Until then every water cell held 10 kg, even one a few centimeters deep, so a small pond fed carnivores forever (Matt, 2026-12-22: "make fish run out faster in ponds"). A drought that draws a lake down leaves fewer fish. A stock still regrows by up to 35% a day, so an overfished pond recovers in a week or two once it is left alone. Fishers pass over water that holds hardly any (`prospect`). The rule is the same in parks, where a small pool no longer feeds a swimmer by itself.
+
 ## Nests and eggs
 
 Item-222. Pigs raid nests, played or not (Matt, 2026-12-21). Matt's condition was that eaten eggs must not wipe species out.

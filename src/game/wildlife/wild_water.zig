@@ -95,7 +95,7 @@ pub fn meal(self: *Routine) !bool {
             const nz = z + dir[1];
             if (!fish.open(m, x, z, nx, nz) or (b.kernel.env.reserve and m.isSea(nx, nz))) continue;
             const at: i32 = @intCast(m.index(nx, nz));
-            const score = fish.density(b, at) - far / (reach * 3);
+            const score = fish.prospect(b, at) - far / (reach * 3);
             if (score <= best) continue;
             landing = c;
             food = at;

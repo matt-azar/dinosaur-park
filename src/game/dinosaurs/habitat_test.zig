@@ -338,6 +338,14 @@ test "herd habitat: a giant browse and carrying a kill are spectacles, passing a
     try equal(.hunt, shows.spectacle(b, bird).?);
 }
 
+/// Digs the pond at (80, 80) to so many meters under the water.
+fn pondBed(depth: f64) void {
+    const m = &park.world.get().map;
+    for (80..89) |z| for (80..89) |x| {
+        @constCast(m.field.heights)[z * (side + 1) + x] = @floatCast(m.water_level - depth);
+    };
+}
+
 test "herd habitat: depleted fishing patches stop a fisher and refill from the protected stock in the inspector" {
     const card = @import("../../ui/management/animal_card.zig");
     var p = try Scene.init(true);
@@ -350,6 +358,7 @@ test "herd habitat: depleted fishing patches stop a fisher and refill from the p
     for (80..88) |z| for (80..88) |x| {
         _ = m.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
     };
+    pondBed(4);
     try p.census();
     const cell = 81 * side + 80;
     try equal(640, fish.capacity(fish.patchOf(cell)));
@@ -378,6 +387,30 @@ test "herd habitat: depleted fishing patches stop a fisher and refill from the p
     const recovered = fish.density(b, cell);
     try expect(recovered > 0.5 and recovered < 0.6);
     try expect(std.mem.endsWith(u8, try card.nearbyFish(&buf, &p.s, bird), "thinning."));
+}
+
+test "herd habitat: a shallow pond holds fewer fish than deep water and a drought thins them" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const m = &park.world.get().map;
+    for (80..88) |z| for (80..88) |x| {
+        _ = m.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
+    };
+    const patch = fish.patchOf(81 * side + 80);
+    pondBed(6);
+    try equal(640, fish.capacity(patch));
+    pondBed(0.4);
+    try t.expectApproxEqAbs(@as(f64, 64), fish.capacity(patch), 0.01);
+    // Four days of one Quetzalcoatlus empties it.
+    var rng = park.rng.at(1, 2, 3, 4);
+    for (0..40) |_| {
+        _ = try fish.take(b, patch, 3.3, &rng);
+        b.kernel.pasture.clock += b.kernel.tune.Game_DAY_LENGTH / 10;
+    }
+    try expect(fish.density(b, patch) < 0.4);
+    pondBed(0);
+    try equal(0, fish.capacity(patch));
 }
 
 test "herd habitat: hot midday wading excludes a calf, relieves thirst and sends an adult back to the bank before another visit" {

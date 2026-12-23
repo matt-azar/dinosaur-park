@@ -190,6 +190,13 @@ pub fn patchOf(cell: i32) i32 {
     return @divTrunc(cell, n * 8) * n * 8 + @divTrunc(@rem(cell, n), 8) * 8;
 }
 
+/// Fish a cell can feed for each meter of water over its bed, and the depth
+/// past which more water adds none. Shallow ponds hold few fish, and fewer
+/// still when a drought draws them down. The deepest lakes hold 10 kg a cell.
+const kg_per_meter = 2.5;
+const deepest = 4;
+
+/// The fish a patch holds when nothing has been caught there.
 pub fn capacity(patch: i32) f64 {
     const m = &park.world.get().map;
     const x0 = @rem(patch, m.n);
@@ -199,7 +206,7 @@ pub fn capacity(patch: i32) f64 {
     while (z < @min(m.n, z0 + 8)) : (z += 1) {
         var x = x0;
         while (x < @min(m.n, x0 + 8)) : (x += 1) if (m.isWater(x, z)) {
-            kg += 10;
+            kg += kg_per_meter * std.math.clamp(m.levelAt(x, z) - m.cellHeight(x, z), 0, deepest);
         };
     }
     return kg;
@@ -230,6 +237,13 @@ pub fn density(b: *const Batch, cell: i32) f64 {
     return if (cap > 0) balance(b, rows[i], cap) / cap else 0;
 }
 
+/// How good a place looks to a fisher: `density`, less where the water holds
+/// so few fish that the trip is hardly worth it.
+pub fn prospect(b: *const Batch, cell: i32) f64 {
+    const worthwhile = 16;
+    return density(b, cell) * @min(1, capacity(patchOf(cell)) / worthwhile);
+}
+
 pub fn take(b: *Batch, cell: i32, want: f64, rng: *park.rng.Rng) !f64 {
     const patch = patchOf(cell);
     const cap = capacity(patch);
@@ -254,7 +268,7 @@ pub fn best(b: *const Batch, cells: []const i32, x: f64, z: f64, rng: *park.rng.
     for (0..@min(24, cells.len)) |j| {
         const c = cells[if (cells.len <= 24) j else @as(usize, @intCast(rng.below(cells.len)))];
         const p = g.m.cellCenter(@rem(c, g.n()), @divTrunc(c, g.n()));
-        const s = density(b, c) - park.animals.hyp(p.x - x, p.z - z) / (400 * g.cell());
+        const s = prospect(b, c) - park.animals.hyp(p.x - x, p.z - z) / (400 * g.cell());
         if (s > score) {
             score = s;
             at = c;
