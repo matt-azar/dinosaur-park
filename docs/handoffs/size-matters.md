@@ -1,6 +1,6 @@
 # Big prey is hard for one small hunter
 
-Status: open
+Status: done
 
 Matt (2026-12-23) said yes to "Shall I make large prey harder for one small hunter to bring down?" (item-266). The pack trainer had shown one Deinonychus killing a grown Edmontosaurus, 70 times its weight, in about 30 seconds.
 
@@ -39,6 +39,11 @@ tests/unit.py heft "strike:" "young prey" "safe prey" control
 tests/changed.py
 ```
 
+`tests/changed.py` and `tests/run_all.sh -q` passed. A new reserve gave the same bytes after 6,000 ticks on one thread and on three with a restart halfway. An independent review found that a zero blow could throw a carnivore and that the Deinosuchus lunge bypassed the hide. Both are fixed.
+
 ## Left
+
+- Not looked at on screen. The stumble and flinch are the ones a bite already causes.
+- A played animal can skip the 1.5 s by starting to eat or drink.
 
 - `tools/training/train.py` stopped once with NaN after a learning batch of one row (`g.std()` of a single value). Reported to item-260, which owns it.
