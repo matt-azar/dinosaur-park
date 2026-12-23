@@ -183,7 +183,9 @@ fn direction(action: *Manual, dx: f64, dz: f64, run: bool) void {
         action.dz = 0;
         return;
     }
-    action.* = .{ .dx = dx / length, .dz = dz / length, .run = run };
+    // Thrown by a big animal (`heft.throw`), it still has to catch itself.
+    const down = if (action.action == .none) action.remaining else 0;
+    action.* = .{ .remaining = down, .dx = dx / length, .dz = dz / length, .run = run };
 }
 
 /// The next point a played animal walks to, through the water it can wade
@@ -540,6 +542,7 @@ pub fn strike(s: *Sim, h: Handle, dx: f64, dz: f64) !bool {
         return true;
     }
     if (lurker.inWater(d) and lurker.ambusher(b, h.index)) return lurker.spring(b, h.index, dx, dz);
+    if (p.wild.manual.action == .none and p.wild.manual.remaining > 0) return false;
     if (!strike_move.start(&p.wild.manual, dx, dz, d.heading, strike_move.period(b, h.index))) return false;
     p.route.clear();
     hunting.forget(d);

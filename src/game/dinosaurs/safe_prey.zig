@@ -10,6 +10,7 @@
 const std = @import("std");
 const park = @import("park");
 const damage = @import("dino_damage.zig");
+const heft = @import("heft.zig");
 const strike = @import("strike.zig");
 const herd = @import("herd.zig");
 const outsized = @import("outsized.zig");
@@ -87,7 +88,7 @@ pub fn danger(b: *const Batch, i: usize, t: Target) f64 {
     const whole = @max(1, damage.health(b, i) * d.health);
     const bite = @max(1, plan.attack * (0.4 + 0.6 * d.growth));
     const blows: f64 = switch (t.kind) {
-        .quarry => strike.retaliation(b, t.row, d.growth) * damage.health(b, t.row) * t.health / bite,
+        .quarry => heft.of(b, t.row, i) * strike.retaliation(b, t.row, d.growth) * damage.health(b, t.row) * t.health / (bite * heft.hide(b, i, t.row)),
         .alive => stock: {
             const a = b.kernel.stockRow(t.row);
             // Only grown ones hit back.
@@ -122,7 +123,7 @@ pub fn around(b: *const Batch, i: usize, x: f64, z: f64, prey: ?usize) f64 {
         } else {
             const kin = prey != null and b.plans[j].wild.species == b.plans[prey.?].wild.species;
             if (gap < @as(f64, if (kin) kin_m else stranger_m) and herd.undersized(b, j, i))
-                share += strike.retaliation(b, j, d.growth) * mauled_s / whole;
+                share += heft.of(b, j, i) * strike.retaliation(b, j, d.growth) * mauled_s / whole;
         }
     }
     return share;

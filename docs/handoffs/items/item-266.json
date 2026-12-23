@@ -15,7 +15,11 @@
     "src/game/dinosaurs/hunting_select.zig",
     "src/game/dinosaurs/heft.zig",
     "src/game/dinosaurs/heft_test.zig",
-    "docs/handoffs/size-matters.md"
+    "docs/handoffs/size-matters.md",
+    "src/game/dinosaurs/safe_prey.zig",
+    "src/game/dinosaurs/animal_control.zig",
+    "src/game/wildlife/lurker.zig",
+    "src/game/dinosaurs/control_test.zig"
   ],
   "risk": "simulation"
 }

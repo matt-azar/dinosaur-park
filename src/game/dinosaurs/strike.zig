@@ -18,6 +18,7 @@ const ai = @import("behavior.zig");
 const hunting = @import("hunting.zig");
 const damage = @import("dino_damage.zig");
 const bite = @import("bite.zig");
+const heft = @import("heft.zig");
 const lurker = @import("../wildlife/lurker.zig");
 const stock_food = @import("../wildlife/stock_routine.zig");
 const an = park.animals;
@@ -300,7 +301,8 @@ pub fn played(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64
     const hold = length * 0.6 * lurker.footing(b, row);
     const blow = strength(b, row) * (0.4 + 0.6 * d.growth) * hold;
     if (hit.kind() == sp.DINO) {
-        const killed = if (carnivore) damage.bite(b, row, i, hold) else damage.hurt(b, i, blow, row);
+        const killed = if (carnivore) damage.bite(b, row, i, hold) else damage.strike(b, i, blow, row);
+        if (!killed and !carnivore) _ = heft.throw(b, i, row);
         if (!killed) try struck(b, hit, row, false, x, z);
         return;
     }
@@ -383,7 +385,7 @@ fn defend(turn: *ai.Turn, row: usize) !void {
     }
     const f = k.dinoRow(i);
     const blow = if (guard) 0.6 * power * length else retaliation(b, row, f.growth) * length;
-    if (damage.hurt(b, i, blow, row)) {
+    if (damage.strike(b, i, blow, row)) {
         if (guard) {
             p.wild.wins +|= 1;
             d.fight_cool = @max(d.fight_cool, @import("herd.zig").cool);
@@ -391,7 +393,10 @@ fn defend(turn: *ai.Turn, row: usize) !void {
         }
         return;
     }
-    if (guard) try @import("herd.zig").repel(turn, i, k.dino_region.items[row], d.x, d.z, power, b.plans[i].wild.food == .eggs);
+    const thrown = heft.throw(b, i, row);
+    if (guard) return @import("herd.zig").repel(turn, i, k.dino_region.items[row], d.x, d.z, power, b.plans[i].wild.food == .eggs);
+    // One that was thrown gives up before it is beaten to death.
+    if (thrown and ai.state(f) == .hunt) try @import("herd.zig").repel(turn, i, k.dino_region.items[row], d.x, d.z, 0, false);
 }
 
 /// Damage a second a bitten animal returns (DinoDamage.bite).

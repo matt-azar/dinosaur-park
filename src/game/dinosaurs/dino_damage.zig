@@ -4,6 +4,7 @@ const park = @import("park");
 const hunting = @import("hunting.zig");
 const wounds = @import("wounds.zig");
 const memory = @import("memory.zig");
+const heft = @import("heft.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const an = park.animals;
 const sp = park.spatial;
@@ -117,11 +118,17 @@ pub fn recoil(b: *Batch, i: usize, share: f64, x: f64, z: f64) void {
     d.stagger = @max(d.stagger, std.math.clamp(2.5 * share, 0, 0.9));
 }
 
+/// A blow with hooves, horns or a tail, `amount` in the catalog's
+/// health between animals of a size (`heft.zig`).
+pub fn strike(b: *Batch, i: usize, amount: f64, by: usize) bool {
+    return hurt(b, i, amount * heft.of(b, by, i), by);
+}
+
 /// One bite, worth `dt` seconds of the predator's attack.
 pub fn bite(b: *Batch, predator: usize, prey: usize, dt: f64) bool {
     const a = b.kernel.dinoRow(predator);
     const plan = &b.plans[predator];
-    const strength = plan.attack * (0.4 + 0.6 * a.growth) * dt;
+    const strength = plan.attack * (0.4 + 0.6 * a.growth) * dt * heft.hide(b, predator, prey);
     if (hurt(b, prey, strength, predator)) return true;
     recoil(b, prey, strength / health(b, prey), a.x, a.z);
     // The bitten animal strikes back with its own weapon. Strike.retaliation

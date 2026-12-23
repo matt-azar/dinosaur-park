@@ -12,6 +12,7 @@ const clock = @import("../../integration/clock.zig");
 const control = @import("animal_control.zig");
 const strike = @import("strike.zig");
 const damage = @import("dino_damage.zig");
+const heft = @import("heft.zig");
 const hunting = @import("hunting.zig");
 const herd = @import("herd.zig");
 const ai = @import("behavior.zig");
@@ -44,7 +45,7 @@ fn played(name: []const u8, move: @import("ecology.zig").Weapon, ahead: f64) !vo
     try control.dinoTick(b, h.index, length * (strike.impact - 0.001));
     try equal(1, raptor.health);
     try control.dinoTick(b, h.index, length * 0.002);
-    const blow = strike.strength(b, h.index) * (0.4 + 0.6 * d.growth) * length * 0.6;
+    const blow = strike.strength(b, h.index) * (0.4 + 0.6 * d.growth) * length * 0.6 * (if (d.has(sp.CARNIVORE)) 1 else heft.of(b, h.index, r.index));
     try near(1 - blow / damage.health(b, r.index), raptor.health);
     try expect(raptor.health < 1);
     const after = raptor.health;
@@ -120,7 +121,7 @@ test "strike: a guard gores a hunter on the move's cadence and drives it off" {
     raptor.z = d.z;
     b.kernel.buildIndex();
     const length = strike.period(b, g);
-    const blow = 0.6 * @import("brood.zig").power(b, g) * length / damage.health(b, r.index);
+    const blow = 0.6 * @import("brood.zig").power(b, g) * length * heft.of(b, g, r.index) / damage.health(b, r.index);
     var hits: [2]usize = undefined;
     var landed: usize = 0;
     var tick: usize = 0;
@@ -179,7 +180,7 @@ test "strike: a bitten Triceratops strikes back, across a save" {
     try equal(strike.period(b, h.index), manual.remaining);
     var turn = ai.Turn{ .batch = b };
     const raptor = b.kernel.dinoRow(r.index);
-    const blow = strike.retaliation(b, h.index, raptor.growth) * strike.period(b, h.index);
+    const blow = strike.retaliation(b, h.index, raptor.growth) * strike.period(b, h.index) * heft.of(b, h.index, r.index);
     try strike.dinoTick(&turn, h.index, strike.period(b, h.index) * 0.67);
     try near(1 - blow / damage.health(b, r.index), raptor.health);
     try strike.dinoTick(&turn, h.index, strike.period(b, h.index));

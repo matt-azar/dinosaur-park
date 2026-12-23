@@ -461,7 +461,7 @@ pub fn hold(turn: *ai.Turn, i: usize, dx: f64, dz: f64, dt: f64) !bool {
     if (!now.wet()) {
         p.wild.manual.remaining = tm.down(p.wild.manual.remaining, if (ratio <= 0.12) 0 else dt);
         const blow = if (now.stock) 0 else 0.35 * strike.retaliation(b, now.row, d.growth) * dt;
-        if (blow > 0 and damage.hurt(b, i, blow, now.row)) {
+        if (blow > 0 and damage.strike(b, i, blow, now.row)) {
             manualOf(b, now).* = .{};
             return false;
         }
