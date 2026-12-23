@@ -137,7 +137,7 @@ The rules that spared species, goats, pigs and nests with few left are gone, and
 - **Hunters walked past carcasses to hunt.** Deinonychus set out for a living Thescelosaurus from 300 m at 25% hunger. Now a peckish hunter goes to the nearest carcass within 150 m first. This is what makes pigs last.
 - **Females waited alone.** A third of their time no male was near, and their rest stopped at half. Now it counts in full, a rested female walks to a male within 200 m, a male of another herd will do, and small bands find others from 250 m, not 60.
 
-**Then a few islands filled up.** One reached 887 Edmontosaurus on day 114 before food ran out. So illness spreads ([rules](../concepts/animals.md#illness)). It is one commit of its own, "item-249: illness spreads through crowded animals in reserves", and reverting that takes it out. The coordinator chose to add it. Matt has not seen the choice.
+**Then a few islands filled up.** One reached 887 Edmontosaurus on day 114 before food ran out. So illness spreads ([rules](../concepts/animals.md#illness)). It is one commit of its own, "item-249: illness spreads through crowded animals in reserves" (4ee9a9ba). To take it out, revert that commit. A later fix touched it, so expect small conflicts in `livestock.zig`, `contagion.zig` (delete it) and the claim record. The coordinator chose to add it. Matt has not seen the choice.
 
 ### Measured (third round)
 
