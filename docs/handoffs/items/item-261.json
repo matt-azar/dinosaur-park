@@ -3,20 +3,9 @@
   "goal": "Most young arrive with the rains, and few in the dry months",
   "accept": "Over a reserve year nests bunch around the start of the rains, the yearly number per female stays the same, and the forecasts on the card are right",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/nesting-season.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-nesting",
-  "paths": [
-    "src/game/dinosaurs/nesting.zig",
-    "src/game/dinosaurs/nesting_test.zig",
-    "src/game/dinosaurs/condition.zig",
-    "src/ui/management/animal_card.zig",
-    "src/ui/management/report.zig",
-    "src/game/advisers/dave_animals.zig",
-    "src/game/advisers/dave_guide.zig",
-    "docs/handoffs/nesting-season.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Matt's word on the choices, then fold the handoff into docs/concepts/animals.md"
 }
