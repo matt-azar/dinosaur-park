@@ -25,6 +25,8 @@ One run each on 3 islands of 256 cells, no player, living Triceratops at the las
 
 They still get thin and some still starve. Trees lost stayed about the same. My choices, not confirmed by Matt: one spot in ten, 20 m, and that a Triceratops can reach as much of a tree as the other browsers can.
 
+An independent review found no serious fault. Its four small findings are fixed (after the runs above): a feeder comes before trees, a played one eats the grass under it first, its hint, and a test of that.
+
 Test: `tests/unit.py Triceratops`.
 
 ## Why the birth rule stays

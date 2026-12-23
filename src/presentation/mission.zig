@@ -117,7 +117,7 @@ pub const Controls = struct {
             const i = t.dinosaur.index;
             if (@import("../game/dinosaurs/herd.zig").eatsEggs(p, i)) return "Move closer to a carcass or another species' nest";
             if (v.sunk != null) return "Fish won't fill it. Lunge at prey on the bank.";
-            return if (p.kernel.dinoRow(i).has(park.spatial.CARNIVORE)) "Move closer to a carcass" else if (!controls.freshGround(p, i)) "Eaten short here. Step on to fresh grass." else "Nothing to eat here. Find grass or trees.";
+            return if (p.kernel.dinoRow(i).has(park.spatial.CARNIVORE)) "Move closer to a carcass" else if (!controls.freshGround(p, i)) "Eaten short here. Step on to fresh grass." else if (p.plans[i].wild.kind.profile().fallback_browse) "Nothing to eat here. Find grass, or trees if it is all gone." else "Nothing to eat here. Find grass or trees.";
         }
         if (v.water) return "Go ashore to eat";
         const herd = &s.population.?.herd;

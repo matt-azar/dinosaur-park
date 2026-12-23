@@ -774,8 +774,10 @@ pub const Routine = struct {
             }
             if (try self.goGrass(goal)) return true;
         }
-        const strips = share > 0 or (p.wild.kind.profile().fallback_browse and plants.grazedOff(b, d, self.region));
-        if (!prefer and strips and try self.goTree()) return true;
+        // For a grass eater even a feeder comes before the trees.
+        if (p.wild.kind.profile().fallback_browse)
+            return try self.goFeeder() or (plants.grazedOff(b, d, self.region) and try self.goTree());
+        if (!prefer and share > 0 and try self.goTree()) return true;
         return self.goFeeder();
     }
 

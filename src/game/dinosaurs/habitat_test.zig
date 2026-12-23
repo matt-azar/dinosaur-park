@@ -692,6 +692,43 @@ test "herd habitat: Triceratops grazes beside a tree and strips its leaves once 
     try expect(d.hunger < 0.6 and plants.damage(b, oak)[0] > 0);
 }
 
+test "herd habitat: a played Triceratops takes the grass under it before a tree, and leaves only when the grass is gone" {
+    const control = @import("animal_control.zig");
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const m = &park.world.get().map;
+    Scene.fence(54, 74);
+    for (55..73) |z| for (55..73) |x| {
+        _ = m.setCell(@intCast(z * side + x), 0, 0, 0, 0, false);
+    };
+    const h = try p.founder("triceratops", 64, 64, true);
+    try p.census();
+    const d = b.kernel.dinoRow(h.index);
+    const w = &b.plans[h.index].wild;
+    const g = park.animals.Ground.now();
+    const cx = g.cellOf(d.x);
+    const cz = g.cellOf(d.z);
+    const oak = m.index(cx + 1, cz);
+    _ = m.setCell(@intCast(oak), 0, 0, 1, 0, false);
+    const grass = b.kernel.grass();
+    const size: i32 = @intCast(grass.patch);
+    for (50..79) |z| for (50..79) |x| {
+        const at_x: i32 = @intCast(x);
+        const at_z: i32 = @intCast(z);
+        if (@divTrunc(at_x, size) != @divTrunc(cx, size) or @divTrunc(at_z, size) != @divTrunc(cz, size)) _ = grass.graze(g, at_x, at_z, 1);
+    };
+    d.hunger = 0.6;
+    d.thirst = 0;
+    try expect(try control.feed(&p.s, h));
+    try equal(.grass, w.food);
+    w.manual = .{};
+    _ = grass.graze(g, cx, cz, 1);
+    try expect(try control.feed(&p.s, h));
+    try equal(.tree, w.food);
+    try equal(@as(i32, @intCast(oak)), w.food_cell);
+}
+
 test "herd habitat: a fence closes the selected bank mid-walk, a bridge splits the pond and the next bank remains reachable after reload" {
     const Draft = @import("../../world/edit.zig").Draft;
     var p = try Scene.init(false);
