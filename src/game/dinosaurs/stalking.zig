@@ -363,10 +363,9 @@ const pounce_m = 11.0;
 const pounce_s = 1.5;
 /// Prey that will pass farther off than this is not coming to them.
 const wide_m = 16.0;
-/// Prey that stands its ground they rush once a driver is this near it.
+/// Prey that stands its ground they rush once a driver is this near it, and
+/// prey that is cornered once a driver has its teeth in it.
 const faced_m = 9.0;
-/// Cornered or brought to a stop, when a driver is this near it.
-const caught_m = 4.0;
 
 /// Whether `d`, on the stalk, lies low because its pack is driving the prey
 /// toward it. This follows from where they all are, so a pack that loses one
@@ -375,7 +374,7 @@ pub fn waits(b: *const Batch, d: *const an.Dino, prey: hunting.Target) bool {
     if (!d.has(sp.STALKING) or !prey.living()) return false;
     var count: usize = 0;
     var here = false;
-    var driver: ?*const an.Dino = null;
+    var driver: ?usize = null;
     var nearest = std.math.inf(f64);
     var near = b.kernel.index.near(prey.x, prey.z, 60);
     while (near.next()) |e| {
@@ -389,9 +388,9 @@ pub fn waits(b: *const Batch, d: *const an.Dino, prey: hunting.Target) bool {
         count += 1;
         if (o.has(sp.STALKING) or prey.distance(o) >= nearest) continue;
         nearest = prey.distance(o);
-        driver = o;
+        driver = e.row();
     }
-    const lead = driver orelse return false;
+    const lead = b.kernel.dinoRow(driver orelse return false);
     const gap = prey.distance(d);
     if (!here or count < crew or gap < pounce_m) return false;
     const to = chase.motion(b, prey);
@@ -399,7 +398,8 @@ pub fn waits(b: *const Batch, d: *const an.Dino, prey: hunting.Target) bool {
     // It has not got going yet. Those on the far side of it from the driver stay.
     if (to.speed < setting_off) {
         const past = park.map.wrapPi(std.math.atan2(d.x - prey.x, d.z - prey.z) - std.math.atan2(prey.x - lead.x, prey.z - lead.z));
-        return @abs(past) < 1.6 and nearest > @as(f64, if (bolting) caught_m else faced_m);
+        return @abs(past) < 1.6 and (bolting or nearest > faced_m) and
+            !@import("bite.zig").inReach(b, lead, &b.plans[driver.?], prey.row, prey.kind == .alive);
     }
     const dx = d.x - prey.x;
     const dz = d.z - prey.z;

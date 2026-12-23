@@ -55,7 +55,7 @@ One thread, and two threads with a restart halfway, gave the same bytes over 45,
 
 ## Review
 
-An independent review found no fault in saves or memory. It found that packmates stayed down while the driver fought prey that stood its ground, that a pack learned nothing from a pig or goat that killed one of them, and that other kinds of hunter could be taken for one lying in wait from over 60 m. All three are fixed, the first two with a test.
+An independent review found no fault in saves or memory. It found that packmates stayed down while the driver fought prey that stood its ground, that a pack learned nothing from a pig or goat that killed one of them, and that other kinds of hunter could be taken for one lying in wait from over 60 m. All three are fixed, the first two with a test. The recheck found that a driver behind a large cornered animal still did not count, which is fixed with a test too.
 
 ## Left
 

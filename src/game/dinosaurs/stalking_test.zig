@@ -549,6 +549,8 @@ test "crew: nobody lies and watches while the driver fights prey that stands or 
     const lead = b.kernel.dinoRow(c.rows[0]);
     lead.x = f.x;
     lead.z = f.z - 3.5;
+    lead.heading = 0;
+    f.heading = 0;
     f.speed = 0;
     b.kernel.buildIndex();
     for ([_]f64{ an.DS.DS_DEFEND, an.DS.DS_FLEE, an.DS.DS_WATCH }) |doing| {
@@ -556,6 +558,15 @@ test "crew: nobody lies and watches while the driver fights prey that stands or 
         const target = hunting.lookup(b, c.prey, false, hunting.any).?;
         for (c.rows[1..]) |row| try expect(!stalking.waits(b, b.kernel.dinoRow(row), target));
     }
+    // Behind a big animal the driver has it in its jaws from farther off.
+    f.heading = 0;
+    lead.z = f.z - 5;
+    lead.heading = 0;
+    b.kernel.buildIndex();
+    try expect(@import("bite.zig").inReach(b, lead, &b.plans[c.rows[0]], c.prey, false));
+    f.state = an.DS.DS_FLEE;
+    const cornered = hunting.lookup(b, c.prey, false, hunting.any).?;
+    for (c.rows[1..]) |row| try expect(!stalking.waits(b, b.kernel.dinoRow(row), cornered));
     // Before it gets that near they stay down.
     lead.z = f.z - 14;
     b.kernel.buildIndex();
