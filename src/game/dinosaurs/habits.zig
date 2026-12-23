@@ -158,7 +158,7 @@ pub fn seekBed(r: *Routine) !void {
     const here = r.g.m.cellOf(r.d.x, r.d.z);
     if (!reachable(r, bed.*)) bed.* = chooseBed(r, here);
     // Another may lie there tonight.
-    if (bed.* >= 0) bed.* = @import("elbow_room.zig").near(r, bed.*);
+    if (bed.* >= 0) bed.* = @import("elbow_room.zig").near(r, bed.*, .stand);
     if (bed.* >= 0 and !here.eql(cell(r, bed.*))) {
         if (try r.routeTo(bed.*, .to_rest)) return;
         bed.* = -1;

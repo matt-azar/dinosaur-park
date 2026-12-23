@@ -377,6 +377,7 @@ pub const GO = struct {
 pub const DS = struct {
     pub const DS_IDLE = 0;
     pub const DS_EAT = 3;
+    pub const DS_TO_FOOD = 2;
     pub const DS_TO_WATER = 4;
     pub const DS_HUNT = 6;
     pub const DS_FLEE = 7;
@@ -2953,9 +2954,18 @@ pub const Animals = struct {
         // hungry, thirsty or on its way to drink, so that nobody goes
         // without water in a crowd.
         const pressing = st == DS.DS_TO_WATER or @max(d.hunger, d.thirst) > PRESSING;
-        const held_up = d.held > @as(f64, if (pressing) SQUEEZE_SOON else SQUEEZE_AFTER);
-        // It walks round another's body, not through it.
-        const against = if (shy and !held_up and !rampage) self.touching(row, d) else null;
+        const held = d.held;
+        const played = bits(d.dflags) & DF.DF_CONTROLLED != 0;
+        const held_up = !played and held > @as(f64, if (pressing) SQUEEZE_SOON else SQUEEZE_AFTER);
+        // It walks round another's body, not through it. The player's own
+        // animal goes where the player sends it.
+        const beside = if (shy and !rampage and !played) self.touching(row, d) else null;
+        const against = if (held_up) null else beside;
+        // Once it squeezes past it keeps on until it is clear.
+        const squeezing = held_up and beside != null;
+        defer if (squeezing and d.route_n > 0.0) {
+            d.held = @max(d.held, held);
+        };
         // Past the two waypoints it knows it waits for its script to say more.
         const known = d.route_n > 0.0 and d.wn > 0.0;
         if (!known and d.speed < 0.01 and !shy) return what; // standing still with room round it
@@ -2998,9 +3008,11 @@ pub const Animals = struct {
                 g.clear(d.x, d.z, d.w1x, d.w1z)) past = true;
             // A point of its way under an animal that stands there cannot be
             // reached. It makes for the next one and goes round, or stops
-            // short of the last one. A drinker needs its bank.
-            if (!past and shy and fences.n == 0 and !rampage and self.stoodOn(row, d, d.w0x, d.w0z)) {
-                if (d.wn > 1.0) past = g.clear(d.x, d.z, d.w1x, d.w1z) else past = d.route_n == 1.0 and st != DS.DS_TO_WATER and st != DS.DS_HUNT and dist < d.trunk_front + 2.0;
+            // short of the last one. A drinker needs its bank, a carnivore its
+            // carcass.
+            if (!past and shy and !held_up and !played and fences.n == 0 and !rampage and self.stoodOn(row, d, d.w0x, d.w0z)) {
+                if (d.wn > 1.0) past = g.clear(d.x, d.z, d.w1x, d.w1z) else past = d.route_n == 1.0 and st != DS.DS_TO_WATER and st != DS.DS_HUNT and
+                    (st != DS.DS_TO_FOOD or bits(d.flags) & sp.CARNIVORE == 0) and dist < d.trunk_front + 2.0;
             }
             const tx = aim_x - d.x;
             const tz = aim_z - d.z;
@@ -3033,7 +3045,7 @@ pub const Animals = struct {
                 // them, and slows while it is close to one ahead.
                 var ax = tx / @max(1.0e-9, aim);
                 var az = tz / @max(1.0e-9, aim);
-                if (shy and !held_up) {
+                if (shy and !held_up and !(played and run)) {
                     const ahead = -(d.shy_x * ax + d.shy_z * az); // > 0: they are in front
                     const give: f64 = if (pressing) 1.2 else 2.2;
                     ax += d.shy_x * give;

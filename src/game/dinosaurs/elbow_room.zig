@@ -55,14 +55,15 @@ const Spot = struct {
 
 /// The places taken near a point.
 const Taken = struct {
-    list: [48]Spot = undefined,
+    list: [96]Spot = undefined,
     n: usize = 0,
 
-    fn around(r: *const Routine, x: f64, z: f64, skip: ?usize) Taken {
+    /// Those that could reach a point within `reach` meters of this one.
+    fn around(r: *const Routine, x: f64, z: f64, within: f64, skip: ?usize) Taken {
         const b = r.turn.batch;
         const mine = extent(b, r.id) + gap;
         var t: Taken = .{};
-        const reach = search * r.g.cell() + farthest;
+        const reach = within + farthest;
         // Those on their way here are still some way off.
         var it = b.kernel.index.near(x, z, reach + 10);
         while (it.next()) |e| {
@@ -103,13 +104,14 @@ const Taken = struct {
 /// Whether another dinosaur stands at a place or is about to. `skip` is the
 /// row of one that does not count.
 pub fn taken(r: *const Routine, x: f64, z: f64, skip: ?usize) bool {
-    return Taken.around(r, x, z, skip).has(x, z, .trunk);
+    return Taken.around(r, x, z, 0, skip).has(x, z, .trunk);
 }
 
-/// `goal`, or the free cell nearest to it if it is taken.
-pub fn near(r: *Routine, goal: i32) i32 {
+/// `goal`, or the free cell nearest to it if it is taken. A grazer's has
+/// grass that it has not just cropped.
+pub fn near(r: *Routine, goal: i32, what: enum { stand, graze }) i32 {
     const at = r.center(goal);
-    const t = Taken.around(r, at.x, at.z, null);
+    const t = Taken.around(r, at.x, at.z, search * r.g.cell(), null);
     if (!t.has(at.x, at.z, .all)) return goal;
     const m = r.g.m;
     const n = r.g.n();
@@ -133,6 +135,7 @@ pub fn near(r: *Routine, goal: i32) i32 {
             // In a small exhibit a place beside a tail has to do.
             if (t.has(c.x, c.z, .all)) cost += cramped;
             if (cost >= least or (cost >= cramped and t.has(c.x, c.z, .trunk)) or r.refuses(id) or r.stance(id) != .forward) continue;
+            if (what == .graze and !r.grazes(id)) continue;
             least = cost;
             best = id;
         }
@@ -174,11 +177,11 @@ test "a walker goes round one that stands in its way, and picks a place beside i
     const o = b.kernel.dinoRow(sleeper);
     const under: i32 = @intCast(m.index(m.cellOf(o.x, o.z).x, m.cellOf(o.x, o.z).z));
     try t.expect(taken(&r, o.x, o.z, null) and !taken(&r, o.x, o.z, sleeper));
-    const beside = near(&r, under);
+    const beside = near(&r, under, .stand);
     const c = r.center(beside);
     try t.expect(beside != under and an.hyp(c.x - o.x, c.z - o.z) > 3.5 and an.hyp(c.x - o.x, c.z - o.z) < 9);
     const free: i32 = 5 * width + 5;
-    try t.expectEqual(free, near(&r, free));
+    try t.expectEqual(free, near(&r, free, .stand));
 
     // Straight through it to the far side.
     try t.expect(try r.routeTo(16 * width + 25, .to_rest));

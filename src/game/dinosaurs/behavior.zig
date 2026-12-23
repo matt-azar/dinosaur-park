@@ -465,7 +465,7 @@ pub const Routine = struct {
                 },
             }
         }
-        if (candidate) |goal| if (try self.routeTo(elbow_room.near(self, goal), action)) {
+        if (candidate) |goal| if (try self.routeTo(elbow_room.near(self, goal, .stand), action)) {
             if (!reserve and d.has(sp.CARNIVORE) and self.plan.patrol_post < 0) self.plan.patrol_post = self.plan.goal;
             return;
         };
@@ -661,8 +661,15 @@ pub const Routine = struct {
         return self.goGrass(@intCast(self.g.m.index(c.x, c.z)));
     }
 
+    /// Whether a cell has grass worth a walk that it has not just cropped.
+    pub fn grazes(self: *Routine, cell: i32) bool {
+        const c = self.center(cell);
+        return self.turn.batch.kernel.grass().at(self.g, self.g.cellOf(c.x), self.g.cellOf(c.z)) >= 0.25 and
+            self.plan.crop.fresh(c.x, c.z, cropping.dinosaurReach(self.d), cropping.dinosaur_s);
+    }
+
     fn goGrass(self: *Routine, patch: i32) !bool {
-        const goal = elbow_room.near(self, patch);
+        const goal = elbow_room.near(self, patch, .graze);
         if (!try self.routeTo(goal, .to_food)) return false;
         self.plan.wild.food = .grass;
         self.plan.wild.food_cell = goal;

@@ -879,7 +879,7 @@ pub fn leisure(self: *Routine) !bool {
         const loose = 0.4 * @as(f64, @floatFromInt(profile.spread)) * self.g.cell();
         const x = self.g.cellOf(w.center_x + self.rng.range(-loose, loose));
         const z = self.g.cellOf(w.center_z + self.rng.range(-loose, loose));
-        if (self.g.regionAt(x, z) == self.region and try self.routeTo(@import("elbow_room.zig").near(self, @intCast(self.g.m.index(x, z))), .follow)) {
+        if (self.g.regionAt(x, z) == self.region and try self.routeTo(@import("elbow_room.zig").near(self, @intCast(self.g.m.index(x, z)), .stand), .follow)) {
             self.plan.timer = 15;
             return true;
         }
