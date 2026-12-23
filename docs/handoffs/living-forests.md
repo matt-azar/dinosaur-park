@@ -28,7 +28,7 @@ Medium islands (256), trees and lakes alone with no animals, days 0, 40, 100 and
 | 42 | 2,728 | 2,763 | 2,600 | 2,416 |
 | 2024 | 2,601 | 2,607 | 2,528 | 2,279 |
 
-Map edits, lakes included: about 2 a day.
+Map edits, lakes included: about 2 a day. Seed 7 with animals: 2,960 trees at the start, 2,870 after 30 days, 2,240 after 90. Rocks unchanged. Pictures: project files `agent-shots/2026-12-23-living-forests/`.
 
 ## Choices made (not confirmed by Matt)
 

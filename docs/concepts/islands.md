@@ -56,3 +56,7 @@ Check a change with `zig build test` and `tests/island.sh`.
 
 - The look and number of ponds with the deeper hollows.
 - How much the mountains are lifted back after the rain. Eroded islands have not been looked at in Godot on Matt's machines.
+
+## Woods
+
+Item-253. In a reserve or survival game the trees of an island come and go. [woodland.zig](../../src/game/wildlife/woodland.zig) says when they seed, grow and die, and `forest.support` how many a place can hold. Every change of a tree edits the map, so changes wait for the next step of the lakes and share its edit and its redraw. Keep new tree changes on that path (`woodland.ride`). An edit of its own costs a long frame. Rocks are not in the map: only a draft knows where they lie (`Change.existing_rock`).
