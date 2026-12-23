@@ -3,15 +3,18 @@
   "goal": "Deinonychus and Quetzalcoatlus stop walking under the feet of giants that kick them to death",
   "accept": "Watch them pass a Brachiosaurus herd in a reserve without being struck while they already run",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/keep-clear.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-dayone",
-  "paths": [
-    "src/game/dinosaurs/wary.zig",
-    "src/game/dinosaurs/wary_test.zig",
-    "src/game/dinosaurs/herd.zig"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent-reviewer",
+    "summary": "Reviewed the working diff before commit. A giant could mask a nearer hunter, giants could fill the danger list, one lying down dodged free. All three fixed at this commit by the parent, first two with a test. No recheck by the reviewer.",
+    "revision": "8f389ebca0803233837c8f281ce6e59543f9b3da"
+  },
+  "checkpoint": {
+    "revision": "8f389ebca0803233837c8f281ce6e59543f9b3da",
+    "checks": "changed.py and run_all.sh -q passed, one and three threads with a restart gave the same bytes"
+  },
+  "completed_by": "Claude@cloud-dayone"
 }

@@ -1,6 +1,6 @@
 # Small carnivores keep clear of big plant eaters
 
-Status: open
+Status: done
 
 item-270. Matt (2026-12-23): "look into deinonychus and quetzalcoatlus dying on day one."
 
@@ -41,8 +41,8 @@ tests/unit.py wary "herd routine"
 tests/changed.py
 ```
 
-`tests/changed.py` passed. The full reserve gave the same bytes after 1,800 ticks on one thread and on three with a restart halfway. One Deinonychus was filmed from above in the full reserve for 16 s. An independent review found that giants could hide a nearer hunter from it, that they could fill its list of dangers, and that one lying down got away for free. All three are fixed, with a test for the first two. Not run on `dellpc`.
+`tests/changed.py` and `tests/run_all.sh -q` passed. The full reserve gave the same bytes after 1,800 ticks on one thread and on three with a restart halfway. One Deinonychus was filmed from above in the full reserve for 16 s. An independent review found that giants could hide a nearer hunter from it, that they could fill its list of dangers, and that one lying down got away for free. All three are fixed, with a test for the first two. Not run on `dellpc`.
 
 ## Left
 
-1. The full suite.
+1. Matt's look at the figures above.
