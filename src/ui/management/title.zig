@@ -404,17 +404,6 @@ pub fn loadingAt(scene: anytype, now: u64, progress: f32, message: Text) !void {
     try submit(scene, null);
 }
 
-/// The loading screen over a reserve whose days run undrawn, with a way out
-/// (src/presentation/fast_forward.zig). The caller submits it.
-pub fn fastForward(scene: anytype, now: u64, progress: f32, message: Text) !void {
-    try loadingInterface(scene, now, progress, message);
-    const ui = &scene.ui;
-    const w = @as(f32, @floatFromInt(scene.width)) / ui.scale;
-    const h = @as(f32, @floatFromInt(scene.height)) / ui.scale;
-    const c = hud.Canvas{ .ui = ui, .mesh = &scene.mesh, .width = w, .height = h };
-    try c.button(w * 0.5 - 60, h * 0.725, 120, 34, "Stop here", .{ .reserve = .stop }, false);
-}
-
 /// The loading screen interface without renderer submission (used by headless tests).
 pub fn loadingInterface(scene: anytype, now: u64, progress: f32, message: Text) !void {
     scene.mesh.clear();
@@ -424,6 +413,24 @@ pub fn loadingInterface(scene: anytype, now: u64, progress: f32, message: Text) 
 /// The loading screen drawn over what the mesh already holds: as the HUD
 /// layer over an open park while its shaders compile (src/godot.zig).
 pub fn loadingOver(scene: anytype, now: u64, progress: f32, message: Text) !void {
+    const c = try cover(scene);
+    const cx = c.width * 0.5;
+    const ty = c.height * 0.33;
+    const title_text = "DINOSAUR PARK";
+    const tw = wordmarkWidth(title_text, 76, 14);
+    try wordmark(c, cx - tw * 0.5, ty, 76, 14, title_text);
+    try c.shade(cx - tw * 0.25, ty + 22, tw * 0.5, 2, 0, gold, 0.45);
+    try tips.draw(c, scene.lobby.clock, now, progress, message);
+}
+
+/// The loading screen's plain ground for another full-screen page, such as
+/// a reserve's days running undrawn (src/presentation/fast_forward.zig).
+pub fn backdrop(scene: anytype) !hud.Canvas {
+    scene.mesh.clear();
+    return cover(scene);
+}
+
+fn cover(scene: anytype) !hud.Canvas {
     const ui = &scene.ui;
     const w: f32 = @floatFromInt(scene.width);
     const h: f32 = @floatFromInt(scene.height);
@@ -440,13 +447,7 @@ pub fn loadingOver(scene: anytype, now: u64, progress: f32, message: Text) !void
         const band_h = c.height * (0.5 - @as(f32, @floatFromInt(i)) * 0.07);
         try c.shade(0, c.height * 0.36 - band_h * 0.5, c.width, band_h, 0, 0x4d6b5c, 0.022);
     }
-    const cx = c.width * 0.5;
-    const ty = c.height * 0.33;
-    const title_text = "DINOSAUR PARK";
-    const tw = wordmarkWidth(title_text, 76, 14);
-    try wordmark(c, cx - tw * 0.5, ty, 76, 14, title_text);
-    try c.shade(cx - tw * 0.25, ty + 22, tw * 0.5, 2, 0, gold, 0.45);
-    try tips.draw(c, scene.lobby.clock, now, progress, message);
+    return c;
 }
 
 test "title fallback keeps a level studio horizon and no outdoor haze" {

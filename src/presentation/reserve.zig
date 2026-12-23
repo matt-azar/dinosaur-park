@@ -58,14 +58,14 @@ pub const Creature = union(enum) {
     }
 };
 
-pub const Tab = enum { animals, ecosystem };
+pub const Tab = enum { animals, ecosystem, fast_forward };
 pub const Ui = struct {
     tab: Tab = .animals,
     shown: [262]bool = [_]bool{ true, true } ++ @as([260]bool, @splat(false)),
     cursor: [258]u32 = @splat(0),
     reset_scroll: bool = false,
     /// How many days Fast forward runs.
-    days: u8 = 1,
+    days: fast_forward.Field = .{},
 };
 pub const Action = union(enum) {
     tab: Tab,
@@ -77,6 +77,7 @@ pub const Action = union(enum) {
     full,
     /// Add to or take from the days to fast forward.
     days: i8,
+    days_field,
     fast_forward,
     stop,
 };
@@ -89,13 +90,18 @@ pub fn click(ui: *Ui, s: *const Simulation, action: Action) !Effect {
         .tab => |tab| {
             ui.tab = tab;
             ui.reset_scroll = true;
+            // The number is the only thing to fill in, so it takes the keys.
+            if (tab == .fast_forward and fast_forward.blocked(s) == null) ui.days.focus();
         },
         .toggle => |idx| {
             if (idx >= ui.shown.len) return error.UnknownSpecies;
             ui.shown[idx] = !ui.shown[idx];
         },
-        .days => |by| ui.days = @intCast(std.math.clamp(@as(i16, ui.days) + by, 1, fast_forward.most_days)),
-        .fast_forward => return .{ .fast_forward = ui.days },
+        .days => |by| ui.days.add(by),
+        .days_field => if (ui.days.typing) {
+            ui.days.all_selected = false;
+        } else ui.days.focus(),
+        .fast_forward => return .{ .fast_forward = ui.days.value() orelse return error.DayCount },
         .stop => return .stop,
         .full => return .{ .command = .{ .stock_island = @import("content").rules.ceiling } },
         .stock => return .{ .command = .{ .stock_island = 0 } },
@@ -164,9 +170,15 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
         c.ui.scroll = 0;
         c.ui.reserve.reset_scroll = false;
     }
-    const animal = c.ui.reserve.tab == .animals;
-    const width = @min(@as(f32, if (animal) 632 else 736), @max(350, c.width - c.inset - 26));
-    const max_height = if (animal) 492 else std.math.clamp(c.height - 280, 440, 560);
+    const skips = s.progress.mode == .reserve;
+    const tab: Tab = if (c.ui.reserve.tab == .fast_forward and !skips) .animals else c.ui.reserve.tab;
+    const animal = tab == .animals;
+    const width = @min(@as(f32, if (tab == .ecosystem) 736 else 632), @max(350, c.width - c.inset - 26));
+    const max_height = switch (tab) {
+        .animals => 492,
+        .ecosystem => std.math.clamp(c.height - 280, 440, 560),
+        .fast_forward => 156,
+    };
     const height = @min(max_height, @max(120, c.height - 180));
     try dev.frame(c, "Nature Reserve", width, height + 50);
 
@@ -178,36 +190,52 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
     for (0..2) |pass| {
         if (pass == 1) body = try Body.scroll(c, 24, 106, width - 16, height, body.y);
         if (body.visible(body.y, 34)) {
-            var tabs: [2]Rect = undefined;
-            clay.row(.{ .x = body.x, .y = body.y, .w = body.w, .h = 34 }, 6, &.{ 102, 120 }, &tabs);
+            var tabs: [3]Rect = undefined;
+            clay.row(.{ .x = body.x, .y = body.y, .w = body.w, .h = 34 }, 6, &.{ 90, 100, 110 }, &tabs);
             try c.control(tabs[0], "Animals", .{ .reserve = .{ .tab = .animals } }, animal);
-            try c.control(tabs[1], "Ecosystem", .{ .reserve = .{ .tab = .ecosystem } }, !animal);
+            try c.control(tabs[1], "Ecosystem", .{ .reserve = .{ .tab = .ecosystem } }, tab == .ecosystem);
+            if (skips) try c.control(tabs[2], "Fast forward", .{ .reserve = .{ .tab = .fast_forward } }, tab == .fast_forward);
         }
         body.y += 42;
-        if (s.progress.mode == .reserve) try skipRow(&body, s);
-        if (animal) try animals(&body, s, &summary, notes) else try chart(&body, s);
+        switch (tab) {
+            .animals => try animals(&body, s, &summary, notes),
+            .ecosystem => try chart(&body, s),
+            .fast_forward => try skipTab(&body, s),
+        }
     }
 }
 
-/// The days to run undrawn, one or ten at a time, and the button that does.
-fn skipRow(body: *Body, s: *const Simulation) !void {
-    defer body.y += 42;
-    if (!body.visible(body.y, 34)) return;
+/// The days to run undrawn, typed or stepped, and the button that runs them.
+fn skipTab(body: *Body, s: *const Simulation) !void {
+    try dev.bodyText(body, "Run the island ahead without drawing it. You can stop at any time.", 12, 25, dev.ink);
+    body.y += 9;
+    if (body.visible(body.y, 34)) try skipRow(body.*, s);
+    body.y += 43;
+    try dev.bodyText(body, fast_forward.blocked(s) orelse fast_forward.range_text ++ " The park autosaves first if autosave is on.", 12, 25, dim);
+}
+
+fn skipRow(body: Body, s: *const Simulation) !void {
     const c = body.c.?;
-    const days = c.ui.reserve.days;
-    var cols: [6]Rect = undefined;
-    const left = body.w - 4 * 38 - 5 * 4;
-    const amount = @min(76, left * 0.4);
-    clay.row(.{ .x = body.x, .y = body.y, .w = body.w, .h = 30 }, 4, &.{ 38, 38, amount, 38, 38, @min(124, left - amount) }, &cols);
-    for ([_]usize{ 0, 1, 3, 4 }, [_]i8{ -10, -1, 1, 10 }, [_]Text{ "-10", "-1", "+1", "+10" }) |i, by, label| {
-        try c.control(cols[i], label, .{ .reserve = .{ .days = by } }, false);
-    }
-    var buf: [16]u8 = undefined;
-    try c.centered(cols[2].x, cols[2].y + 9, cols[2].w, try print(&buf, "{d} {s}", .{ days, if (days == 1) "day" else "days" }), 12, dev.ink);
-    const r = cols[5];
-    if (fast_forward.blocked(s)) |why| return dev.disabled(c, r.x, r.y, r.w, "Fast forward", why);
-    try c.control(r, "Fast forward", .{ .reserve = .fast_forward }, false);
-    if (r.contains(c.ui.mouse[0], c.ui.mouse[1])) dev.hint(c, "Run these days without drawing them. The park autosaves first, if autosave is on.");
+    const field = &c.ui.reserve.days;
+    var cols: [5]Rect = undefined;
+    clay.row(.{ .x = body.x, .y = body.y, .w = body.w, .h = 30 }, 6, &.{ 64, 38, 34, 34, 124 }, &cols);
+    const box = cols[0];
+    const size = Canvas.button_size;
+    const shown = field.text();
+    const text_w = c.bodyWidth(shown, size);
+    const selected = field.typing and field.all_selected and shown.len != 0;
+    try c.outlinedBox(box.x, box.y, box.w, box.h, 3, dev.teal, dev.paper);
+    if (selected) try c.box(box.x + 6, box.y + 5, text_w + 4, 20, 1, dev.teal);
+    try c.text(box.x + 8, box.y + 20 - size, shown, size, if (selected) dev.bone else dev.ink);
+    if (field.typing and !selected) try c.rect(box.x + 9 + text_w, box.y + 6, 1, 18, dev.ink);
+    _ = c.area(box.x, box.y, box.w, box.h, .{ .reserve = .days_field });
+    try c.text(cols[1].x, box.y + 20 - size, if (field.number() == 1) "day" else "days", size, dev.ink);
+    try c.control(cols[2], "-", .{ .reserve = .{ .days = -1 } }, false);
+    try c.control(cols[3], "+", .{ .reserve = .{ .days = 1 } }, false);
+    const go = cols[4];
+    if (fast_forward.blocked(s) orelse if (field.value() == null) @as(?Text, fast_forward.range_text) else null) |why|
+        return dev.disabled(c, go.x, go.y, go.w, "Fast forward", why);
+    try c.control(go, "Fast forward", .{ .reserve = .fast_forward }, true);
 }
 
 fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, notes: reserve.Notables) !void {

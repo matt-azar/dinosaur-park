@@ -2061,7 +2061,7 @@ pub const Scene = struct {
             .reserve => |action| {
                 const selected: @import("presentation/reserve.zig").Action = if (action == .stock and self.modifiers() & sdl.SDL_KMOD_SHIFT != 0) .full else action;
                 const result = @import("presentation/reserve.zig").click(&ui.reserve, w, selected) catch |err| {
-                    ui.message(@errorName(err));
+                    ui.message(if (err == error.DayCount) fast_forward.range_text else @errorName(err));
                     return true;
                 };
                 switch (result) {
@@ -2558,6 +2558,13 @@ pub const Scene = struct {
         return !ui.at_title and ui.menu == null and ui.panel == .advice and ui.counsel.typing;
     }
 
+    /// The days to fast forward are being typed (presentation/reserve.zig).
+    fn counting(self: *const Scene) bool {
+        const ui = &self.ui;
+        return !ui.at_title and ui.menu == null and ui.browser.mode == .closed and ui.panel == .reserve and
+            ui.reserve.tab == .fast_forward and ui.reserve.days.typing and fast_forward.blocked(self.world) == null;
+    }
+
     fn counselAction(self: *Scene, act: counsel.Action) anyerror!void {
         const ui = &self.ui;
         const field = &ui.counsel;
@@ -2693,6 +2700,24 @@ pub const Scene = struct {
                 .home => if (physical == sdl.SDLK_LEFT or physical == sdl.SDLK_RIGHT) self.lobby.exhibit.cycle(physical == sdl.SDLK_RIGHT),
                 .credits => if (physical == sdl.SDLK_UP or physical == sdl.SDLK_DOWN) self.lobby.notices.scroll(if (physical == sdl.SDLK_UP) -1 else 1),
             };
+            return true;
+        }
+        if (self.counting()) {
+            const days = &ui.reserve.days;
+            switch (physical) {
+                sdl.SDLK_ESCAPE => days.typing = false,
+                sdl.SDLK_BACKSPACE => typing.backspace(days),
+                sdl.SDLK_UP => days.add(1),
+                sdl.SDLK_DOWN => days.add(-1),
+                sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER => return self.activate(.{ .reserve = .fast_forward }),
+                sdl.SDLK_V => if (self.modifiers() & sdl.SDL_KMOD_CTRL != 0) {
+                    if (sdl.SDL_GetClipboardText()) |text| {
+                        defer sdl.SDL_free(text);
+                        days.insert(std.mem.span(text));
+                    }
+                },
+                else => {},
+            }
             return true;
         }
         if (self.asking() or self.naming()) {
@@ -3273,7 +3298,7 @@ pub const Scene = struct {
         }
         if (!ui.at_title) ui.key_hints.frame(@import("ui/hud/key_hints.zig").role(self.world), seconds, ui.menu == null and !ui.welcome and self.world.story.talk == null, self.active and ui.panel == .none and self.held(.hints));
         camp_ui.frame(ui, self.world, seconds);
-        if (self.asking() or self.naming() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .challenge and ui.challenge.typing()) or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
+        if (self.asking() or self.naming() or self.counting() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .challenge and ui.challenge.typing()) or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
             if (!sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StartTextInput(window);
         } else if (sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StopTextInput(window);
         const capture = !self.freePointer();
@@ -3294,10 +3319,10 @@ pub const Scene = struct {
             }
             switch (ev.type) {
                 sdl.SDL_EVENT_QUIT, sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
-                sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or ((self.asking() or self.naming() or ui.browser.mode == .save or ui.at_title) and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
+                sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or ((self.asking() or self.naming() or self.counting() or ui.browser.mode == .save or ui.at_title) and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
                 sdl.SDL_EVENT_TEXT_INPUT => if (ev.text.text != null) {
                     const text = std.mem.span(ev.text.text);
-                    if (self.naming()) typing.insert(&ui.animal, text) else if (self.asking()) typing.insert(&ui.counsel, text) else if (ui.at_title and self.lobby.page == .challenge) ui.challenge.insert(text) else if (ui.at_title and self.lobby.page == .islands) self.lobby.picker.typeSeed(text) else files.typeName(&ui.browser, text);
+                    if (self.naming()) typing.insert(&ui.animal, text) else if (self.asking()) typing.insert(&ui.counsel, text) else if (self.counting()) ui.reserve.days.insert(text) else if (ui.at_title and self.lobby.page == .challenge) ui.challenge.insert(text) else if (ui.at_title and self.lobby.page == .islands) self.lobby.picker.typeSeed(text) else files.typeName(&ui.browser, text);
                 },
                 sdl.SDL_EVENT_DROP_FILE => if (ev.drop.data != null) {
                     files.importSave(self, std.mem.span(ev.drop.data)) catch |err| files.report(self, err);
@@ -3393,6 +3418,10 @@ pub const Scene = struct {
                                 continue;
                             }
                         }
+                    }
+                    if (self.counting()) {
+                        const keep = if (hovered) |hit| hit.action == .reserve and (hit.action.reserve == .days or hit.action.reserve == .days_field) else false;
+                        if (!keep) ui.reserve.days.typing = false;
                     }
                     ui.pressed = if (hovered) |hit| hit.action else null;
                     self.map_drag = null;
@@ -3514,7 +3543,7 @@ pub const Scene = struct {
             @import("game/missions/moby_gun.zig").controls(self.world, held_fire, self.orbit.distance);
         }
         if (!ui.at_title and !self.just_loaded and !ui.show_awards) self.holdBrush(seconds);
-        if (self.asking() or self.naming() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
+        if (self.asking() or self.naming() or self.counting() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(.right), self.held(.left));
         const dz = signed(self.held(.back), self.held(.forward));
         if (ui.show_awards or ui.panel == .solitaire or ui.panel == .pinball or ui.modal(self.world)) return true;

@@ -14,6 +14,7 @@ const window = @import("../../presentation/reserve.zig");
 const fast_forward = @import("../../presentation/fast_forward.zig");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const reserve = @import("../../game/survival/reserve.zig");
+const keys = @import("../../presentation/rendering/gpu.zig").sdl;
 const island = @import("../../world/island.zig");
 
 fn stocked() ![]u8 {
@@ -79,6 +80,8 @@ test "fast forward: skipped time leaves the same reserve as played time, with on
     const scene = try viewer.open(&tmp, &session);
     defer fixture.close(scene);
     try show(scene);
+    try press(scene, .{ .tab = .fast_forward });
+    try show(scene);
     try press(scene, .fast_forward);
     const run = &(scene.skip orelse return error.FastForwardIdle);
     try equal(s.time.tick + reserve.dayTicks(s), run.last);
@@ -97,7 +100,7 @@ test "fast forward: skipped time leaves the same reserve as played time, with on
     })));
 }
 
-test "fast forward: the days stay in range, Stop keeps what has passed and a walk or a survival game refuses" {
+test "fast forward: typed days stay in range, every species is listed, Stop keeps what has passed and a walk or a survival game refuses" {
     const bytes = try stocked();
     defer t.allocator.free(bytes);
     var tmp = t.tmpDir(.{ .iterate = true });
@@ -110,25 +113,54 @@ test "fast forward: the days stay in range, Stop keeps what has passed and a wal
     defer fixture.close(scene);
     scene.ui.settings.autosave = false;
     try show(scene);
-    try labels.expectText(&scene.mesh, "1 day");
-    for ([_]struct { by: i8, days: u8 }{
-        .{ .by = -1, .days = 1 },  .{ .by = 10, .days = 11 }, .{ .by = 1, .days = 12 },
-        .{ .by = -10, .days = 2 }, .{ .by = -10, .days = 1 },
-    }) |case| {
-        try press(scene, .{ .days = case.by });
-        try equal(case.days, scene.ui.reserve.days);
+    try press(scene, .{ .tab = .fast_forward });
+    try show(scene);
+    const days = &scene.ui.reserve.days;
+    // Opening the tab selects the number, so typing replaces it.
+    try expect(days.typing and days.all_selected);
+    days.insert("a4x2");
+    try equal(42, days.value().?);
+    _ = try scene.keyboard(keys.SDLK_BACKSPACE);
+    _ = try scene.keyboard(keys.SDLK_UP);
+    try equal(5, days.value().?);
+    days.insert("37");
+    try equal(37, days.value().?);
+    try show(scene);
+    try press(scene, .{ .days = 1 });
+    try equal(38, days.value().?);
+    for ([_][]const u8{ "", "0", "101", "999" }) |wrong| {
+        days.used = 0;
+        days.all_selected = false;
+        days.insert(wrong);
+        try equal(null, days.value());
         try show(scene);
+        try t.expectError(error.MissingReserveControl, press(scene, .fast_forward));
+        _ = try scene.keyboard(keys.SDLK_RETURN);
+        try expect(scene.skip == null);
     }
-    for (0..12) |_| {
-        try press(scene, .{ .days = 10 });
-        try show(scene);
-    }
-    try labels.expectText(&scene.mesh, "100 days");
-    try press(scene, .fast_forward);
+    try press(scene, .{ .days = 1 });
+    try equal(fast_forward.most_days, days.value().?);
+    _ = try scene.keyboard(keys.SDLK_ESCAPE);
+    try expect(!days.typing and scene.ui.panel == .reserve);
+    try show(scene);
+    try press(scene, .days_field);
+    try expect(days.typing);
+    _ = try scene.keyboard(keys.SDLK_RETURN);
     _ = try scene.advance(1.0 / 60.0, 16_666_667, .interactive, 0);
-    try expect(s.time.tick > 0 and scene.skip != null);
+    try expect(s.time.tick > 0 and scene.skip != null and !days.typing);
+    // Every species is listed, with the change since the run began.
+    scene.skip.?.start.animals[0].males += 3;
+    scene.skip.?.start.animals[1].males = 0;
+    scene.skip.?.start.animals[1].females = 0;
     try fast_forward.interface(scene);
-    try labels.expectText(&scene.mesh, "Day 1 of 100.");
+    try labels.expectText(&scene.mesh, "Day 1 of 100");
+    for (0..s.catalog.?.data().species.len + 2) |row| {
+        try labels.expectText(&scene.mesh, reserve.name(s, reserve.index(s.catalog.?.data().species.len, row)));
+    }
+    const now = reserve.census(s);
+    var gained: [8]u8 = undefined;
+    try labels.expectText(&scene.mesh, try std.fmt.bufPrint(&gained, "+{d}", .{now.animals[1].living()}));
+    try labels.expectText(&scene.mesh, "-3");
     try labels.expectText(&scene.mesh, "Stop here");
     const at = s.time.tick;
     var stopped = false;
@@ -142,6 +174,7 @@ test "fast forward: the days stay in range, Stop keeps what has passed and a wal
 
     s.progress.mode = .survival;
     try show(scene);
+    try t.expectError(error.MissingReserveControl, press(scene, .{ .tab = .fast_forward }));
     try t.expectError(error.MissingReserveControl, press(scene, .fast_forward));
     try t.expectError(error.ReserveRequired, fast_forward.Run.begin(s, 1));
     s.progress.mode = .reserve;
