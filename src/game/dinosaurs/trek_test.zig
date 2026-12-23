@@ -148,6 +148,9 @@ test "trek: a clutch ends a journey, and members walk on and graze ahead" {
     var turn = ai.Turn{ .batch = b };
     var r = ai.Routine.init(&turn, w.i, an.Ground.now().regionOf(d.x, d.z), park.world.get().tick);
     ai.pause(r.plan, d, .idle, 0);
+    d.dflags = an.DF.DF_CONTROLLED;
+    try equal(null, trek.ahead(b, d, &b.plans[w.i]));
+    d.dflags = 0;
     d.hunger = 0.9;
     try expect(!try trek.walk(&r, true));
     d.hunger = 0.1;
@@ -167,10 +170,14 @@ test "trek: hunters without prey make for the water, and those with prey stay" {
     const b = w.batch();
     const g = an.Ground.now();
     try expect(!trek.game(b, g, Herd.home));
+    park.world.get().map.lake_drop = 1;
     const own = w.band();
     var rng = park.rng.at(1, 2, 3, 4);
     try expect(trek.ambush(b, g, &own, Herd.home, &rng));
     try expect(@rem(Herd.cellOf(memory.single(b, w.who(), .bound).?), side) < 40);
+    // At the lake they wait.
+    const own_ground = Herd.cellOf(memory.single(b, w.who(), .bound).?);
+    try expect(!trek.ambush(b, g, &own, own_ground, &rng));
     _ = try w.p.founder("edmontosaurus", 90, 100, true);
     b.kernel.buildIndex();
     try expect(trek.game(b, g, Herd.home));
@@ -190,5 +197,11 @@ test "trek: a save keeps the journey and the home, and a band that joins another
     const other = memory.Who{ .species = who.species, .band = who.band + 9 };
     memory.share(b, who, other);
     try equal(null, memory.single(b, other, .bound));
+    // It has just parted, so the old home is its own.
     try equal(200, memory.single(b, other, .home).?.x);
+    // A band that lives here already keeps to its own.
+    memory.set(b, other, .home, 60, 60);
+    memory.forget(b, who, .home);
+    memory.share(b, other, who);
+    try equal(null, memory.single(b, who, .home));
 }

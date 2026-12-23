@@ -15,6 +15,16 @@ Topic 3 of [what else can be more realistic](reserve-realism.md) (item-265). Mat
 - A herd that splits settles where it stands, not where its leader hatched.
 - Saves: two more kinds of place in each band's memory, `home` and `bound`. Older saves open with neither.
 
+## Measured
+
+Three reserves of 256 cells, 33 days, nobody playing, one run each, after merging the pond work. No herd left its ground in the first six days of the rains. 67 of the 119 departures fell on days 12 to 17, as the ponds dried. Returns came when the lakes had filled again, most of them on day 32. The rains take about a week to refill the lakes, so herds go home late in them. On the one island followed day by day, the average distance of a herbivore to a lake that lasts fell from about 60 m in the late rains to 30 to 45 m in the drought. A journey of about 110 m took about a day. In the runs on two islands followed closely, very hungry herds straggled.
+
+Hunters never had to set out for a lake there: these islands are small and prey was always within scent. That rule was only seen in its unit test. Bigger islands and the frame time on `dellpc` were not tried.
+
+## Review
+
+One independent review of the first commit found no fault in saves, memory or determinism, and three in behavior: a played browser missed the tree beside it, a newcomer could send a settled herd to its old home, and hunters left the lake they had come to. All are fixed, with tests. The fixes were not reviewed again.
+
 ## Choices made
 
 Not confirmed by Matt.
@@ -29,3 +39,10 @@ Not confirmed by Matt.
 tests/unit.py trek: memory:
 tests/changed.py
 ```
+
+9,000 ticks of a reserve from day 34 give the same bytes on one thread and on four with a restart halfway.
+
+## Left
+
+1. Matt's look.
+2. Goats and pigs do not migrate.

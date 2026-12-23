@@ -247,6 +247,17 @@ pub fn attackedStock(b: *Batch, a: *const an.Stock, dead: bool) void {
     note(b, livestock(a), .attack, a.x, a.z, if (dead) killed else bitten);
 }
 
+/// Whether a band had members before the one that has just come over.
+fn settled(b: *const Batch, who: Who) bool {
+    var count: usize = 0;
+    for (b.kernel.d_live, 0..) |live, i| {
+        if (live == 0 or b.kernel.dinoRow(i).has(sp.DEAD)) continue;
+        const w = dinosaur(b, i) orelse continue;
+        count += @intFromBool(w.species == who.species and w.band == who.band);
+    }
+    return count > 1;
+}
+
 /// Members of `from` now belong to `to`, and bring what they know.
 pub fn share(b: *Batch, from: ?Who, to: ?Who) void {
     const old = from orelse return;
@@ -258,8 +269,9 @@ pub fn share(b: *Batch, from: ?Who, to: ?Who) void {
     const count = source.len;
     @memcpy(known[0..count], source);
     for (known[0..count]) |p| {
-        // Its new band is not on the way there.
-        if (p.kind == .bound) continue;
+        // Its new band is not on the way there, and has a home of its own
+        // unless it has just parted from the old one.
+        if (p.kind == .bound or (p.kind == .home and settled(b, new))) continue;
         var copy = p;
         copy.species = new.species;
         copy.band = new.band;

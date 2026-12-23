@@ -237,12 +237,13 @@ pub fn game(b: *Batch, g: an.Ground, anchor: i32) bool {
 }
 
 /// Hunters whose prey has moved away go and wait where prey comes to
-/// drink, away from others of their kind.
+/// drink, away from others of their kind. Once there they stay, unless some
+/// other water is clearly better.
 pub fn ambush(b: *Batch, g: an.Ground, band: *const Band, anchor: i32, rng: *Rng) bool {
     const lead = band.lead.?;
     const who = memory.dinosaur(b, lead) orelse return false;
     if (!walks(b, lead) or nesting(b, band)) return false;
-    return depart(b, g, who, search(b, g, band, anchor, -std.math.inf(f64), true, rng) orelse return false);
+    return depart(b, g, who, search(b, g, band, anchor, score(b, g, band, anchor, anchor, true) + margin, true, rng) orelse return false);
 }
 
 fn depart(b: *Batch, g: an.Ground, who: memory.Who, goal: i32) bool {
@@ -311,8 +312,9 @@ const graze_ahead = 14;
 
 /// Where one of a band on a journey looks for food: some way on toward the
 /// end of the leg, so that the herd grazes as it goes and does not scatter.
+/// A played one eats where the player takes it.
 pub fn ahead(b: *const Batch, d: *const an.Dino, p: *const @import("dinos.zig").Plan) ?[2]i32 {
-    if (!b.kernel.env.reserve or p.patrol_post < 0 or memory.single(b, memory.hunter(b, p), .bound) == null) return null;
+    if (!b.kernel.env.reserve or p.patrol_post < 0 or @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0 or memory.single(b, memory.hunter(b, p), .bound) == null) return null;
     const g = an.Ground.now();
     const x = g.cellOf(d.x);
     const z = g.cellOf(d.z);
