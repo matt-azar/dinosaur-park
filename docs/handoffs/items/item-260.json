@@ -3,16 +3,12 @@
   "goal": "Matt can train a Deinonychus pack in the game's own simulation, change the scoring, and watch what it learned",
   "accept": "A trained pack beats today's hunting code in the same arena, with nothing changed in normal play",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/pack-training.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-pack",
-  "paths": [
-    "src/training/",
-    "src/training.zig",
-    "tools/training/",
-    "docs/handoffs/pack-training.md",
-    "build.zig"
-  ]
+  "checkpoint": {
+    "revision": "f78049f4b45e26764f884793a241f4c1b6190d01",
+    "checks": "tests/run_all.sh -q and tests/changed.py pass, training and replay run on dellpc and in the cloud"
+  },
+  "completed_by": "Claude@cloud-pack"
 }
