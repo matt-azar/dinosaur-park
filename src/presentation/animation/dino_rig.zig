@@ -1148,26 +1148,47 @@ pub const Rig = struct {
         foot.rotation = math.slerp(foot.rotation, rotation, swim.weight);
     }
 
-    /// Hunger over days takes the flesh off the trunk, the neck and the root
-    /// of the tail: narrower flanks and a belly drawn up. The hips, legs and
-    /// skull keep their size, so they stand out. Each bone's skin is squeezed
-    /// where it was bound, which leaves the skeleton and the feet alone. The
-    /// back stays at its height and the belly rises to it.
-    fn waste(self: *const Rig, gaunt: f32, out: []data.Mat4) void {
+    /// What hunger over days takes off a part of the body at most, and how
+    /// far from its joint the side that keeps its place lies.
+    const Flesh = struct {
+        bone: usize, // in `tracks.bones`
+        width: f32,
+        depth: f32,
+        back: f32, // in hip heights above the joint
+        flank: f32, // the share of the trunk's half width, for a carcass
+    };
+    const flesh = [_]Flesh{
+        .{ .bone = 0, .width = 0.45, .depth = 0.32, .back = 0.4, .flank = 1 },
+        .{ .bone = 1, .width = 0.38, .depth = 0.16, .back = 0.12, .flank = 0.7 },
+        .{ .bone = 2, .width = 0.24, .depth = 0.08, .back = 0.12, .flank = 0.2 },
+        .{ .bone = 5, .width = 0.42, .depth = 0.24, .back = 0.12, .flank = 0.7 },
+        .{ .bone = 6, .width = 0.36, .depth = 0.18, .back = 0.12, .flank = 0.4 },
+        .{ .bone = 7, .width = 0.26, .depth = 0.14, .back = 0.12, .flank = 0.1 },
+    };
+
+    /// Narrower flanks and a belly drawn up toward the back. The hips, legs
+    /// and skull keep their size, so they stand out. Each bone's skin is
+    /// squeezed where it was bound, which leaves the skeleton and the feet
+    /// alone. A lying animal rests on its belly, so there the back comes
+    /// down instead, and a carcass sinks toward the flank it lies on.
+    fn waste(self: *const Rig, state: *const State, gaunt: f32, out: []data.Mat4) void {
         if (gaunt <= 0) return;
-        const b = &self.tracks.bones;
-        for ([_]usize{ 0, 1, 2, 5, 6, 7 }, [_][2]f32{ .{ 0.45, 0.32 }, .{ 0.38, 0.16 }, .{ 0.24, 0.08 }, .{ 0.42, 0.24 }, .{ 0.36, 0.18 }, .{ 0.26, 0.14 } }) |k, by| {
-            const bone: usize = @intCast(b[k]);
+        const lying: f32 = if (self.lie != null) @floatCast(smooth(0, 1, state.clock.lie)) else 0;
+        const fallen: f32 = @floatCast(smooth(0.13, 0.86, state.fall));
+        for (flesh) |part| {
+            const bone: usize = @intCast(self.tracks.bones[part.bone]);
             const m = &out[bone];
-            var at = self.jointAt(bone);
-            at[1] += self.hip32() * @as(f32, if (k == 0) 0.4 else 0.12);
+            const joint = self.jointAt(bone);
+            const back = joint[1] + part.back * self.hip32();
+            const belly = if (part.bone == 0) @as(f32, @floatCast(if (self.lie) |lie| lie.drop else 0)) else joint[1] - part.back * self.hip32();
+            const at = [2]f32{ joint[0] - fallen * part.flank * self.fallen.flank, back + (belly - back) * lying };
+            // Plates and a sail are not flesh.
+            const by = [2]f32{ part.width, part.depth * @as(f32, if (self.profile.crest) 0.3 else 1) };
             inline for (0..2) |axis| {
-                // Plates and a sail are not flesh.
-                const share: f32 = if (axis == 1 and self.profile.crest) 0.3 else 1;
-                const keep = 1 - gaunt * share * by[axis];
+                const lost = gaunt * by[axis];
                 for (0..3) |r| {
-                    m[12 + r] += m[4 * axis + r] * at[axis] * (1 - keep);
-                    m[4 * axis + r] *= keep;
+                    m[12 + r] += m[4 * axis + r] * at[axis] * lost;
+                    m[4 * axis + r] *= 1 - lost;
                 }
             }
         }
@@ -1177,7 +1198,7 @@ pub const Rig = struct {
         const jaw = joints[@intCast(self.tracks.bones[4])].point(self.profile.bill);
         state.jaw = geo.local(in.position, @floatCast(in.heading), geo.mul(jaw, @floatCast(in.size)));
         const angle: f32 = @floatCast(grapple.roll(state, in, self.hip));
-        defer if (in.plan) |p| self.waste(@floatCast(condition.gaunt(p)), out);
+        defer if (in.plan) |p| self.waste(state, @floatCast(condition.gaunt(p)), out);
         if (angle == 0) {
             for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = j.skin(bone.inverse_bind);
             return;

@@ -46,7 +46,8 @@ fn trait(buf: []u8, v: f64, low: Text, high: Text) !Text {
 fn sick(d: *const an.Dino) bool {
     return @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0;
 }
-fn breedingNote(buf: []u8, d: *const an.Dino, w: *const ecology.Bio) !Text {
+fn breedingNote(buf: []u8, d: *const an.Dino, plan: *const Plan) !Text {
+    const w = &plan.wild;
     const male = d.has(sp.MALE);
     if (w.spay_wanted) return if (male) "Neutering requested." else "Spaying requested.";
     if (w.sterile) return if (male) "Neutered. Cannot breed." else "Spayed. Cannot breed.";
@@ -58,7 +59,7 @@ fn breedingNote(buf: []u8, d: *const an.Dino, w: *const ecology.Bio) !Text {
         return "Adult male.";
     }
     return switch (w.breeding) {
-        .ready => if (w.kind.profile().every - w.breed_days < 1.5) "Lays her next eggs in about a day." else try print(buf, "Lays her next eggs in about {d:.0} days.", .{w.kind.profile().every - w.breed_days}),
+        .ready => if (condition.layDays(plan) < 1.5) "Lays her next eggs in about a day." else try print(buf, "Lays her next eggs in about {d:.0} days.", .{condition.layDays(plan)}),
         .old => "Too old to breed.",
         .outside => "Lays only in an exhibit.",
         .hungry => "Too hungry or thirsty to breed.",
@@ -504,7 +505,7 @@ const Inspector = struct {
         }
         const contests = s.isReserve() and d.has(sp.CARNIVORE) and (w.wins > 0 or d.beaten > 0);
         if (w.sterile or w.spay_wanted or d.growth < 1 or !d.has(sp.MALE) or contests) {
-            try self.line(try breedingNote(&buf, d, w), if (w.breeding == .ready) good else dim, "");
+            try self.line(try breedingNote(&buf, d, &b.plans[h.index]), if (w.breeding == .ready) good else dim, "");
         }
         for (b.ecology.nests.items) |n| {
             if (n.mother != number and n.sire != number) continue;

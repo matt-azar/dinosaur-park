@@ -408,7 +408,7 @@ pub fn hold(s: *Simulation) !void {
         plan.wound = .{};
         // Nor has it days of fat to live off once its stomach is empty.
         plan.flesh = 1;
-        if (d.hunger >= 1) d.health -= @import("../../integration/clock.zig").TICK / d.starve;
+        if (d.hunger >= 1) d.health = @max(0, d.health - @import("../../integration/clock.zig").TICK / d.starve);
     };
     const i = inputOf(s);
     if (i.ticks == 0) return;

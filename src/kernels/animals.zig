@@ -1103,11 +1103,11 @@ pub const Animals = struct {
     /// sets it every tick before the index (`DinoBatch.begin`); nothing is
     /// saved. None (the default) keeps it on dry ground as before.
     dino_wet: List(map_zig.Wet),
-    /// Half the drawn width of each body, by row. Worked out anew each tick
-    /// from its growth, not saved. 0: as wide as its `trunk_half`.
     /// How fast an empty stomach takes each one's health in a reserve, beside
     /// `Dino.starve`. The game sets it from the body's condition.
     dino_drain: List(f64),
+    /// Half the drawn width of each body, by row. Worked out anew each tick
+    /// from its growth, not saved. 0: as wide as its `trunk_half`.
     dino_flank: List(f64),
     /// The share of the sight radius at which each hunter's bearing shows,
     /// set just before the livestock look round (`stalking.shows`).

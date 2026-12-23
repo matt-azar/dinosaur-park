@@ -166,7 +166,8 @@ fn daily(plan: *const @import("../dinosaurs/dinos.zig").Plan, d: *const Dino) f6
     return plan.food_kg * (0.25 + 0.75 * d.growth);
 }
 
-fn breeding(s: *const Sim, e: *Exchange, d: *const Dino, w: *const eco.Bio) void {
+fn breeding(s: *const Sim, e: *Exchange, d: *const Dino, p: *const @import("../dinosaurs/dinos.zig").Plan) void {
+    const w = &p.wild;
     e.add(" is {s} and {d:.0}% grown.", .{ if (d.has(sp.MALE)) @as(Text, "male") else "female", d.growth * 100 });
     if (w.sterile) e.add(" It has been sterilized.", .{}) else {
         const reason: Text = switch (w.breeding) {
@@ -190,7 +191,7 @@ fn breeding(s: *const Sim, e: *Exchange, d: *const Dino, w: *const eco.Bio) void
             .male => "Males can sire young. Check the female to see what's holding up a nest.",
         };
         e.add(" {s}", .{reason});
-        if (w.breeding == .ready) e.add(" About {d:.1} days remain if conditions hold.", .{@max(0, w.kind.profile().every - w.breed_days)});
+        if (w.breeding == .ready) e.add(" About {d:.1} days remain if conditions hold.", .{@import("../dinosaurs/condition.zig").layDays(p)});
     }
     var found = false;
     for (s.population.?.herd.ecology.nests.items) |nest| {
@@ -262,7 +263,7 @@ fn individual(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
             pen(s, e, i, species);
         } else if (a.any("breed breeding babies mate nest eggs laying mother father parents")) {
             e.intent = .breeding;
-            breeding(s, e, d, w);
+            breeding(s, e, d, p);
             if (w.from_nest) e.add(" Its mother is #{d} and sire #{d}.", .{ w.mother, w.sire });
         } else if (a.any("food feeder eat feed diet eats feeding feeders")) {
             e.intent = .how_care;
@@ -465,7 +466,7 @@ fn brood(s: *const Sim, a: *const Analysis, e: *Exchange) void {
         const d = herd.kernel.dinoRow(i);
         animalLabel(e, &data.species[w.species], d, w);
         point(e, d);
-        breeding(s, e, d, w);
+        breeding(s, e, d, &herd.plans[i]);
     } else e.add("A mature female needs an adult male of the same species nearby, food, water and room for the young.", .{});
 }
 

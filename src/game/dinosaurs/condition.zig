@@ -60,6 +60,12 @@ pub fn vigor(p: *const Plan) f64 {
     return std.math.clamp((p.flesh - thin) / (sound - thin), 0, 1);
 }
 
+/// Days until she lays, at her present condition.
+pub fn layDays(p: *const Plan) f64 {
+    const left = @max(0, p.wild.kind.profile().every - p.wild.breed_days);
+    return left / @max(0.1, vigor(p));
+}
+
 /// The eggs of a clutch that a well-fed female would have laid `full` of.
 pub fn clutch(p: *const Plan, full: u8) u8 {
     const eggs = @as(f64, @floatFromInt(full)) * (0.5 + 0.5 * vigor(p));

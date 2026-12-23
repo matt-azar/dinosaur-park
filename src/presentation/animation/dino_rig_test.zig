@@ -1049,3 +1049,41 @@ test "dinosaur rigs stalk low with a level head, lift each foot over the ground 
         try t.expect(state.prowl < 0.01);
     }
 }
+
+test "a gaunt animal is slimmer, and still rests on the ground asleep and dead" {
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    map.field = .{ .n = 1, .cell = 64, .heights = &.{ 0, 0, 0, 0 } };
+    const roster = try std.json.parseFromSlice(Roster, t.allocator, @import("../../integration/catalog.zig").source, .{ .ignore_unknown_fields = true });
+    defer roster.deinit();
+    for (roster.value.species) |sp| {
+        var arena = std.heap.ArenaAllocator.init(t.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const name = try std.fmt.allocPrint(a, "assets/models/{s}.glb", .{sp.model});
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(t.io, name, a, .limited(16 * 1024 * 1024));
+        var model = try @import("../../core/assets/glb.zig").parse(a, bytes);
+        const rig = try Rig.init(a, &model, sp.model);
+        for ([_]dino.Action{ .idle, .sleep, .dead }) |action| {
+            var low: [2]f64 = undefined;
+            var wide: [2]f32 = undefined;
+            for ([_]f64{ 1, 0 }, &low, &wide) |flesh, *bottom, *width| {
+                const plan: @import("../../game/dinosaurs/dinos.zig").Plan = .{ .flesh = flesh };
+                var state: dino.State = .{};
+                var palette: [data.max_bones]data.Mat4 = undefined;
+                const input: dino.Input = .{ .position = .{ 32, 0, 32 }, .plan = &plan, .action = action, .dt = dt, .near = true, .size = 1, .scale = sp.scale, .walk = sp.walk_speed, .map = &map };
+                for (0..480) |_| rig.sample(&state, input, palette[0..model.bones.len]);
+                bottom.* = clearance(&model, input, palette[0..model.bones.len], 0, 0) / rig.hip;
+                width.* = math.length(palette[0][0..3].*);
+            }
+            try t.expect(wide[1] < 0.6 * wide[0]);
+            if (action == .idle) {
+                try t.expect(low[1] > low[0]);
+            } else if (action == .dead or rig.lie != null) {
+                // The pterosaur sleeps on its folded wings.
+                try t.expect(low[1] > -0.01 and low[1] < low[0] + 0.03);
+            }
+        }
+    }
+}

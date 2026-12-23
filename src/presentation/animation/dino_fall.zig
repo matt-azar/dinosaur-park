@@ -70,6 +70,8 @@ pub const Rest = struct {
     local: []const Joint,
     cheek: Vec,
     tail: Vec,
+    /// Half the width of the trunk, which it lies on.
+    flank: f32,
 
     pub fn init(a: std.mem.Allocator, rig: *const dino.Rig, vertices: []const data.Vertex) !Rest {
         const b = rig.tracks.bones;
@@ -144,7 +146,7 @@ pub const Rest = struct {
             const parent = pose[rig.bones[i].parent.?];
             pose[i] = .{ .position = rig.local[i].position, .rotation = math.mul(inverse(parent.rotation), pose[i].rotation) };
         }
-        return .{ .local = pose, .cheek = cheek, .tail = tail };
+        return .{ .local = pose, .cheek = cheek, .tail = tail, .flank = -rib };
     }
 
     pub fn collapse(self: Rest, rig: *const dino.Rig, in: dino.Input, joints: []Joint, t: f64) void {
