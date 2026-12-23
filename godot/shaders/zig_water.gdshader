@@ -145,10 +145,10 @@ void fragment() {
 	// Warm green over the sand shelf, blue teal as the bottom recedes.
 	vec3 color = mix(shallows, deep, sqrt(d)) * (1.0 + 0.23 * wash + 0.15 * primary.b);
 	// Mud and dung: brown, dull and hard to see through.
-	vec3 mud = mix(vec3(134.0, 112.0, 74.0), vec3(72.0, 60.0, 36.0), sqrt(d)) / 255.0;
-	color = mix(color, mud * (1.0 + 0.3 * wash), 0.9 * foul);
+	vec3 mud = mix(vec3(80.0, 54.0, 24.0), vec3(52.0, 37.0, 18.0), sqrt(d)) / 255.0;
+	color = mix(color, mud * (1.0 + 0.3 * wash), 0.97 * foul);
 	vec3 sky = dome(reflection, detailed);
-	float mirror = (0.085 + fresnel * 0.58) * (1.0 - 0.45 * foul);
+	float mirror = (0.085 + fresnel * 0.58) * (1.0 - 0.6 * foul);
 	if (detailed && water_detail >= 2 && v.y < 0.82) {
 		vec3 ray = mix(vec3(-v.x, v.y, -v.z), reflection, 0.41);
 		vec4 bank = reflectedBank(p, ray, 6.0, 1.43 * primary.g + 1.28 * secondary.r);
@@ -162,7 +162,7 @@ void fragment() {
 	float crest = smoothstep(0.08, 0.32, primary.g + secondary.g * 0.57);
 	float skyLight = smoothstep(0.02, 0.48, reflection.y);
 	float ribbon = smoothstep(0.30, 0.54, primary.g + secondary.r * 0.68) * smoothstep(0.15, 0.72, 1.0 - v.y);
-	float glance = (0.3 + 0.7 * daylight) * waves * (0.04 + 0.13 * crest * skyLight + 0.34 * ribbon);
+	float glance = (1.0 - 0.6 * foul) * (0.3 + 0.7 * daylight) * waves * (0.04 + 0.13 * crest * skyLight + 0.34 * ribbon);
 
 	// A broken cream lip and a softer, receding wash.
 	float foam = 0.0;
@@ -173,13 +173,14 @@ void fragment() {
 		foam = edge * (0.46 + 0.45 * smoothstep(0.16, 0.61, surge));
 		float line = abs(depth - lip * 1.36);
 		foam += (1.0 - smoothstep(0.0, 0.054 + 0.5 * bankWidth, line)) * smoothstep(0.37, 0.79, surge) * waves * 0.51;
-		foam = min(foam, 1.0);
+		// Mud laps without a clean white lip.
+		foam = min(foam, 1.0) * (1.0 - 0.95 * smoothstep(0.0, 0.7, foul));
 	}
 	// Keep the first meter clear for fish and wading feet; the four-meter
 	// rim matches the solid ocean beyond the grid. 0.4.0 used d * d; Godot's
 	// sun lights the sandy bed undimmed, so the water closes in sooner.
 	float body_cover = mix(0.43, 0.95, smoothstep(0.0, 1.7, depth));
-	body_cover = mix(body_cover, 0.96, foul * smoothstep(0.0, 0.25, depth));
+	body_cover = mix(body_cover, 0.96, foul * smoothstep(-0.02, 0.04, depth));
 	float opacity = clamp(body_cover + mirror * 0.3 + foam * 0.4, 0.0, 1.0);
 	opacity = mix(opacity, 1.0, smoothstep(3.0, 4.0, depth));
 
