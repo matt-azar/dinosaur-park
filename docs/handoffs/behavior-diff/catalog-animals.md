@@ -66,7 +66,7 @@ Purpose: each entry is one behavior that another agent can stage as a scripted s
 | 30 | fish-shore-fishing | fish | Quetzalcoatlus fishes standing on the bank | all |
 | 31 | fish-stock | fish | logistic fish stock per 8x8 patch, catch odds by density | all |
 | 32 | hunt-park-prey-choice | hunting | park hunter picks livestock first, then weaker dinos | park |
-| 33 | hunt-reserve-prey-choice | hunting | reserve might/takes/pick scoring, respite for rare species | reserve, mission |
+| 33 | hunt-reserve-prey-choice | hunting | reserve might/takes/pick scoring | reserve, mission |
 | 34 | hunt-stalk | hunting | walk-paced stalk, seen late, rush from close | all |
 | 35 | hunt-chase-give-up | hunting | run down prey; reserve chase ends after 32 s, rests 45 s | all / reserve |
 | 36 | hunt-bite-kill | hunting | bite reach and damage, kill | all |

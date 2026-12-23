@@ -92,7 +92,7 @@ Matt (2026-12-22): "Don't add superficial fixes. Any solutions should add realis
 - With the meat check gone and nothing in its place, carnivores reached 500 on one island. A carcass holds half the body mass and a hunter eats well under 1% of its mass a day, so meat almost never limits hunters.
 - Disease among neighbors of one kind lowered the mean a little and let some booms grow larger.
 - Goats and pigs die out on most islands in every trial.
-- Hidden rules left: `stock_birth.pace`, and fewer than ten spared in `hunting_select.takes` and `herd.rare`.
+- Hidden rule left: `stock_birth.pace`. Item-249 removed the ones that spared species with few left.
 
 ## Choices made
 

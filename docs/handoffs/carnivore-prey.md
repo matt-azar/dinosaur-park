@@ -76,4 +76,4 @@ Not confirmed by Matt: 55% of the mass, the hunger at which each is hunted, the 
 ## Left
 
 - Keeping the small kinds alive over 60 days is done in item-249, see [the handoff](reserve-extinctions.md).
-- Hunters still spare any herbivore species with fewer than ten left until they are 85% hungry (`hunting_select.takes`). That is a hidden protection of the kind Matt does not want.
+- Hunters no longer spare a species with few left. Item-249 removed that hidden rule.

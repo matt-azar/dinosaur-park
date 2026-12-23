@@ -2,7 +2,7 @@
 
 Status: open
 
-Goats, pigs, Deinonychus and Quetzalcoatlus were gone from most reserves by day 60. They now last in most: over 60 long days goats die out on 1 of 16 islands and pigs on 6.
+Goats, pigs, Deinonychus and Quetzalcoatlus were gone from most reserves by day 60. They now last on every one of 8 test islands, without the hidden rules that protected rare animals. See [the third round](#without-the-hidden-rules-third-round) first.
 
 ## Matt's rules
 
@@ -123,17 +123,83 @@ Lab scripts, 60 days of 720 s, 16 islands, one run each. Before is `bc1f434d`. M
 - Pig herds closing ranks, with small hunters passing over three or more grown pigs: no help.
 - Pigs standing against a hunter for 30 s, not 9: not kept, the result was as good without.
 - Refusing prey on crags outright: it amounted to a hidden protection.
-- **Removing the hidden rules** (`hunting_select.stockAvailable`, "fewer than ten left" in `takes`, `stock_birth.pace`). On 8 islands Edmontosaurus and Thescelosaurus then died out on all of them. They stay until those two can last on their own.
-
 ### Checks
 
 - `tests/run_all.sh -q` passes on the final code. An independent review of the first version found nine defects and a second look at the fixes one more. All are fixed, with tests in `refuge_test.zig`. Films: `tools/film.sh goat` and `pig` with `--reserve --when flee --angle above`.
 - 21,600 ticks give the same bytes on one thread and on four with a restart halfway.
 - Not run: `dellpc`, a real GPU, playing a goat by hand.
 
+## Without the hidden rules (third round)
+
+The rules that spared species, goats, pigs and nests with few left are gone, and so is the one that steered hunters to Thescelosaurus. With them simply removed, Edmontosaurus and Thescelosaurus died out on all 8 islands. The causes:
+
+- **Nobody minded a grazer's eggs.** Half to nine tenths were eaten, because only carnivore parents went back to the nest. Now the mother feeds within 14 m of it, the herd stays round it, and any grown one of the band keeps raiders off and strikes one that comes.
+- **Hunters walked past carcasses to hunt.** Deinonychus set out for a living Thescelosaurus from 300 m at 25% hunger. Now a peckish hunter goes to the nearest carcass within 150 m first. This is what makes pigs last.
+- **Females waited alone.** A third of their time no male was near, and their rest stopped at half. Now it counts in full, a rested female walks to a male within 200 m, a male of another herd will do, and small bands find others from 250 m, not 60.
+
+**Then a few islands filled up.** One reached 887 Edmontosaurus on day 114 before food ran out. So illness spreads ([rules](../concepts/animals.md#illness)). It is one commit of its own, "item-249: illness spreads through crowded animals in reserves", and reverting that takes it out. The coordinator chose to add it. Matt has not seen the choice.
+
+### Measured (third round)
+
+Lab scripts, 60 days of 720 s, 8 islands from shared starts, one run each, so single species swing widely. Before is `37031a41`. Mean alive on day 60, and islands where the species is gone:
+
+| | Before | No hidden rules, no illness | With illness |
+| --- | --- | --- | --- |
+| Herbivores | 49.9, most 63 | 330.0, most 632 | 167.1, most 296 |
+| Carnivores | 41.8 | 47.1 | 56.5 |
+| Goats | 39.8, gone on 0 | 189.5, 0 | 136.9, 0 |
+| Pigs | 4.0, gone on 3 | 32.2, 0 | 52.8, 0 |
+| Edmontosaurus | 5.6, gone on 1 | 47.6, 0 | 31.0, 1 |
+| Thescelosaurus | 2.9, gone on 4 | 179.1, 0 | 64.0, 0 |
+| Quetzalcoatlus | 5.0, gone on 1 | 1.9, 3 | 3.2, 0 |
+| Deinonychus | 9.8, gone on 0 | 9.9, 1 | 12.5, 0 |
+| Tyrannosaurus | 2.2, gone on 1 | 3.4, 2 | 4.8, 1 |
+| Allosaurus | 8.5, gone on 1 | 11.4, 0 | 13.5, 1 |
+| Species lost, all islands | 11 | 6 | 3 |
+
+**Illness and rare species.** At these figures it did not wipe out small herds. A harsher one did: caught three times as easily and breaking out five times as often, it left Edmontosaurus gone on 2 of 3 islands and Thescelosaurus at 3.7. `outbreak` in `contagion.zig` is the number that matters: each new outbreak goes through a small herd, so it has to be rare.
+
+The project's own comparison agrees: `tools/balance/reserve.py 37031a41 4ee9a9ba --islands 8 --ticks 432000`, two runs an island, mean per reserve. Its days are shorter.
+
+| | Before | After | Change | Verdict |
+| --- | --- | --- | --- | --- |
+| Herbivores | 66.1 | 204.6 | +138.5 ±27.9 | CHANGED |
+| Goats and pigs | 58.6 | 175.8 | +117.2 ±18.6 | CHANGED |
+| Carnivores | 55.6 | 56.3 | +0.7 ±4.1 | chance |
+| Pigs left | 8.3 | 55.3 | +47.0 ±12.2 | CHANGED |
+| Thescelosaurus left | 5.9 | 73.0 | +67.1 ±14.2 | CHANGED |
+| Edmontosaurus left | 12.8 | 37.2 | +24.4 ±11.4 | maybe |
+| Starved | 0.9 | 11.4 | +10.5 ±5.7 | CHANGED |
+| Died of thirst | 2.4 | 7.5 | +5.1 ±2.4 | CHANGED |
+| Hunts | 1,045 | 577 | -468 ±82 | CHANGED |
+
+### Choices made (third round, Matt has not confirmed them)
+
+- That illness exists in reserves, and its figures: 15 m, a coin toss a day for each sick neighbor, 2 days, 30% die, 20 days immune, one new case in 1,000 animal days. The played animal is exempt, and so are missions.
+- Eaten eggs can now finish a species off if its herd leaves the nest. Matt asked on 2026-12-21 that they should not, and the hidden rule that made sure of it is gone, by his later rule against hidden protection.
+- The distances above.
+- A park female kept without a male now lays soon after one arrives. She used to need half her interval more.
+
+### Tried and dropped (third round)
+
+- Hunters' ground that shrinks where prey is plentiful: twice the Allosaurus and fewer herbivores, no fewer goats.
+- Nursing goats and pigs not breeding: within chance. Kept out for simplicity.
+- Smelling carcasses from 75 m instead of 150, prey weighed by its real kick, small prey fleeing to trees: no gain.
+- Illness in place of `stock_birth.pace`: goats and pigs reached 1,031.
+
+### Checks (third round)
+
+- An independent review of the first version found eight defects, all fixed. The worst: a lone female stopped after one step toward the male, and illness reached twice its 15 m. The fixes were not reviewed again.
+- The same bytes on one thread, on four, and after a restart at an odd tick, over 21,600 and 151,200 ticks.
+- `tools/film.sh "291,219" --save x1.sav`: an Edmontosaurus herd moving about its nest (project files, `agent-shots/2026-12-23-nest-care/`).
+- SUITE
+- Not run: `dellpc`, a real GPU, playing by hand, a sick animal on screen.
+
 ## Left
 
-- Pigs still die out on about a third of islands. The last ones are killed or die of old age without a mate.
-- The hidden rules above. Edmontosaurus and Thescelosaurus need a natural way to last first.
+- `stock_birth.pace` still slows goat and pig births as the island's pasture fills. It is the last rule tied to a count. Without it they reach 700 or more, because the pasture feeds far more goats than a real one would. A goat eats about its own weight a day here. Fixing how much grass grows and how much animals eat is the natural next step, and it touches every herbivore.
+- Goats settle near 140 an island, well above the 40 of before.
+- A sick goat or pig walks at its usual speed. Only dinosaurs slow down.
+
 - Felling or planting trees rescales the grass a grazed patch has regrown so far (`Pasture.grown` uses today's trees). Settling the patch at that moment would fix it.
 - Low findings of the first round's review: prey that keeps its route after a failed jink loses one tick of running (`leapAside` clears the lease), and a flyer fleeing on foot finishes its run before it takes off.
