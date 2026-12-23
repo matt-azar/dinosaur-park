@@ -8,7 +8,7 @@ Matt (2026-12-23) said "Do all 5" to a list of realism ideas. This is the first:
 
 - `Plan.wound` in [wounds.zig](../../src/game/dinosaurs/wounds.zig): how much of its health a dinosaur can't get back yet, and how long it still bleeds. `dino_damage.injure` adds to it, so bites, horns, tails, kicks, shots and vehicles all count. Health lost to hunger, thirst and illness still mends in 240 s.
 - `wounds.heal` runs once a tick after the herd's needs, for the AI and the played animal alike, in every mode.
-- `wounds.lame` can lame an animal hit hard by another. The old `Dino.lame` slows it and shows in its walk.
+- `wounds.lame` can lame an animal hit hard by another. The old `Dino.lame` slows it and shows in its walk. The limp in [pose.zig](../../src/kernels/pose.zig) (`hitch`) is about four times as strong as before, because on film the old one could not be told from a healthy walk. The walking feet still land where they did.
 - A hunter follows blood only while the wound is fresh (`Target.bleeds`). Otherwise it would trail an animal bitten days ago.
 - A ranger's visit closes half of the wound and the limp, and settles the "needs care" card until the animal is hurt again. The Health bar on an animal's card says why health stays down and for how long.
 - Saves carry the wounds in an optional part of the dinosaur section (`has_wounds`). Older saves open unchanged.
@@ -33,6 +33,7 @@ One ordinary reserve (`park new 31 256 --mode reserve --stock normal`), six days
 
 - `tests/unit.py wounds` · hunger mends in minutes and wounds in days, the same for a played animal, how often a blow lames, a ranger's visit, a save.
 - `tests/changed.py`
+- On film: `tools/film.sh allosaurus --play third --keys "0.2 +W" --seconds 7 --clip` with a save of lame animals, beside a healthy one (project files `animal-wounds/limp-compare.mp4`). Not seen on a GPU, and the note on the animal's card was not looked at on screen.
 
 ## Left
 

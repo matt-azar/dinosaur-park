@@ -332,16 +332,18 @@ pub fn animate(s: *State, i: Input) Pose {
     const swing = @sin(s.phase);
     const pace = clamp(speed, 0, 1.5);
     const bob_speed = clamp(speed, 0, 2);
-    const hitch = if (moving) @max(0, swing) * i.limp * pace else 0;
+    // Lame, it gives way over the bad leg: hips and shoulder sink, the body
+    // rolls and the head nods. A slow walk shows it as well as a quick one.
+    const hitch = if (moving) @max(0, swing) * i.limp * @min(1, 2 * pace) else 0;
     var bob = (@abs(swing) - 0.6) * 0.07 * bob_speed * (i.hip / 2.6) * (1 - 0.7 * s.creep);
-    bob -= 0.06 * hitch * (i.hip / 2.6);
+    bob -= 0.35 * hitch * (i.hip / 2.6);
     const idle = (1 - clamp(speed * 3, 0, 1)) * awake * still;
     const shift = @sin(s.time * 0.37) * 0.6 + @sin(s.time * 0.23 + 1) * 0.4;
     const sway = swing * i.gait_z * i.hip * (pace + 0.35 * s.backing) + shift * 0.025 * idle * (i.hip / 2.6);
     const breath = @sin(s.time * lerp(1.5, 0.8, s.crouch) * @sqrt(2.6 / @max(i.hip, 1.5)));
     var roll = swing * 0.04 * pace + shift * 0.015 * idle;
     roll += 0.035 * @sin(tau * s.lie) * kneel;
-    roll += 0.09 * hitch - 0.14 * jolt * i.flinch_side;
+    roll += 0.35 * hitch - 0.14 * jolt * i.flinch_side;
     s.bank = lerp(s.bank, clamp(-i.turn_rate * 0.1 * bob_speed, -0.16, 0.16), @min(1, dt * 4));
     roll += s.bank;
     const hip_turn: f64 = if (biped) 0.05 else 0.025;
@@ -407,7 +409,7 @@ pub fn animate(s: *State, i: Input) Pose {
         .neck_at = hips_yaw + y1 + y2 * i.neck_w_y + y3 * i.neck_w_z,
         .tail_at = tail_at,
         .body = .{ pitch, hips_yaw, roll },
-        .neck1 = .{ s.head_pitch * 0.45 + s.curl + s.neck_lag_x + reach, y1, 0 },
+        .neck1 = .{ s.head_pitch * 0.45 + s.curl + s.neck_lag_x + reach + 0.4 * hitch, y1, 0 },
         .neck2 = .{ s.head_pitch * 0.35 + reach * 0.4, y2, 0 },
         .head = .{ s.head_pitch * (0.2 - 0.9 * s.creep) - s.curl - s.neck_lag_x - reach * 1.4, y3, s.tilt },
         .tail = tail,
