@@ -1,0 +1,21 @@
+{
+  "title": "Animal wounds that last",
+  "goal": "Bites, horns, kicks and tails leave wounds and limps that take days to heal",
+  "accept": "A badly bitten dinosaur is still hurt days later, hard blows can lame it, the state survives a save, and AI and played animals share one rule",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/animal-wounds.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-wounds",
+  "paths": [
+    "docs/handoffs/animal-wounds.md",
+    "src/game/dinosaurs/wounds.zig",
+    "src/game/dinosaurs/dino_damage.zig",
+    "src/game/dinosaurs/dinos.zig",
+    "src/game/dinosaurs/animal_control.zig",
+    "src/game/staff/dispatch.zig",
+    "src/ui/management/animal_card.zig"
+  ],
+  "risk": "saves"
+}
