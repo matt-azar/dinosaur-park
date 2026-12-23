@@ -235,15 +235,21 @@ pub fn browse(b: *const Batch, d: *const an.Dino, p: *const Plan, r: i32, reach:
 
 pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.rng.Rng) ?i32 {
     const g = an.Ground.now();
-    const cx = g.cellOf(d.x);
-    const cz = g.cellOf(d.z);
+    var cx = g.cellOf(d.x);
+    var cz = g.cellOf(d.z);
     const grass = b.kernel.grass();
     const gap = cropping.dinosaurReach(d);
     const fresh = p.crop.fresh(d.x, d.z, gap, cropping.dinosaur_s);
     if (fresh and grass.at(g, cx, cz) >= 0.25) return @intCast(g.m.index(cx, cz));
     const reserve = b.kernel.env.reserve;
     const far = if (reserve) @import("../dinosaurs/herd.zig").critical(b, d) else d.hunger > 0.85;
-    const reach: i32 = if (far) 60 else if (d.hunger > 0.7) 28 else 9;
+    var reach: i32 = if (far) 60 else if (d.hunger > 0.7) 28 else 9;
+    // A mother feeds round her clutch until she is hungry.
+    if (d.hunger <= 0.7) if (@import("../dinosaurs/brood.zig").clutch(b, d, p.wild.species)) |nest| {
+        cx = @rem(nest, g.n());
+        cz = @divTrunc(nest, g.n());
+        reach = 7;
+    };
     const width: u64 = @intCast(2 * reach + 1);
     var best: ?i32 = null;
     // In a reserve a distant lush patch beats the scraps underfoot.

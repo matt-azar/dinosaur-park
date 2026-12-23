@@ -90,7 +90,8 @@ fn watch(d: *const an.Dino) f64 {
     return if (d.has(sp.CARNIVORE)) 45 else 16;
 }
 
-/// Whether a grown parent other than dinosaur row `except` watches the nest.
+/// Whether a grown parent or member of its band, other than dinosaur row
+/// `except`, watches the nest. A herd rests and feeds round its clutches.
 pub fn guarded(b: *const Batch, n: *const Nest, except: ?usize) bool {
     const g = an.Ground.now();
     const region = g.m.region[n.cell];
@@ -101,7 +102,8 @@ pub fn guarded(b: *const Batch, n: *const Nest, except: ?usize) bool {
         const i = entry.row();
         if (b.plans[i].wild.species != n.species or b.plans[i].wild.airborne) continue;
         const d = b.kernel.dinoRow(i);
-        if (!parent(d, n) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or d.growth < 1 or power(b, i) <= 0) continue;
+        if (!parent(d, n) and b.plans[i].wild.band != n.band) continue;
+        if (d.has(sp.DEAD | sp.CARRIED | sp.GONE) or d.growth < 1 or power(b, i) <= 0) continue;
         if (an.hyp(d.x - at.x, d.z - at.z) < watch(d) and g.regionOf(d.x, d.z) == region) return true;
     }
     return false;
@@ -121,8 +123,9 @@ pub fn strikeThief(b: *Batch, n: *const Nest, x: f64, z: f64) void {
     }
 }
 
-// A well-fed hunter returns when its mate has stepped away. Carrion
-// still comes first. Do not interrupt the return on the last few meters.
+// A well-fed parent returns when no other of its band watches the clutch.
+// A hunter's carrion still comes first. Do not interrupt the return on the
+// last few meters.
 pub fn tend(r: *ai.Routine) !bool {
     const b = r.turn.batch;
     const d = r.d;
@@ -137,6 +140,13 @@ pub fn tend(r: *ai.Routine) !bool {
         return true;
     }
     return false;
+}
+
+/// The clutch a grown herbivore mother of a reserve feeds beside, if any.
+pub fn clutch(b: *const Batch, d: *const an.Dino, species: u8) ?i32 {
+    if (!b.kernel.env.reserve or d.has(sp.CARNIVORE | sp.MALE) or d.growth < 1) return null;
+    for (b.ecology.nests.items) |*n| if (n.species == species and parent(d, n)) return @intCast(n.cell);
+    return null;
 }
 
 /// Whether this parent is the only one at a clutch and content to stay.

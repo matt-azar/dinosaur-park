@@ -342,7 +342,7 @@ test "the livestock ceiling counts living rows and is shared by all open feeders
     try equal(1001, batch.stock.counter);
 }
 
-test "reserve hunters seek natural quarry, pass up scarce pigs, and still scavenge" {
+test "reserve hunters go to a carcass before living prey and take whichever prey is nearest" {
     const select = @import("hunting_select.zig");
     const Species = @import("ecology.zig").SpeciesId;
     defer park.world.shutdown();
@@ -376,30 +376,31 @@ test "reserve hunters seek natural quarry, pass up scarce pigs, and still scaven
         stock.number = @floatFromInt(100 + i);
         _ = try b.stock.add(stock, .{});
     }
+    // A carcass 100 m away draws a hunter that is only peckish. Living
+    // prey as far off does not, until it is properly hungry.
+    b.begin(1, @import("../../integration/clock.zig").TICK);
+    const region = k.dino_region.items[id];
     k.dinoRow(id).hunger = 0.35;
-    // Ten eligible Thescelosaurus 100 m away, a goat just 4 m away.
-    // Exercise the actual meal decision before testing the fallback cases.
-    _ = try run(&b, 8);
-    try equal(ai.State.patrol, ai.state(k.dinoRow(id)));
-    try equal(4 * width + 52, b.plans[id].goal);
-    try equal(-1, k.dinoRow(id).target);
+    try equal(null, select.scent(&b, id, region));
+    k.dinoRow(5).health = 0;
+    k.dinoRow(5).flags = sp.DEAD;
+    b.plans[5].meat_kg = 100;
+    k.buildIndex();
+    try equal(6 * width + 52, select.scent(&b, id, region).?);
+    k.dinoRow(id).hunger = 0.7;
+    try equal(6 * width + 52, select.scent(&b, id, region).?);
+    k.dinoRow(5).flags = 0;
+    k.dinoRow(5).health = 1;
     for (1..11) |i| k.dinoRow(i).x = fixture.at(11, 4).x;
     b.begin(2, @import("../../integration/clock.zig").TICK);
-    select.count(&b);
     var turn = ai.Turn{ .batch = &b };
     var r = ai.Routine.init(&turn, id, k.dino_region.items[id], 1);
     r.d.hunger = 0.35;
 
-    try equal(.quarry, select.pick(&b, r.d, r.plan, r.region).?.kind);
-    // With no eligible dinosaur in reach a common goat can still be taken.
-    b.ecology.totals[quarry] = 9;
-    try expect(!try select.prowl(&r));
-    try expect(select.pick(&b, r.d, r.plan, r.region).?.row != 0);
-    b.ecology.stock_counts = .{ 4, 1 };
-    try expect(select.pick(&b, r.d, r.plan, r.region) == null);
-    r.d.hunger = 0.9;
-    try expect(select.pick(&b, r.d, r.plan, r.region) != null);
-    r.d.hunger = 0.35;
+    // The only pig stands nearest and is taken like any other prey.
+    const nearest = select.pick(&b, r.d, r.plan, r.region).?;
+    try equal(.alive, nearest.kind);
+    try equal(0, nearest.row);
     k.stockRow(0).put(an.SF.SF_DEAD, true);
     b.stock.extra[0].meat_kg = 10;
     try equal(.livestock, select.pick(&b, r.d, r.plan, r.region).?.kind);

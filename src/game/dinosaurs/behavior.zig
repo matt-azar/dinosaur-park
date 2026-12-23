@@ -16,6 +16,7 @@ const needs_of = @import("needs.zig");
 const tired = @import("rest.zig");
 const Registry = @import("../simulation/entities.zig").Registry;
 const leisure = @import("leisure.zig");
+const brood = @import("brood.zig");
 const social = @import("herd.zig");
 const niche = @import("../wildlife/niche.zig");
 const plants = @import("../wildlife/wild_plants.zig");
@@ -113,7 +114,6 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
     turn.stats.releases = try hunting.supply(batch, tick, dt);
     try @import("animal_control.zig").needs(batch, dt);
     batch.begin(tick, dt);
-    if (batch.ecology.species.len != 0) @import("hunting_select.zig").count(batch);
     const needs = kernel.d_events.slice();
     var i: usize = 0;
     while (i < needs.len) : (i += 2) {
@@ -319,7 +319,7 @@ pub const Routine = struct {
     fn live(self: *Routine, dt: f64) !void {
         const d = self.d;
         const p = self.plan;
-        @import("brood.zig").shareMeal(self);
+        brood.shareMeal(self);
         if (state(d) != .greet) p.reply_at = 0;
         for (&p.refused, 0..) |*goal, i| {
             if (goal.* < 0) continue;
@@ -404,9 +404,10 @@ pub const Routine = struct {
             if (d.has(sp.CARNIVORE)) {
                 if (try water.meal(self) or try self.goHunt() or flight.venture(self) or try social.raid(self)) return;
                 if (self.tooTiredToHunt()) return habits.seekBed(self);
-            } else if (try self.goPlants()) return;
+            } else if (try brood.tend(self) or try self.goPlants()) return;
         }
         if (!first and try self.seekWater(dry)) return;
+        if (state(d) == .idle and !d.has(sp.CARNIVORE) and (try brood.tend(self) or try self.seekMate())) return;
         if (try @import("../wildlife/wild_fence.zig").testFence(self)) return;
         const territory = @import("territory.zig");
         const desperate = hungry and social.critical(self.turn.batch, d);
@@ -470,6 +471,32 @@ pub const Routine = struct {
             return;
         };
         pause(self.plan, d, .watch, 4);
+    }
+
+    /// A rested herbivore female with no male near walks to the nearest one
+    /// of her kind. Carnivore mates already find each other
+    /// (`breeding.sire` reaches 250 m for them).
+    pub fn seekMate(self: *Routine) !bool {
+        const b = self.turn.batch;
+        const d = self.d;
+        const w = &self.plan.wild;
+        if (!b.kernel.env.reserve or d.has(sp.CARNIVORE | sp.MALE) or d.hunger > 0.6 or d.thirst > 0.6) return false;
+        if (w.breeding != .mate_far and w.breeding != .unmated or w.breed_days < w.kind.profile().every * 0.5) return false;
+        const breeding = @import("breeding.zig");
+        var best: ?usize = null;
+        var gap: f64 = 200;
+        var near = b.kernel.index.near(d.x, d.z, gap);
+        while (near.next()) |entry| {
+            const i = entry.row();
+            if (entry.kind() != sp.DINO or b.plans[i].wild.species != w.species or !breeding.canSire(b, i)) continue;
+            const m = b.kernel.dinoRow(i);
+            const at = animal.hyp(m.x - d.x, m.z - d.z);
+            if (at >= gap or at < 12 or b.kernel.dino_region.items[i] != self.region) continue;
+            gap = at;
+            best = i;
+        }
+        const m = b.kernel.dinoRow(best orelse return false);
+        return social.to(self, m.x + self.rng.range(-4, 4), m.z + self.rng.range(-4, 4), .follow);
     }
 
     // A point on dry ground is a poor invitation to a corner when
@@ -757,7 +784,7 @@ pub const Routine = struct {
     fn goHunt(self: *Routine) !bool {
         const choice = hunting.nearest(self.turn.batch, self.d, self.plan, self.region);
         if (choice == null or choice.?.living()) {
-            if (try @import("brood.zig").tend(self)) return true;
+            if (try brood.tend(self)) return true;
             if (try water.lurk(self)) |started| return started;
         }
         const prey = choice orelse return false;

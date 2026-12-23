@@ -24,6 +24,17 @@
     "src/game/wildlife/stock_birth.zig",
     "src/game/wildlife/stock_routine.zig",
     "src/game/wildlife/stock_bands.zig",
-    "docs/handoffs/reserve-extinctions.md"
+    "docs/handoffs/reserve-extinctions.md",
+    "src/game/dinosaurs/behavior.zig",
+    "src/game/dinosaurs/herd.zig",
+    "src/game/dinosaurs/bands.zig",
+    "src/game/dinosaurs/hunting_test.zig",
+    "src/game/dinosaurs/habitat_test.zig",
+    "src/game/dinosaurs/routine_test.zig",
+    "src/game/dinosaurs/life_test.zig",
+    "src/game/wildlife/stock_day_test.zig",
+    "src/ui/management/animal_parity_test.zig",
+    "docs/concepts/animals.md",
+    "docs/engine-changes.md"
   ]
 }

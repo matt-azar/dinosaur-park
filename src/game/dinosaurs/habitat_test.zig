@@ -503,7 +503,7 @@ test "herd habitat: diners change feeder sides when a new fence cuts through a m
     try expect(d.hunger >= old and ai.state(d) != .eat);
 }
 
-test "herd habitat: preserve the last four goats or pigs except for a desperate hunter or controlled prey" {
+test "herd habitat: a hungry hunter takes the last goats or pigs like any others" {
     const select = @import("hunting_select.zig");
     const stock = @import("../wildlife/stock_birth.zig");
     for ([_]usize{ sp.GOAT, sp.PIG }) |few| {
@@ -515,16 +515,12 @@ test "herd habitat: preserve the last four goats or pigs except for a desperate 
         for (0..4) |i| _ = try stock.grown(b, few, @intCast(36 + i), 37);
         for (0..10) |i| _ = try stock.grown(b, many, @intCast(94 + i), 38);
         try p.census();
-        select.count(b);
         var turn = ai.Turn{ .batch = b };
         const r = at(&turn, hunter.index);
-        r.d.hunger = 0.6;
-        try expect(select.pick(b, r.d, r.plan, r.region) == null);
-        b.kernel.stockRow(0).put(park.animals.SF.SF_CONTROLLED, true);
-        try equal(0, select.pick(b, r.d, r.plan, r.region).?.row);
-        b.kernel.stockRow(0).put(park.animals.SF.SF_CONTROLLED, false);
-        r.d.hunger = 0.93;
-        try equal(0, select.pick(b, r.d, r.plan, r.region).?.row);
+        for ([_]f64{ 0.6, 0.93 }) |hunger| {
+            r.d.hunger = hunger;
+            try equal(0, select.pick(b, r.d, r.plan, r.region).?.row);
+        }
     }
 }
 
@@ -725,7 +721,7 @@ test "herd habitat: a fence closes the selected bank mid-walk, a bridge splits t
     try expect(restored.d.thirst < 0.12);
 }
 
-test "herd habitat: prey scores separate injury, size and scarcity and skip a blocked first approach" {
+test "herd habitat: prey scores separate injury and size and skip a blocked first approach" {
     const choose = @import("hunting_select.zig");
     var p = try Scene.init(true);
     defer p.deinit();
@@ -735,8 +731,6 @@ test "herd habitat: prey scores separate injury, size and scarcity and skip a bl
     const a = try p.founder("edmontosaurus", 25, 30, null);
     const c = try p.founder("edmontosaurus", 27, 30, null);
     try p.census();
-    const i = b.plans[a.index].wild.species;
-    b.ecology.totals[i] = 16;
     const d = k.dinoRow(h.index);
     const plan = &b.plans[h.index];
     const near = k.dinoRow(a.index);
@@ -756,14 +750,12 @@ test "herd habitat: prey scores separate injury, size and scarcity and skip a bl
     far.growth = 1;
     near.x = d.x + 46;
     far.x = d.x + 48;
-    b.ecology.totals[i] = 10;
     k.buildIndex();
-    try expect(choose.pick(b, d, plan, r) == null);
+    try equal(a.index, choose.pick(b, d, plan, r).?.row);
     near.health = 0.59;
     try equal(a.index, choose.pick(b, d, plan, r).?.row);
     near.x = d.x + 69.5;
     near.y = d.y + 10;
-    b.ecology.totals[i] = 16;
     far.x = d.x + 90;
     k.buildIndex();
     try expect(choose.pick(b, d, plan, r) == null);
@@ -943,4 +935,79 @@ test "herd habitat: swimmers cross a deep pond, a wader goes round by the strip 
         if (c.x == 68 and c.z == 78) break;
     } else return error.NeverArrived;
     try expect(waded);
+}
+
+test "herd habitat: a mother grazer returns to her clutch, feeds round it, and her herd watches it with her" {
+    const brood = @import("brood.zig");
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const hen = try p.founder("edmontosaurus", 40, 50, false);
+    const mate = try p.founder("edmontosaurus", 42, 50, true);
+    try p.census();
+    const w = &b.plans[hen.index].wild;
+    b.plans[mate.index].wild.band = w.band;
+    const cell = 50 * side + 60;
+    b.ecology.next_nest = 2;
+    try b.ecology.nests.append(park.storage.host.allocator, .{ .id = 1, .cell = cell, .species = w.species, .count = 3, .days = 1, .band = w.band, .mother = @intFromFloat(b.kernel.dinoRow(hen.index).number), .sire = 0, .genes = @splat(.{}) });
+    const nest = &b.ecology.nests.items[0];
+    var turn = ai.Turn{ .batch = b };
+    var r = at(&turn, hen.index);
+    r.d.hunger = 0.6;
+    try expect(!brood.guarded(b, nest, null));
+    try expect(try brood.tend(&r));
+    try equal(cell, r.plan.goal);
+    // Her pasture is the ground round the eggs until she is hungry.
+    const home = .{ r.d.x, r.d.z };
+    r.d.x, r.d.z = .{ r.center(cell).x + 8, r.center(cell).z };
+    for (0..20) |_| {
+        const patch = plants.pasture(b, r.d, r.plan, r.region, &r.rng) orelse continue;
+        try expect(@abs(@rem(patch, side) - 60) <= 7 and @abs(@divTrunc(patch, side) - 50) <= 7);
+    }
+    r.d.x, r.d.z = home;
+    r.d.hunger = 0.75;
+    try expect(!try brood.tend(&r));
+    r.d.hunger = 0.6;
+    ai.pause(r.plan, r.d, .idle, 0);
+    // A herd mate beside the eggs frees her. A stranger does not.
+    const spot = park.world.get().map.cellCenter(61, 50);
+    const d = b.kernel.dinoRow(mate.index);
+    d.x, d.z = .{ spot.x, spot.z };
+    b.kernel.buildIndex();
+    try expect(brood.guarded(b, nest, hen.index));
+    try expect(!try brood.tend(&r));
+    b.plans[mate.index].wild.band = w.band + 50;
+    try expect(!brood.guarded(b, nest, hen.index));
+}
+
+test "herd habitat: a rested grazer with no male near walks to one, and a lone herd joins its own kind far off" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const hen = try p.founder("thescelosaurus", 20, 60, false);
+    const mate = try p.founder("thescelosaurus", 110, 60, true);
+    try p.census();
+    const w = &b.plans[hen.index].wild;
+    const every = w.kind.profile().every;
+    // Both have wandered off alone. Within a census or two they are one band.
+    try equal(w.band, b.plans[mate.index].wild.band);
+    try equal(.mate_far, w.breeding);
+    // Her rest runs on to the end without him, but she does not lay.
+    w.breed_days = every;
+    try p.census();
+    w.breed_days = every * 0.9;
+    for (0..3) |_| try p.census();
+    try expect(w.breed_days > every * 0.9 and w.breed_days < every);
+    try equal(0, b.ecology.nests.items.len);
+    const d = b.kernel.dinoRow(hen.index);
+    d.hunger = 0;
+    d.thirst = 0;
+    var turn = ai.Turn{ .batch = b };
+    var r = at(&turn, hen.index);
+    try expect(try r.seekMate());
+    const goal = park.world.get().map.cellCenter(@rem(r.plan.goal, side), @divTrunc(r.plan.goal, side));
+    const m = b.kernel.dinoRow(mate.index);
+    try expect(park.animals.hyp(goal.x - m.x, goal.z - m.z) < 10);
+    m.beaten = 30;
+    try expect(!try r.seekMate());
 }

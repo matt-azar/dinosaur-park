@@ -900,14 +900,6 @@ const egg_appetite = 60;
 /// Raiders are at least this grown.
 pub const raid_growth = 0.5;
 
-/// Wild raiders leave the nests of a species with fewer than ten living
-/// animals alone, the number at which hunters spare it too
-/// (`hunting_select.takes`), so eggs eaten never finish a species off
-/// (Matt, 2026-12-21).
-pub fn rare(b: *const Batch, species: u8) bool {
-    return b.ecology.totals[species] < 10;
-}
-
 fn stomach(p: *const Plan, d: *const an.Dino) f64 {
     return p.food_kg * (0.25 + 0.75 * d.growth) * d.meal;
 }
@@ -987,7 +979,7 @@ pub fn raid(self: *Routine) !bool {
         if (n.species == p.wild.species or g.m.region[n.cell] != self.region) continue;
         const at = self.center(@intCast(n.cell));
         const gap = an.hyp(at.x - d.x, at.z - d.z);
-        if (gap >= reach or rare(b, n.species) or brood.guarded(b, &n, self.id)) continue;
+        if (gap >= reach or brood.guarded(b, &n, self.id)) continue;
         reach = gap;
         best = i;
     }
@@ -1012,8 +1004,7 @@ pub fn eatEgg(self: *Routine, dt: f64) void {
     }
     p.timer = tm.sub(p.timer, dt);
     if (p.timer > 0) return;
-    // A raider already under way when the species turns rare takes this one.
-    const last = b.ecology.nests.items[at].count == 1 or rare(b, b.ecology.nests.items[at].species);
+    const last = b.ecology.nests.items[at].count == 1;
     swallowEgg(b, self.id, at);
     self.turn.stats.meals += 1;
     self.turn.stats.meat_meals += 1;

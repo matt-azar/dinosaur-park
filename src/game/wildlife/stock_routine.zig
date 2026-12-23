@@ -161,7 +161,7 @@ fn raid(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
     for (b.ecology.nests.items, 0..) |*n, at| {
         const q = g.m.cellCenter(@rem(@as(i64, n.cell), g.m.n), @divTrunc(@as(i64, n.cell), g.m.n));
         const gap = an.hyp(q.x - a.x, q.z - a.z);
-        if (gap >= reach or herd.rare(b, n.species) or @as(f64, @floatFromInt(g.m.region[n.cell])) != a.region or
+        if (gap >= reach or @as(f64, @floatFromInt(g.m.region[n.cell])) != a.region or
             @import("../dinosaurs/brood.zig").guarded(b, n, null)) continue;
         reach = gap;
         best = at;

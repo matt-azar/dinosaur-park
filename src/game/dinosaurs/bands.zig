@@ -85,6 +85,10 @@ fn separate(b: *Batch, band: *const eco.Band, profile: eco.Profile) !void {
     if (out) |i| rehome(b, i, try nextBand(b));
 }
 
+/// How far a band finds others of its kind to join, in meters: by call, not
+/// by sight. Goats and pigs look as far (`stock_bands.zig`).
+const call_m = 250;
+
 fn join(b: *Batch, i: usize, band: *eco.Band, profile: eco.Profile) !bool {
     const e = &b.ecology;
     const n: f64 = @floatFromInt(band.size);
@@ -93,9 +97,9 @@ fn join(b: *Batch, i: usize, band: *eco.Band, profile: eco.Profile) !bool {
     const w = &b.plans[i].wild;
     var member = band.first;
     while (member) |id| : (member = e.next.items[id]) if (b.kernel.dinoRow(id).beaten > 0) return false;
-    var candidates = b.kernel.index.near(x, z, 60);
+    var candidates = b.kernel.index.near(x, z, call_m);
     var best: ?u32 = null;
-    var distance: f64 = 60;
+    var distance: f64 = call_m;
     while (candidates.next()) |entry| {
         if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
         const other = &b.plans[entry.row()].wild;

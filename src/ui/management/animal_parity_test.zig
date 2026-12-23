@@ -460,7 +460,6 @@ test "herd UI: approach, egg raid and guarding an unattended clutch change the i
     const target = 51 * 128 + 48;
     try b.ecology.nests.append(park.storage.host.allocator, .{ .id = 1, .cell = target, .species = b.plans[mother.index].wild.species, .count = 3, .days = 1, .band = 1, .mother = 1, .sire = 2, .genes = @splat(.{}) });
     b.ecology.next_nest = 2;
-    b.ecology.totals[b.plans[mother.index].wild.species] = 10;
     const raptor = b.kernel.dinoRow(thief.index);
     raptor.hunger = 0.8;
     b.kernel.buildIndex();

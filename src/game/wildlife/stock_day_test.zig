@@ -203,8 +203,8 @@ test "stock day: grazing males challenge each other without a scripted contest" 
     for (actors) |s| try check.expect(s.tussle_cool > 0 and s.opponent < 0);
 }
 
-test "stock day: a hungry pig eats one egg of an unwatched nest, spares a rare species and keeps off a watched one" {
-    for ([_]enum { open, rare, watched, park, goat }{ .open, .rare, .watched, .park, .goat }) |why| {
+test "stock day: a hungry pig eats one egg of an unwatched nest and keeps off a watched one" {
+    for ([_]enum { open, watched, park, goat }{ .open, .watched, .park, .goat }) |why| {
         errdefer std.debug.print("{t}\n", .{why});
         var p = try Scene.init(true);
         defer p.deinit();
@@ -222,7 +222,6 @@ test "stock day: a hungry pig eats one egg of an unwatched nest, spares a rare s
             d.x, d.z = .{ at.x, at.z };
         }
         if (why == .park) b.kernel.env.reserve = false;
-        b.ecology.totals[species] = if (why == .rare) 9 else 10;
         time(&p, 0.30);
         for (0..90 * Hz) |_| try step(&p);
         if (why == .watched) try check.expect(!a.has(SF.SF_GOAL) or a.state != ST.ST_SCAVENGE);

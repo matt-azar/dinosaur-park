@@ -391,9 +391,10 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     if (pen != null and w.comfort < 0.35) return .comfort;
     if (profile.one_mother and band.eldest != i) return .subordinate;
     const father = suitorFor(b, d, w.species, suitor) orelse sire(b, d, band) orelse {
-        // With no male about her rest still counts, up to the half a
-        // played male needs to court her (Matt, 2026-12-20).
-        w.breed_days = @max(w.breed_days, @min(profile.every * 0.5, w.breed_days + days));
+        // Rest is rest, with or without a male about. It stops just short
+        // of her interval, so she lays soon after one comes near and a
+        // played male can still court her (Matt, 2026-12-20).
+        w.breed_days = @max(w.breed_days, @min(profile.every * 0.999, w.breed_days + days));
         return unavailableMate(b, band);
     };
     if (k.env.reserve and hunter and @import("territory.zig").contested(b, i)) return .contested;

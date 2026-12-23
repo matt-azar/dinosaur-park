@@ -169,6 +169,10 @@ pub fn refresh(b: *Batch, band: *const Band, tick: u64) void {
             if (phase == 0 or bare) anchor = choose(b, g, band, anchor, false, if (bare or suited < poor) 30 else 12, &rng);
         }
     }
+    // A herd stays round its clutch until the eggs hatch.
+    if (territory == 0) for (b.ecology.nests.items) |n| {
+        if (n.band == p.wild.band and n.species == p.wild.species and valid(g, @intCast(n.cell), band.region)) anchor = @intCast(n.cell);
+    };
     i = band.first;
     while (i) |id| : (i = b.ecology.next.items[id]) b.plans[id].patrol_post = anchor;
 }

@@ -820,7 +820,7 @@ test "wildlife control walks a dinosaur and a pig through the ordinary kernel an
     try t.expectEqual(0, try takeForage(&s, -1, 1));
 }
 
-test "wildlife hunters spare a rare species until starving and a kill records the actual location" {
+test "wildlife hunters take the last of a species like any other prey and a kill records the actual location" {
     const start = try testIsland();
     defer t.allocator.free(start);
     defer park.world.shutdown();
@@ -837,11 +837,11 @@ test "wildlife hunters spare a rare species until starving and a kill records th
     hunter.hunger = 0.65;
     const plan = &b.plans[h.index];
     k.buildIndex();
-    @import("../dinosaurs/hunting_select.zig").count(b);
     const region = an.Ground.now().regionOf(hunter.x, hunter.z);
-    try t.expect(hunting.nearest(b, hunter, plan, region) == null);
-    hunter.hunger = 0.92;
-    try t.expectEqual(victim.index, hunting.nearest(b, hunter, plan, region).?.row);
+    for ([_]f64{ 0.65, 0.92 }) |hunger| {
+        hunter.hunger = hunger;
+        try t.expectEqual(victim.index, hunting.nearest(b, hunter, plan, region).?.row);
+    }
     prey.health = 0.001;
     // Facing its prey, or the prey is gone before it has turned round.
     hunter.heading = std.math.atan2(prey.x - hunter.x, prey.z - hunter.z);

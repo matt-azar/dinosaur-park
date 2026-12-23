@@ -13,20 +13,6 @@ const sp = park.spatial;
 const needs = @import("needs.zig");
 const DS = an.DS;
 
-pub fn count(b: *Batch) void {
-    const k = b.kernel;
-    b.ecology.totals = @splat(0);
-    b.ecology.stock_counts = @splat(0);
-    for (k.d_live, 0..) |live, i| {
-        if (live != 0 and !k.dinoRow(i).has(sp.DEAD | sp.CARRIED)) b.ecology.totals[b.plans[i].wild.species] += 1;
-    }
-    for (k.s_live, 0..) |live, i| {
-        if (live == 0) continue;
-        const a = k.stockRow(i);
-        if (!a.has(an.SF.SF_DEAD | an.SF.SF_GONE)) b.ecology.stock_counts[@intFromBool(a.kind == sp.PIG)] += 1;
-    }
-}
-
 fn hp(b: *const Batch, d: *const an.Dino, p: *const dinos.Plan) f64 {
     const rated = @as(f64, b.ecology.species[p.wild.species].health) * (0.4 + 0.6 * d.growth);
     return if (b.kernel.env.reserve) rated * p.growth.build * p.growth.build else rated;
@@ -129,7 +115,6 @@ fn takes(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, prey: usize, pack: 
     if (victim.state == DS.DS_SLEEP) return true;
     const hunter_hp = hp(b, d, p);
     if (w.kind.profile().safe and victim.growth >= 0.8 and victim.health > 0.4) return false;
-    if (!hunter and b.ecology.totals[w.species] < 10 and d.hunger < 0.85) return false;
     const risk = guards(b, prey);
     if (risk >= 18 and d.health < 0.55 and d.hunger < 0.85) return false;
     return risk * strength * victim.health / @max(1, pack.bite) <= d.health * hunter_hp * @as(f64, if (d.hunger >= 0.85) 0.6 else 0.4);
@@ -143,39 +128,24 @@ fn fed(b: *const Batch, r: i32) bool {
     return false;
 }
 
-fn stockAvailable(b: *const Batch, a: *const an.Stock, desperate: bool) bool {
-    if (desperate or a.has(an.SF.SF_CONTROLLED)) return true;
-    // The original ten-animal respite pools both kinds. Also protect the
-    // last few of either kind when the other herd is still plentiful.
-    const counts = b.ecology.stock_counts;
-    return counts[0] + counts[1] >= 10 and counts[@intFromBool(a.kind == sp.PIG)] >= 5;
-}
-
-fn quarryHunter(b: *const Batch, p: *const dinos.Plan, small: bool) bool {
-    const def = &b.ecology.species[p.wild.species];
-    return small and !def.aquatic and !def.fisher;
-}
-
 /// As far as a hungry hunter follows its nose to prey it can't see, meters.
 /// It used to be the whole island, so nothing lived out of its reach.
 const scent_m = 150;
 
 // Scent gives a destination, never a lock on distant prey. At the next
-// decision nearby meat, water or danger can interrupt the approach. Sample
-// evenly from the stable slots, rotating the sample as the hunter moves.
+// decision nearby meat, water or danger can interrupt the approach. A free
+// meal comes first. Sample living prey evenly from the stable slots,
+// rotating the sample as the hunter moves.
 pub fn scent(b: *Batch, id: usize, region: i32) ?i32 {
     const d = b.kernel.dinoRow(id);
     const p = &b.plans[id];
     if (!b.kernel.env.reserve or b.ecology.species.len == 0 or d.growth <= 0.3 or d.hunger <= 0.25 or p.attack <= 0) return null;
-    const small = p.food_kg * (0.25 + 0.75 * d.growth) * d.meal < 60;
-    const quarry = quarryHunter(b, p, small) and d.hunt_rest <= 0;
-    if (!quarry and d.hunger <= 0.65) return null;
+    if (remains(b, d, p, region)) |cell| return cell;
+    if (d.hunger <= 0.65) return null;
     const pack = gather(b, d, p, region);
     var best: ?i32 = null;
     var nearest: f64 = scent_m;
-    var preferred = false;
     for ([_]bool{ false, true }) |stock| {
-        if (stock and (preferred or d.hunger <= 0.65)) break;
         const slots = if (stock) b.stock.slots else b.slots;
         const samples = @min(slots, if (stock) @as(usize, 24) else 64);
         const offset = dinos.firstDue(park.world.get().tick +% id, slots);
@@ -184,19 +154,30 @@ pub fn scent(b: *Batch, id: usize, region: i32) ?i32 {
             const target = hunting.lookup(b, row, stock, region) orelse continue;
             if (!target.living() or std.mem.findScalar(i32, &p.refused, target.cell) != null) continue;
             const distance = target.distance(d) * if (d.hunger < 0.85) an.trouble(d, target.x, target.z) else 1;
-            const natural = !stock and quarry and b.plans[row].wild.kind.profile().quarry and distance < 300;
-            if (!natural and (d.hunger <= 0.65 or preferred)) continue;
-            if (preferred == natural and distance >= nearest) continue;
-            if (stock) {
-                if (!stockAvailable(b, b.kernel.stockRow(row), d.hunger >= 0.85)) continue;
-            } else if (b.kernel.dinoRow(row).has(sp.CARNIVORE) or !takes(b, d, p, row, pack)) continue;
-            if (stalking.of(p.wild.kind).shore > 0 and d.hunger < 0.75 and !stalking.byShore(target)) continue;
             // A failed close approach shouldn't become a perpetual patrol.
-            if (distance < 3) continue;
+            if (distance >= nearest or distance < 3) continue;
+            if (!stock and (b.kernel.dinoRow(row).has(sp.CARNIVORE) or !takes(b, d, p, row, pack))) continue;
+            if (stalking.of(p.wild.kind).shore > 0 and d.hunger < 0.75 and !stalking.byShore(target)) continue;
             nearest = distance;
-            preferred = natural;
             best = target.cell;
         }
+    }
+    return best;
+}
+
+/// The nearest carcass a peckish hunter can smell, and would eat from.
+fn remains(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, region: i32) ?i32 {
+    var near = b.kernel.index.near(d.x, d.z, scent_m);
+    var best: ?i32 = null;
+    var gap: f64 = scent_m;
+    while (near.next()) |e| {
+        if (e.flags & (sp.CARRIED | sp.GONE) != 0) continue;
+        const t = hunting.lookup(b, e.row(), e.kind() != sp.DINO, region) orelse continue;
+        const distance = t.distance(d);
+        if (t.living() or distance >= gap or distance < 3 or std.mem.findScalar(i32, &p.refused, t.cell) != null) continue;
+        if (@import("carcass_rank.zig").shuns(b, d, p, t)) continue;
+        gap = distance;
+        best = t.cell;
     }
     return best;
 }
@@ -317,20 +298,16 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
                 if (reserve) {
                     const victim = k.dinoRow(t.row);
                     const vw = &b.plans[t.row].wild;
-                    const natural = vw.kind.profile().quarry;
                     if (victim.has(sp.CARNIVORE)) score *= outsized.trouble(d, victim);
-                    if (natural) score *= @as(f64, if (quarryHunter(b, p, small)) 0.45 else 0.8);
                     if (easy) {
-                        if (score >= 30 or (!natural and victim.growth >= 0.7 and victim.health >= 0.6 and victim.state != DS.DS_SLEEP)) continue;
+                        if (score >= 30 or (victim.growth >= 0.7 and victim.health >= 0.6 and victim.state != DS.DS_SLEEP)) continue;
                     } else {
                         if (victim.growth < 0.7) score *= 0.6;
                         if (victim.growth > 0.7) score *= 1 + @as(f64, b.ecology.species[vw.species].defense) / 25;
                         if (victim.health < 0.6) score *= if (way.nose_m > 0) 0.4 else 0.7;
-                        if (!victim.has(sp.CARNIVORE)) score *= std.math.clamp(16 / @as(f64, @floatFromInt(@max(1, b.ecology.totals[vw.species]))), 1, 3);
                     }
                 } else rank = 3;
             } else if (reserve) {
-                if (!stockAvailable(b, k.stockRow(t.row), desperate)) continue;
                 if (easy) {
                     if (score >= 30) continue;
                     rank = 3;
