@@ -13,7 +13,7 @@ const tau = std.math.tau;
 const dt = 1.0 / 120.0;
 
 // Retain the game's f64 speed thresholds when counting 0.1-walk increments.
-const Species = struct { model: []const u8, walk_speed: f64, run_speed: f64, scale: f64, float: f64 = 1.5 };
+const Species = struct { id: []const u8, model: []const u8, walk_speed: f64, run_speed: f64, scale: f64, float: f64 = 1.5 };
 const Roster = struct { species: []const Species };
 
 fn point(rig: *const Rig, palette: []const data.Mat4, input: dino.Input, bone: usize) data.Vec {
@@ -89,6 +89,7 @@ fn limping(rig: *const Rig, model: *const data.Model, sp: Species, palette: []da
     const map = &park.world.get().map;
     var d = park.animals.defaultDino();
     d.lame = 0.9;
+    d.speed = 0.5 * sp.walk_speed;
     d.walk = sp.walk_speed;
     d.run = sp.run_speed;
     const skull = for (rig.bones, 0..) |bone, i| {
@@ -96,12 +97,15 @@ fn limping(rig: *const Rig, model: *const data.Model, sp: Species, palette: []da
     } else return error.NoHead;
     for ([_]bool{ false, true }) |stalks| {
         if (stalks and !@import("dino_motion.zig").stalker(rig)) continue;
-        d.flags = if (stalks) park.spatial.STALKING else 0;
-        var input: dino.Input = .{ .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed, .speed = 0.5 * sp.walk_speed, .dino = &d, .map = map, .dt = 1.0 / 30.0 };
-        if (stalks) input.action = .stalk;
+        d.flags = if (stalks) park.spatial.CARNIVORE | park.spatial.STALKING else 0;
+        d.state = if (stalks) park.animals.DS.DS_HUNT else 1;
+        const plan: @import("../../game/dinosaurs/dinos.zig").Plan = .{ .wild = .{ .kind = std.meta.stringToEnum(@import("../../game/dinosaurs/ecology.zig").SpeciesId, sp.id).? } };
+        const input: dino.Input = .{ .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed, .dino = &d, .plan = &plan, .map = map, .dt = 1.0 / 30.0 };
         var state: dino.State = .{ .clock = .{ .stride = 1 }, .prowl = if (stalks) 1 else 0 };
         for (0..150) |_| {
             rig.sample(&state, input, palette);
+            // Walking, and low if it stalks.
+            try t.expect(state.clock.stride > 0.9 and stalks == (state.prowl > 0.9));
             try checkBends(rig, palette, input);
             try t.expect(clearance(model, input, palette, skull, skull) > 0);
         }
