@@ -273,6 +273,8 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
         var depth: [32]u8 = undefined;
         try dev.bodyText(body, try print(&buf, "Lakes and ponds stand {s} below their full shores.", .{prefs.length(&depth, low, c.ui.settings.height_unit)}), 12, 25, dim);
     }
+    const muddy = @import("../world/lakes.zig").tally(&park.world.get().map).foul;
+    if (muddy > 0) try dev.bodyText(body, if (muddy == 1) "Crowds have fouled a pond. Animals that drink there can fall ill." else try print(&buf, "Crowds have fouled {d} ponds. Animals that drink there can fall ill.", .{muddy}), 12, 25, dev.red);
     if (room == 0) try dev.bodyText(body, try print(&buf, "The island is full: {d} dinosaurs, eggs, goats and pigs. No more eggs are laid or young born until numbers fall.", .{@import("content").rules.ceiling}), 12, 25, dev.red);
     if (!summary.fresh) try dev.bodyText(body, "No fresh water on the island. Animals cannot drink from the sea. Dig a pond.", 12, 25, dev.red);
 

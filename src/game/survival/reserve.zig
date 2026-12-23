@@ -275,6 +275,8 @@ fn journal(s: *const Simulation, out: *Writer) !void {
     const defs = s.catalog.?.data().species;
     const f = season(s);
     try out.print("season {s} growth {d:.3} fish_caught_kg {d:.3} lakes_below_full_m {d:.2}\n", .{ f.season(), f.rate, b.ecology.caught, park.world.get().map.lake_drop });
+    const lakes = @import("../../world/lakes.zig").tally(&park.world.get().map);
+    try out.print("lakes {d} foul {d} foulest {d:.2} drunk_down_m {d:.3}\n", .{ lakes.lakes, lakes.foul, lakes.foulest, lakes.drunk });
     try out.print("today day {d}", .{day(s)});
     try printFlow(s, out, &ledger.today);
     for (ledger.history.items) |*row| {

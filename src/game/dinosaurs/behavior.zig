@@ -613,7 +613,17 @@ pub const Routine = struct {
 
     /// To a bank within `reach` meters, by a companion's if one is given.
     /// Danger counts as distance, by how badly it needs the drink (`risk.zig`).
+    /// With every place at a nearer bank taken it may wait there.
     pub fn goDrink(self: *Routine, companion: i32, reach: f64) !bool {
+        return self.bankFor(companion, reach, true);
+    }
+
+    /// The same on the way to something else: only where there is room now.
+    pub fn drinkInPassing(self: *Routine, reach: f64) !bool {
+        return self.bankFor(-1, reach, false);
+    }
+
+    fn bankFor(self: *Routine, companion: i32, reach: f64, patient: bool) !bool {
         const kernel = self.turn.batch.kernel;
         const d = self.d;
         // Account for nearby drinkers without a scan over the entire herd
@@ -650,10 +660,21 @@ pub const Routine = struct {
         };
         const drinkers = waterside.held(self.turn.batch, self.id);
         ask.held = drinkers.slice();
-        const bank = kernel.bank(ask);
-        if (drinkers.n > 0) {
+        var bank = kernel.bank(ask);
+        if (patient and drinkers.n > 0) {
             ask.held = &.{};
-            if (waterside.waits(self, bank, kernel.bank(ask))) return true;
+            const best = kernel.bank(ask);
+            if (bank < 0 and best >= 0) {
+                // A free bank somewhat farther than it would go for a drink
+                // is still better than a wait.
+                ask.held = drinkers.slice();
+                ask.reach = reach + waterside.wait_m;
+                bank = kernel.bank(ask);
+            }
+            if (waterside.prefers(self, bank, best)) {
+                if (waterside.waits(self, best)) return true;
+                bank = best;
+            }
         }
         return bank >= 0 and try self.routeTo(@intCast(bank), .to_water);
     }

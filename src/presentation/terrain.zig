@@ -486,7 +486,7 @@ const Inputs = struct {
         self.only_step = self.largest(m) < 1.5 * @import("../world/lakes.zig").step_m;
         if (self.drop != m.lake_drop or self.look != m.lake_look) {
             // Drinking moves or fouls one lake at a time.
-            const all = self.drop != m.lake_drop or self.lake_map != m.lake_map;
+            const all = self.drop != m.lake_drop or self.lake_map != m.lake_map or self.lakes.len != m.lakes.len;
             self.drop = m.lake_drop;
             // The surface moves over every lake, wet cells changed or not.
             // Its banks dip under it too.

@@ -151,6 +151,18 @@ test "waterside: with every place taken the weaker waits, the desperate squeezes
     try expect(try r.goDrink(-1, 40));
     try equal(ai.State.watch, ai.state(r.d));
     try expect(!try waterside.arrive(&r) or an.hyp(94 - 99, 0) > 3);
+    // On an errand it doesn't stop for a full pond.
+    ai.pause(r.plan, r.d, .idle, 0);
+    try expect(!try r.drinkInPassing(40));
+    // From farther off it walks up first, although the whole pond is taken.
+    r.d.x = 78;
+    r = w.actor(&turn, small);
+    ai.pause(r.plan, r.d, .idle, 0);
+    try expect(try r.goDrink(-1, 40));
+    try equal(ai.State.to_water, ai.state(r.d));
+    try expect(r.center(r.plan.goal).x < 110);
+    r.d.x = 94;
+    r = w.actor(&turn, small);
     // Near death it takes the risk.
     r.d.thirst = 0.95;
     ai.pause(r.plan, r.d, .idle, 0);
@@ -171,6 +183,25 @@ test "waterside: with every place taken the weaker waits, the desperate squeezes
     w.drinks(small);
     _ = try waterside.arrive(&big);
     try equal(ai.State.drink, ai.state(d));
+}
+
+test "waterside: a free lake close by is better than a wait, also just out of reach" {
+    var w = try Field.init();
+    defer w.p.deinit();
+    // The big lake begins 34 m from this ring, 24 m from the one that waits.
+    for ([_][2]f64{ .{ 99, 82 }, .{ 105, 82 }, .{ 102, 79 }, .{ 102, 85 } }) |at| w.drinks(try w.add("triceratops", at[0], at[1], 0.6));
+    const m = &park.world.get().map;
+    for (40..44) |z| for (66..70) |x| {
+        m.lake[z * side + x] = 2;
+        _ = m.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
+    };
+    const small = try w.add("thescelosaurus", 110, 82, 0.6);
+    var turn: ai.Turn = undefined;
+    var r = w.actor(&turn, small);
+    ai.pause(r.plan, r.d, .idle, 0);
+    try expect(try r.goDrink(-1, 12));
+    try equal(ai.State.to_water, ai.state(r.d));
+    try expect(r.center(r.plan.goal).x > 120);
 }
 
 test "waterside: fouled water is not remembered as a good place" {

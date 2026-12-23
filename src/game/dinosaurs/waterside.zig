@@ -21,7 +21,7 @@ const stronger = 1.3;
 /// off it walks up first.
 const near_m = 14.0;
 /// Meters farther to another bank that a wait of up to 45 s is worth.
-const wait_m = 60.0;
+pub const wait_m = 60.0;
 /// The widest two drinkers can stand apart and still be in each other's way.
 const widest = 12.0;
 
@@ -76,22 +76,27 @@ pub fn held(b: *const Batch, i: usize) Drinkers {
 }
 
 /// Between a free bank `open` and the bank `best` it would have with nobody
-/// there: whether it stays and waits for `best`. Either is -1 for none.
-pub fn waits(r: *ai.Routine, open: i64, best: i64) bool {
+/// there: whether it makes for `best` and its turn. Either is -1 for none.
+pub fn prefers(r: *ai.Routine, open: i64, best: i64) bool {
     if (best < 0 or open == best) return false;
     switch (ai.state(r.d)) {
         .idle, .wander, .patrol, .watch, .investigate, .follow, .to_water => {},
         else => return false,
     }
+    return open < 0 or far(r, open) >= far(r, best) + wait_m;
+}
+
+/// Close to the bank it wants, it stands and waits.
+pub fn waits(r: *ai.Routine, best: i64) bool {
+    if (far(r, best) > near_m) return false;
     const at = r.center(@intCast(best));
-    const way = an.hyp(at.x - r.d.x, at.z - r.d.z);
-    if (way > near_m) return false;
-    if (open >= 0) {
-        const other = r.center(@intCast(open));
-        if (an.hyp(other.x - r.d.x, other.z - r.d.z) < way + wait_m) return false;
-    }
     stand(r, at.x, at.z);
     return true;
+}
+
+fn far(r: *ai.Routine, bank: i64) f64 {
+    const at = r.center(@intCast(bank));
+    return an.hyp(at.x - r.d.x, at.z - r.d.z);
 }
 
 fn stand(r: *ai.Routine, x: f64, z: f64) void {

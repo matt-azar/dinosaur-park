@@ -101,8 +101,10 @@ pub fn restore(s: *Simulation) !void {
     if (s.input.lakes.len != 0) try read(m, s.input.lakes);
     m.lake_drop = s.lakes.drop();
     if (!matches(m)) {
-        if (m.lake_drunk) return error.InvalidLakes;
+        // Saved under other weather figures: full, and the first tick
+        // brings each to its level.
         m.lake_drop = 0;
+        for (m.lakes) |*l| l.steps = 0;
     }
     survey(m);
     paint(m);
@@ -159,12 +161,20 @@ fn due(l: *const Lake) u8 {
     return l.steps;
 }
 
+var stamps: std.atomic.Value(u32) = .init(0);
+
+/// A number no other map or change has had, also not one of a park loaded
+/// before. It only tells the drawing what to look at again.
+fn stamp() u32 {
+    return stamps.fetchAdd(1, .monotonic) +% 1;
+}
+
 fn paint(m: *Map) void {
     for (m.lakes) |*l| {
         const now = l.foul() * 8;
         if (@abs(now - @as(f64, @floatFromInt(l.murk))) < 0.75) continue;
         l.murk = @intFromFloat(@round(now));
-        m.lake_look +%= 1;
+        m.lake_look = stamp();
     }
 }
 
@@ -273,12 +283,12 @@ fn number(next: anytype, old: *const Map, sea: []const u8, level: f64, heights: 
     }
     next.lakes = try list.toOwnedSlice(maps);
     next.lake = ids;
-    next.lake_map +%= 1;
+    next.lake_map = stamp();
 }
 
 /// Measure the water in each lake as the map now stands.
 fn survey(m: *Map) void {
-    m.lake_look +%= 1;
+    m.lake_look = stamp();
     m.lake_drunk = false;
     const cell = m.cellSize() * m.cellSize();
     for (m.lakes) |*l| {
@@ -300,6 +310,28 @@ fn survey(m: *Map) void {
         l.volume += @max(0, m.water_level - below(m, i) - h) * cell;
     }
     for (m.lakes) |*l| l.lasting /= l.lasting + ample_m3;
+}
+
+/// The state of the lakes that still hold water, for the reports.
+pub const Tally = struct {
+    lakes: usize = 0,
+    /// Those so foul that animals can fall ill of them.
+    foul: usize = 0,
+    foulest: f64 = 0,
+    /// Meters that drinking has lowered the lowest.
+    drunk: f64 = 0,
+};
+
+pub fn tally(m: *const Map) Tally {
+    var all: Tally = .{};
+    for (m.lakes) |*l| {
+        if (l.area == 0) continue;
+        all.lakes += 1;
+        all.foul += @intFromBool(l.foul() >= @import("../game/dinosaurs/drinking.zig").bad);
+        all.foulest = @max(all.foulest, l.foul());
+        all.drunk = @max(all.drunk, l.taken);
+    }
+    return all;
 }
 
 /// How well the lake at a shore cell would keep several large herds through

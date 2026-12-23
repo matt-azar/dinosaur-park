@@ -150,7 +150,7 @@ pub fn passing(r: *ai.Routine) !bool {
     // The lake a swimmer is bound for can be far. Badly off, it drinks at
     // the first water there is.
     if (was == .to_swim and dry >= anywhere) most = std.math.inf(f64);
-    return looks(dry, &r.rng) and try r.goDrink(-1, @min(most, detour(dry)));
+    return looks(dry, &r.rng) and try r.drinkInPassing(@min(most, detour(dry)));
 }
 
 test "a need reaches a few steps at first and any distance when desperate" {
