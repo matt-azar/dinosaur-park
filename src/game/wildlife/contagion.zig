@@ -90,7 +90,8 @@ fn alike(b: *const Batch, p: Patient, kind: u32, row: usize) bool {
     };
 }
 
-/// The player's own animal never falls ill, and one taken over gets well.
+/// The player's own animal never falls ill. One taken over while sick cannot
+/// die of it, and is well once the illness has run its course.
 fn infect(b: *Batch, p: Patient, tick: u64, source: f64, chance: f64) void {
     const c = p.illness(b);
     if (c.left > 0 or c.immune > 0 or p.played(b)) return;

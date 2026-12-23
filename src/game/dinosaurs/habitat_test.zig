@@ -995,9 +995,9 @@ test "herd habitat: a rested grazer with no male near walks to one, and a lone h
     // Her rest runs on to the end without him, but she does not lay.
     w.breed_days = every;
     try p.census();
-    w.breed_days = every * 0.9;
+    w.breed_days = every * 0.96;
     for (0..3) |_| try p.census();
-    try expect(w.breed_days > every * 0.9 and w.breed_days < every);
+    try expect(w.breed_days > every * 0.96 and w.breed_days < every);
     try equal(0, b.ecology.nests.items.len);
     const d = b.kernel.dinoRow(hen.index);
     d.hunger = 0;

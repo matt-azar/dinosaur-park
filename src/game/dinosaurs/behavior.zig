@@ -476,13 +476,14 @@ pub const Routine = struct {
 
     /// A rested herbivore female with no male near walks to the nearest one
     /// of her kind. Carnivore mates already find each other
-    /// (`breeding.sire` reaches 250 m for them).
+    /// (`breeding.sire` reaches 250 m for them). She waits until she can
+    /// nearly lay, or her herd would call her back before she did.
     pub fn seekMate(self: *Routine) !bool {
         const b = self.turn.batch;
         const d = self.d;
         const w = &self.plan.wild;
         if (!b.kernel.env.reserve or d.has(sp.CARNIVORE | sp.MALE) or d.hunger > 0.6 or d.thirst > 0.6) return false;
-        if (w.breeding != .mate_far and w.breeding != .unmated or w.breed_days < w.kind.profile().every * 0.5) return false;
+        if (w.breeding != .mate_far and w.breeding != .unmated or w.breed_days < w.kind.profile().every * 0.95) return false;
         const breeding = @import("breeding.zig");
         const m = b.kernel.dinoRow(breeding.suitorNear(b, d, w.species, 200) orelse return false);
         const gap = animal.hyp(m.x - d.x, m.z - d.z);

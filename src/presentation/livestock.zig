@@ -250,7 +250,8 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     const kg = b.stock.kinds[@intFromFloat(a.kind)].meat_kg * (0.2 + 0.8 * a.growth);
     const meat_text = try print(&meat_buf, "A carnivore gets {d:.0} kg of meat from it. The park has {d} {s}.", .{ kg, kin.count, plural });
     const reproduction = if (kin.mother != null) "" else try breeding(s, i, kin, &family);
-    const warning = if (kin.mother != null) null else need(s, a, b.stock.illness[i].left > 0);
+    const ill = b.stock.illness[i].left > 0;
+    const warning = if (kin.mother != null and !ill) null else need(s, a, ill);
     const outside = !s.isReserve() and rescue.wild(a) != null;
     var outside_msg: Text = "";
     var outside_color: u32 = dim;

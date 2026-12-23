@@ -189,7 +189,7 @@ The project's own comparison agrees: `tools/balance/reserve.py 37031a41 4ee9a9ba
 
 ### Checks (third round)
 
-- An independent review of the first version found eight defects, all fixed. The worst: a lone female stopped after one step toward the male, and illness reached twice its 15 m. The fixes were not reviewed again.
+- An independent review of the first version found eight defects, all fixed. The worst: a lone female stopped after one step toward the male, and illness reached twice its 15 m. A second reviewer read the fixes and found two more: a female could set out for a distant male at half her rest and be called back, over and over (she now waits until 95%), and a sick suckling was not labeled. Both fixed.
 - The same bytes on one thread, on four, and after a restart at an odd tick, over 21,600 and 151,200 ticks.
 - `tools/film.sh "291,219" --save x1.sav`: an Edmontosaurus herd moving about its nest (project files, `agent-shots/2026-12-23-nest-care/`).
 - `tests/run_all.sh -q`: the whole headless suite passes.
