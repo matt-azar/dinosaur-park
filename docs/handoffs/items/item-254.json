@@ -3,31 +3,18 @@
   "goal": "Bites, horns, kicks and tails leave wounds and limps that take days to heal",
   "accept": "A badly bitten dinosaur is still hurt days later, hard blows can lame it, the state survives a save, and AI and played animals share one rule",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/animal-wounds.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-wounds",
-  "paths": [
-    "docs/handoffs/animal-wounds.md",
-    "src/game/dinosaurs/wounds.zig",
-    "src/game/dinosaurs/dino_damage.zig",
-    "src/game/dinosaurs/dinos.zig",
-    "src/game/dinosaurs/animal_control.zig",
-    "src/game/staff/dispatch.zig",
-    "src/ui/management/animal_card.zig",
-    "src/game/dinosaurs/wounds_test.zig",
-    "src/game/dinosaurs/hunting.zig",
-    "src/game/dinosaurs/stalking.zig",
-    "src/game/dinosaurs/stalking_test.zig",
-    "src/game/wildlife/lurker.zig",
-    "src/game/staff/dispatch_ranger.zig",
-    "src/game/player/played_animal.zig",
-    "src/game/wildlife/lurker_test.zig",
-    "src/kernels/pose.zig",
-    "src/presentation/animation/dino_rig.zig",
-    "src/presentation/animation/dino_rig_test.zig",
-    "src/presentation/animation/dino_motion.zig"
-  ],
-  "risk": "saves"
+  "risk": "saves",
+  "checkpoint": {
+    "revision": "38a3a944116bd9b7bea65450ee24cc733f05a471",
+    "checks": "unit wounds, changed.py, rig tests, run_all -q before the last limp changes"
+  },
+  "review": {
+    "by": "independent-reviewer",
+    "summary": "Three passes over saves, determinism, health rules and the rig. Found a first bite without a wound, a repeating care card and a limp that broke the stalk. All fixed and rechecked at 146ee171, the only later change of its own is the limp test it asked for",
+    "revision": "38a3a944116bd9b7bea65450ee24cc733f05a471"
+  },
+  "completed_by": "Claude@cloud-wounds"
 }
