@@ -279,11 +279,13 @@ test "a spent chase leaves time to recover but a carcass can still feed the hunt
     batch.kernel.stockRow(stock).state = an.ST.ST_FLEE;
     _ = try run(&batch, 1);
     try expect(!d.has(sp.STALKING) and p.timer == 0 and d.target == 0);
-    p.timer = 31.9;
+    p.timer = 31.6;
     _ = try run(&batch, 1);
-    try expect(!d.has(sp.STALKING) and p.timer > 31.9 and d.target == 0);
+    try expect(!d.has(sp.STALKING) and p.timer > 31.6 and d.target == 0);
+    p.timer = 32;
+    p.spent = 1; // and out of breath
     _ = try run(&batch, 1);
-    try expect(d.hunt_rest == 45 and d.target == -1 and p.route.empty());
+    try expect(d.hunt_rest > 44.9 and d.target == -1 and p.route.empty());
     try equal(0, (try run(&batch, 50)).hunts);
     try expect(d.hunt_rest > 0 and d.hunt_rest < 45);
 

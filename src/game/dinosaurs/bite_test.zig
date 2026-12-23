@@ -13,13 +13,13 @@ const fixture = @import("behavior_test.zig");
 const t = std.testing;
 const expect = t.expect;
 
-const Hunt = struct {
+pub const Hunt = struct {
     b: Batch,
     data: Catalog,
 
     /// One hunter on the prey's trail, `gap` meters behind it, both with
     /// the bodies of their kind.
-    fn init(hunter: []const u8, prey: []const u8, gap: f64) !Hunt {
+    pub fn init(hunter: []const u8, prey: []const u8, gap: f64) !Hunt {
         _ = try fixture.habitat(48);
         var catalog = try Catalog.defaults(t.allocator);
         errdefer catalog.deinit();
@@ -60,7 +60,7 @@ const Hunt = struct {
         return .{ .b = b, .data = catalog };
     }
 
-    fn deinit(self: *Hunt) void {
+    pub fn deinit(self: *Hunt) void {
         self.b.deinit();
         self.data.deinit();
         park.world.shutdown();

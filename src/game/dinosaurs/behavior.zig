@@ -8,6 +8,7 @@ const tm = park.timers;
 const dinos = @import("dinos.zig");
 const hunting = @import("hunting.zig");
 const bite = @import("bite.zig");
+const chase = @import("chase.zig");
 const stalking = @import("stalking.zig");
 const flight = @import("../wildlife/wild_flight.zig");
 const water = @import("../wildlife/wild_water.zig");
@@ -845,12 +846,12 @@ pub const Routine = struct {
                 }
                 return;
             }
-            // Keep the standalone park's recovery interval after a
-            // spent rush, even if the chase spans several new routes.
-            if (!d.has(sp.STALKING) and p.timer > rules.chase) {
+            // Its patience is up, soon if it was losing. It looks after the
+            // prey for a moment and gets its breath back.
+            if (!d.has(sp.STALKING) and p.timer > chase.patience_s) {
                 if (batch.kernel.env.reserve and stalking.scented(prey, p)) return stalking.trail(d, p);
-                d.hunt_rest = rules.hunt_rest;
-                return pause(p, d, .idle, 0);
+                d.hunt_rest = chase.recovery(p);
+                return pause(p, d, .watch, 3);
             }
             if (bite.quarry(batch, self.id) != null) return;
             if (d.has(sp.STALKING) and try stalking.approach(self, prey, thinking)) return;

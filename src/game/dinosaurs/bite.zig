@@ -17,6 +17,7 @@ const hunting = @import("hunting.zig");
 const damage = @import("dino_damage.zig");
 const strike = @import("strike.zig");
 const rivalry = @import("rivalry.zig");
+const chase = @import("chase.zig");
 
 /// Between two bites, as a share of the snap itself.
 const breath = 0.5;
@@ -177,9 +178,13 @@ pub fn land(t: *ai.Turn, row: usize) !bool {
     }
 }
 
-/// The part of its living prey a hunter runs straight at, once that is near
-/// with a clear way there. Before that it follows its route.
-pub fn quarry(b: *Batch, row: usize) ?struct { at: Spot, prey: hunting.Target } {
+/// Living prey it runs at and leaves its route for: the nearest part of the
+/// body, and where to run to meet it.
+const Quarry = struct { at: Spot, prey: hunting.Target, to: [2]f64 };
+
+/// Prey that is near with a clear way there, or that runs over open ground
+/// it can cut across (`chase.aim`). Before that it follows its route.
+pub fn quarry(b: *Batch, row: usize) ?Quarry {
     const d = b.kernel.dinoRow(row);
     const p = &b.plans[row];
     if (d.has(sp.STALKING)) return null;
@@ -187,12 +192,16 @@ pub fn quarry(b: *Batch, row: usize) ?struct { at: Spot, prey: hunting.Target } 
     if (!prey.living()) return null;
     const at = spot(b, d, p, prey.row, prey.kind == .alive);
     const g = an.Ground.now();
-    if (at.distance - reach(d, p) > rush_m or g.regionOf(at.x, at.z) != b.kernel.dino_region.items[row] or !g.clear(d.x, d.z, at.x, at.z)) return null;
-    return .{ .at = at, .prey = prey };
+    const gap = at.distance - reach(d, p);
+    const region = b.kernel.dino_region.items[row];
+    if (chase.aim(d, region, at.x, at.z, gap, chase.motion(b, prey))) |to| return .{ .at = at, .prey = prey, .to = to };
+    if (gap > rush_m or g.regionOf(at.x, at.z) != region or !g.clear(d.x, d.z, at.x, at.z)) return null;
+    return .{ .at = at, .prey = prey, .to = .{ at.x, at.z } };
 }
 
 /// Close to its prey a hunter runs straight at the nearest part of the
-/// body and pulls up with its jaws there, at the prey's own pace. True when
+/// body, ahead of one that runs, and pulls up with its jaws there, at the
+/// prey's own pace. True when
 /// it has moved this way and needs no route.
 pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
     const k = b.kernel;
@@ -201,19 +210,12 @@ pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
     const target = quarry(b, row) orelse return false;
     const prey = target.prey;
     const at = target.at;
-    const stock = prey.kind == .alive;
     const gap = at.distance - reach(d, p);
     const g = an.Ground.now();
     p.route.clear();
-    const away: [2]f64 = if (stock) blk: {
-        const a = k.stockRow(prey.row);
-        break :blk .{ a.speed, a.heading };
-    } else blk: {
-        const f = k.dinoRow(prey.row);
-        break :blk .{ f.speed, f.heading };
-    };
+    const away = chase.motion(b, prey);
     const yaw = std.math.atan2(at.x - d.x, at.z - d.z);
-    const closing = d.speed - away[0] * @cos(away[1] - yaw);
+    const closing = d.speed - away.x * @sin(yaw) - away.z * @cos(yaw);
     // Near enough, or on top of it: stand and turn to it.
     if (gap <= 0 or an.hyp(at.x - d.x, at.z - d.z) < 1.3) {
         const most = an.Animals.turnCap(d, true, d.speed) * dt;
@@ -223,7 +225,10 @@ pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
     }
     const brake = 6.0; // m/s2, about what the walker manages
     const go = if (closing > 0 and closing * closing > 2 * brake * gap) 0 else run;
-    p.route.pts.push(.{ .x = @floatCast(at.x), .z = @floatCast(at.z) });
+    // The walker measures headway by the distance to its waypoint, which here
+    // runs ahead of it. Nearer the prey is headway enough.
+    if (chase.closing(d, prey, away) > chase.even) d.best = 0;
+    p.route.pts.push(.{ .x = @floatCast(target.to[0]), .z = @floatCast(target.to[1]) });
     b.go(row, go);
     return true;
 }

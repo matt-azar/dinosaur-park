@@ -272,6 +272,7 @@ test "a Tyrannosaurus smells prey upwind and trails only what it has wounded" {
         a.health = health;
         a.state = an.ST.ST_FLEE;
         p.timer = 33;
+        p.spent = 1;
         s.b.kernel.buildIndex();
         _ = try run(&s.b, 1);
         try equal(health < 1, d.has(sp.STALKING));

@@ -16,6 +16,7 @@ const ACT = an.ACT;
 const water = @import("../wildlife/wild_water.zig");
 const lurker = @import("../wildlife/lurker.zig");
 const stalking = @import("stalking.zig");
+const chase = @import("chase.zig");
 const memory = @import("memory.zig");
 const needs = @import("needs.zig");
 const gone = 0.05; // Carcass.GONE, kg
@@ -154,11 +155,12 @@ pub const Target = struct {
     }
 
     /// The stalk lasts up to `stalking.patience`. Its time does not consume
-    /// the separate 32-second chase, and making contact restarts that
-    /// clock. The stalking flag and the active clock survive saves.
+    /// the separate clock of the chase (`chase.toll`), and making contact
+    /// restarts that. The stalking flag and the active clock survive saves.
     pub fn pursue(self: Target, b: *Batch, d: *an.Dino, p: *dinos.Plan, dt: f64) void {
-        p.timer = tm.add(p.timer, dt);
-        if (!d.has(sp.STALKING)) return;
+        const creeping = d.has(sp.STALKING);
+        p.timer = tm.add(p.timer, if (creeping) dt else dt * chase.toll(b, d, p, self));
+        if (!creeping) return;
         if (p.timer >= stalking.of(p.wild.kind).patience_s) run(d) else self.rush(d, p);
         if (!d.has(sp.STALKING)) self.spring(b, d, p);
     }
