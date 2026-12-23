@@ -42,7 +42,8 @@ tests/unit.py "young prey"
 tests/changed.py
 ```
 
+The full suite passed. A reserve gave the same bytes on one thread and on three with a restart halfway. Not filmed, and not run on `dellpc`.
+
 ## Left
 
-1. Matt's look.
-2. The line for this in `docs/concepts/animals.md`, which item-256 holds.
+Matt's look at the figures above.
