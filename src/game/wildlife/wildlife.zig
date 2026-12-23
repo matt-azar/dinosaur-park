@@ -582,6 +582,7 @@ pub fn advance(s: *Simulation) !void {
     try @import("stock_birth.zig").advance(s);
     try @import("../dinosaurs/breeding.zig").advance(s);
     illness(s);
+    @import("contagion.zig").advance(s);
     try @import("wild_incidents.zig").alarm(s);
     try @import("../dinosaurs/calls.zig").advance(s);
     {

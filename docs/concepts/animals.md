@@ -100,6 +100,10 @@ Item-234. In a new reserve Deinosuchus and Spinosaurus start beside a pool of at
 
 Item-248. How many fish a pond holds follows from how much water is in it: 2.5 kg for each meter of depth in a cell, up to 10 kg at 4 m (`capacity` in [fishery.zig](../../src/game/wildlife/fishery.zig)). Until then every water cell held 10 kg, even one a few centimeters deep, so a small pond fed carnivores forever (Matt, 2026-12-22: "make fish run out faster in ponds"). A drought that draws a lake down leaves fewer fish. A stock still regrows by up to 35% a day, so an overfished pond recovers in a week or two once it is left alone. Fishers pass over water that holds hardly any (`prospect`). The rule is the same in parks, where a small pool no longer feeds a swimmer by itself.
 
+## Illness
+
+Item-249. In a reserve illness spreads ([contagion.zig](../../src/game/wildlife/contagion.zig)). A sick dinosaur, goat or pig gives it to others of its kind within 15 m. It lasts two days, three in ten die, and the rest can't catch it for 20 days. A healthy animal falls ill by itself about once in 1,000 days, and a sick neighbor infects it at a rate of one in two a day. So it sweeps through crowded herds and burns out in thin ones, with no count or cap anywhere. A sick dinosaur moves at 60% speed. The inspector says "Sick" for all of them, and the reserve window counts the dead under "illness or other causes". The played animal never falls ill. Parks keep their own illness, which a ranger treats, and missions have none.
+
 ## Nests and eggs
 
 Item-222. Pigs raid nests, played or not (Matt, 2026-12-21). Matt's condition was that eaten eggs must not wipe species out. Until item-249 a hidden rule saw to that by sparing any species with fewer than ten animals. Now the herd does.

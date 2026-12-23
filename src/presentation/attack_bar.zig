@@ -15,6 +15,7 @@ const Orbit = @import("rendering/camera.zig").Orbit;
 const played = @import("../game/player/played_animal.zig");
 const control = @import("../game/dinosaurs/animal_control.zig");
 const strike = @import("../game/dinosaurs/strike.zig");
+const contagion = @import("../game/wildlife/contagion.zig");
 const Event = @import("../game/simulation/events.zig").Event;
 const an = park.animals;
 const sp = park.spatial;
@@ -77,7 +78,7 @@ fn needsRate(k: *an.Animals, stock: bool, row: usize) f64 {
     if (stock) {
         const a = k.stockRow(row);
         const t = &k.tune;
-        var days: f64 = 0;
+        var days: f64 = if (k.env.reserve) 1.0 / @as(f64, contagion.course) else 0;
         if (a.thirst >= 1) days += 1 / t.Stock_PARCH_DAYS;
         if (a.hunger >= 1) days += 1 / t.Stock_STARVE_DAYS;
         return days / t.Game_DAY_LENGTH;
@@ -86,7 +87,7 @@ fn needsRate(k: *an.Animals, stock: bool, row: usize) f64 {
     var rate: f64 = 0;
     if (d.hunger >= 1) rate += 1 / @max(1, @min(90, d.starve));
     if (d.thirst >= 1) rate += 1.0 / 90.0;
-    if (@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0) rate += 1.0 / 420.0;
+    if (@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0) rate += if (k.env.reserve) 1 / (contagion.course * k.tune.Game_DAY_LENGTH) else 1.0 / 420.0;
     return rate;
 }
 

@@ -433,8 +433,9 @@ pub const Herd = struct {
             return;
         }
         if (flags & (RF.RF_OLD | RF.RF_DIED) != 0) {
-            @import("../survival/reserve_records.zig").death(self.batch, if (flags & RF.RF_OLD != 0) .old_age else if (flags & RF.RF_DIED_THIRST != 0) .thirst else .starved);
-            return perish(self.batch, id, a, flags & RF.RF_DIED != 0 and flags & RF.RF_DIED_THIRST == 0);
+            const starved = flags & RF.RF_DIED != 0 and flags & RF.RF_DIED_THIRST == 0 and a.hunger >= 1;
+            @import("../survival/reserve_records.zig").death(self.batch, if (flags & RF.RF_OLD != 0) .old_age else if (flags & RF.RF_DIED_THIRST != 0) .thirst else if (starved) .starved else .other);
+            return perish(self.batch, id, a, starved);
         }
         if (a.has(SF.SF_CONTROLLED)) return;
         const sim = self.batch.ecology.species.len != 0;

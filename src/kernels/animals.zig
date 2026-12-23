@@ -2625,7 +2625,8 @@ pub const Animals = struct {
                 d.health -= dt / (if (starve) @max(1.0, d.starve) else 90.0);
             }
         } else if (bits(d.dflags) & DF.DF_SICK != 0) {
-            d.health -= dt / 420.0;
+            // In a reserve `contagion.zig` decides who dies of it.
+            if (!self.env.reserve) d.health -= dt / 420.0;
         } else if (!controlled and d.hunger < 0.7 and d.thirst < 0.7) {
             d.health = @min(1.0, d.health + dt / 240.0);
         }

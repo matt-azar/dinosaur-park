@@ -257,7 +257,7 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
             .thirst => "thirst",
             .starved => "starved",
             .killed => "killed",
-            .other => "other causes",
+            .other => "illness or other causes",
         };
         try out.writeAll(if (first) " (" else ", ");
         first = false;

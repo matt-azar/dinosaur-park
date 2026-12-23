@@ -35,6 +35,16 @@
     "src/game/wildlife/stock_day_test.zig",
     "src/ui/management/animal_parity_test.zig",
     "docs/concepts/animals.md",
-    "docs/engine-changes.md"
+    "docs/engine-changes.md",
+    "src/game/dinosaurs/dinos.zig",
+    "src/game/dinosaurs/hunting.zig",
+    "src/game/wildlife/stock.zig",
+    "src/game/wildlife/wildlife.zig",
+    "src/game/wildlife/contagion.zig",
+    "src/game/wildlife/contagion_test.zig",
+    "src/kernels/animals.zig",
+    "src/presentation/attack_bar.zig",
+    "src/presentation/livestock.zig",
+    "src/presentation/reserve.zig"
   ]
 }
