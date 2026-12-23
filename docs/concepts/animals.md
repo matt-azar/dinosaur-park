@@ -164,7 +164,7 @@ Item-251 (Matt, 2026-12-23). Dinosaurs of a pack or herd keep about a meter apar
 
 - **Width.** A body squeezes through gates at up to 0.75 m a side (`Growth.side_most`). Other animals see its drawn width (`Growth.flank`, `Animals.dino_flank`, worked out each tick and not saved).
 - **Where it stops** ([elbow_room.zig](../../src/game/dinosaurs/elbow_room.zig)). Walks, grass, beds and the way back to the herd end at a place nobody has or is on the way to. Drinkers pick banks a body's width apart (`BankAsk.room`). These are preferences. With no room, an animal goes where it wanted to.
-- **On the way** (`Animals.touching`, `stoodOn`, [body_spacing.zig](../../src/kernels/body_spacing.zig)). It walks along another's side instead of through it, running or not, and skips points of its route under an animal that stands there. The one it hunts, greets or fights does not count. Held up for 8 seconds, or 2 when hungry or thirsty, it stops giving way and squeezes past. Without this, thirsty Brachiosaurus died a few meters from the water behind their own herd.
+- **On the way** (`Animals.touching`, `stoodOn`, [body_spacing.zig](../../src/kernels/body_spacing.zig)). It walks along another's side instead of through it, running or not, and skips points of its route under an animal that stands there. The one it hunts, greets or fights does not count. Held up for 8 seconds, or 2 when hungry, thirsty or on its way to drink, it stops giving way and squeezes past. Without this, thirsty Brachiosaurus died a few meters from the water behind their own herd.
 
 `park run FILE TICKS --stats` prints CROWD: how often a torso, or a head and neck, is over 15 cm inside another of its kind.
 

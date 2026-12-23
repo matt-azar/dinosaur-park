@@ -2950,8 +2950,9 @@ pub const Animals = struct {
         }
         const shy = d.shy_x != 0.0 or d.shy_z != 0.0;
         // One held up for long by others squeezes past them, sooner if it is
-        // hungry or thirsty, so that nobody goes without water in a crowd.
-        const pressing = @max(d.hunger, d.thirst) > PRESSING;
+        // hungry, thirsty or on its way to drink, so that nobody goes
+        // without water in a crowd.
+        const pressing = st == DS.DS_TO_WATER or @max(d.hunger, d.thirst) > PRESSING;
         const held_up = d.held > @as(f64, if (pressing) SQUEEZE_SOON else SQUEEZE_AFTER);
         // It walks round another's body, not through it.
         const against = if (shy and !held_up and !rampage) self.touching(row, d) else null;

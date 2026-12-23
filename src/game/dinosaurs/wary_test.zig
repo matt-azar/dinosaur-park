@@ -232,8 +232,9 @@ test "wary: animals sharing an exhibit with a fed carnivore keep off without pan
     f.z = d.z + 10;
     _ = park.world.get().map.setCell(34 * 128 + 34, park.map.WATER, 0, 0, 0, false);
     d.thirst = 0.6;
-    const ticks = 720 * clock.HZ;
-    for (0..ticks) |_| {
+    var ticks: usize = 0;
+    // Its remains frighten nobody and move out of nobody's way.
+    while (ticks < 720 * clock.HZ and !d.has(sp.DEAD)) : (ticks += 1) {
         f.hunger = 0.1;
         try s.step();
         if (ai.state(d) == .flee) fled += 1;
