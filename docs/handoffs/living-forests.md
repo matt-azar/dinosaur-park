@@ -1,13 +1,13 @@
 # Forests that spread and shrink
 
-Status: open
+Status: done
 
 Matt (2026-12-23): "Do all 5. Find a smart way to implement 5 to make it cost as little framerate as possible", on [five realism ideas](reserve-realism.md). Item `item-253`. Also 2026-12-23: do not tune to metrics such as species surviving.
 
 ## How it works
 
 - [woodland.zig](../../src/game/wildlife/woodland.zig), in reserves and survival only. Trees drop seeds nearby, a few far off. After 12 growing days a seed comes up if its grass is at least 0.6, so grazed ground stays open. The sapling takes its nearest neighbor's kind, starts at a fifth of full size and grows for 20 days in 8 sizes. Browsers can strip it and kill it.
-- An ordinary tree lives about 200 days, less when crowded or in a drought (how far the lakes have fallen). It stands dead for 4 days and is gone. Its spot is not replanted. Giants keep the old rule: only browsing kills them, and they return to their spot.
+- An ordinary tree lives about 200 days, less when crowded or in a drought (how far the lakes have fallen). It stands dead for 4 days and is gone. Its spot is not replanted. Giants keep the old rule: only browsing kills them, and they return to their spot unless a building, camp or the helicopter's pad is close to it.
 - `forest.support` is how many trees a place can hold, from the island's climate, height and slope. Seeds fail as the ground fills up, which bounds the trees that must be drawn.
 - Parks and missions keep the trees their owner planted, and the old regrowth.
 
@@ -41,7 +41,7 @@ On `dellpc` (GTX 1660 Ti, High, 1280x720, release build, 3 runs each, a66c4c28 a
 
 A Huge reserve on day 14: 10.99-11.24 ms before, 11.06-11.27 ms with forests.
 
-Longest frame of one change on a Huge reserve without animals: a lake step 43-46 ms before and with trees, trees alone without seedlings 37-40 ms, with 537 seedlings 92-100 ms. No whole rebuild ran. The seedlings' share was a search of every tree for each seedling. It now looks only around each one, with an identical save after 288,000 ticks on a Huge island.
+Longest frame of one change on a Huge reserve without animals: a lake step 43-46 ms before and with trees, trees alone without seedlings 37-40 ms, with 537 seedlings 92-100 ms. No whole rebuild ran. The seedlings' share was a search of every tree for each seedling. It now looks only around each one (613919ac): 33-38 ms with 537 seedlings, and 39-41 ms for the later frame that shows the result (31-34 ms for a lake step before the forests). It gives an identical save after 288,000 ticks on a Huge island.
 
 ## Choices made (not confirmed by Matt)
 
@@ -50,6 +50,10 @@ Longest frame of one change on a Huge reserve without animals: a lake step 43-46
 ## Tests
 
 `tests/unit.py wood sapling seedling "tree falls" lake`, `tests/changed.py`.
+
+## Done
+
+92ec547c the feature, 97e03e39 and 69cdee02 review fixes, 613919ac the seedling search. Reviewed three times by an independent subagent.
 
 ## Left
 
