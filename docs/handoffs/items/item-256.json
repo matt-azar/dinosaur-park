@@ -3,24 +3,13 @@
   "goal": "Dinosaurs carry a body condition that falls and recovers over days, so a hungry spell shows and has consequences",
   "accept": "Underfed dinosaurs get visibly thin over days, lay fewer eggs and later, fall ill and die of it more easily and starve sooner. A good spell brings them back. It survives a save, for AI and played animals, in every mode",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/body-condition.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-hunger",
-  "paths": [
-    "src/game/dinosaurs/condition.zig",
-    "src/game/dinosaurs/condition_test.zig",
-    "src/game/wildlife/contagion.zig",
-    "src/game/wildlife/contagion_test.zig",
-    "src/game/wildlife/wildlife.zig",
-    "src/game/dinosaurs/hatch.zig",
-    "src/game/dinosaurs/animal_control.zig",
-    "src/presentation/animation/dino_rig.zig",
-    "src/presentation/animation/dino_rig_test.zig",
-    "src/ui/management/animal_card.zig",
-    "src/godot/film.zig",
-    "docs/handoffs/body-condition.md"
-  ],
-  "risk": "saves"
+  "risk": "saves",
+  "next": "Matt's look and his word on the figures",
+  "checkpoint": {
+    "revision": "995728667afbf88869b45262db489cb09cbb497e",
+    "checks": "run_all.sh -q passed at f1da69c3, rig tests at HEAD. 3,000 ticks of a 30-day reserve give the same bytes on one thread and on four with a restart halfway"
+  }
 }
