@@ -42,17 +42,27 @@ Matt (2026-12-23): "Add the low plants, dry branches, and second fallen trunk. C
 | High | 156 -> 138 | 76 -> 68 | 5.14 -> 5.91 | 15.7 -> 22.1 |
 | Low | 243 -> 214 | 89 -> 84 | 1.65 -> 1.82 | 13.6 -> 22.6 |
 
+After the plants thin out with distance and grow on new islands (ee8b819d, High, same route rules):
+
+| Park | Average fps | Slowest 1% fps | GPU ms |
+| --- | --- | --- | --- |
+| Showcase, 5,799 plants more | 153.6 -> 135.0 | 74.9 -> 67.3 | 5.20 -> 5.71 |
+| New 256 reserve, seed 7, 1,224 wild plants | 150.5 -> 147.5 | 67.5 -> 67.2 | 5.82 -> 5.95 |
+
+Thinning took a third off the plants' GPU time but did not change the frame rate: the rest is processor work, 0.37 ms of it in preparing the draw lists. The island route stays near the landing and may miss the densest thickets.
+
 Runs of one park differed by at most 1.9%. The slowest frames are two of 4,320, 45 seconds apart, where the simulation and the draw lists each take longer. They exist without the plants too, at 10 to 14.5 ms. Not traced. `mjapc` was not measured.
 
 ## Tests
 
-`tests/changed.py` and `tests/run_all.sh -q` pass. Focused: `tests/unit.py "low plants" "axe blows" "leave the rest placed"`, `tools/models.sh --check`, `scenery_lods.py --check`. Of `tests/godot_host.sh`, G2a, the flow and the M3 check pass in the cloud, though the script reports the last two as failed because the machine has no sound card. G2b needs SDL, which the cloud network blocks. Seen in the game on High and Low, on foot and from above, with both brushes used from the Terrain menu. Pictures are in the project files under `agent-shots/2026-12-23-low-plants/`.
+`tests/changed.py` and `tests/run_all.sh -q` pass. Focused: `tests/unit.py "low plants" "axe blows" "leave the rest placed"`, `tools/models.sh --check`, `scenery_lods.py --check`. Of `tests/godot_host.sh`, G2a, the flow and the M3 check pass in the cloud, though the script reports the last two as failed because the machine has no sound card. G2b needs SDL, which the cloud network blocks. It passes on `dellpc` with the credits check fixed. Seen in the game on High and Low, on foot and from above, with both brushes used from the Terrain menu. Pictures are in the project files under `agent-shots/2026-12-23-low-plants/`.
 
 An independent review of ec9ae04b found no defect in saves, prices or collision. Its three findings (lake steps, the axe, the scenery limit) are fixed in the next commit.
 
 ## Left
 
 - Matt's look at the plants, the dead wood and new islands.
+- To make many plants cheaper, skip those out of reach in `Library` before they enter the draw lists. `src/godot/gpu.zig` drops them only afterwards.
 - Trace the two slow frames if parks with many plants hitch.
 - **Food, a stage of its own.** Wait for `item-255`, which holds `wild_plants.zig`. What reading the code showed:
   - What it can and can't do: a plant of this size has roughly 1 to 3 kg of leaves (an estimate, find a source). A 256 island has about 1,200, so with the 8 days a tree takes to grow its leaves back they give some 150 to 450 kg a day. One Triceratops eats 190. Low plants will not carry the big grazers through a dry season. They suit Thescelosaurus (12 kg a day) and goats. More plants would cost frame rate, so do not scale them up for food.
