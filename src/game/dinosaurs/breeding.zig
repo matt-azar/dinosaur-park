@@ -271,8 +271,11 @@ fn comfort(b: *const Batch, i: usize, pen: ?*eco.Pen) f64 {
     return std.math.clamp(value + 0.06 * w.ease, 0, 1);
 }
 
-fn sire(b: *const Batch, f: *const an.Dino, band: *const eco.Band) ?usize {
-    const reach: f64 = if (f.has(sp.CARNIVORE)) 250 else 45;
+/// How near a herbivore father has to be when she lays, in meters.
+pub const sire_reach = 45;
+
+fn sire(b: *const Batch, f: *const an.Dino, band: *const eco.Band, species: u8) ?usize {
+    const reach: f64 = if (f.has(sp.CARNIVORE)) 250 else sire_reach;
     var best: ?usize = null;
     var cursor = band.first;
     while (cursor) |i| : (cursor = b.ecology.next.items[i]) {
@@ -284,6 +287,27 @@ fn sire(b: *const Batch, f: *const an.Dino, band: *const eco.Band) ?usize {
         const dz = d.z - f.z;
         if (dx * dx + dy * dy + dz * dz >= reach * reach) continue;
         if (best == null or w.wins >= b.plans[best.?].wild.wins) best = i;
+    }
+    // With none in her own herd, a male of another herd beside her will do.
+    if (best == null and b.kernel.env.reserve and !f.has(sp.CARNIVORE)) best = suitorNear(b, f, species, reach);
+    return best;
+}
+
+/// The nearest grown male of a reserve that could father her young.
+pub fn suitorNear(b: *const Batch, f: *const an.Dino, species: u8, reach: f64) ?usize {
+    const g = an.Ground.now();
+    const region = g.regionOf(f.x, f.z);
+    var best: ?usize = null;
+    var gap = reach;
+    var near = b.kernel.index.near(f.x, f.z, reach);
+    while (near.next()) |entry| {
+        const i = entry.row();
+        if (entry.kind() != sp.DINO or b.plans[i].wild.species != species or !canSire(b, i)) continue;
+        const d = b.kernel.dinoRow(i);
+        const at = an.hyp(an.hyp(d.x - f.x, d.z - f.z), d.y - f.y);
+        if (at >= gap or g.regionOf(d.x, d.z) != region) continue;
+        gap = at;
+        best = i;
     }
     return best;
 }
@@ -390,7 +414,7 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     if (d.health < 0.5) return .injured;
     if (pen != null and w.comfort < 0.35) return .comfort;
     if (profile.one_mother and band.eldest != i) return .subordinate;
-    const father = suitorFor(b, d, w.species, suitor) orelse sire(b, d, band) orelse {
+    const father = suitorFor(b, d, w.species, suitor) orelse sire(b, d, band, w.species) orelse {
         // Rest is rest, with or without a male about. It stops just short
         // of her interval, so she lays soon after one comes near and a
         // played male can still court her (Matt, 2026-12-20).

@@ -407,7 +407,7 @@ pub const Routine = struct {
             } else if (try brood.tend(self) or try self.goPlants()) return;
         }
         if (!first and try self.seekWater(dry)) return;
-        if (state(d) == .idle and !d.has(sp.CARNIVORE) and (try brood.tend(self) or try self.seekMate())) return;
+        if (state(d) == .idle and !d.has(sp.CARNIVORE) and try brood.tend(self)) return;
         if (try @import("../wildlife/wild_fence.zig").testFence(self)) return;
         const territory = @import("territory.zig");
         const desperate = hungry and social.critical(self.turn.batch, d);
@@ -417,6 +417,7 @@ pub const Routine = struct {
         if (desperate and try territory.rangeFar(self)) return;
         if (state(d) != .idle) return;
         if (habits.timeToRest(self)) return habits.seekBed(self);
+        if (try self.seekMate()) return;
         if (try water.idle(self) or try social.leisure(self) or try leisure.choose(self)) return;
         const trait = self.plan.wild.temperament(d.number);
         const curious = trait == .curious;
@@ -483,20 +484,12 @@ pub const Routine = struct {
         if (!b.kernel.env.reserve or d.has(sp.CARNIVORE | sp.MALE) or d.hunger > 0.6 or d.thirst > 0.6) return false;
         if (w.breeding != .mate_far and w.breeding != .unmated or w.breed_days < w.kind.profile().every * 0.5) return false;
         const breeding = @import("breeding.zig");
-        var best: ?usize = null;
-        var gap: f64 = 200;
-        var near = b.kernel.index.near(d.x, d.z, gap);
-        while (near.next()) |entry| {
-            const i = entry.row();
-            if (entry.kind() != sp.DINO or b.plans[i].wild.species != w.species or !breeding.canSire(b, i)) continue;
-            const m = b.kernel.dinoRow(i);
-            const at = animal.hyp(m.x - d.x, m.z - d.z);
-            if (at >= gap or at < 12 or b.kernel.dino_region.items[i] != self.region) continue;
-            gap = at;
-            best = i;
-        }
-        const m = b.kernel.dinoRow(best orelse return false);
-        return social.to(self, m.x + self.rng.range(-4, 4), m.z + self.rng.range(-4, 4), .follow);
+        const m = b.kernel.dinoRow(breeding.suitorNear(b, d, w.species, 200) orelse return false);
+        const gap = animal.hyp(m.x - d.x, m.z - d.z);
+        if (gap < 0.6 * breeding.sire_reach) return false;
+        if (!try social.to(self, m.x + self.rng.range(-4, 4), m.z + self.rng.range(-4, 4), .follow)) return false;
+        self.plan.timer = 15 + gap;
+        return true;
     }
 
     // A point on dry ground is a poor invitation to a corner when

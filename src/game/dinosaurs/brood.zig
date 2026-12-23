@@ -86,6 +86,13 @@ fn parent(d: *const an.Dino, n: *const Nest) bool {
     return d.number == @as(f64, @floatFromInt(n.mother));
 }
 
+/// Whether dinosaur `i` stands up for the clutch: a parent, or one of the
+/// herd or pack it belongs to.
+fn keeps(b: *const Batch, i: usize, n: *const Nest) bool {
+    const w = &b.plans[i].wild;
+    return w.species == n.species and (parent(b.kernel.dinoRow(i), n) or (b.kernel.env.reserve and w.band == n.band and w.band != 0));
+}
+
 fn watch(d: *const an.Dino) f64 {
     return if (d.has(sp.CARNIVORE)) 45 else 16;
 }
@@ -100,16 +107,15 @@ pub fn guarded(b: *const Batch, n: *const Nest, except: ?usize) bool {
     while (near.next()) |entry| {
         if (entry.kind() != sp.DINO or entry.row() == except) continue;
         const i = entry.row();
-        if (b.plans[i].wild.species != n.species or b.plans[i].wild.airborne) continue;
+        if (!keeps(b, i, n) or b.plans[i].wild.airborne) continue;
         const d = b.kernel.dinoRow(i);
-        if (!parent(d, n) and b.plans[i].wild.band != n.band) continue;
         if (d.has(sp.DEAD | sp.CARRIED | sp.GONE) or d.growth < 1 or power(b, i) <= 0) continue;
         if (an.hyp(d.x - at.x, d.z - at.z) < watch(d) and g.regionOf(d.x, d.z) == region) return true;
     }
     return false;
 }
 
-/// A parent beside the nest strikes at a played goat or pig in it. The
+/// A grown one of the band beside the nest strikes at a played goat or pig in it. The
 /// herd's own watch (`herd.alert`) answers a raiding dinosaur.
 pub fn strikeThief(b: *Batch, n: *const Nest, x: f64, z: f64) void {
     const strike = @import("strike.zig");
@@ -118,7 +124,7 @@ pub fn strikeThief(b: *Batch, n: *const Nest, x: f64, z: f64) void {
         if (entry.kind() != sp.DINO) continue;
         const i = entry.row();
         const d = b.kernel.dinoRow(i);
-        if (b.plans[i].wild.species != n.species or !parent(d, n) or d.growth < 1 or ai.state(d) == .doze or power(b, i) <= 0) continue;
+        if (!keeps(b, i, n) or d.growth < 1 or ai.state(d) == .doze or power(b, i) <= 0) continue;
         if (an.hyp(d.x - x, d.z - z) < strike.reach(b, i) + d.girth + 1.2) strike.swing(b, i, x, z);
     }
 }
@@ -170,7 +176,7 @@ pub fn protects(r: *ai.Routine, foe: usize, victim: ?usize) bool {
             q.growth < 0.6 and an.hyp(d.x - q.x, d.z - q.z) < 24;
     }
     const n = &b.ecology.nests.items[b.ecology.index(b.plans[foe].wild.raid) orelse return false];
-    if (!parent(d, n) or r.g.m.region[n.cell] != r.region) return false;
+    if (!keeps(b, r.id, n) or r.g.m.region[n.cell] != r.region) return false;
     const at = r.center(@intCast(n.cell));
     return an.hyp(d.x - at.x, d.z - at.z) < watch(d) + 8;
 }

@@ -874,7 +874,7 @@ pub fn leisure(self: *Routine) !bool {
     if (d.growth < 0.6 and w.mother != 0 and try companions.choose(self)) return true;
     if (w.group_size < 2) return false;
     const center = an.hyp(w.center_x - d.x, w.center_z - d.z);
-    if (b.kernel.env.reserve and center > @as(f64, @floatFromInt(profile.spread)) * self.g.cell() * 1.5 and w.leader != @as(u32, @intFromFloat(d.number))) {
+    if (b.kernel.env.reserve and center > @as(f64, @floatFromInt(profile.spread)) * self.g.cell() * 1.5 and w.leader != @as(u32, @intFromFloat(d.number)) and !brood.needed(self)) {
         // Back among them, not to the one spot in the middle.
         const loose = 0.4 * @as(f64, @floatFromInt(profile.spread)) * self.g.cell();
         const x = self.g.cellOf(w.center_x + self.rng.range(-loose, loose));

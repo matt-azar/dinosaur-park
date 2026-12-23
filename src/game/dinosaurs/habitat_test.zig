@@ -1005,9 +1005,29 @@ test "herd habitat: a rested grazer with no male near walks to one, and a lone h
     var turn = ai.Turn{ .batch = b };
     var r = at(&turn, hen.index);
     try expect(try r.seekMate());
-    const goal = park.world.get().map.cellCenter(@rem(r.plan.goal, side), @divTrunc(r.plan.goal, side));
     const m = b.kernel.dinoRow(mate.index);
-    try expect(park.animals.hyp(goal.x - m.x, goal.z - m.z) < 10);
-    m.beaten = 30;
+    m.hunger = 0;
+    // She gets there, stopping to graze or drink on the way, and doesn't
+    // set out again from beside him.
+    var walked: usize = 0;
+    for (0..8 * 60 * clock.HZ) |_| {
+        _ = try run(b, 1);
+        if (ai.state(d) == .follow) walked += 1;
+        if (park.animals.hyp(d.x - m.x, d.z - m.z) < 25) break;
+    }
+    try expect(walked > 30 * clock.HZ and park.animals.hyp(d.x - m.x, d.z - m.z) < 25);
+    r = at(&turn, hen.index);
     try expect(!try r.seekMate());
+    m.beaten = 30;
+    d.x -= 100;
+    try expect(!try r.seekMate());
+    m.beaten = 0;
+    // A male of another herd beside her will do as the father.
+    b.plans[mate.index].wild.band = w.band + 50;
+    d.x, d.z = .{ m.x + 5, m.z };
+    d.hunger = 0;
+    d.thirst = 0;
+    w.breed_days = every;
+    try p.census();
+    try equal(1, b.ecology.nests.items.len);
 }

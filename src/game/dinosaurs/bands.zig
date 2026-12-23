@@ -13,6 +13,11 @@ fn rehome(b: *Batch, i: usize, band: u32) void {
     p.wild.band = band;
     p.patrol_post = -1;
     p.bed = -1;
+    // Her clutch goes with her, so her new herd guards it.
+    const number = b.kernel.dinoRow(i).number;
+    for (b.ecology.nests.items) |*n| {
+        if (@as(f64, @floatFromInt(n.mother)) == number and n.species == p.wild.species) n.band = band;
+    }
 }
 
 fn nextBand(b: *Batch) !u32 {

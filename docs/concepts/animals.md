@@ -102,9 +102,10 @@ Item-248. How many fish a pond holds follows from how much water is in it: 2.5 k
 
 ## Nests and eggs
 
-Item-222. Pigs raid nests, played or not (Matt, 2026-12-21). Matt's condition was that eaten eggs must not wipe species out.
+Item-222. Pigs raid nests, played or not (Matt, 2026-12-21). Matt's condition was that eaten eggs must not wipe species out. Until item-249 a hidden rule saw to that by sparing any species with fewer than ten animals. Now the herd does.
 
-- `herd.rare` protects every species with fewer than ten living animals from all wild raiders. The player may still eat those eggs.
+- A herd stays round its clutch until the eggs hatch (`territory.refresh`). The mother feeds within 14 m of it and returns when no other of her band is there (`brood.tend`, `brood.clutch`). Any grown one of the band nearby keeps raiders off and strikes one that comes (`brood.keeps`). An unwatched nest of any species can be raided.
+- A rested female with no male near walks to one up to 200 m away, and in a reserve a male of another herd will do (`Routine.seekMate`, `breeding.sire`). Small bands join others of their kind from 250 m (`bands.join`).
 - A reserve pig raids when half grown, with hunger over 0.5, a nest within 12 m and no grown parent watching (`brood.guarded`). One raid is usually one egg. AI animals never raid in parks.
 - A played pig, Deinonychus, Quetzalcoatlus or Allosaurus can eat eggs at any age with the eat key (`herd.eatsEggs`). A dinosaur never eats its own species' eggs. A parent beside the nest strikes the thief.
 
@@ -198,7 +199,7 @@ These are the agents' choices. Matt has not confirmed them.
 - **Grazing:** how long a spot lasts, and that eating from trees is not limited.
 - **Habitat:** the ground each species prefers, such as Allosaurus at the forest edge and Tyrannosaurus in nearly open country.
 - **Room:** about a meter between bodies, and squeezing past after 8 seconds, or 2 when in need.
-- **Eggs as food:** which animals can eat them, and that wild raiders spare species with fewer than ten animals.
+- **Eggs as food:** which animals can eat them, and that in a reserve the whole band guards a nest, not only the parents.
 - **Goats and pigs:** how quickly they turn, how fast they sprint, how long they last without water, that crags and thickets slow big hunters but not the dinosaur the player plays, and how far a hunter smells prey.
 - **Leaving an animal:** Tab leaves it. A mission's animal cannot be left.
 - **Inspecting:** E inspects before it mates, so mating takes two presses. The card leaves out names.
