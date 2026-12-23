@@ -105,8 +105,12 @@ const thirsty_cells = 80;
 /// How hard a place is to reach on foot and how easy to fly from, 0 to 1:
 /// steep all round, high and open.
 pub fn crag(m: *const park.map.Map, x: i64, z: i64) f64 {
+    return relief(m, x, z) - 0.5 * land.cover(m, x, z);
+}
+
+fn relief(m: *const park.map.Map, x: i64, z: i64) f64 {
     const high = std.math.clamp(land.height(m, x, z) / lofty_m, 0, 1);
-    return 0.65 * land.steepness(m, x, z) + 0.35 * high - 0.5 * land.cover(m, x, z);
+    return 0.65 * land.steepness(m, x, z) + 0.35 * high;
 }
 
 /// What counts against it: water far off for the young, and danger near.
@@ -164,13 +168,16 @@ pub fn scout(b: *const Batch, i: usize, father: usize) ?u32 {
             // The cheap tests first. Most of an island is low and flat.
             const most = 1 - 0.15 * gap / scout_m;
             if (gap > scout_m or most <= top or an.hyp(at.x - he.x, at.z - he.z) > father_m or m.regionOf(x, z) != region) continue;
-            if (crag(m, x, z) - 0.15 * gap / scout_m <= top) continue;
+            const flown = 0.15 * gap / scout_m;
+            if (relief(m, x, z) - flown <= top or crag(m, x, z) - flown <= top) continue;
             // From here on the very cell, so that she agrees once she is there.
             const site = ledge(b, p.wild.species, region, x, z) orelse continue;
             const sx = @rem(@as(i64, site), m.n);
             const sz = @divTrunc(@as(i64, site), m.n);
-            const value = crag(m, sx, sz) - 0.15 * gap / scout_m;
-            if (value <= top or b.kernel.env.reserve and territory.contestedAt(b, i, at.x, at.z)) continue;
+            const value = crag(m, sx, sz) - flown;
+            if (value <= top or std.mem.findScalar(i32, &p.refused, @intCast(site)) != null) continue;
+            const to = m.cellCenter(sx, sz);
+            if (b.kernel.env.reserve and territory.contestedAt(b, i, to.x, to.z)) continue;
             const net = value - drawback(b, i, sx, sz);
             if (net <= top) continue;
             top = net;
@@ -183,7 +190,7 @@ pub fn scout(b: *const Batch, i: usize, father: usize) ?u32 {
 /// Flies to the site she lays at next.
 pub fn seek(r: *@import("behavior.zig").Routine) !bool {
     const b = r.turn.batch;
-    if (r.plan.wild.breeding != .scouting or !safe.soars(b, r.d, r.plan) or r.turn.searches == 0) return false;
+    if (r.plan.wild.breeding != .scouting or !safe.soars(b, r.d, r.plan) or r.turn.searches == 0 or b.ecology.storm) return false;
     const father = @import("breeding.zig").mate(b, r.id) orelse return false;
     return try r.routeTo(@intCast(scout(b, r.id, father) orelse return false), .patrol);
 }

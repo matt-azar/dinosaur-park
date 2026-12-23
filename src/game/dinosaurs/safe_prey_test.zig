@@ -142,6 +142,9 @@ test "safe prey: a flyer ready to lay goes to the crag and lays there, on flat g
             continue;
         }
         try equal(0, nests.items.len);
+        // What a load leaves out: the lists of the last census.
+        b.ecology.bands.clearRetainingCapacity();
+        try equal(1, @import("breeding.zig").mate(b, hen).?);
         try equal(.scouting, w.breeding);
         const d = b.kernel.dinoRow(hen);
         d.state = an.DS.DS_IDLE;
@@ -185,4 +188,24 @@ test "safe prey: a drinking flyer takes wing from a plant eater that charges it 
     try expect(flight.step(&r, 1.0 / 15.0));
     try expect(b.plans[h].wild.airborne);
     try expect(@import("risk.zig").dread(b, @import("memory.zig").dinosaur(b, h), x, z) > 0.3);
+}
+
+test "safe prey: courted by a played male of another band, a flyer lays beside him" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    try hill(80, 40, 16, 40);
+    const b = field(&p);
+    const hen = try place(&p, "quetzalcoatlus", 40, 40, 1, false);
+    const own = try place(&p, "quetzalcoatlus", 44, 40, 1, true);
+    const him = try place(&p, "quetzalcoatlus", 40, 42, 1, true);
+    b.plans[hen].wild.band = 1;
+    b.plans[own].wild.band = 1;
+    b.plans[him].wild.band = 2;
+    b.ecology.next_band = 3;
+    b.kernel.dinoRow(own).beaten = 100;
+    try @import("../player/played_animal.zig").apply(&p.s, .{ .take = .{ .dinosaur = p.s.population.?.registry.handle(.dinosaur, him).? } });
+    const w = &b.plans[hen].wild;
+    w.breed_days = w.kind.profile().every;
+    try p.census();
+    try equal(1, b.ecology.nests.items.len);
 }

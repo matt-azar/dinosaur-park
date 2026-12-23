@@ -278,9 +278,11 @@ fn comfort(b: *const Batch, i: usize, pen: ?*eco.Pen) f64 {
 
 /// How near a herbivore father has to be when she lays, in meters.
 pub const sire_reach = 45;
+/// A carnivore's.
+const pack_sire_reach = 250;
 
 fn sire(b: *const Batch, f: *const an.Dino, band: *const eco.Band, species: u8) ?usize {
-    const reach: f64 = if (f.has(sp.CARNIVORE)) 250 else sire_reach;
+    const reach: f64 = if (f.has(sp.CARNIVORE)) pack_sire_reach else sire_reach;
     var best: ?usize = null;
     var cursor = band.first;
     while (cursor) |i| : (cursor = b.ecology.next.items[i]) {
@@ -298,10 +300,21 @@ fn sire(b: *const Batch, f: *const an.Dino, band: *const eco.Band, species: u8) 
     return best;
 }
 
-/// The male that would father her clutch now.
+/// The male of her own group that `sire` picks for a carnivore, found from
+/// the animals themselves: the census lists are not there yet after a load.
 pub fn mate(b: *const Batch, i: usize) ?usize {
-    const band = bandFor(b, i) orelse return null;
-    return sire(b, b.kernel.dinoRow(i), &band, b.plans[i].wild.species);
+    const f = b.kernel.dinoRow(i);
+    var best: ?usize = null;
+    // From the last row down, as the census lists a group.
+    var j = b.kernel.d_live.len;
+    while (j > 0) {
+        j -= 1;
+        if (b.kernel.d_live[j] == 0 or !together(b, i, j) or !canSire(b, j)) continue;
+        const d = b.kernel.dinoRow(j);
+        if (an.hyp(an.hyp(d.x - f.x, d.z - f.z), d.y - f.y) >= pack_sire_reach) continue;
+        if (best == null or b.plans[j].wild.wins >= b.plans[best.?].wild.wins) best = j;
+    }
+    return best;
 }
 
 /// The nearest grown male of a reserve that could father her young.
@@ -431,7 +444,8 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     if (d.health < 0.5) return .injured;
     if (pen != null and w.comfort < 0.35) return .comfort;
     if (profile.one_mother and band.eldest != i) return .subordinate;
-    const father = suitorFor(b, d, w.species, suitor) orelse sire(b, d, band, w.species) orelse {
+    const courted = suitorFor(b, d, w.species, suitor);
+    const father = courted orelse sire(b, d, band, w.species) orelse {
         // Rest is rest, with or without a male about. It stops just short
         // of her interval, so she lays soon after one comes near and a
         // played male can still court her (Matt, 2026-12-20).
@@ -447,7 +461,8 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     const m = &park.world.get().map;
     const c = m.cellOf(d.x, d.z);
     if (w.airborne or w.foray >= 0 or d.state == DS.DS_SLEEP or m.isWater(c.x, c.z) or !m.isWalkable(c.x, c.z)) return .asleep;
-    if (@import("nest_site.zig").scout(b, i, father) != null) return .scouting;
+    // Courted by the player's male, she lays beside him at once.
+    if (courted == null and @import("nest_site.zig").scout(b, i, father) != null) return .scouting;
     const site = @import("nest_site.zig").nearby(b, i) orelse return .crowded;
     var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x62726f6f64);
     const eggs: u8 = @intCast(@min(room, condition.clutch(p, @intCast(profile.brood[0] + rng.below(profile.brood[1] - profile.brood[0] + 1)))));
