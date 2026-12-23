@@ -136,6 +136,12 @@ fn open(s: *const Sim, x: i64, z: i64) bool {
     if (!m.inBounds(x, z) or !@import("../../world/edit_scenery.zig").plantable(m, x, z)) return false;
     const room = support(s, @intCast(x), @intCast(z));
     if (m.treeFraction(x, z, if (room > 0.12) 1 else if (room > 0.05) 2 else 3) > 0) return false;
+    return clearOfCamp(s, x, z);
+}
+
+/// Room for a tree beside camps, buildings and the helicopter's pad.
+pub fn clearOfCamp(s: *const Sim, x: i64, z: i64) bool {
+    const m = &park.world.get().map;
     for (s.survival.sites.items) |site| {
         if (@abs(@rem(site.cell, m.n) - x) <= 4 and @abs(@divTrunc(site.cell, m.n) - z) <= 4) return false;
     }

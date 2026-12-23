@@ -99,7 +99,7 @@ pub fn giantFits(s: *const Sim, cell: i32) bool {
     const x = @rem(cell, g.n());
     const z = @divTrunc(cell, g.n());
     return @import("../../world/edit_scenery.zig").plantable(g.m, x, z) and !g.m.giantNear(x, z, 2) and
-        s.population.?.herd.kernel.grass().at(g, x, z) >= 0.6;
+        woodland.clearOfCamp(s, x, z) and s.population.?.herd.kernel.grass().at(g, x, z) >= 0.6;
 }
 
 pub fn advance(s: *Sim) !void {
