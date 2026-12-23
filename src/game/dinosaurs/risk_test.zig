@@ -233,17 +233,27 @@ test "risk: a parched small carnivore drinks away from a big herbivore, and turn
     try expect(try r.goDrink(-1, std.math.inf(f64)));
     const at = r.center(r.plan.goal);
     try expect(an.hyp(at.x - g.x, at.z - g.z) > herd.confrontRange(b, guard, w.i));
-    // Charged, it runs on while the guard is near, or while it can wait.
-    for ([_]struct { gap: f64, thirst: f64, runs: bool }{ .{ .gap = 8, .thirst = 0.92, .runs = true }, .{ .gap = 14, .thirst = 0.92, .runs = false }, .{ .gap = 14, .thirst = 0.2, .runs = true } }) |case| {
+    // Charged, it leaps aside, and runs far only if it can wait.
+    for ([_]f64{ 0.2, 0.92 }) |thirst| {
         ai.pause(&b.plans[guard], g, .defend, 14);
         g.skip = @floatFromInt(w.i);
-        g.x, g.z = .{ d.x + case.gap, d.z };
-        r = w.actor(&turn);
-        d.thirst = case.thirst;
+        g.x, g.z = .{ d.x + 4, d.z };
+        g.heading = -std.math.pi / 2.0;
         ai.pause(r.plan, d, .idle, 0);
-        try expect(try r.routeTo(20 * side + 20, .flee));
-        _ = try herd.live(&r, clock.TICK, true);
-        try equal(case.runs, ai.state(d) == .flee);
+        d.thirst = thirst;
+        var other = w.actor(&turn);
+        other = ai.Routine.init(&turn, guard, other.region, park.world.get().tick);
+        _ = try herd.live(&other, clock.TICK, true);
+        try equal(.flee, ai.state(d));
+        var x = d.x;
+        var z = d.z;
+        var way: f64 = 0;
+        for (0..r.plan.route.left()) |k| {
+            const p = r.plan.route.get(k);
+            way += an.hyp(p.x - x, p.z - z);
+            x, z = .{ p.x, p.z };
+        }
+        try expect(if (thirst < 0.5) way > 20 else way > 14 and way < 16);
     }
 }
 

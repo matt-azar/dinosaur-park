@@ -14,7 +14,6 @@ const damage = @import("dino_damage.zig");
 const flight = @import("../wildlife/wild_flight.zig");
 const outsized = @import("outsized.zig");
 const risk = @import("risk.zig");
-const wary = @import("wary.zig");
 const memory = @import("memory.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -138,27 +137,6 @@ fn pursuer(self: *const Routine) ?*const an.Dino {
     }
     return best;
 }
-
-/// Whether it got away: no hunter runs after it, no carnivore is within
-/// `bolt_m`, and nothing that charged it is within `off_m`.
-fn clear(self: *const Routine) bool {
-    if (pursuer(self) != null) return false;
-    const d = self.d;
-    const b = self.turn.batch;
-    var near = b.kernel.index.near(d.x, d.z, bolt_m);
-    while (near.next()) |entry| {
-        const i = entry.row();
-        if (entry.kind() != sp.DINO or i == self.id or entry.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
-        const f = b.kernel.dinoRow(i);
-        const gap = distance(d, f);
-        if (f.has(sp.CARNIVORE) and gap < bolt_m and wary.shows(b, i) > 0 and !wary.harmless(b, self.id, i)) return false;
-        if (state(f) == .defend and f.skip == @as(f64, @floatFromInt(self.id)) and gap < off_m) return false;
-    }
-    return true;
-}
-
-/// How far one that dodged a charge goes before it turns back, in meters.
-const off_m = 12.0;
 
 /// Whether the way it has set out on leads back past the danger at (x, z).
 fn runsInto(self: *const Routine, x: f64, z: f64) bool {
@@ -738,6 +716,8 @@ fn dodge(self: *Routine, i: usize, gap: f64) !void {
     if (gap > d.girth + f.girth + 2 + @as(f64, if (sees) dodge_m else 0)) return;
     const raiding = p.wild.food == .eggs;
     if (!try leapAside(self.turn, d, i, 0.8)) return;
+    // In need it does not run far: the charge soon ends (`pressed`).
+    if (risk.care(b, i) < 0.5 and !p.wild.airborne) shorten(&p.route, f, off_m);
     if (raiding) f.raid_rest = @max(f.raid_rest, 60);
     f.hunt_rest = @max(f.hunt_rest, @as(f64, if (critical(b, f)) 8 else 25));
 }
@@ -795,6 +775,28 @@ fn nimble(b: *const Batch, i: usize) bool {
 fn watches(b: *const Batch, i: usize, x: f64, z: f64) bool {
     const f = b.kernel.dinoRow(i);
     return @abs(park.map.wrapPi(std.math.atan2(x - f.x, z - f.z) - eyes(b, i))) < dodge_view;
+}
+
+/// How far one in need runs after it dodged a charge, in meters.
+const off_m = 15.0;
+
+/// Ends the way of `d` after `most` meters.
+fn shorten(route: *an.Route, d: *const an.Dino, most: f64) void {
+    var rest = most;
+    var x = d.x;
+    var z = d.z;
+    for (route.pts.slice()[route.at..], 1..) |*p, count| {
+        const step = an.hyp(p.x - x, p.z - z);
+        if (step >= rest) {
+            p.x = @floatCast(std.math.lerp(x, p.x, rest / step));
+            p.z = @floatCast(std.math.lerp(z, p.z, rest / step));
+            route.pts.len = route.at + count;
+            return;
+        }
+        rest -= step;
+        x = p.x;
+        z = p.z;
+    }
 }
 
 /// Runs from `d`, `slant` radians to the side it already leans to.
@@ -889,11 +891,6 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
             if (thinking and p.route.left() <= 3) if (pursuer(self)) |f| {
                 if (try flee(self, f) or state(d) != .flee) return true;
             };
-            // One in need goes back to it as soon as nothing is after it.
-            if (thinking and risk.care(self.turn.batch, self.id) < 0.5 and clear(self)) {
-                pause(p, d, .idle, 0);
-                return true;
-            }
             if (self.turn.batch.kernel.env.reserve) {
                 if (p.route.empty()) pause(p, d, .idle, 0);
             } else {
