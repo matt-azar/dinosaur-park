@@ -1,6 +1,6 @@
 # Pack roles and learning from experience
 
-Status: open
+Status: done
 
 Topics 4 and 5 of [smarter animals](animal-minds.md) (item-267). Matt (2026-12-23): "Do all 6."
 
@@ -50,6 +50,8 @@ Not confirmed by Matt: every figure above, and that the oldest drives.
 tests/unit.py crew: lessons: stalk
 tests/changed.py
 ```
+
+The full suite passed at `b9909ed0`. One hunt on an ordinary reserve was watched from above in software drawing, following one hunter: it stalked, lay still, struck and ate. The camera was too near to show the whole pack at once. Nothing was run on `dellpc`.
 
 One thread, and two threads with a restart halfway, gave the same bytes over 45,000 ticks on that reserve and 12,000 on the crowded one.
 

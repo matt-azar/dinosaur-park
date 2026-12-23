@@ -17,5 +17,15 @@
     "src/game/dinosaurs/hunting.zig",
     "docs/handoffs/animal-minds.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Nothing",
+  "checkpoint": {
+    "revision": "b9909ed060229dea53d6f1609e1cd73e0f95fdd3",
+    "checks": "Full suite, changed.py, one reserve run, same bytes across threads and a restart"
+  },
+  "review": {
+    "by": "independent-reviewer",
+    "summary": "No fault in saves or memory. Behavior faults found are fixed and rechecked at this commit.",
+    "revision": "b9909ed060229dea53d6f1609e1cd73e0f95fdd3"
+  }
 }
