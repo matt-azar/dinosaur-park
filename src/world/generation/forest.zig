@@ -13,7 +13,7 @@ const Rng = park.rng.Rng;
 const climate = @import("climate.zig");
 const Climate = climate.Climate;
 
-const Stream = enum(u64) { woodland = 0x666f72657374, gaps, stand, cover, tree, stone, trim, shape, giant, grow };
+const Stream = enum(u64) { woodland = 0x666f72657374, gaps, stand, cover, tree, stone, trim, shape, giant, grow, carpet, low };
 
 fn random(seed: u64, x: usize, z: usize, stream: Stream) Rng {
     return park.rng.at(seed, x, z, @backingInt(stream));
@@ -71,13 +71,15 @@ comptime {
     }
 }
 const stones = [_][3]f32{
-    .{ 1, 0.6, 0.88 },  .{ 1.22, 0.2, 0.82 }, .{ 0.43, 1.27, 0.36 }, .{ 1.08, 0.52, 0.8 }, .{ 0.81, 0.87, 0.65 },
+    .{ 1, 0.6, 0.88 },  .{ 1.22, 0.2, 0.82 }, .{ 0.43, 1.27, 0.36 },  .{ 1.08, 0.52, 0.8 },  .{ 0.81, 0.87, 0.65 },
     // Poly Haven scans as cut by tools/polyhaven (docs/handoffs/polyhaven-rocks.md):
     // rock_07, dead_tree_trunk, boulder_01, rock_09, namaqualand_boulder_04
     // and _06, stone_01, three of rock_moss_set_01 and two of rock_moss_set_02.
-    .{ 0.52, 0.44, 1 }, .{ 2.2, 0.21, 0.2 },  .{ 0.71, 0.56, 1 },    .{ 0.51, 0.23, 1 },   .{ 1, 0.75, 0.98 },
-    .{ 0.55, 0.53, 1 }, .{ 1, 0.49, 0.61 },   .{ 0.67, 0.43, 1 },    .{ 1, 0.83, 0.92 },   .{ 0.6, 0.4, 1 },
+    .{ 0.52, 0.44, 1 }, .{ 2.2, 0.21, 0.2 },  .{ 0.71, 0.56, 1 },     .{ 0.51, 0.23, 1 },    .{ 1, 0.75, 0.98 },
+    .{ 0.55, 0.53, 1 }, .{ 1, 0.49, 0.61 },   .{ 0.67, 0.43, 1 },     .{ 1, 0.83, 0.92 },    .{ 0.6, 0.4, 1 },
     .{ 1, 0.46, 0.91 }, .{ 1, 0.67, 0.79 },
+    // Dead wood: dead_tree_trunk_02 and three pieces of dry_branches_medium_01.
+      .{ 2.2, 0.568, 0.574 }, .{ 1.4, 0.386, 1.32 },
 };
 pub const rock_shapes = stones.len;
 /// New islands scatter only the Poly Haven rocks the Rocks brush offers
@@ -90,6 +92,13 @@ pub fn rockWidth(row: Row) f64 {
     std.debug.assert(row.kind == .rock and row.variant < stones.len);
     return row.width / stones[row.variant][0];
 }
+
+/// How wide a rock stands in the way of people and trucks. They step over
+/// and drive over dry branches, whatever their size.
+pub fn obstacleWidth(row: Row) f64 {
+    return if (row.variant == dry_branches) 0 else rockWidth(row);
+}
+const dry_branches = 18;
 
 fn place(field: HeightField, x: usize, z: usize, rng: *Rng, kind: scenery.Kind, variant: u8, rgb: u32, size: [3]f32, scale: f32) Row {
     return placeIn(field, x, z, rng, if (kind == .rock) 0.15 else 0.25, kind, variant, rgb, size, scale);
@@ -105,7 +114,11 @@ fn placeIn(field: HeightField, x: usize, z: usize, rng: *Rng, spread: f64, kind:
         .rgb = rgb,
         .x = wx,
         .z = wz,
-        .y = @floatCast(field.heightAt(wx, wz) - @as(f64, if (kind == .rock) 0 else 0.1)),
+        .y = @floatCast(field.heightAt(wx, wz) - @as(f64, switch (kind) {
+            .rock => 0,
+            .low_plant => 0.02,
+            else => 0.1,
+        })),
         .width = size[0] * scale,
         .height = size[1] * scale,
         .depth = size[2] * scale,
@@ -138,6 +151,29 @@ pub fn treeRow(seed: u64, n: usize, cell: f64, corners: []const f32, index: usiz
     // The willow's draw stays in the stream so every other tree keeps its
     // place, turn and tint; it grows as a fig or magnolia instead.
     return scenery.withoutWillow(place(.{ .n = @intCast(n), .cell = cell, .heights = corners }, x, z, &rng, kind, variant, tint, family.variants[variant], grow));
+}
+
+/// Low plants in meters as rebuilt by tools/polyhaven/plants.py: fern_02,
+/// calathea_orbifolia_01, anthurium_botany_01, shrub_02, shrub_03, shrub_04.
+pub const low_plants = [_][3]f32{
+    .{ 1.41, 0.53, 1.26 }, .{ 1.24, 0.62, 1.15 }, .{ 1.25, 0.72, 1.02 },
+    .{ 1.43, 1.62, 1.64 }, .{ 1.05, 0.79, 1.22 }, .{ 1.14, 0.7, 1.19 },
+};
+
+/// A low plant the player plants. Kinds grow in loose patches of their own,
+/// with a few strays between them.
+pub fn lowPlantRow(seed: u64, n: usize, cell: f64, corners: []const f32, index: usize) Row {
+    const x = index % n;
+    const z = index / n;
+    var rng = random(seed, x, z, .low);
+    // Lattice noise gathers around the middle. Spread it over all the kinds.
+    const spot = smooth((patch(seed, x, z, 5, .carpet) - 0.18) / 0.64);
+    const patchy = @min(low_plants.len - 1, @as(usize, @intFromFloat(spot * low_plants.len)));
+    const variant = if (rng.float() < 0.3) rng.below(low_plants.len) else patchy;
+    const size = low_plants[variant];
+    const grow = grown(&rng, 0.75, 1.45);
+    const spread = grow * grown(&rng, 0.9, 1.15);
+    return placeIn(.{ .n = @intCast(n), .cell = cell, .heights = corners }, x, z, &rng, 0.4, .low_plant, @intCast(variant), 0x5d7f45, .{ size[0] * spread, size[1] * grow, size[2] * spread }, 1);
 }
 
 /// Rocks.shape_of and Rocks.size_of are zero-based. Width grows by 40%
@@ -538,6 +574,25 @@ fn regrow(allocator: std.mem.Allocator, seed: u64, n: usize, level: f64, corners
     const samples = try climate.survey(t.allocator, seed, n, level, corners, water);
     defer t.allocator.free(samples);
     return generate(allocator, seed, n, 2, level, corners, water, trees, try .read(samples, n), layout);
+}
+
+test "low plants cover every kind over an island and gather by kind" {
+    const n = 64;
+    const corners: [(n + 1) * (n + 1)]f32 = @splat(2);
+    var count: [low_plants.len]usize = @splat(0);
+    var alike: usize = 0;
+    var last: ?u8 = null;
+    for (0..n * n) |i| {
+        const row = lowPlantRow(12345, n, 2, &corners, i);
+        try t.expectEqual(row, lowPlantRow(12345, n, 2, &corners, i));
+        try t.expect(row.x >= 0.19 + 2 * @as(f32, @floatFromInt(i % n)) and row.z >= 0.19 + 2 * @as(f32, @floatFromInt(i / n)));
+        count[row.variant] += 1;
+        if (i % n != 0 and last == row.variant) alike += 1;
+        last = row.variant;
+    }
+    for (count) |k| try t.expect(k > n * n / 25);
+    // Independent draws would match their neighbor about a sixth of the time.
+    try t.expect(alike > n * n / 3);
 }
 
 test "giant tree planting gives new sites a seeded mix of araucaria, sequoia and redwood" {

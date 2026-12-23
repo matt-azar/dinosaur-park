@@ -7,6 +7,8 @@ const edit = @import("../world/edit.zig");
 const Simulation = @import("../game/simulation/simulation.zig").Simulation;
 const Map = park.map.Map;
 const density = [_]f64{ 1, 1, 0.3, 0.2, 0.14, 0.1, 0.07 };
+/// Undergrowth stands closer than trees.
+const low_density = [density.len]f64{ 1, 1, 0.7, 0.55, 0.45, 0.4, 0.35 };
 pub const max_radius = density.len - 1;
 const side = max_radius * 2 + 1;
 pub const Batch = [side * side]edit.Action;
@@ -48,7 +50,11 @@ pub const Plan = struct {
 fn affordable(s: *const Simulation, tool: edit.Tool) usize {
     if (s.isReserve() or s.economy == null or s.catalog == null) return side * side;
     const settings = &s.catalog.?.data().settings;
-    const price = if (tool == .giant_tree) settings.cost_giant_tree else settings.cost_tree;
+    const price = switch (tool) {
+        .giant_tree => settings.cost_giant_tree,
+        .low_plant => settings.cost_low_plant,
+        else => settings.cost_tree,
+    };
     if (price == 0) return side * side;
     const cash: u64 = @intCast(@max(0, s.economy.?.cash));
     return @intCast(@min(side * side, cash / price));
@@ -65,26 +71,29 @@ pub fn outlineRadius(radius: u8) f64 {
     return @sqrt(@as(f64, @floatFromInt(reachSquared(radius)))) + @sqrt(0.5) + 0.11;
 }
 
-fn keep(x: i64, z: i64, stroke: i64, radius: u8) bool {
+fn keep(x: i64, z: i64, stroke: i64, share: f64) bool {
     // Terrain._hash01 with the shipping coordinate offsets. Scatter
     // never advances the park's random streams, even during a preview.
     const a = x * 29 + 7 + stroke * 131;
     const b = z * 53 + 11 + stroke * 77;
     const h = (a *% 73856093) ^ (b *% 19349663);
     const value = (h ^ (h >> 13)) *% 1274126177;
-    return @as(f64, @floatFromInt(value & 0xffff)) < density[radius] * 65535;
+    return @as(f64, @floatFromInt(value & 0xffff)) < share * 65535;
 }
 
 pub fn plan(m: *const Map, s: *Simulation, a: edit.Action, radius: u8, stroke: u32) Plan {
     const r: i64 = radius;
     const gap: i64 = if (r == 0) 2 else 4;
+    const low = a.tool == .low_plant;
+    const share = if (low) low_density[radius] else density[radius];
     const x0 = @as(i64, a.x) - r;
     const z0 = @as(i64, a.z) - r;
     // Filter before spacing the giant trees so a blocked site can't
     // displace a viable one. A click still validates the entire draft.
     var footprint = Footprint{ .map = m, .x0 = x0, .z0 = z0 };
-    for (s.scenery.rows) |row| if (row.kind == .rock) footprint.block(row.x, row.z) catch unreachable;
-    edit.visitResidents(s, true, &footprint, Footprint.block) catch unreachable;
+    for (s.scenery.rows) |row| if (row.kind == .rock or (low and row.kind == .low_plant)) footprint.block(row.x, row.z) catch unreachable;
+    // Anyone can stand among low plants.
+    if (!low) edit.visitResidents(s, true, &footprint, Footprint.block) catch unreachable;
     // As in BuildTool._paint, buy the affordable prefix of the scatter.
     // A single published edit preserves the preview order and avoids
     // rebuilding the island once for every tree.
@@ -97,10 +106,11 @@ pub fn plan(m: *const Map, s: *Simulation, a: edit.Action, radius: u8, stroke: u
             if (dx * dx + dz * dz > reachSquared(r)) continue;
             const x = @as(i64, a.x) + dx;
             const z = @as(i64, a.z) + dz;
-            if (!m.inBounds(x, z) or !keep(x, z, stroke, radius)) continue;
+            if (!m.inBounds(x, z) or !keep(x, z, stroke, share)) continue;
             const slot: usize = @intCast((dz + r) * side + dx + r);
             if (footprint.blocked.isSet(slot)) continue;
-            if (!@import("../world/edit_scenery.zig").openForTree(m, x, z)) continue;
+            const scenery = @import("../world/edit_scenery.zig");
+            if (!(if (low) scenery.openForLowPlant(m, x, z) else scenery.openForTree(m, x, z))) continue;
             if (a.tool == .giant_tree and (m.giantNear(x, z, gap) or p.close(x, z, gap))) continue;
             if (p.count == budget) {
                 p.limited = true;

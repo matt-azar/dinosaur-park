@@ -170,7 +170,7 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
     }
     if (s.isReserve()) switch (action) {
         .edit => |batch| for (batch) |a| switch (a.tool) {
-            .tree, .giant_tree, .rock, .clear, .raise, .lower, .level, .smooth => {},
+            .tree, .giant_tree, .rock, .low_plant, .clear, .raise, .lower, .level, .smooth => {},
             else => return error.ParkRequired,
         },
         .story => |q| if (q != .read) return error.ParkRequired,

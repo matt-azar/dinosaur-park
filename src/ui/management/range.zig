@@ -99,7 +99,7 @@ fn land(name: Text, icon: Text, hint: Text, pick: palette.Choice, key: ?@import(
 
 fn items(rows: []Entry, shelf: Tool, data: *const Data) []Entry {
     if (shelf == .clear) {
-        rows[0] = land("Bulldoze", "g_bulldoze", "Remove trees and rocks.", palette.extraChoice(.bulldoze), .tool_bulldoze);
+        rows[0] = land("Bulldoze", "g_bulldoze", "Remove trees, plants and rocks.", palette.extraChoice(.bulldoze), .tool_bulldoze);
         return rows[0..1];
     }
     if (shelf == .terrain) {
@@ -111,7 +111,9 @@ fn items(rows: []Entry, shelf: Tool, data: *const Data) []Entry {
             land("Grass", "g_grass", "Lay fresh turf where animals have grazed or trampled the grass. The mouse wheel sets the size.", palette.extraChoice(.grass), null),
             land("Trees", "tree", "Cover for the animals and food for browsers. The mouse wheel sets how many are planted at once.", palette.findTool(.tree), .tool_tree),
             land("Giant Trees", "tree_giant", "Towering conifers whose leaves only a grown Brachiosaurus can reach.", palette.findTool(.giant_tree), null),
+            land("Low Plants", "low_plants", "Ferns and shrubs, also under trees. The mouse wheel sets how many are planted at once.", palette.findTool(.low_plant), null),
             land("Rocks", "rock", "Place rocks on land or in water. The mouse wheel sets the size.", palette.findTool(.rock), .tool_rock),
+            land("Log", "log", "Fallen trunks and dry branches. The mouse wheel sets the size.", palette.extraChoice(.log), null),
             land("Smooth", "g_flatten", "Soften sharp slopes.", palette.findTool(.smooth), null),
         };
         @memcpy(rows[0..terrain.len], &terrain);
@@ -235,13 +237,13 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
         else if (sel.removal) |v|
             try v.hint(s, &buf)
         else if (sel.plants) |p|
-            try print(&buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" })
+            try print(&buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, sel.brush.crop(p.count) })
         else if (sel.round) |stencil|
             try print(&buf, "{s}   •   Radius {d:.1} tiles. Hold to apply. Wheel changes size.", .{ sel.brush.title, stencil.radius() })
         else if (sel.disc()) |d|
             try print(&buf, "{s}   •   Radius {d} tiles. Hold to apply. Wheel changes size.", .{ sel.brush.title, d.radius })
         else if (sel.brush.tool == .rock)
-            "Right-click to place a rock. Wheel changes size."
+            if (sel.brush.extra == .log) "Right-click to place dead wood. Wheel changes size." else "Right-click to place a rock. Wheel changes size."
         else
             try print(&buf, "{s}   •   {d} cells   •   Right-drag to apply. The mouse wheel sets the size.", .{ sel.brush.title, sel.settings.area })
     else

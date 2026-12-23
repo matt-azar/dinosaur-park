@@ -52,7 +52,7 @@ fn draw(mesh: *Mesh, rows: []const scenery.Row, park: bool) !void {
         const s: Site = .{ .m = mesh, .r = row, .c = @cos(row.yaw), .s = @sin(row.yaw) };
         switch (row.kind) {
             .conifer, .broadleaf, .giant => try s.tree(),
-            .cycad => try s.cycad(),
+            .cycad, .low_plant => try s.cycad(),
             .rock => try s.rock(),
             .building => try s.building(park),
             .gate => try s.gate(),
@@ -551,9 +551,9 @@ test "every silhouette has finite faces, fits its placement and stays in budget"
     var mesh = Mesh.init(t.allocator);
     defer mesh.deinit();
     const cases = [_]struct { scenery.Kind, []const u8 }{
-        .{ .conifer, &.{ 0, 1, 2 } },    .{ .cycad, &.{ 0, 1 } },         .{ .broadleaf, &.{ 0, 1, 2 } },        .{ .giant, &.{ 0, 1, 2 } },
-        .{ .rock, &.{ 0, 1, 2, 3, 4 } }, .{ .gate, &.{245} },             .{ .tower, &.{14} },                   .{ .dome, &.{194} },
-        .{ .garden, &.{ 118, 173 } },    .{ .platform, &.{ 2, 84, 93 } }, .{ .pad, &.{ 42, 83, 88, 111, 220 } }, .{ .building, &.{ 5, 59, 62, 64, 74, 166, 208, 233 } },
+        .{ .conifer, &.{ 0, 1, 2 } },    .{ .cycad, &.{ 0, 1 } },               .{ .low_plant, &.{ 0, 5 } },                            .{ .broadleaf, &.{ 0, 1, 2 } }, .{ .giant, &.{ 0, 1, 2 } },
+        .{ .rock, &.{ 0, 1, 2, 3, 4 } }, .{ .gate, &.{245} },                   .{ .tower, &.{14} },                                    .{ .dome, &.{194} },            .{ .garden, &.{ 118, 173 } },
+        .{ .platform, &.{ 2, 84, 93 } }, .{ .pad, &.{ 42, 83, 88, 111, 220 } }, .{ .building, &.{ 5, 59, 62, 64, 74, 166, 208, 233 } },
     };
     var trees: usize = 0;
     var triangles: usize = 0;

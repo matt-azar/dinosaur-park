@@ -27,7 +27,7 @@ fn terrain(i: usize) Brush {
         .pond => return .{ .name = "Dig Pond", .icon = "g_pond", .hint = "Drag to dig below water level." },
         .grass => return .{ .name = "Grass", .icon = "g_grass", .hint = "Lay fresh turf on grazed patches." },
         .bulldoze => return .{ .name = "Bulldoze", .icon = "g_bulldoze", .hint = "Right-click to remove one lot. Drags protect buildings.", .remove = true },
-        .log => return .{ .name = "Fallen Log", .icon = "rock", .hint = "Trial: a fallen log. Wheel changes size." },
+        .log => return .{ .name = "Log", .icon = "log", .hint = "Place fallen trunks and dry branches." },
         else => {},
     }
     return switch (brushes[i].tool) {
@@ -45,8 +45,9 @@ fn terrain(i: usize) Brush {
         .remove_bollard => .{ .name = "Lift bollard", .icon = "bollard", .hint = "Let guests use this path again.", .remove = true },
         .tree => .{ .name = "Trees", .icon = "tree", .hint = "Plant a tree on open ground." },
         .giant_tree => .{ .name = "Giant Trees", .icon = "tree_giant", .hint = "Leave room for the canopy." },
+        .low_plant => .{ .name = "Low Plants", .icon = "low_plants", .hint = "Plant ferns and shrubs, also under trees." },
         .rock => .{ .name = "Rocks", .icon = "rock", .hint = "Place rocks on open ground or in water." },
-        .clear => .{ .name = "Clear", .icon = "g_bulldoze", .hint = "Clear trees and rocks.", .remove = true },
+        .clear => .{ .name = "Clear", .icon = "g_bulldoze", .hint = "Clear trees, plants and rocks.", .remove = true },
         .raise => .{ .name = "Raise", .icon = "g_raise", .hint = "Lift the ground under the marker." },
         .lower => .{ .name = "Lower", .icon = "g_lower", .hint = "Dig down to reach water." },
         .level => .{ .name = "Flatten", .icon = "g_flatten", .hint = "Match the first cell’s ground height." },
@@ -122,6 +123,7 @@ fn landCost(data: *const Data, i: usize, sel: edit.Selection) u64 {
         .gate => 400,
         .tree => s.cost_tree,
         .giant_tree => s.cost_giant_tree,
+        .low_plant => s.cost_low_plant,
         .fence => s.cost_fence,
         .high_fence => 3 * @as(u64, s.cost_fence),
         .rock => Rock.cost(sel.settings.size),
@@ -264,7 +266,7 @@ fn message(info: anytype, buf: []u8) !Text {
         .demolish => "Confirm removal of the marked building.",
         .build => if (p.existing != null) "Right-click this dome to add the entrance." else if (p.door != null) "Place the dome or click one within 30 tiles." else if (p.garden) "Right-click to build. Wheel changes garden size." else if (p.themed) "Right-click to build. Wheel changes style. Ctrl + wheel zooms." else "Right-click to build. The arrow marks the front.",
     };
-    if (sel.plants) |*p| return print(buf, "{d} {s} marked. {s}", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees", if (p.limited) @as(Text, "Limited by cash.") else "Hold to plant. Wheel changes size." });
+    if (sel.plants) |*p| return print(buf, "{d} {s} marked. {s}", .{ p.count, sel.brush.crop(p.count), if (p.limited) @as(Text, "Limited by cash.") else "Hold to plant. Wheel changes size." });
     if (sel.round) |st| return if (st.mode == .level) try print(buf, "Hold to flatten to {d:.2} m. Wheel changes size.", .{st.target}) else if (st.mode == .pond) "Hold right to dig until you see water. Wheel changes size." else "Hold right to paint. Wheel changes size.";
     if (sel.drag != null and sel.route != null) {
         const r = sel.route.?;
@@ -281,7 +283,7 @@ fn message(info: anytype, buf: []u8) !Text {
         return print(buf, "Release to apply   •   {d} × {d} cells", .{ a.width, a.depth });
     }
     switch (sel.brush.tool) {
-        .rock => return "Right-drag to place rocks. Wheel changes size.",
+        .rock => return if (sel.brush.extra == .log) "Right-drag to place dead wood. Wheel changes size." else "Right-drag to place rocks. Wheel changes size.",
         .gate => return if (sel.lifting()) "Right-click to lift the gate and keep the fence." else "Right-click a fence to add a two-panel gate.",
         .bollard => return if (sel.lifting()) "Right-drag to lift bollards." else "Right-drag to restrict paths to staff.",
         .path, .road, .track => return "Right-drag to build. Routes run east–west first.",
@@ -405,7 +407,7 @@ pub const List = struct {
             for (0..data.?.species.len) |i| self.append(.{ .kind = .egg, .index = i });
             return;
         }
-        const order = [_]@TypeOf(brushes[0].tool){ .raise, .lower, .level, .tree, .giant_tree, .rock, .path, .bollard, .fence, .high_fence, .gate, .road, .track };
+        const order = [_]@TypeOf(brushes[0].tool){ .raise, .lower, .level, .tree, .giant_tree, .low_plant, .rock, .path, .bollard, .fence, .high_fence, .gate, .road, .track };
         if (group != .attractions) self.land(&order, group);
         if (tools) |t| {
             // Startup shortcuts have their own order. The flyouts follow

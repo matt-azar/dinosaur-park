@@ -150,6 +150,7 @@ pub fn invoice(before: *const Grid, after: *const Grid, changes: []const decor.C
                 else => return error.InvalidTree,
             };
         }
+        if (change.low == .plant and after.water[i] == 0) total += settings.cost_low_plant;
         if (change.op == .rock) {
             if (change.size >= decor.Rock.sizes or change.shape >= decor.Rock.names.len) return error.InvalidRock;
             if (rows.len != 0) {

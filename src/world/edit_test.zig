@@ -661,11 +661,11 @@ fn mixedRockSave() ![]u8 {
     for (&moves, kinds, widths, 0..) |*move, kind, width, i| {
         const size: u8 = @intCast(i);
         const x: u16 = 63 + size;
-        const preview = Rock.shapeAt(Rock.mixed, x, 37);
+        const preview = Rock.shapeAt(&Rock.menu, Rock.mixed, x, 37);
         try t.expectEqual(kind, preview);
         try t.expectApproxEqAbs(width, Rock.width(size), 0.00001);
         try t.expectEqual((i + 1) * 20, Rock.cost(size));
-        for (0..Rock.names.len) |shape| try t.expectEqual(shape, Rock.shapeAt(@intCast(shape), x, 37));
+        for (0..Rock.names.len) |shape| try t.expectEqual(shape, Rock.shapeAt(&Rock.menu, @intCast(shape), x, 37));
         move.* = .{ .tool = .rock, .x = x, .z = 37, .shape = preview, .size = size };
     }
     try t.expectEqual(720, (try edit.quoteBatch(&s, &moves)).construction);
@@ -742,6 +742,83 @@ test "construct hand planting follows open slopes, respecting the same dry groun
     }
 }
 
+fn lowPlants(s: *const sim.Simulation) usize {
+    var count: usize = 0;
+    for (s.scenery.rows) |row| count += @intFromBool(row.kind == .low_plant);
+    return count;
+}
+
+fn undergrowthSave() ![]u8 {
+    const grove = @import("../presentation/tree_brush.zig");
+    const input = try make();
+    defer t.allocator.free(input);
+    defer park.world.shutdown();
+    var s = try load(input);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    try edit.apply(&s, &.{
+        .{ .tool = .clear, .x = 52, .z = 52, .width = 38, .depth = 20 },
+        .{ .tool = .level, .x = 52, .z = 52, .width = 38, .depth = 20, .amount = 2 },
+        .{ .tool = .tree, .x = 60, .z = 60 },
+        .{ .tool = .rock, .x = 61, .z = 60 },
+    });
+    // The brush fills around the tree and under it, but not the rock's cell.
+    const brush = edit.Action{ .tool = .low_plant, .x = 60, .z = 60 };
+    var batch: grove.Batch = undefined;
+    const plan = grove.plan(m, &s, brush, 1, 0);
+    try t.expectEqual(8, plan.count);
+    for (plan.trees[0..plan.count]) |c| try t.expect(c.x != 61 or c.z != 60);
+    const cash = s.economy.?.cash;
+    try s.submit(.{ .edit = try plan.actions(.low_plant, &batch) });
+    try t.expectEqual(cash - 8 * 10, s.economy.?.cash);
+    try t.expectEqual(8, lowPlants(&s));
+    try t.expectEqual(park.map.TREE, m.tree[m.index(60, 60)]);
+    try t.expectEqual(0, grove.plan(m, &s, brush, 1, 1).count);
+
+    // A dead tree falls by itself. The player's bulldozer takes everything.
+    var draft = try edit.Draft.init(&s);
+    draft.fell(m.index(60, 60));
+    try draft.publish(&s);
+    draft.deinit();
+    try t.expectEqual(0, m.tree[m.index(60, 60)]);
+    try t.expectEqual(8, lowPlants(&s));
+    try (edit.Bulldoze{ .x = 60, .z = 60 }).apply(&s);
+    try t.expectEqual(7, lowPlants(&s));
+
+    // Paving, a rock and rising water each take the plant below them.
+    try edit.apply(&s, &.{.{ .tool = .path, .x = 59, .z = 59 }});
+    try t.expectEqual(6, lowPlants(&s));
+    try edit.apply(&s, &.{.{ .tool = .rock, .x = 60, .z = 59, .shape = 18, .size = 3 }});
+    try t.expectEqual(5, lowPlants(&s));
+    try edit.apply(&s, &.{.{ .tool = .level, .x = 59, .z = 61, .amount = -5 }});
+    try t.expect(lowPlants(&s) < 5);
+    for (s.scenery.rows) |row| {
+        const cell = m.cellOf(row.x, row.z);
+        if (row.kind == .low_plant) try t.expectEqual(0, m.flags[m.index(cell.x, cell.z)] & park.map.WATER);
+    }
+    // Raising the ground lifts them with it.
+    const left = lowPlants(&s);
+    try edit.apply(&s, &.{.{ .tool = .low_plant, .x = 75, .z = 60 }});
+    try edit.apply(&s, &.{.{ .tool = .raise, .x = 73, .z = 58, .width = 5, .depth = 5, .amount = 1 }});
+    try t.expectEqual(left + 1, lowPlants(&s));
+    for (s.scenery.rows) |row| {
+        if (row.kind == .low_plant) try t.expectApproxEqAbs(m.heightAt(row.x, row.z) - 0.02, row.y, 0.001);
+    }
+    return s.checkpoint(t.allocator);
+}
+
+test "construct low plants under trees, and what clears them" {
+    const bytes = try undergrowthSave();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    try t.expect(lowPlants(&s) > 1);
+    const copy = try s.checkpoint(t.allocator);
+    defer t.allocator.free(copy);
+    try t.expectEqualSlices(u8, bytes, copy);
+}
+
 /// Run the same random edits and ticks with patched maps and with maps
 /// rebuilt from their bytes alone. Every patched map is also compared with
 /// a whole rebuild as it is made (`edit.verify`).
@@ -764,7 +841,7 @@ fn randomEdits(bytes: []const u8, patching: bool) ![]u8 {
             // Undo or change something already there.
             action = done.items[r.uintLessThan(usize, done.items.len)];
             action.tool = switch (action.tool) {
-                .tree, .giant_tree, .rock => .clear,
+                .tree, .giant_tree, .rock, .low_plant => .clear,
                 .path => if (r.boolean()) .remove_path else .bollard,
                 .road => .remove_road,
                 .track => .remove_track,

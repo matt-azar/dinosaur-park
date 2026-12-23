@@ -124,8 +124,8 @@ pub fn advance(s: *Sim) !void {
         }
         if (occupied(s, row.cell)) continue;
         if (draft == null) draft = try Draft.init(s);
-        draft.?.paint(.{
-            .tool = if (row.stage == .snag) .clear else if (row.stage == .giant_seed) .giant_tree else .tree,
+        if (row.stage == .snag) draft.?.fell(@intCast(row.cell)) else draft.?.paint(.{
+            .tool = if (row.stage == .giant_seed) .giant_tree else .tree,
             .x = @intCast(x),
             .z = @intCast(z),
         }) catch |err| switch (err) {

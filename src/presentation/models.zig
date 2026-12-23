@@ -588,7 +588,8 @@ pub const Library = struct {
             break :blk r;
         } else null;
         const skin = if (is_person) try self.image(try std.fmt.bufPrint(&buf, "{s}_mask.png", .{key}), null) else null;
-        const far = if (std.mem.startsWith(u8, key, "environment/"))
+        // The low plants' cards are cut to their leaves, not painted sheets.
+        const far = if (std.mem.startsWith(u8, key, "environment/") and !std.mem.startsWith(u8, key, "environment/plant_"))
             try trees.prepare(upload.allocator(), &model)
         else
             null;
@@ -806,6 +807,8 @@ pub const Library = struct {
         const foliage = bounds.Foliage.from(row);
         const instance: draw.Instance = if (foliage) |tree|
             treeInstance(row, p, tree)
+        else if (row.kind == .low_plant)
+            treeInstance(row, p, .sized(row))
         else
             .{ .world = bounds.world(p.position, p.yaw, p.scale) };
         try self.permanent(asset, instance, foliage);

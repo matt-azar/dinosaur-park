@@ -571,6 +571,12 @@ fn record(b: *gpu.Batch) void {
                             target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 2, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
+                        .flora => {
+                            // A low plant is as small as a person.
+                            if (vis_dist > person_r) continue;
+                            target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 2, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
+                            if (eff_dist > 0.5 * shadow_max) no_shadow = true;
+                        },
                         .scenery => {
                             if (vis_dist > vd) continue;
                             target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 2, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
@@ -596,7 +602,11 @@ fn record(b: *gpu.Batch) void {
                     const dist = instanceDist(inst, eye);
                     const scale = instanceScale(inst);
                     const eff_dist = @max(0.0, dist - meta.extent * scale);
-                    const limit = if (meta.role == .fence) fence_shadow else shadow_max;
+                    const limit = switch (meta.role) {
+                        .fence => fence_shadow,
+                        .flora => 0.5 * shadow_max,
+                        else => shadow_max,
+                    };
                     if (eff_dist > limit) continue;
                     if (eff_dist > near_r) off_lod = pickLod(g, 1);
                 }

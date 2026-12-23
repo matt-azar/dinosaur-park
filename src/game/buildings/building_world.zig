@@ -13,7 +13,7 @@ const Map = park.map.Map;
 
 pub fn isLot(row: Row) bool {
     return switch (row.kind) {
-        .conifer, .cycad, .broadleaf, .giant, .rock => false,
+        .conifer, .cycad, .broadleaf, .giant, .rock, .low_plant => false,
         else => true,
     };
 }

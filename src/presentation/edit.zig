@@ -20,7 +20,18 @@ const Brush = struct {
     width: u16 = 1,
 
     pub fn planting(b: Brush) bool {
-        return b.tool == .tree or b.tool == .giant_tree;
+        return b.tool == .tree or b.tool == .giant_tree or b.tool == .low_plant;
+    }
+
+    /// What `count` marked sites will hold.
+    pub fn crop(b: Brush, count: usize) []const u8 {
+        if (b.tool == .low_plant) return if (count == 1) "plant" else "plants";
+        return if (count == 1) "tree" else "trees";
+    }
+
+    /// The shapes a rock brush steps through: rocks, or dead wood.
+    pub fn shapes(b: Brush) []const u8 {
+        return if (b.extra == .log) &Rock.logs else &Rock.menu;
     }
 
     pub fn grading(b: Brush) bool {
@@ -38,7 +49,7 @@ const Brush = struct {
         if (b.extra == .grass or b.extra == .bulldoze) return .grove;
         return switch (b.tool) {
             .path, .remove_path, .remove_bollard => .width,
-            .tree, .giant_tree => .grove,
+            .tree, .giant_tree, .low_plant => .grove,
             .clear, .raise, .lower, .smooth, .level => .area,
             .fence, .high_fence, .remove_fence, .open_gate, .close_gate, .ungate => .length,
             .bridge_foot, .bridge_road, .bridge_track => .span,
@@ -79,7 +90,8 @@ pub const brushes = [_]Brush{
     .{ .tool = .level, .extra = .pond, .title = "DIG POND" },
     .{ .tool = .clear, .extra = .grass, .title = "NEW GRASS" },
     .{ .tool = .clear, .extra = .bulldoze, .title = "BULLDOZE" },
-    .{ .tool = .rock, .extra = .log, .title = "FALLEN LOG" },
+    .{ .tool = .rock, .extra = .log, .title = "LOG" },
+    .{ .tool = .low_plant, .title = "LOW PLANTS" },
 };
 
 pub const Feedback = union(enum) { ready, applied, rejected: []const u8 };
@@ -98,6 +110,7 @@ const Settings = struct {
     lanes: u8 = 1,
     size: u8 = 3,
     shape: u8 = Rock.mixed,
+    log: u8 = Rock.mixed,
     quarters: u8 = 4,
     strength: u8 = 4,
 };
@@ -213,10 +226,7 @@ pub const Selection = struct {
         switch (b.tool) {
             .rock => {
                 a.size = s.size;
-                a.shape = switch (b.extra) {
-                    .log => Rock.log,
-                    else => Rock.shapeAt(s.shape, a.x, a.z),
-                };
+                a.shape = Rock.shapeAt(b.shapes(), if (b.extra == .log) s.log else s.shape, a.x, a.z);
             },
             .raise, .lower => a.amount = @as(f64, @floatFromInt(s.quarters)) / 4,
             .smooth => a.amount = @as(f64, @floatFromInt(s.strength)) / 4,
@@ -229,7 +239,7 @@ pub const Selection = struct {
     pub fn draggable(self: Selection) bool {
         if (self.disc() != null) return false;
         return switch (self.brush.tool) {
-            .giant_tree, .rock, .tree, .bollard, .gate, .remove_bridge => false,
+            .giant_tree, .rock, .tree, .low_plant, .bollard, .gate, .remove_bridge => false,
             else => true,
         };
     }
@@ -520,9 +530,13 @@ pub const Editor = struct {
 
     pub fn variant(self: *Editor, by: i8) void {
         const s = &self.settings;
-        if (brushes[self.index].extra != .regular) return;
-        switch (brushes[self.index].tool) {
-            .rock => s.shape = Rock.cycle(s.shape, by),
+        const b = brushes[self.index];
+        if (b.extra != .regular and b.extra != .log) return;
+        switch (b.tool) {
+            .rock => {
+                const shape = if (b.extra == .log) &s.log else &s.shape;
+                shape.* = Rock.cycle(b.shapes(), shape.*, by);
+            },
             .bridge_foot => adjustStep(&s.lanes, by, 1, 4),
             .raise, .lower => adjustStep(&s.quarters, by, 1, 16),
             .smooth => adjustStep(&s.strength, by, 1, 4),
@@ -834,10 +848,7 @@ test "every landscape action is reachable and drags use the press, width and map
             .remove_fence => try t.expect(a.length == 127 and a.axis == .x and a.x == 1 and a.z == 9),
             .gate => try t.expect(!anchor.draggable() and click.x == 126 and click.length == 2),
             .level => try t.expect(a.width == 127 and a.depth == 19 and a.amount == 8.5),
-            .rock => try t.expect(a.size == 7 and a.shape == @as(u8, switch (b.extra) {
-                .log => Rock.log,
-                else => Rock.menu[Rock.menu.len - 1],
-            })),
+            .rock => try t.expect(a.size == 7 and a.shape == b.shapes()[b.shapes().len - 1]),
             .raise, .lower => try t.expect(a.amount == 0.75),
             else => {},
         }

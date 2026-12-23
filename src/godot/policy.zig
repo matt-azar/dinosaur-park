@@ -268,6 +268,11 @@ pub fn classify(key: []const u8, extent: data.Bounds, level_error_m: [level_coun
             return meta;
         }
         const sub = key["environment/".len..];
+        if (std.mem.startsWith(u8, sub, "plant_")) {
+            meta.role = .flora;
+            meta.world_mode = 0;
+            return meta;
+        }
         if (isFenceKey(sub)) {
             meta.role = .fence;
             meta.world_mode = 2;

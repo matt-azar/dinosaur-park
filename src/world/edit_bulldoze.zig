@@ -64,7 +64,7 @@ pub const Bulldoze = struct {
                 const i = cz * n + cx;
                 if (g.built[i] != 0 or protected.isSet(i) or g.h.entrance == i or g.h.entrance2 == i) continue;
                 g.tree[i] = 0;
-                draft.changed[i] = .{ .op = .clear };
+                draft.changed[i] = .cleared;
                 if (g.bollard[i] != 0 and !area) {
                     g.bollard[i] = 0;
                 } else if (g.bridge[i] != 0) {

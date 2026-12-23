@@ -2428,6 +2428,7 @@
     "cost_fence": 60,
     "cost_tree": 25,
     "cost_giant_tree": 150,
+    "cost_low_plant": 10,
     "cost_terrain": 10,
     "cost_grass": 20,
     "dino_upkeep": 240,

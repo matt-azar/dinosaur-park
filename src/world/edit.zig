@@ -52,6 +52,7 @@ pub const Tool = enum {
     close_gate,
     ungate,
     remove_fence,
+    low_plant,
 
     fn unlockId(tool: Tool) []const u8 {
         // Track bridges share the rail project. Ordinary tool names can
@@ -301,7 +302,7 @@ pub const Draft = struct {
         if (a.width == 0 or a.depth == 0 or a.length == 0 or !std.math.isFinite(a.amount)) return error.InvalidEditBounds;
         switch (a.tool) {
             inline .raise, .lower, .level, .smooth => |tool| try terrain.grade(g, @field(terrain.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth, a.amount, self.guards),
-            inline .tree, .giant_tree, .rock, .clear => |tool| try decor.apply(g, self.changed, @field(decor.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth, a.shape, a.size),
+            inline .tree, .giant_tree, .rock, .low_plant, .clear => |tool| try decor.apply(g, self.changed, @field(decor.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth, a.shape, a.size),
             inline .fence, .high_fence, .gate, .open_gate, .close_gate, .ungate, .remove_fence => |tool| try fence.apply(g, @field(fence.Tool, @tagName(tool)), a.axis, a.x, a.z, a.length),
             inline else => |tool| try transport.apply(g, @field(transport.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth),
         }
@@ -328,7 +329,13 @@ pub const Draft = struct {
         try self.wild.append(self.grid.arena.allocator(), row);
         std.debug.assert(!self.changed[cell].existing_rock);
         if (self.grid.tree[cell] == 0) self.grid.tree[cell] = park.map.TREE;
-        self.changed[cell] = .{ .op = .wild };
+        self.changed[cell].op = .wild;
+    }
+
+    /// Take a dead tree away and leave the low plants around it.
+    pub fn fell(self: *Draft, cell: usize) void {
+        self.grid.tree[cell] = 0;
+        self.changed[cell].op = .clear;
     }
 
     /// A step of the lakes or the woods. The people and animals in the way wade or walk on.

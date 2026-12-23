@@ -97,7 +97,15 @@
     "tall_gate_frame",
     "tall_panel",
     "tall_post",
-    "tour"
+    "tour",
+    "dry_branches",
+    "fallen_trunk",
+    "plant_anthurium",
+    "plant_calathea",
+    "plant_fern",
+    "plant_shrub_a",
+    "plant_shrub_b",
+    "plant_shrub_c"
   ],
   "themes": {
     "tidewater": [

@@ -193,6 +193,22 @@ def bake(blob, error_m, *, person=False, far=False, panel=False, post=False, ski
     return payload, original, sum(counts) // 3
 
 
+# How far, in meters, each lighter level of a low plant stands off the full one.
+PLANT_ERRORS = (0.03, 0.08)
+
+
+def plant_levels(blob):
+    """The payloads of the index lists that plants.py left in the mesh's extras."""
+    meta, binary = models.glb(blob)
+    mesh, = meta["meshes"]
+    for index, error in zip(mesh["extras"]["levels"], PLANT_ERRORS, strict=True):
+        accessor = meta["accessors"][index]
+        view = meta["bufferViews"][accessor["bufferView"]]
+        dtype = {5123: "<u2", 5125: "<u4"}[accessor["componentType"]]
+        order = np.frombuffer(binary, dtype, accessor["count"], view.get("byteOffset", 0) + accessor.get("byteOffset", 0))
+        yield hashlib.sha256(blob).digest() + struct.pack("<fI", error, order.size) + order.astype("<u2").tobytes()
+
+
 def build(park, check):
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / "lods"
@@ -244,6 +260,16 @@ def build(park, check):
             before += full
             after += reduced
             written += 1
+        # plants.py builds each low plant's lighter levels with the leaves, as
+        # whole sprays of fewer, larger cards. Here they only change files.
+        for path in sorted((models.ART / "environment").glob("plant_*.glb")):
+            files = {}
+            models.add_model(files, "environment", path)
+            blob = files[f"environment/{path.name}"]
+            for prefix, payload in zip(("", "far"), plant_levels(blob), strict=True):
+                dest = stage / prefix / "environment" / path.stem
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                dest.write_bytes(payload)
         # A park can hold hundreds of goats and pigs, most of them small on
         # screen. They follow the dinosaurs' rule: the error each reaches
         # says how far away it may stand in.

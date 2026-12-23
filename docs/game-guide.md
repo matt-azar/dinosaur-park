@@ -442,7 +442,7 @@ The example starts on the 128-cell island above. Coordinates are zero-based. Rec
 | Tools | Parameters and limits |
 | --- | --- |
 | `raise`, `lower`, `level`, `smooth` | `amount` is a positive height change in meters, an absolute target for level, or a smoothing fraction from above zero to one. The default is one. |
-| `tree`, `giant_tree`, `rock`, `clear` | Clear removes trees and rocks. Rock uses `shape` from 0 to 4 and `size` from 0 to 7. |
+| `tree`, `giant_tree`, `low_plant`, `rock`, `clear` | Clear removes all of them. A low plant can share its cell with a tree. Rock uses `shape` from 0 to 18 (6, 17 and 18 are the dead wood) and `size` from 0 to 7. |
 | `path`, `road`, `track`, `bollard` | Roads are four cells wide and tracks two. Add `remove_` to the name to erase. |
 | `bridge_foot`, `bridge_road`, `bridge_track`, `remove_bridge` | Select the span between dry banks. Pedestrian overpasses also need room for stairs. Remove by touching the span. |
 | `fence`, `high_fence`, `remove_fence`, `gate`, `ungate`, `open_gate`, `close_gate` | Use corner coordinates, `axis` of `x` (default) or `z`, and `length` in sections. Manual gate placement needs two sections. |

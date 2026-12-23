@@ -8,17 +8,27 @@ const Grid = @import("world_grid.zig").Grid;
 const Row = scenery.Row;
 const Allocator = std.mem.Allocator;
 
-pub const Tool = enum { tree, giant_tree, rock, clear };
+pub const Tool = enum { tree, giant_tree, rock, low_plant, clear };
 pub const Change = struct {
     /// `wild` puts a tree the caller made in place of what stands there.
     op: enum { keep, clear, plant, rock, wild } = .keep,
     shape: u8 = 0,
     size: u8 = 0,
     existing_rock: bool = false,
+    /// A low plant shares its cell with a tree, so it changes by itself.
+    low: enum { keep, clear, plant } = .keep,
+    existing_low: bool = false,
 
     fn rock(self: Change) bool {
         return self.existing_rock or self.op == .rock;
     }
+
+    fn undergrowth(self: Change) bool {
+        return self.low == .plant or (self.low == .keep and self.existing_low);
+    }
+
+    /// Nothing stands here any more, neither tree, rock nor low plant.
+    pub const cleared: Change = .{ .op = .clear, .low = .clear };
 };
 
 pub const Rock = struct {
@@ -30,29 +40,32 @@ pub const Rock = struct {
         "Boulder",       "Slab",        "Standing stone",  "Outcrop",       "Crag",
         "Scanned rock",  "Fallen log",  "Scanned boulder", "Dark rock",     "Granite boulder",
         "Granite block", "Red stone",   "Mossy rock",      "Mossy outcrop", "Mossy stone",
-        "Mossy boulder", "Mossy block",
+        "Mossy boulder", "Mossy block", "Fallen trunk",    "Dry branches",
     };
     pub const scan = 5;
-    pub const log = 6;
-    /// What the Rocks brush offers, in R order, before "mixed".
+    /// What the Log brush offers, in R order, before "mixed": the dead wood.
+    pub const logs = [_]u8{ 6, 17, 18 };
+    /// What the Rocks brush offers.
     pub const menu = [_]u8{ 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
     pub const mixed = names.len;
     pub const sizes = 8;
 
     comptime {
         std.debug.assert(names.len == forest.rock_shapes);
-        for (menu) |shape| std.debug.assert(shape < names.len and shape != log);
+        for (logs) |log| std.debug.assert(log < names.len and std.mem.findScalar(u8, &menu, log) == null);
+        for (menu) |shape| std.debug.assert(shape < names.len);
         std.debug.assert(std.mem.eql(u8, &menu, &forest.generated_shapes));
     }
 
-    /// The Rocks brush's R key: step through `menu`, then "mixed".
-    pub fn cycle(selected: u8, by: i8) u8 {
-        var at: i16 = menu.len;
-        for (menu, 0..) |shape, i| {
+    /// A brush's R key: step through its `shapes`, then "mixed".
+    pub fn cycle(shapes: []const u8, selected: u8, by: i8) u8 {
+        const count: i16 = @intCast(shapes.len);
+        var at = count;
+        for (shapes, 0..) |shape, i| {
             if (shape == selected) at = @intCast(i);
         }
-        const next = @mod(at + by, @as(i16, menu.len + 1));
-        return if (next == menu.len) mixed else menu[@intCast(next)];
+        const next = @mod(at + by, count + 1);
+        return if (next == count) mixed else shapes[@intCast(next)];
     }
 
     pub fn cost(size: u8) u64 {
@@ -67,24 +80,26 @@ pub const Rock = struct {
 
     /// Rocks.mixed_shape uses Terrain._hash01. The preview and the final
     /// command need the same shape, without advancing a random stream.
-    pub fn shapeAt(selected: u8, x: i64, z: i64) u8 {
+    pub fn shapeAt(shapes: []const u8, selected: u8, x: i64, z: i64) u8 {
         if (selected != mixed) return selected;
         const h = ((x * 11 + 5) *% 73856093) ^ ((z * 17 + 3) *% 19349663);
         const bits = (h ^ (h >> 13)) *% 1274126177;
         const fraction = @as(f64, @floatFromInt(bits & 0xffff)) / 65535;
-        return menu[@intFromFloat(fraction * (@as(f64, menu.len) - 0.001))];
+        return shapes[@intFromFloat(fraction * (@as(f64, @floatFromInt(shapes.len)) - 0.001))];
     }
 };
 
-/// Rocks live in SCN1, outside the pathfinding map. Carry occupancy in
+/// Rocks and low plants live in SCN1, outside the pathfinding map. Carry occupancy in
 /// the draft so repeated stamps and a later clear see prior changes.
 pub fn initChanges(g: *const Grid, changes: []Change, rows: []const Row) void {
     @memset(changes, .{});
     for (rows) |row| {
-        if (row.kind != .rock) continue;
+        if (row.kind != .rock and row.kind != .low_plant) continue;
         const x: usize = @intFromFloat(row.x / g.h.cell);
         const z: usize = @intFromFloat(row.z / g.h.cell);
-        if (x < g.h.n and z < g.h.n) changes[z * g.h.n + x].existing_rock = true;
+        if (x >= g.h.n or z >= g.h.n) continue;
+        const change = &changes[z * g.h.n + x];
+        if (row.kind == .rock) change.existing_rock = true else change.existing_low = true;
     }
 }
 
@@ -99,8 +114,13 @@ pub fn plantable(m: *const park.map.Map, x: i64, z: i64) bool {
 }
 
 pub fn openForTree(m: *const park.map.Map, x: i64, z: i64) bool {
+    return m.tree[m.index(x, z)] == 0 and openForLowPlant(m, x, z);
+}
+
+/// Low plants also grow under trees.
+pub fn openForLowPlant(m: *const park.map.Map, x: i64, z: i64) bool {
     const i = m.index(x, z);
-    return m.tree[i] == 0 and m.bridge[i] == 0 and
+    return m.bridge[i] == 0 and
         m.flags[i] & (park.map.BUILT | park.map.PATH | park.map.TRACK | park.map.ROAD | park.map.WATER) == 0 and
         m.isWalkable(x, z);
 }
@@ -114,12 +134,18 @@ pub fn apply(g: *Grid, changed: []Change, tool: Tool, x: usize, z: usize, width:
             const i = row * n + col;
             if (tool == .clear) {
                 g.tree[i] = 0;
-                changed[i] = .{ .op = .clear };
+                changed[i] = .cleared;
                 continue;
             }
-            if (covered(g, i) or g.tree[i] != 0 or changed[i].rock()) return error.SceneryBlocked;
+            const change = &changed[i];
+            if (tool == .low_plant) {
+                if (covered(g, i) or g.water[i] != 0 or change.rock() or change.undergrowth()) return error.SceneryBlocked;
+                change.low = .plant;
+                continue;
+            }
+            if (covered(g, i) or g.tree[i] != 0 or change.rock()) return error.SceneryBlocked;
             if (tool == .rock) {
-                changed[i] = .{ .op = .rock, .shape = shape, .size = size };
+                change.* = .{ .op = .rock, .shape = shape, .size = size, .low = .clear };
                 continue;
             }
             if (g.water[i] != 0) return error.SceneryBlocked;
@@ -132,7 +158,7 @@ pub fn apply(g: *Grid, changed: []Change, tool: Tool, x: usize, z: usize, width:
                 }
             }
             g.tree[i] = if (tool == .giant_tree) park.map.TREE_GIANT else park.map.TREE;
-            changed[i] = .{ .op = .plant };
+            change.op = .plant;
         }
     }
 }
@@ -141,16 +167,16 @@ pub fn apply(g: *Grid, changed: []Change, tool: Tool, x: usize, z: usize, width:
 /// those cells, and for trees flooded before a road or bridge was laid.
 pub fn clearObstructions(g: *Grid, changed: []Change, original: *const park.map.Map) void {
     for (g.water, 0..) |wet, i| {
-        // A flooded tree drowns. A rock follows the bed as it rises and
+        // A flooded plant drowns. A rock follows the bed as it rises and
         // falls. Covering either with a bridge, lot or pavement clears it.
         const submerged = wet != 0 and !changed[i].rock();
         if (!submerged and !covered(g, i)) continue;
         const flags = original.flags[i];
         const old = flags & (park.map.BUILT | park.map.PATH | park.map.ROAD | park.map.TRACK) != 0 or original.bridge[i] != 0 or
             (submerged and flags & park.map.WATER != 0);
-        if (!old or changed[i].op != .keep or changed[i].existing_rock) {
+        if (!old or changed[i].op != .keep or changed[i].existing_rock or changed[i].undergrowth()) {
             g.tree[i] = 0;
-            changed[i] = .{ .op = .clear };
+            changed[i] = .cleared;
         }
     }
 }
@@ -164,10 +190,13 @@ pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change,
     for (rows) |row| {
         var r = row;
         switch (r.kind) {
-            .broadleaf, .cycad, .conifer, .giant, .rock => {
+            .broadleaf, .cycad, .conifer, .giant, .rock, .low_plant => {
                 const x: usize = @intFromFloat(r.x / cell);
                 const z: usize = @intFromFloat(r.z / cell);
-                if (x < n and z < n and changes[z * n + x].op != .keep) continue;
+                if (x < n and z < n) {
+                    const change = changes[z * n + x];
+                    if (if (r.kind == .low_plant) change.low != .keep else change.op != .keep) continue;
+                }
                 const delta = updated.heightAt(r.x, r.z) - original.heightAt(r.x, r.z);
                 if (delta != 0) r.y = @floatCast(@as(f64, r.y) + delta);
             },
@@ -176,6 +205,10 @@ pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change,
         try result.append(allocator, r);
     }
     for (changes, 0..) |change, i| {
+        if (change.low == .plant) {
+            if (result.items.len >= scenery.max_rows) return error.InvalidSceneryLength;
+            try result.append(allocator, forest.lowPlantRow(seed, n, cell, grid.heights, i));
+        }
         const row = switch (change.op) {
             .keep, .clear, .wild => continue,
             .plant => forest.treeRow(seed, n, cell, grid.heights, i, grid.tree[i]),
@@ -223,4 +256,51 @@ test "rocks and trees need separate cells and an explicit clear permits replanti
     try t.expectEqual(park.map.TREE, g.tree[2]);
     try apply(&g, &changes, .clear, 0, 0, 16, 16, 0, 0);
     try t.expectEqual(.clear, changes[3 * 16 + 3].op);
+}
+
+test "low plants share a cell with a tree, never with a rock, water or another low plant" {
+    const t = std.testing;
+    var g = try Grid.init(t.allocator, 16, 2, 0);
+    defer g.deinit();
+    var changes: [16 * 16]Change = @splat(.{});
+    const at = 3 * 16 + 3;
+    try apply(&g, &changes, .tree, 3, 3, 1, 1, 0, 0);
+    try apply(&g, &changes, .low_plant, 3, 3, 2, 1, 0, 0);
+    try t.expect(changes[at].op == .plant and changes[at].low == .plant and g.tree[at + 1] == 0);
+    try t.expectError(error.SceneryBlocked, apply(&g, &changes, .low_plant, 3, 3, 1, 1, 0, 0));
+    // A tree may be planted among them. A rock takes their place.
+    try apply(&g, &changes, .tree, 4, 3, 1, 1, 0, 0);
+    try t.expect(changes[at + 1].low == .plant);
+    try apply(&g, &changes, .low_plant, 6, 3, 1, 1, 0, 0);
+    try apply(&g, &changes, .rock, 6, 3, 1, 1, Rock.logs[2], 3);
+    try t.expect(!changes[at + 3].undergrowth());
+    try t.expectError(error.SceneryBlocked, apply(&g, &changes, .low_plant, 6, 3, 1, 1, 0, 0));
+    g.water[0] = 1;
+    try t.expectError(error.SceneryBlocked, apply(&g, &changes, .low_plant, 0, 0, 1, 1, 0, 0));
+    // One that already stood there comes back as it was.
+    changes[9].existing_low = true;
+    try t.expectError(error.SceneryBlocked, apply(&g, &changes, .low_plant, 9, 0, 1, 1, 0, 0));
+    try apply(&g, &changes, .clear, 9, 0, 1, 1, 0, 0);
+    try t.expect(!changes[9].undergrowth());
+}
+
+test "each brush steps through its own shapes and mixes only those" {
+    const t = std.testing;
+    for ([_][]const u8{ &Rock.menu, &Rock.logs }) |shapes| {
+        var shape: u8 = Rock.mixed;
+        for (shapes) |next| {
+            shape = Rock.cycle(shapes, shape, 1);
+            try t.expectEqual(next, shape);
+        }
+        try t.expectEqual(Rock.mixed, Rock.cycle(shapes, shape, 1));
+        try t.expectEqual(shapes[shapes.len - 1], Rock.cycle(shapes, Rock.mixed, -1));
+        var seen: usize = 0;
+        for (shapes) |wanted| {
+            for (0..200) |i| if (Rock.shapeAt(shapes, Rock.mixed, @intCast(i), 7) == wanted) {
+                seen += 1;
+                break;
+            };
+        }
+        try t.expectEqual(shapes.len, seen);
+    }
 }

@@ -22,6 +22,8 @@ pub const Settings = struct {
     cost_fence: u32,
     cost_tree: u32,
     cost_giant_tree: u32,
+    /// Parks saved before low plants existed lack this.
+    cost_low_plant: u32 = 10,
     cost_terrain: u32,
     cost_grass: u32,
     dino_upkeep: u32,

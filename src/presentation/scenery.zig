@@ -17,13 +17,14 @@ pub const Kind = enum(u8) {
     garden,
     platform,
     pad,
+    low_plant, // saves store the number, so new kinds go last
 };
 
 /// Bottom center in world meters, full dimensions in local meters.
 /// Positive yaw turns local +Z toward world +X.
 pub const Row = extern struct {
     kind: Kind,
-    variant: u8, // silhouette within a tree family, rock shape, or building style
+    variant: u8, // silhouette within a tree family, low plant, rock shape, or building style
     reserved: u16 = 0,
     rgb: u32, // 0xRRGGBB, sRGB
     x: f32,
@@ -43,7 +44,8 @@ pub const Row = extern struct {
         return switch (self.kind) {
             .conifer, .broadleaf, .giant => self.variant < 3,
             .cycad => self.variant < 2,
-            .rock => self.variant < 17,
+            .rock => self.variant < 19,
+            .low_plant => self.variant < 6,
             else => true,
         };
     }

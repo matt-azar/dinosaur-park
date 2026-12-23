@@ -179,7 +179,7 @@ fn collect(s: *Sim, draft: ?*Draft) !bool {
             .sapling => saplings = true,
             .snag => if (age >= snag_days) {
                 found = true;
-                if (draft) |d| try d.paint(.{ .tool = .clear, .x = @intCast(x), .z = @intCast(z) });
+                if (draft) |d| d.fell(@intCast(row.cell));
             },
             .seed => if (age >= seed_days) {
                 // The map has no rocks. Only a draft knows where they lie.

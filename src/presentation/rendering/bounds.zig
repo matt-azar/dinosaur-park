@@ -232,13 +232,19 @@ pub const Foliage = struct {
 
     pub fn from(row: @import("../scenery.zig").Row) ?Foliage {
         return switch (row.kind) {
-            .conifer, .broadleaf, .cycad, .giant => .{
-                .base = .{ row.x, row.y, row.z },
-                .height = row.height,
-                .stagger = 0.9 + 0.2 / 255.0 * @as(f32, @floatFromInt(std.hash.int(@as(u32, @bitCast(row.yaw))) & 255)),
-                .radius = @max(row.width, row.depth) * 0.5,
-            },
+            .conifer, .broadleaf, .cycad, .giant => .sized(row),
             else => null,
+        };
+    }
+
+    /// The same for any plant. Low plants borrow a tree's color and lean, but
+    /// neither fade before the camera nor count as trees (`from`).
+    pub fn sized(row: @import("../scenery.zig").Row) Foliage {
+        return .{
+            .base = .{ row.x, row.y, row.z },
+            .height = row.height,
+            .stagger = 0.9 + 0.2 / 255.0 * @as(f32, @floatFromInt(std.hash.int(@as(u32, @bitCast(row.yaw))) & 255)),
+            .radius = @max(row.width, row.depth) * 0.5,
         };
     }
 

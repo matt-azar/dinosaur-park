@@ -91,7 +91,8 @@ pub fn key(index: *const Index, row: Row) ?Text {
         // (`scenery.withoutWillow`); a stray one draws as the magnolia.
         .broadleaf => &.{ "environment/broadleaf_a", "environment/broadleaf_b", "environment/broadleaf_b" },
         .giant => &.{ "environment/giant_a", "environment/giant_c", "environment/giant_b" },
-        .rock => &.{ "environment/rock_0", "environment/rock_1", "environment/rock_2", "environment/rock_3", "environment/rock_4", "environment/rock_scan", "environment/fallen_log", "environment/rock_boulder", "environment/rock_dark", "environment/rock_granite_a", "environment/rock_granite_b", "environment/rock_red", "environment/rock_moss_a", "environment/rock_moss_b", "environment/rock_moss_c", "environment/rock_moss_d", "environment/rock_moss_e" },
+        .rock => &.{ "environment/rock_0", "environment/rock_1", "environment/rock_2", "environment/rock_3", "environment/rock_4", "environment/rock_scan", "environment/fallen_log", "environment/rock_boulder", "environment/rock_dark", "environment/rock_granite_a", "environment/rock_granite_b", "environment/rock_red", "environment/rock_moss_a", "environment/rock_moss_b", "environment/rock_moss_c", "environment/rock_moss_d", "environment/rock_moss_e", "environment/fallen_trunk", "environment/dry_branches" },
+        .low_plant => &.{ "environment/plant_fern", "environment/plant_calathea", "environment/plant_anthurium", "environment/plant_shrub_a", "environment/plant_shrub_b", "environment/plant_shrub_c" },
         else => return index.find(row),
     };
     return if (row.variant < names.len) names[row.variant] else null;
@@ -108,7 +109,7 @@ pub fn place(row: Row, model: data.Bounds) Placement {
     // entrance forecourt or stairs that extend below the building's lot.
     var p = Placement{ .position = .{ row.x, row.y, row.z }, .yaw = row.yaw };
     switch (row.kind) {
-        .conifer, .cycad, .broadleaf, .giant => {
+        .conifer, .cycad, .broadleaf, .giant, .low_plant => {
             // SCN1 already includes each tree's growth and ground offset.
             const size = Vec{ row.width, row.height, row.depth };
             for (&p.scale, size, model.min, model.max) |*scale, target, lo, hi| {
@@ -118,7 +119,7 @@ pub fn place(row: Row, model: data.Bounds) Placement {
         .rock => {
             // The export uses Rocks.width = 1. SCN1's approximate bounding
             // box (park_scenery.gd STONE_SIZE) has a different width per shape.
-            const widths = [_]f32{ 1, 1.22, 0.43, 1.08, 0.81, 0.52, 2.2, 0.71, 0.51, 1, 0.55, 1, 0.67, 1, 0.6, 1, 1 };
+            const widths = [_]f32{ 1, 1.22, 0.43, 1.08, 0.81, 0.52, 2.2, 0.71, 0.51, 1, 0.55, 1, 0.67, 1, 0.6, 1, 1, 2.2, 1.4 };
             p.scale = @splat(row.width / widths[row.variant]);
         },
         // A building's local dimensions describe its lot, not the mesh.

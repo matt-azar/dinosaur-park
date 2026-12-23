@@ -60,6 +60,23 @@ def load(path, mesh=0):
     return pos, nrm, uv, idx, image(pbr["baseColorTexture"]), image(mat["normalTexture"]), image(pbr["metallicRoughnessTexture"])
 
 
+def pile(path, layout):
+    """Meshes of one set laid on the ground side by side, long axis along Z
+    before the turn. They share the set's one texture."""
+    out, first = [], 0
+    for item in layout.split("/"):
+        mesh, at = item.split(":")
+        x, z, turn, roll = [float(v) for v in (at + ",0").split(",")][:4]
+        pos, nrm, uv, idx, *maps = load(path, int(mesh))
+        c, s, cr, sr = np.cos(turn), np.sin(turn), np.cos(roll), np.sin(roll)
+        move = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]) @ np.array([[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]])
+        pos = pos @ move.T
+        pos = pos - np.array([0, pos[:, 1].min(), 0]) + np.array([x, 0, z])
+        out.append((pos, nrm @ move.T, uv, idx + first))
+        first += len(pos)
+    return (*(np.concatenate([row[k] for row in out]).astype(np.uint32 if k == 3 else np.float32) for k in range(4)), *maps)
+
+
 def compact(pos, nrm, uv, idx):
     used, remap = np.unique(idx, return_inverse=True)
     return pos[used], nrm[used], uv[used], remap.astype(np.uint32)
@@ -124,11 +141,14 @@ def main():
     ap.add_argument("--normal", type=int, default=512)
     ap.add_argument("--permissive", action="store_true", help="let edges collapse across UV seams to reach the target")
     ap.add_argument("--ao", type=float, default=0.6, help="how much of the scan's occlusion goes into the color")
+    ap.add_argument("--gain", type=float, default=1.0, help="what the color is multiplied by, for scans that read black in the game")
+    ap.add_argument("--saturation", type=float, default=1.0, help="how much of the color is kept, 0 for gray")
     ap.add_argument("--mesh", type=int, default=0, help="which mesh of a set (rock_moss_set_01 has six rocks)")
+    ap.add_argument("--pile", help="lay several meshes of a set together, as MESH:X,Z,TURN[,ROLL]/... in source meters and radians")
     ap.add_argument("--texture", help="name of the color and normal PNGs, so the rocks of one set share them (default: the GLB's name)")
     args = ap.parse_args()
 
-    pos, nrm, uv, idx, color, normal, arm = load(args.src, args.mesh)
+    pos, nrm, uv, idx, color, normal, arm = pile(args.src, args.pile) if args.pile else load(args.src, args.mesh)
     # Some sets ship a plain roughness map in place of the ARM map: no
     # occlusion to bake, and its red channel is the roughness.
     plain = "_arm" not in os.path.basename(arm)
@@ -152,7 +172,9 @@ def main():
     maps = args.texture or name
     col = Image.open(color).convert("RGB")
     occ = Image.open(arm).convert("RGB").split()[0]
-    c = np.asarray(col, np.float32) * (1 - args.ao + args.ao * np.asarray(occ.resize(col.size), np.float32)[..., None] / 255)
+    c = np.asarray(col, np.float32) * (1 - args.ao + args.ao * np.asarray(occ.resize(col.size), np.float32)[..., None] / 255) * args.gain
+    gray = c.mean(axis=2, keepdims=True)
+    c = gray + (c - gray) * args.saturation
     Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)).resize((args.color, args.color), Image.LANCZOS).save(os.path.join(folder, maps + ".png"))
     Image.open(normal).convert("RGB").resize((args.normal, args.normal), Image.LANCZOS).save(os.path.join(folder, maps + "_n.png"))
     rough = max(0.8, float(np.asarray(Image.open(arm).convert("RGB").split()[0 if plain else 1], np.float32).mean() / 255))

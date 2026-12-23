@@ -2,4 +2,32 @@
 
 Status: open
 
-Matt (2026-12-23): "Add the low plants, dry branches, and second fallen trunk. Combine all of the low plants under a single "low plants" tool and all dead wood under "log", similarly to what we've done with the trees and rocks respectively."
+Matt (2026-12-23): "Add the low plants, dry branches, and second fallen trunk. Combine all of the low plants under a single "low plants" tool and all dead wood under "log", similarly to what we've done with the trees and rocks respectively." Item `item-259`.
+
+## Done
+
+- **Low Plants brush** (Terrain menu in parks, missions and reserves). It works as Trees does: the wheel sets the size, holding the button paints, and each spot's kind follows from its position. Six Poly Haven plants (CC0): fern_02, calathea_orbifolia_01, anthurium_botany_01, shrub_02, shrub_03 and shrub_04. Kinds gather in patches (`forest.lowPlantRow`). They also grow under trees, but not on rocks, water, paving or buildings.
+- **Log brush** (was Fallen Log). It works as Rocks does: the wheel sets the size, R steps through Fallen log, Fallen trunk (dead_tree_trunk_02), Dry branches (dry_branches_medium_01) and Mixed, the default. Each brush remembers its own shape.
+- A low plant is a scenery row of its own (`scenery.Kind.low_plant`, saved as 12), beside the map's tree layer. `edit_scenery.Change.low` carries it, so a tree and a plant can share a cell. The bulldozer, paving, buildings, rocks and rising water remove it. A dead tree that falls does not (`Draft.fell`). Animals and people ignore it.
+- Dead wood is rock shapes 6, 17 and 18. The trunks stand in the way of trucks and people like rocks of their size. Dry branches do not (`forest.obstacleWidth`).
+- `tools/polyhaven/plants.py` rebuilds a foliage scan: each leaf becomes a bent card, each stem a three-sided tube, with two lighter levels in the same file. `scenery_lods.py` copies those into `data/scenery.dpz`. `fetch.py` downloads a model. `convert.py` gained `--pile` (several pieces of a set laid together) and `--gain`.
+
+| Model | Triangles near / middle / far | Size in meters |
+| --- | --- | --- |
+| plant_fern | 160 / 80 / 20 | 1.41 x 0.53 x 1.26 |
+| plant_calathea | 443 / 161 / 30 | 1.24 x 0.62 x 1.15 |
+| plant_anthurium | 120 / 60 / 16 | 1.25 x 0.72 x 1.02 |
+| plant_shrub_a (shrub_02) | 1294 / 308 / 126 | 1.43 x 1.62 x 1.64 |
+| plant_shrub_b (shrub_03) | 606 / 190 / 82 | 1.05 x 0.79 x 1.22 |
+| plant_shrub_c (shrub_04) | 1427 / 517 / 60 | 1.14 x 0.7 x 1.19 |
+| fallen_trunk | 898 | 2.2 x 0.57 x 0.57 |
+| dry_branches | 900 | 1.4 x 0.39 x 1.32 |
+
+## Choices made (unconfirmed by Matt)
+
+- A low plant costs $10 (a tree $25). Dead wood costs what a rock of its size does.
+- Low plants are drawn as far as people are (212 m on Medium), and cast shadows for half the distance other things do.
+- Leaves are more saturated than the scans and take light as the generated trees do, or they read pale beside them. The dead wood is lighter than its scans, the first fallen log included, because it read black.
+- The scans' shrubs are bare twigs up close, so their leaves are 35% larger and several sprigs stand together.
+- New islands grow none, and no animal eats them. Both wait for Matt.
+

@@ -151,7 +151,7 @@ pub const Footing = struct {
                 const dz = (if (id == 0) center.z else s.scenery.rows[id - 1].z) - z;
                 var radius: f64 = if (m.isGiant(cx, cz)) 0.95 else 0.32;
                 if (id != 0 and s.scenery.rows[id - 1].kind == .rock) {
-                    const width = forest.rockWidth(s.scenery.rows[id - 1]);
+                    const width = forest.obstacleWidth(s.scenery.rows[id - 1]);
                     if (width < 1) continue;
                     radius = width * 0.4;
                 }
@@ -174,7 +174,7 @@ pub const Footing = struct {
                 if (i == 0) continue;
                 const r = s.scenery.rows[i - 1];
                 if (r.kind == .rock) {
-                    const width = forest.rockWidth(r);
+                    const width = forest.obstacleWidth(r);
                     if (width >= 1) keepOut(a, b, r.x, r.z, width * 0.4 + 0.2);
                 } else if (@abs(x - c.x) <= 1 and @abs(z - c.z) <= 1) {
                     keepOut(a, b, r.x, r.z, if (r.kind == .giant) 1.1 else 0.4);
