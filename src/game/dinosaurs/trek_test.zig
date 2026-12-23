@@ -208,3 +208,29 @@ test "trek: a save keeps the journey and the home, and a band that joins another
     memory.share(b, other, who);
     try equal(null, memory.single(b, who, .home));
 }
+
+test "trek: a herd leaves its clutch once the pond beside it is all but gone, and not before" {
+    var w = try Herd.init("edmontosaurus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const m = &park.world.get().map;
+    m.lake_drop = 0;
+    // A pond by the nest that will not last, lowered by those that drink.
+    for (98..102) |z| for (106..110) |x| {
+        _ = m.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
+    };
+    const alloc = park.storage.host.allocator;
+    alloc.free(m.lakes);
+    m.lakes = try alloc.alloc(park.map.Lake, 2);
+    m.lakes[0] = .{ .first = 54 * side + 14, .cells = 13 * 13, .lasting = 0.9 };
+    m.lakes[1] = .{ .first = 98 * side + 106, .cells = 16, .lasting = 0.02 };
+    for (97..103) |z| @memset(m.lake[z * side + 105 ..][0..6], 2);
+    const plan = &b.plans[w.i].wild;
+    try b.ecology.nests.append(alloc, .{ .id = 1, .species = plan.species, .mother = 0, .sire = 0, .genes = @splat(.{}), .band = plan.band, .cell = Herd.home, .count = 2, .days = 2 });
+    try expect(!w.migrates(Herd.home));
+    m.lakes[1].taken = 0.4;
+    try expect(!w.migrates(Herd.home));
+    m.lakes[1].taken = 0.5;
+    try expect(w.migrates(Herd.home));
+    try expect(@rem(Herd.cellOf(memory.single(b, w.who(), .bound).?), side) < 65);
+}

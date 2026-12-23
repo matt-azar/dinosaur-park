@@ -217,7 +217,8 @@ pub fn refresh(b: *Batch, band: *const Band, tick: u64) !void {
     }
     // A herd stays round its clutch until the eggs hatch.
     if (territory == 0) for (b.ecology.nests.items) |n| {
-        if (n.band == p.wild.band and n.species == p.wild.species and valid(g, @intCast(n.cell), band.region)) anchor = @intCast(n.cell);
+        if (n.band == p.wild.band and n.species == p.wild.species and valid(g, @intCast(n.cell), band.region) and
+            (anchor == @as(i32, @intCast(n.cell)) or !trek.forsaken(b, g, band, @intCast(n.cell)))) anchor = @intCast(n.cell);
     };
     i = band.first;
     while (i) |id| : (i = b.ecology.next.items[id]) b.plans[id].patrol_post = anchor;

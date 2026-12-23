@@ -145,6 +145,33 @@ test "explore: one that knows of no water goes looking while there is time, and 
     try equal(ai.State.to_water, ai.state(r.d));
 }
 
+test "explore: a shore the lake has risen over is still known water, and goats search once theirs has gone" {
+    var w = try Field.init("edmontosaurus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const m = &park.world.get().map;
+    const region = m.regionOf(100, 100);
+    try w.look();
+    const g = an.Ground.now();
+    try expect(!explore.lost(b, g, w.who(), region));
+    Field.pond(13, 98, park.map.WATER);
+    try expect(!explore.lost(b, g, w.who(), region));
+
+    _ = try birth.grown(b, park.spatial.GOAT, 100, 90);
+    const a = b.kernel.stockRow(b.kernel.stock.used - 1);
+    a.band = 5;
+    a.region = @floatFromInt(region);
+    try w.look();
+    Field.pond(10, 98, 0);
+    Field.pond(13, 98, 0);
+    b.kernel.buildIndex();
+    var herd = @import("hunting.zig").Herd{ .batch = b };
+    a.thirst = 0.95;
+    a.state = an.ST.ST_GRAZE;
+    try expect(try @import("../wildlife/stock_day.zig").water(&herd, b.kernel.stock.used - 1, a, an.RF.RF_LEAD, 1, 1));
+    try equal(@as(f64, an.ST.ST_MOVE), a.state);
+}
+
 test "explore: a search leads over ground the band has not seen" {
     var w = try Field.init("allosaurus");
     defer w.p.deinit();
@@ -178,6 +205,10 @@ test "explore: hunters go out over new ground and come home, and do not leave a 
     const home = 100 * side + 100;
     var rng = park.rng.at(1, 2, 3, 4);
     try expect(trek.outing(b, g, &own, home, true, &rng));
+    // Left for want of prey, that ground is no home to come back to.
+    try equal(null, memory.single(b, w.who(), .home));
+    memory.forget(b, w.who(), .bound);
+    while (!trek.outing(b, g, &own, home, false, &rng)) {}
     const bound = memory.single(b, w.who(), .bound).?.*;
     try expect(an.hyp(bound.x - 201, bound.z - 201) > 70);
     const c = g.m.cellOf(bound.x, bound.z);

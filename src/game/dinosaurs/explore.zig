@@ -73,7 +73,7 @@ fn lookAround(b: *Batch, g: an.Ground, who: memory.Who, x: f64, z: f64) void {
         // A swimmer knows the water it is in.
         if (g.m.isFresh(c.x, c.z)) memory.sight(b, who, .sighted, x, z, shore_m);
     } else if (g.m.regionInfo(region)) |info| {
-        if (!been and !knows(b, g, who, region)) {
+        if (!been and !knows(b, who)) {
             const bank = b.kernel.bank(.{ .x = x, .z = z, .region = region });
             if (bank >= 0) note(b, g, who, bank);
         }
@@ -94,7 +94,11 @@ fn shore(b: *Batch, g: an.Ground, who: memory.Who, region: i32, banks: []const i
     var there: [memory.waters]bool = @splat(false);
     var count: usize = 0;
     for (memory.of(b, who)) |p| {
-        if (!p.wet() or an.hyp(p.x - x, p.z - z) > sense_m or g.regionOf(p.x, p.z) != region) continue;
+        if (!p.wet() or an.hyp(p.x - x, p.z - z) > sense_m) continue;
+        // Its own land, or a shore that the lake has risen over. The other
+        // bank of a river is not for it to judge.
+        const on = g.regionOf(p.x, p.z);
+        if (on >= 0 and on != region) continue;
         near[count] = p;
         count += 1;
     }
@@ -119,17 +123,23 @@ fn shore(b: *Batch, g: an.Ground, who: memory.Who, region: i32, banks: []const i
     if (best >= 0) note(b, g, who, best);
 }
 
-/// Whether the band remembers water on this land.
-fn knows(b: *const Batch, g: an.Ground, who: ?memory.Who, region: i32) bool {
-    for (memory.of(b, who)) |*p| if (p.wet() and g.regionOf(p.x, p.z) == region) return true;
+fn knows(b: *const Batch, who: ?memory.Who) bool {
+    for (memory.of(b, who)) |*p| if (p.wet()) return true;
     return false;
 }
 
-/// Whether a band that has looked round here knows of no water.
+/// Whether a band that has looked round here remembers no water on this
+/// land. A place on no land is a shore the lake has risen over.
 pub fn lost(b: *const Batch, g: an.Ground, who: ?memory.Who, region: i32) bool {
-    if (!b.kernel.env.reserve or knows(b, g, who, region)) return false;
-    for (memory.of(b, who)) |*p| if (p.kind == .scouted) return true;
-    return false;
+    if (!b.kernel.env.reserve) return false;
+    var been = false;
+    for (memory.of(b, who)) |*p| {
+        if (p.wet()) {
+            const on = g.regionOf(p.x, p.z);
+            if (on < 0 or on == region) return false;
+        } else been = been or p.kind == .scouted;
+    }
+    return been;
 }
 
 /// The banks an animal can choose among: round it and round the water its

@@ -86,10 +86,13 @@ pub fn meal(self: *Routine) !bool {
     var best: f64 = 0.15;
     var landing: i32 = -1;
     var food: i32 = -1;
+    const aware = @import("../dinosaurs/explore.zig").Aware.of(b, @import("../dinosaurs/memory.zig").dinosaur(b, self.id), self.d.x, self.d.z);
     for (0..@min(48, shore.len)) |j| {
         const c = shore[if (shore.len <= 48) j else @as(usize, @intCast(self.rng.below(shore.len)))];
         const far = distance(self, c);
         if (far > reach or self.refuses(c)) continue;
+        // On foot it fishes only water it knows. From the air it sees them all.
+        if (!def.flies and !aware.has(self.center(c).x, self.center(c).z)) continue;
         const x = @rem(c, m.n);
         const z = @divTrunc(c, m.n);
         for (fish.dirs) |dir| {

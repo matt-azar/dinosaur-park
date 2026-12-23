@@ -2355,6 +2355,9 @@ pub const Animals = struct {
             // dinosaur to the other end of the park.
             if (close) dist += occupied;
             if (dist >= best_d) continue;
+            if (ask.aware) |places| for (places) |*p| {
+                if (hyp(p.x - g.center(cx), p.z - g.center(cz)) < p.reach) break;
+            } else continue;
             if (ask.spread >= 0) dist += @as(f64, @floatFromInt(@rem(@as(i64, i) * 7 + ask.spread * 13, 5))) * 30.0;
             if (ask.near >= 0) {
                 const nx = cx - @rem(ask.near, n);
@@ -2390,9 +2393,6 @@ pub const Animals = struct {
             // Check only contenders. The ordinary herd preferences
             // apply to every usable bank, even if the nearest is barred.
             if (dist >= best_d or std.mem.findScalar(i64, ask.refused, i) != null) continue;
-            if (ask.aware) |places| for (places) |*p| {
-                if (hyp(p.x - g.center(cx), p.z - g.center(cz)) < p.reach) break;
-            } else continue;
             if (ask.rest_grade) |grade| {
                 if (g.m.cellSlope(cx, cz) > grade * g.cell()) continue;
             }

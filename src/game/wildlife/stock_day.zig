@@ -70,8 +70,9 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need
     var bank = k.findWater(a, bad_x, bad_z, @min(reach, range), dangers.slice(), known.slice(), aware.slice(), foul);
     if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000, @min(reach, range), dangers.slice(), known.slice(), aware.slice(), foul);
     if (bank < 0) {
-        if (near or !explore.lost(self.batch, g, who, @intFromFloat(a.region))) return false;
-        // The herd knows of no water, so it goes and looks for some.
+        // The herd knows of no water, or what it knew has gone and it is
+        // badly off, so it goes and looks for some.
+        if (near or (!explore.lost(self.batch, g, who, @intFromFloat(a.region)) and a.thirst < risk.parched)) return false;
         if (a.state == ST.ST_MOVE and a.has(SF.SF_GOAL)) return true;
         const q = explore.stockForWater(self.batch, a, park.world.get().tick) orelse return false;
         if (!try self.go(i, a, q.x, q.z, a.thirst > 0.8, ST.ST_MOVE)) return false;
