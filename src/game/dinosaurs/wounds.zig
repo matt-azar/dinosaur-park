@@ -45,6 +45,15 @@ pub const Wound = extern struct {
     }
 };
 
+/// Two rivals of a kind shove and nip until one gives way. What such a
+/// duel takes is mostly breath, and this share of it is a wound.
+const duel = 0.25;
+
+/// How much of what this attacker's blow takes is a wound.
+pub fn depth(b: *const Batch, by: usize) f64 {
+    return if (b.kernel.dinoRow(by).state == an.DS.DS_FIGHT) duel else 1;
+}
+
 /// A blow has just taken `share` of its health.
 pub fn cut(p: *Plan, share: f64) void {
     if (share <= 0) return;

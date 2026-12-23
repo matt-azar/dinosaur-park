@@ -13,11 +13,19 @@ Matt (2026-12-23) said "Do all 5" to a list of realism ideas. This is the first:
 - A ranger's visit closes half of the wound and the limp, and settles the "needs care" card until the animal is hurt again. The Health bar on an animal's card says why health stays down and for how long.
 - Saves carry the wounds in an optional part of the dinosaur section (`has_wounds`). Older saves open unchanged.
 
+## Measured
+
+One ordinary reserve (`park new 31 256 --mode reserve --stock normal`), six days with nobody playing, three runs of luck, before the duel rule. This only shows that the feature happens.
+
+- Badly bitten animals that got away were still hurt two to four days later, and healed if left alone. A Triceratops bitten to 0.44 and a Deinonychus gored to 0.08 died within half a day of it.
+- Injuries came from hunts (Stegosaurus, Brachiosaurus, Triceratops and Ankylosaurus on their attackers) and from duels. Between 55 and 70 of about 8,700 samples were of a limping animal.
+
 ## Choices made (not confirmed by Matt)
 
 - A mortal wound closes in about four days: 0.2 of full health a day on its feet, 0.4 lying down. A year is 24 days here, so four days stand for two months.
 - Half speed from 0.7 hunger or thirst. Nothing while starving, parched or sick.
 - Blows from 6% of health lame three times in ten, a tail five in ten. The limp is 0.2 to 0.6 a blow, at most 0.9, and heals 0.5 a day as before.
+- A duel between rivals of one kind leaves a quarter of its harm as a wound. With all of it, Deinonychus on one island spent 72% of six days badly hurt, mostly by each other.
 - The played animal in a mission mends in minutes as before, because a mission lasts minutes.
 - Goats and pigs keep their one day of healing and never limp (Matt: he doesn't expect them to matter much in 1.0).
 

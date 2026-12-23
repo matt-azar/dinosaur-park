@@ -90,6 +90,15 @@ test "wounds: a hard blow lames some, a light one none, and a ranger closes half
     wounds.dress(d, &b.plans[rex]);
     try t.expectEqual(0.4, b.plans[rex].wound.depth);
     try t.expectEqual(0.4, d.lame);
+    // A rival's blows are mostly for show.
+    b.plans[rex].wound = .{};
+    d.health = 1;
+    b.kernel.dinoRow(stego).state = an.DS.DS_FIGHT;
+    _ = damage.hurt(b, rex, 0.4 * damage.health(b, rex), stego);
+    try t.expectApproxEqAbs(0.6, d.health, 1e-9);
+    try t.expectApproxEqAbs(0.1, b.plans[rex].wound.depth, 1e-9);
+    wounds.dress(d, &b.plans[rex]);
+    d.health = 0.2;
     // One visit settles the care card, until the animal is hurt again.
     const ranger = @import("../staff/dispatch_ranger.zig");
     const h = p.s.population.?.registry.handle(.dinosaur, rex).?;
