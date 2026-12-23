@@ -19,7 +19,6 @@
     "src/presentation/wild_cover.zig",
     "src/game/wildlife/wild_plants.zig",
     "src/game/wildlife/stock.zig",
-    "src/game/dinosaurs/hunting.zig",
     "src/world/weather.zig"
   ],
   "risk": "simulation"
