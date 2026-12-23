@@ -109,7 +109,7 @@ Lab scripts, 60 days of 720 s, 16 islands, one run each. Before is `bc1f434d`. M
 
 **Booms.** A few islands carry over 100 goats. The highest reached 298 goats and pigs around day 60 and had settled near 190 by day 120.
 
-BALANCE_TABLE
+`tools/balance/reserve.py` over 60 shorter days (480 s), 8 islands twice each, `4b10bdbe` against `c6ff254e`. Goats and pigs left 9.2 to 42.7, Deinonychus 9.5 to 13.6 (both "maybe"). Quetzalcoatlus lost 1.12 to 0.12 and hunts 607 to 995 ("CHANGED"), carnivores and herbivores within chance. Hunters chase more often and fail more often.
 
 ### Choices made (Matt has not confirmed them)
 
@@ -127,7 +127,7 @@ BALANCE_TABLE
 
 ### Checks
 
-- `tests/changed.py`, the review of the first version (nine findings) and of the fixes (one more bug), all fixed, with tests in `refuge_test.zig`, `tools/film.sh goat` and `pig` with `--reserve --when flee --angle above`.
+- `tests/run_all.sh -q` passes on the final code. An independent review of the first version found nine defects and a second look at the fixes one more. All are fixed, with tests in `refuge_test.zig`. Films: `tools/film.sh goat` and `pig` with `--reserve --when flee --angle above`.
 - 21,600 ticks give the same bytes on one thread and on four with a restart halfway.
 - Not run: `dellpc`, a real GPU, playing a goat by hand.
 
