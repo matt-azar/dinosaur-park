@@ -3,15 +3,13 @@
   "goal": "Hungry large carnivores eat much smaller ones, which keep away from them",
   "accept": "Tests cover the hunt and the fear, paired reserve runs show the effect on each species",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/carnivore-prey.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-bigcarn",
-  "paths": [
-    "src/game/dinosaurs/outsized.zig",
-    "src/game/dinosaurs/outsized_test.zig",
-    "docs/handoffs/carnivore-prey.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Matt's verdict on the figures and how it looks in play",
+  "checkpoint": {
+    "revision": "afa95fb1f4d5f319eb63a4fa5e6a4b0a31f1be37",
+    "checks": "changed.py passed, run_all.sh passed at 47942095, 48 reserves over 30 days in the handoff"
+  }
 }
