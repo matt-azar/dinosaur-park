@@ -11,6 +11,7 @@ const rivalry = @import("rivalry.zig");
 const territory = @import("territory.zig");
 const brood = @import("brood.zig");
 const damage = @import("dino_damage.zig");
+const flight = @import("../wildlife/wild_flight.zig");
 const outsized = @import("outsized.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -66,11 +67,99 @@ pub fn flightHeading(self: *const Routine, x: f64, z: f64) f64 {
     }
 }
 
+/// The farthest place on open ground it can run straight to, more or less
+/// along `heading`. Straight away from the danger there may be water, a fence
+/// or trees, and the way round them can lead back into its jaws.
+fn openGround(self: *Routine, heading: f64) ?i32 {
+    const d = self.d;
+    const g = self.g;
+    const cell = g.cell();
+    const limits: [3]f64 = if (self.turn.batch.kernel.env.reserve) .{ 18 * cell, 12 * cell, 7.5 * cell } else .{ 24, 16, 10 };
+    // Of two ways as good, each animal has its own.
+    const side: f64 = if (@mod(d.number, 2) == 0) 0.4 else -0.4;
+    var best: f64 = 0;
+    var goal: ?i32 = null;
+    for ([_]f64{ 0, 1, -1, 2, -2, 3, -3 }) |turn| {
+        const a = heading + turn * side;
+        for (limits) |reach| {
+            const cx = g.cellOf(d.x + reach * @sin(a));
+            const cz = g.cellOf(d.z + reach * @cos(a));
+            const score = reach * @cos(turn * side);
+            if (score <= best) continue;
+            if (g.regionAt(cx, cz) != self.region) continue;
+            const site: i32 = @intCast(g.m.index(cx, cz));
+            const at = self.center(site);
+            if (self.refuses(site) or !g.clear(d.x, d.z, at.x, at.z)) continue;
+            best = score;
+            goal = site;
+            break;
+        }
+    }
+    return goal;
+}
+
+/// Its way to `site`, over open ground, as one straight run. From cell to
+/// cell it would slow down at each bend, while the hunter runs straight at it.
+fn straighten(self: *Routine, site: i32) void {
+    const d = self.d;
+    const route = &self.plan.route;
+    const end = self.center(site);
+    const count: usize = @intFromFloat(@max(1, @floor(an.hyp(end.x - d.x, end.z - d.z) / 4)));
+    if (count > route.left()) return;
+    route.clear();
+    for (1..count + 1) |i| {
+        const part = @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(count));
+        route.pts.push(.{
+            .x = @floatCast(std.math.lerp(d.x, end.x, part)),
+            .z = @floatCast(std.math.lerp(d.z, end.z, part)),
+        });
+    }
+}
+
+/// How near a hunter still counts as on its heels.
+const chase_m = 40;
+
+/// The nearest hunter still running after this animal.
+fn pursuer(self: *const Routine) ?*const an.Dino {
+    const d = self.d;
+    const b = self.turn.batch;
+    var best: ?*const an.Dino = null;
+    var gap: f64 = chase_m;
+    var near = b.kernel.index.near(d.x, d.z, gap);
+    while (near.next()) |entry| {
+        if (entry.kind() != sp.DINO or entry.flags & (sp.CARNIVORE | sp.DEAD | sp.CARRIED) != sp.CARNIVORE) continue;
+        const f = b.kernel.dinoRow(entry.row());
+        if (state(f) != .hunt or f.has(sp.STALKING | sp.AFTER_STOCK) or f.skip != @as(f64, @floatFromInt(self.id)) or distance(d, f) >= gap) continue;
+        gap = distance(d, f);
+        best = f;
+    }
+    return best;
+}
+
+/// Whether the way it has set out on leads back past the danger at (x, z).
+fn runsInto(self: *const Routine, x: f64, z: f64) bool {
+    const route = &self.plan.route;
+    const near = 0.7 * an.hyp(self.d.x - x, self.d.z - z);
+    for (0..route.left()) |i| {
+        const at = route.get(i);
+        if (an.hyp(at.x - x, at.z - z) < near) return true;
+    }
+    return false;
+}
+
 pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
     const d = self.d;
     const w = &self.plan.wild;
     if (self.region < 0) return false;
     const heading = flightHeading(self, x0, z0);
+    // One that can take off needs no way out over the ground.
+    if (!flight.ready(self.turn.batch, self.id)) {
+        if (openGround(self, heading)) |site| if (try self.routeTo(site, .flee)) {
+            self.plan.timer = 6;
+            straighten(self, site);
+            return true;
+        };
+    }
     if (self.turn.batch.kernel.env.reserve) {
         const here = self.g.m.cellOf(d.x, d.z);
         // As in Dinosaur._flee_from, try the open line directly away
@@ -81,7 +170,8 @@ pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
             const cx = @as(i32, @intCast(here.x)) + @as(i32, @intFromFloat(@round(radius * dx)));
             const cz = @as(i32, @intCast(here.z)) + @as(i32, @intFromFloat(@round(radius * dz)));
             if (self.g.regionAt(cx, cz) != self.region) continue;
-            if (try self.routeTo(@intCast(self.g.m.index(cx, cz)), .flee)) return true;
+            if (try self.routeTo(@intCast(self.g.m.index(cx, cz)), .flee) and
+                (self.plan.wild.airborne or !runsInto(self, x0, z0))) return true;
         }
     }
     const limit: f64 = if (d.growth < 0.5) 14 else 24;
@@ -563,7 +653,7 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
         if (!strike.afloat(d)) _ = strike.start(&p.wild.manual, f.x - d.x, f.z - d.z, d.heading, strike.period(b, self.id));
         return;
     }
-    @import("bite.zig").snap(b, self.id, f.x, f.z);
+    _ = @import("bite.zig").snap(b, self.id, f.x, f.z);
 }
 
 /// How far beyond the reach of a blow a small carnivore leaps aside from a
@@ -582,20 +672,48 @@ fn dodge(self: *Routine, i: usize, gap: f64) !void {
     const d = self.d;
     const f = b.kernel.dinoRow(i);
     const p = &b.plans[i];
-    if (!f.has(sp.CARNIVORE) or !undersized(b, self.id, i) or state(f) == .flee or state(f) == .sleep or
-        p.wild.airborne or p.wild.manual.action == .held or p.impact.fall != .none or
-        @as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0) return;
-    const bearing = std.math.atan2(d.x - f.x, d.z - f.z);
-    const sees = @abs(park.map.wrapPi(bearing - eyes(b, i))) < dodge_view;
+    if (!f.has(sp.CARNIVORE) or !undersized(b, self.id, i) or state(f) == .flee or !nimble(b, i)) return;
+    const sees = watches(b, i, d.x, d.z);
     if (gap > d.girth + f.girth + 2 + @as(f64, if (sees) dodge_m else 0)) return;
-    const away = bearing + std.math.pi;
-    const side = std.math.copysign(@as(f64, 0.8), park.map.wrapPi(f.heading - away));
-    var runner = Routine.init(self.turn, i, b.kernel.dino_region.items[i], park.world.get().tick);
     const raiding = p.wild.food == .eggs;
-    if (!try fleeFrom(&runner, f.x - gap * @sin(away + side), f.z - gap * @cos(away + side))) return;
+    if (!try leapAside(self.turn, d, i, 0.8)) return;
     f.lease = 0;
     if (raiding) f.raid_rest = @max(f.raid_rest, 60);
     f.hunt_rest = @max(f.hunt_rest, @as(f64, if (critical(b, f)) 8 else 25));
+}
+
+/// Small prey awake to its hunter jinks to a side just as the jaws come, and
+/// the heavy hunter carries on past it. One too tired to run is caught.
+pub fn sidestep(turn: *ai.Turn, hunter: usize, i: usize) !void {
+    const b = turn.batch;
+    const d = b.kernel.dinoRow(hunter);
+    const f = b.kernel.dinoRow(i);
+    if (damage.bodyMass(b, i) > 0.25 * damage.bodyMass(b, hunter) or !nimble(b, i) or state(f) == .doze or
+        @import("rest.zig").isWinded(f) or (state(f) != .flee and !watches(b, i, d.x, d.z))) return;
+    _ = try leapAside(turn, d, i, 1.2);
+}
+
+/// Whether it is on its feet, awake and free to leap.
+fn nimble(b: *const Batch, i: usize) bool {
+    const f = b.kernel.dinoRow(i);
+    const p = &b.plans[i];
+    return state(f) != .sleep and !p.wild.airborne and p.wild.manual.action != .held and p.impact.fall == .none and
+        @as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED == 0;
+}
+
+fn watches(b: *const Batch, i: usize, x: f64, z: f64) bool {
+    const f = b.kernel.dinoRow(i);
+    return @abs(park.map.wrapPi(std.math.atan2(x - f.x, z - f.z) - eyes(b, i))) < dodge_view;
+}
+
+/// Runs from `d`, `slant` radians to the side it already leans to.
+fn leapAside(turn: *ai.Turn, d: *const an.Dino, i: usize, slant: f64) !bool {
+    const f = turn.batch.kernel.dinoRow(i);
+    const away = std.math.atan2(f.x - d.x, f.z - d.z);
+    const from = away + std.math.copysign(slant, park.map.wrapPi(f.heading - away));
+    const gap = distance(d, f);
+    var runner = Routine.init(turn, i, turn.batch.kernel.dino_region.items[i], park.world.get().tick);
+    return fleeFrom(&runner, f.x - gap * @sin(from), f.z - gap * @cos(from));
 }
 
 /// A hunter on a rival's ground runs once the owner comes this near, beyond
@@ -673,6 +791,9 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
             return true;
         },
         .flee => {
+            // Near the end of its way with the hunter still behind it, it
+            // runs on instead of stopping.
+            if (thinking and p.route.left() <= 3) if (pursuer(self)) |f| if (try flee(self, f)) return true;
             if (self.turn.batch.kernel.env.reserve) {
                 if (p.route.empty()) pause(p, d, .idle, 0);
             } else {

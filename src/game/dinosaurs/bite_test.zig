@@ -123,7 +123,7 @@ test "bite: a snap closes on air when the prey has gone, and costs it nothing" {
     // It gets its breath back before it snaps again.
     try strike.dinoTick(&turn, 0, strike.period(&h.b, 0) * 0.51);
     try expect(p.wild.manual.action == .none and p.wild.manual.remaining > 0);
-    bite.snap(&h.b, 0, d.x + 1, d.z);
+    _ = bite.snap(&h.b, 0, d.x + 1, d.z);
     try t.expectEqual(.none, p.wild.manual.action);
 }
 

@@ -50,7 +50,9 @@ Item-167. Every animal has an attack, herbivores included (Matt, 2026-12-20). [s
 
 **Hunters hold ground** in a reserve ([territory.zig](../../src/game/dinosaurs/territory.zig)). A band's ground reaches 1.5 times its `Profile.territory` from its middle. A grown hunter runs at the nearest grown rival of its kind there (`rivalry.driveOff`). The rival gives way before it is caught, and its band looks for other ground (`herd.yield`). Where two bands overlap the bigger one stays, then the older. A band with a clutch stays by it. Two grown males still fight. A female does not lay while such a rival is near her (`contested`), so a crowded island raises fewer hunters.
 
-**Large carnivores eat and scare smaller ones** ([outsized.zig](../../src/game/dinosaurs/outsized.zig), item-247, Matt 2026-12-22). One of another kind up to 55% of the hunter's mass is prey to it once it is hungry enough, and keeps away from it, less far the more easily it outruns it. The hunter leaves alone one that is faster unless it is near, asleep or hurt. The same rule holds in exhibits. See the [handoff](../handoffs/carnivore-prey.md).
+**Large carnivores eat and scare smaller ones** ([outsized.zig](../../src/game/dinosaurs/outsized.zig), item-247, Matt 2026-12-22). One of another kind up to 55% of the hunter's mass is prey to it from 75% hunger (85% for the heaviest), and keeps away from it, less far the more easily it outruns it. The hunter leaves alone one that is faster unless it is near, asleep or hurt. The same rule holds in exhibits. See the [handoff](../handoffs/carnivore-prey.md).
+
+**Flight** (`herd.fleeFrom`, item-249). A fleeing animal picks the farthest open ground it can run straight to, more or less away from the danger, and runs there in one line. It turns aside at water or a fence instead of rounding it into the hunter's jaws, and runs on while a hunter is still behind it (`pursuer`). Prey up to a quarter of the hunter's mass jinks aside as the jaws come (`sidestep`), unless it is asleep, dozing or winded. In `animals.walkStep` a running animal that misses a point of its way carries on to the next.
 
 **Parents defend nests** ([brood.zig](../../src/game/dinosaurs/brood.zig)). A grown parent tending its nest rushes a carnivore of another species within 12 m of the clutch, up to 2.5 times its own mass. It only faces a bigger one.
 
@@ -175,7 +177,7 @@ These are the agents' choices. Matt has not confirmed them.
 
 - **Senses:** how sharp each species' senses are, and that goats scatter even though more of them die.
 - **Fighting:** which herbivores charge small hunters, how often, and how hard mothers defend. Raptors in a mixed exhibit get driven off again and again.
-- **Carnivores as prey:** the 55% of the mass, how hungry the hunter must be, how far off it leaves faster prey alone, and the sharp eyes of Deinonychus and Quetzalcoatlus.
+- **Carnivores as prey:** the 55% of the mass, that the hunter must be 75% hungry, how far off it leaves faster prey alone, and the sharp eyes of Deinonychus and Quetzalcoatlus.
 - **Aiming:** how far and how wide a played attack reaches, and when a struck animal fights instead of running.
 - **Rest:** how fast animals tire and recover, that goats and pigs never tire or sprint, and the lower number of Triceratops in reserves.
 - **Sprint:** 1.4 times the run for 12.5 seconds.

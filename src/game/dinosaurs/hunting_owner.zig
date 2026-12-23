@@ -462,7 +462,7 @@ pub fn contact(s: *Sim) void {
             if (prey.has(an.SF.SF_DEAD | an.SF.SF_GONE)) return;
             if (p.wild.pursuit < 0) continue;
             if (!closed) {
-                bite.snap(b, i, t.x, t.z);
+                _ = bite.snap(b, i, t.x, t.z);
                 continue;
             }
             const target = hunting.Target{ .kind = .alive, .row = row, .cell = t.cell, .x = t.x, .z = t.z, .fleeing = false };
@@ -482,7 +482,7 @@ pub fn contact(s: *Sim) void {
             return;
         }
         if (!strike and !closed) {
-            bite.snap(b, i, t.x, t.z);
+            _ = bite.snap(b, i, t.x, t.z);
             continue;
         }
         const share = if (strike) p.attack * (0.4 + 0.6 * d.growth) * 2.5 / 60 else @min(worst, bite.force(d, p) / 60);

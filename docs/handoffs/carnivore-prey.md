@@ -12,7 +12,7 @@ A starving reserve hunter could take a much smaller carnivore, but almost none d
 
 On dev up to `afa95fb1`. [outsized.zig](../../src/game/dinosaurs/outsized.zig) holds the one rule, by body mass, for parks and reserves. A carnivore of another kind up to 55% of the hunter's mass is prey to it and fears it. Young ones count at their own mass.
 
-- **Hunting** (`hunting_select.takes`): the smaller the prey, the sooner. A Deinonychus tempts a Tyrannosaurus at 55% hunger, an Allosaurus at 82%. Easier prey comes first (`outsized.trouble`), and one that is faster is left alone unless it is near, asleep or badly hurt.
+- **Hunting** (`hunting_select.takes`): the smaller the prey, the sooner. A Deinonychus tempts an Allosaurus or a Tyrannosaurus at 75% hunger, and an Allosaurus tempts a Tyrannosaurus at 84% (55% and 82% before item-249). Easier prey comes first (`outsized.trouble`), and one that is faster is left alone unless it is near, asleep or badly hurt.
 - **Fear** (`herd.alert`, `wary.giveWay`): it flees a hunter after it or its kind, and a played one at a run. It walks off from a calm, patrolling or creeping one within 30 m and runs from one within 8 m. The 30 m shrinks to as little as half when it easily outruns the other or can fly. An exhibit halves it again. A parched one drinks regardless.
 - **Senses** (`Profile.keen`): Deinonychus and Quetzalcoatlus see farther than other animals.
 - **Flight** (`wild_flight.route`): a fleeing Quetzalcoatlus takes off, from any danger. Just brought down, it runs for 20 s first.
@@ -75,5 +75,5 @@ Not confirmed by Matt: 55% of the mass, the hunger at which each is hunted, the 
 
 ## Left
 
-- **First: keep the small kinds alive over 60 days, through behavior.** Matt ruled out superficial fixes, so no protected minimum and no birth rate tied to a count. Find out why fewer Deinonychus hatch (count courtships, clutches laid, clutches left or eaten), and where Allosaurus catches Quetzalcoatlus (state, light, tree cover, distance noticed). Leads, all untested: nesting and resting away from large hunters' ground, a pack that guards its clutch together, a Quetzalcoatlus that rests and nests where hunters can't walk, and a large hunter that gives up on small prey sooner. Judge it over 60 days.
+- Keeping the small kinds alive over 60 days is done in item-249, see [the handoff](reserve-extinctions.md).
 - Hunters still spare any herbivore species with fewer than ten left until they are 85% hungry (`hunting_select.takes`). That is a hidden protection of the kind Matt does not want.

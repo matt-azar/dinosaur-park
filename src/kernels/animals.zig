@@ -2798,6 +2798,12 @@ pub const Animals = struct {
                     }
                 }
             }
+            // At a run it can miss a point by more than the reach it arrives
+            // within. Once beside or behind it, it carries on to the next one
+            // instead of circling back.
+            if (!past and fences.n == 0 and d.wn > 1.0 and !rampage and d.speed > d.walk and dist < 2.0 * d.speed / agility and
+                (d.w0x - d.x) * @sin(d.heading) + (d.w0z - d.z) * @cos(d.heading) <= 0.0 and
+                g.clear(d.x, d.z, d.w1x, d.w1z)) past = true;
             const tx = aim_x - d.x;
             const tz = aim_z - d.z;
             const aim = hyp(tx, tz);

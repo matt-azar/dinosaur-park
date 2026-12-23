@@ -120,12 +120,12 @@ pub fn inReach(b: *const Batch, d: *const an.Dino, p: *const Plan, row: usize, s
     return at.distance <= reach(d, p) + lunge(d, p) and ahead(d, p, at) and an.Ground.now().clear(d.x, d.z, at.x, at.z);
 }
 
-/// The hunter snaps at `x, z` if it has got its breath back.
-pub fn snap(b: *Batch, row: usize, x: f64, z: f64) void {
+/// The hunter snaps at `x, z` if it has got its breath back. True if it did.
+pub fn snap(b: *Batch, row: usize, x: f64, z: f64) bool {
     const d = b.kernel.dinoRow(row);
     const manual = &b.plans[row].wild.manual;
-    if (manual.action != .none or manual.remaining > 0) return;
-    _ = strike.start(manual, x - d.x, z - d.z, d.heading, strike.period(b, row));
+    return manual.action == .none and manual.remaining <= 0 and
+        strike.start(manual, x - d.x, z - d.z, d.heading, strike.period(b, row));
 }
 
 /// The pause after a bite, kept in the idle move's `remaining`.

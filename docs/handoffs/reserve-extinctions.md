@@ -2,7 +2,7 @@
 
 Status: open
 
-Goats, pigs, Deinonychus and Quetzalcoatlus are gone from most reserves by day 60. Find what ends each one, then fix the causes. Nothing is built yet.
+Goats, pigs, Deinonychus and Quetzalcoatlus were gone from most reserves by day 60. Deinonychus and Quetzalcoatlus now last. Goats do better early but still die out on about half the islands, and pigs on nearly all.
 
 ## Matt's rules
 
@@ -23,22 +23,57 @@ Goats, pigs, Deinonychus and Quetzalcoatlus are gone from most reserves by day 6
 | Quetzalcoatlus | 3.8 | 3.6 | 1.9 | 1.0 | 6 |
 | Thescelosaurus | 15.6 | 8.2 | 4.6 | 4.2 | 2 |
 
-## Leads
+(Before item-249.)
 
-- **Goats and pigs** were dying out before tonight (gone on 4 of 8 islands by day 59 on 3227d8c4) and got worse with spoiling carcasses. Their deaths have not been logged. `stock_birth.pace` is a hidden rule that slows births as goats and pigs together near 15% of the pasture patches. At these numbers it hardly acts.
-- **Deinonychus**, on d46a0f09, before item-247 and item-246, 6 islands: 40 deaths an island in 60 days. 20.5 were by Allosaurus, 7 by Tyrannosaurus, 5.5 of old age, 4.2 by big herbivores and 0.8 of thirst or hunger. So Allosaurus was already the main killer. With item-247 the species is gone sooner.
-- **Quetzalcoatlus**, same runs: 9.7 deaths, 5.3 of old age and 3.2 by Tyrannosaurus. It lays 9.7 eggs in 60 days, because only the oldest female of a band lays (`one_mother`, item-246 kept it, not confirmed by Matt). Too few young may matter more than killers.
-- Edmontosaurus boomed to 119 on one of the 8 islands.
+## Done
 
-These are causes of death by count. Prove each with a paired run that removes it, as item-246 did for herbivore charges.
+- **Goats and pigs starved beside good grass.** Grown females were too hungry to breed about 60% of the time. The herd called them back to a bare grazing ground, and they slept through the night hungry. Now one over 40% hungry stays where the grass is better (`stock_routine.grazedOut`) and grazes at night (`forage_hunger`). Births in the first 20 days rose from 8.9 to about 16 goats and from 6.8 to about 16 pigs an island with either half alone.
+- **Fleeing animals made senseless moves.** They ran round a lake into the hunter, zigzagged from cell to cell while the hunter ran straight, circled a point they had missed, and stopped with the hunter behind them. See [flight](../concepts/animals.md#attacks-and-defense). These are fixed because they made no sense. They did not save a species.
+- **Large carnivores hunt small ones from 75% hunger**, not about 57% (`outsized.peckish`). This is what saves Deinonychus and Quetzalcoatlus.
+
+## Measured
+
+Lab copy, 60 days of 720 s, one run on each of 16 islands. Both columns have the goat, pig and flight fixes. Mean alive on day 59, and islands where the species is gone:
+
+| | At about 57% | At 75% |
+| --- | --- | --- |
+| Deinonychus | 1.0, gone on 12 | 8.6, gone on 1 |
+| Quetzalcoatlus | 0.2, gone on 13 | 4.2, gone on 2 |
+| Goats | 4.2, gone on 9 | 2.2, gone on 10 |
+| Pigs | 3.2, gone on 15 | 0.6, gone on 15 |
+| Herbivores | 50.9, most 70 | 49.6, most 91 |
+| Carnivores | 31.2 | 40.8 |
+
+At 85%, on 8 of the islands, both small carnivores lasted everywhere and died mostly of old age. With large hunters unable to hurt Deinonychus at all it also lasted on all 8, which shows that hunting ended it.
+
+The finished game against dev: see Tests.
+
+## Choices made
+
+- 75% is the coordinator's call, not Matt's (2026-12-23). He asked that large carnivores eat smaller ones "if they get hungry enough", and 57% was our own figure. `outsized.peckish` is the one number to change.
+- 40% hunger for goats and pigs, the 40 m within which a hunter counts as chasing, and the quarter of the hunter's mass for the sidestep are mine.
+- `data/examples/attractions.json`: the last hatch moved two cells (72,36 to 72,38), because an animal now stands there at that tick.
+
+## Tried and dropped
+
+- A hungry leader still leading, and hungry stock ignoring calm carnivores: no use.
+- Only the weaker band blocked from nesting, or strays not blocking: large hunters doubled in the first, no help in the second.
+- Every Quetzalcoatlus female lays: more eggs, no more survivors.
+- Nocturnal animals resting longer by day, trees and slopes slowing big hunters, small hunters settling away from large ones: no gain beyond chance.
 
 ## How to measure
 
 - Runs of 30 days or less miss it. Use 60 days and 8 islands, about 4 minutes on 4 cores for each version.
 - The scripts are in the project files, `/mnt/project-files/balance/reserve-lab/`: `var.sh` runs islands from shared starts, `show.py` prints the populations, `dein.py` the causes of death, `hun.py` the mean hunger. They expect `/tmp/lab/r` for results and a ReleaseFast build given in `EXE`.
-- `lab.patch` adds the death log (`LAB_log`) and test switches to a scratch copy of 18c92450. Copy its hooks onto a current copy and never commit them. Scratch builds need `root.link_libc = true` in `build.zig`. The log does not cover goats and pigs yet: hook `reserve_records.death` and `hunting.perish`.
+- `lab-249.patch` adds the logs (`LAB_log`, `LAB_trace`) and every switch tried here to a scratch copy of 747aafd6. `stock.py` prints births, deaths and hunger of goats and pigs, `chase.py` how chases end. Never commit it.
 - A generic switch function in Zig needs its name inside the struct that caches it, or every switch shares one value.
+
+## Tests
+
+Running. See the item record.
 
 ## Left
 
-Everything above. Start with the goats and pigs.
+- **Goats and pigs.** Large and small hunters cause nearly all their deaths: 60 goats and 45 pigs an island in 60 days, against 45 and 32 born. Allosaurus takes the most. Pigs stop being born after day 20 to 30, when too few are left to meet a mate. Leads, untested: lone animals looking farther than 60 m for a herd (`stock_bands.join`), goats fleeing to steep ground and pigs into thick cover, a boar or sow that stands up to a Deinonychus.
+- `hunting_select.stockAvailable` and the "fewer than ten left" rule in `takes` still spare rare prey until a hunter is 85% hungry. That is the kind of hidden protection Matt ruled out.
+- `stock_birth.pace` is a hidden limit on births too, though it hardly acts at these numbers.

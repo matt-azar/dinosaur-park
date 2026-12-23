@@ -254,7 +254,7 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
     const g = an.Ground.now();
     const t = daylight(k, tick);
     const noon = t > 0.36 and t < 0.62;
-    if ((k.env.dark or t > 0.93 or t < 0.02) and (!k.env.dark or (a.hunger < 0.7 and a.thirst < 0.55))) {
+    if ((k.env.dark or t > 0.93 or t < 0.02) and (!k.env.dark or (a.hunger < @import("stock_routine.zig").forage_hunger and a.thirst < 0.55))) {
         data.rest = 0;
         return rest(a, ST.ST_REST);
     }

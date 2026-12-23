@@ -211,6 +211,17 @@ fn scavenge(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
     return true;
 }
 
+/// How hungry one is before food comes ahead of keeping to the herd's ground
+/// by day, or ahead of sleep at night.
+pub const forage_hunger = 0.4;
+
+/// Whether the grass on its grazing ground is no richer than what it stands on.
+fn grazedOut(k: *an.Animals, a: *const an.Stock) bool {
+    const g = an.Ground.now();
+    const there = k.grass().at(g, g.cellOf(a.anchor_x), g.cellOf(a.anchor_z));
+    return there < k.grass().at(g, g.cellOf(a.x), g.cellOf(a.z)) + 0.15;
+}
+
 pub fn rejoin(self: *Herd, i: usize, a: *an.Stock, flags: u32, dt: f64) !bool {
     const k = self.batch.kernel;
     if (a.kind == sp.PIG and a.mother < 0 and (needs.felt(a.hunger) > 0 or a.state == ST.ST_SCAVENGE) and
@@ -227,7 +238,11 @@ pub fn rejoin(self: *Herd, i: usize, a: *an.Stock, flags: u32, dt: f64) !bool {
     const gap = an.hyp(a.x - a.center_x, a.z - a.center_z);
     if (a.herd > 1 and gap > spread * 1.3 and flags & RF.RF_KIN_FULL == 0 and
         try self.go(i, a, a.center_x, a.center_z, gap > spread * 2.2, ST.ST_REJOIN)) return true;
-    if (a.has(SF.SF_ANCHOR) and an.hyp(a.x - a.anchor_x, a.z - a.anchor_z) > spread * 1.6) {
+    // A hungry one that found better grass past the edge of the ground stays
+    // on it. Called back each time, it would starve beside a good meadow.
+    if (a.has(SF.SF_ANCHOR) and an.hyp(a.x - a.anchor_x, a.z - a.anchor_z) > spread * 1.6 and
+        !(a.hunger > forage_hunger and grazedOut(k, a)))
+    {
         // Each member has its own place on the grazing ground. If the pen
         // changed underfoot, give up the old ground and graze where we are.
         const angle = a.number * 2.4;

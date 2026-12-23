@@ -35,6 +35,7 @@
     "src/game/dinosaurs/bite.zig",
     "src/game/dinosaurs/bite_test.zig",
     "src/game/dinosaurs/hunting_owner.zig",
-    "src/game/dinosaurs/outsized_test.zig"
+    "src/game/dinosaurs/outsized_test.zig",
+    "docs/engine-changes.md"
   ]
 }

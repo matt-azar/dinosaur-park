@@ -255,3 +255,41 @@ test "stock day: a pig's egg meal goes on the same after a save" {
     }
     try check.expectEqual(left[0], left[1]);
 }
+
+test "stock day: a hungry goat stays on grass past its bare grazing ground and grazes on into the night" {
+    for ([_]bool{ true, false }) |bare| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const k = p.s.population.?.herd.kernel;
+        const a = try animal(&p, sp.GOAT, 64, 64);
+        time(&p, 0.2);
+        try step(&p);
+        const g = an.Ground.now();
+        const grass = k.grass();
+        a.anchor_x = a.x - 34;
+        a.anchor_z = a.z;
+        a.put(SF.SF_ANCHOR, true);
+        a.hunger = 0.6;
+        a.think = 0;
+        if (bare) _ = grass.graze(g, g.cellOf(a.anchor_x), g.cellOf(a.anchor_z), 1) else _ = grass.graze(g, g.cellOf(a.x), g.cellOf(a.z), 1);
+        var back = false;
+        for (0..3 * Hz) |_| {
+            try step(&p);
+            if (a.has(SF.SF_GOAL) and an.hyp(a.goal_x - a.anchor_x, a.goal_z - a.anchor_z) < 10) back = true;
+        }
+        try check.expectEqual(!bare, back);
+    }
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const k = p.s.population.?.herd.kernel;
+    for ([_]f64{ 0.2, 0.55 }, 0..) |hunger, i| {
+        const a = try animal(&p, sp.GOAT, @intCast(40 + 40 * i), 64);
+        a.band = @floatFromInt(i + 1);
+        a.hunger = hunger;
+    }
+    time(&p, 0.97);
+    k.env.dark = true;
+    for (0..20 * Hz) |_| try step(&p);
+    try check.expect(k.stockRow(0).state == ST.ST_REST);
+    try check.expect(k.stockRow(1).state != ST.ST_REST);
+}

@@ -16,8 +16,9 @@ const sp = park.spatial;
 /// A grown Allosaurus is half a Tyrannosaurus.
 pub const most = 0.55;
 /// How hungry it has to be for one that is no match for it at all, and for
-/// one of the heaviest. Meat that bites back comes after easier meals.
-const peckish = 0.55;
+/// one of the heaviest. Meat that bites back comes after easier meals. At
+/// 0.55 Deinonychus and Quetzalcoatlus died out in most reserves by day 60.
+const peckish = 0.75;
 const starving = 0.85;
 /// How much farther off such prey counts than a plant eater at that place.
 const reluctance = 1.5;

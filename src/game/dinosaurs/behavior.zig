@@ -786,7 +786,7 @@ pub const Routine = struct {
                 // `bite.land` does the damage when the jaws close. Until
                 // then and after it, it keeps up (`bite.close`).
                 p.timer = 0;
-                bite.snap(batch, self.id, prey.x, prey.z);
+                if (bite.snap(batch, self.id, prey.x, prey.z) and prey.kind == .quarry) try social.sidestep(self.turn, self.id, prey.row);
                 return;
             }
             // Keep the standalone park's recovery interval after a

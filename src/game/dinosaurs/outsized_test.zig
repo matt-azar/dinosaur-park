@@ -79,8 +79,8 @@ test "outsized: a hungry Tyrannosaurus hunts a Deinonychus, and an Allosaurus on
         defer w.p.deinit();
         const b = w.batch();
         b.kernel.env.reserve = reserve;
-        try expect(w.meal(0.5) == null);
-        try equal(w.small, w.meal(0.65).?);
+        try expect(w.meal(0.7) == null);
+        try equal(w.small, w.meal(0.8).?);
         // It never works the other way round.
         std.mem.swap(usize, &w.big, &w.small);
         try expect(w.meal(0.95) == null);
@@ -262,4 +262,76 @@ test "outsized: a Deinonychus walks off from a calm Tyrannosaurus and runs when 
     f.speed = 0;
     std.mem.swap(usize, &w.big, &w.small);
     try equal(.idle, try w.meet(6, .idle));
+}
+
+test "outsized: a Deinonychus flees in one straight run and turns aside at the water behind it" {
+    var w = try Pair.init("allosaurus", "deinonychus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const d = b.kernel.dinoRow(w.small);
+    const m = &park.world.get().map;
+    for ([_]bool{ false, true }) |lake| {
+        if (lake) {
+            const c = m.cellOf(d.x, d.z);
+            const x: usize = @intCast(c.x);
+            const z: usize = @intCast(c.z);
+            for (z - 16..z - 2) |cz| for (x - 6..x + 7) |cx| {
+                _ = m.setCell(@intCast(cz * 128 + cx), park.map.WATER, 0, 0, 0, false);
+            };
+            m.settle();
+            try w.p.census();
+        }
+        try equal(.flee, try w.meet(12, .hunt));
+        const f = b.kernel.dinoRow(w.big);
+        const route = &b.plans[w.small].route;
+        const goal = route.get(route.left() - 1);
+        const length = an.hyp(goal.x - d.x, goal.z - d.z);
+        try expect(length > 10);
+        for (0..route.left()) |i| {
+            const at = route.get(i);
+            const off = ((at.x - d.x) * (goal.z - d.z) - (at.z - d.z) * (goal.x - d.x)) / length;
+            try expect(@abs(off) < 0.05);
+            try expect(an.hyp(at.x - f.x, at.z - f.z) > 11);
+        }
+        try expect(an.Ground.now().clear(d.x, d.z, goal.x, goal.z));
+    }
+}
+
+test "outsized: a Deinonychus runs on while its hunter is behind it, and stops once that gives up" {
+    for ([_]bool{ true, false }) |chased| {
+        var w = try Pair.init("allosaurus", "deinonychus");
+        defer w.p.deinit();
+        const b = w.batch();
+        try equal(.flee, try w.meet(12, .hunt));
+        const plan = &b.plans[w.small];
+        plan.route.pop(plan.route.left() - 1);
+        if (!chased) ai.pause(&b.plans[w.big], b.kernel.dinoRow(w.big), .idle, 60);
+        // Out of its sight, so only the chase itself can keep it going.
+        const goal = plan.goal;
+        try equal(.flee, try w.look());
+        try equal(chased, plan.goal != goal or plan.route.left() > 1);
+    }
+}
+
+test "outsized: small prey jinks aside as the jaws come unless it is asleep or worn out, and big prey can't" {
+    for ([_][]const u8{ "deinonychus", "thescelosaurus", "edmontosaurus" }, [_]bool{ true, true, false }) |kind, small| {
+        var w = try Pair.init("allosaurus", kind);
+        defer w.p.deinit();
+        const b = w.batch();
+        const d = b.kernel.dinoRow(w.small);
+        const p = &b.plans[w.small];
+        for ([_]ai.State{ .watch, .sleep, .doze }) |doing| {
+            _ = try w.meet(5, .hunt);
+            ai.pause(p, d, doing, 20);
+            d.heading = 0;
+            b.kernel.buildIndex();
+            var turn = ai.Turn{ .batch = b };
+            try herd.sidestep(&turn, w.big, w.small);
+            const leaps = small and doing == .watch;
+            try equal(if (leaps) ai.State.flee else doing, ai.state(d));
+            if (!leaps) continue;
+            const goal = p.route.get(p.route.left() - 1);
+            try expect(@abs(goal.x - d.x) > @abs(goal.z - d.z));
+        }
+    }
 }
