@@ -66,19 +66,16 @@ pub const Job = struct {
 };
 
 /// Tells whether `Library.rebuild` would place the same things again, but
-/// for the trees, which `Library.replant` can change by themselves.
+/// for the trees and low plants, which `Library.replant` can change by themselves.
 pub fn sceneryKey(s: anytype) u64 {
     return if (able) placedKey(s.scenery.rows, &park.world.get().map) else 0;
 }
 
-/// Scenery without its trees, bridges, bollards and fences. A fence over a
+/// Scenery without its trees, low plants, bridges, bollards and fences. A fence over a
 /// lake stands on its surface, so the key changes as that moves.
 fn placedKey(rows: []const @import("scenery.zig").Row, m: *const Map) u64 {
     var h = std.hash.Wyhash.init(0);
-    for (rows) |*row| switch (row.kind) {
-        .conifer, .cycad, .broadleaf, .giant => {},
-        else => h.update(std.mem.asBytes(row)),
-    };
+    for (rows) |*row| if (!row.kind.grows()) h.update(std.mem.asBytes(row));
     inline for (.{ "bridge", "deck", "fence_h", "fence_v", "gate_h", "gate_v" }) |name| h.update(std.mem.sliceAsBytes(@field(m, name)));
     for (m.flags, 0..) |flags, i| if (flags & park.map.BOLLARD != 0) h.update(std.mem.asBytes(&i));
     const n: usize = @intCast(m.n);
@@ -231,6 +228,19 @@ fn verify(job: *Job) !void {
         wrong += @intFromBool(!same);
     }
     std.debug.print("LAKE_VERIFY {s} pieces={d} wrong={d} damp={d}\n", .{ if (wrong == 0 and was.len == now.len) "PASS" else "FAIL", was.len, wrong, damp });
+}
+
+test "trees and low plants that come and go leave the rest placed" {
+    const m = try std.testing.allocator.create(Map);
+    defer std.testing.allocator.destroy(m);
+    m.init();
+    defer m.deinit();
+    const bare = placedKey(&.{}, m);
+    var row = std.mem.zeroes(@import("scenery.zig").Row);
+    for ([_]@TypeOf(row.kind){ .conifer, .giant, .low_plant, .rock }) |kind| {
+        row.kind = kind;
+        try std.testing.expectEqual(kind != .rock, placedKey(&.{row}, m) == bare);
+    }
 }
 
 test "a fence in a lake is placed again at each step, one on land is not" {

@@ -142,6 +142,8 @@ const Fixed = struct {
     instance: draw.Instance,
     sphere: bounds.Sphere,
     foliage: ?bounds.Foliage,
+    /// Set on what grows, trees and low plants, for `Library.replant`.
+    root: ?Library.Root = null,
 
     fn group(self: *Fixed, view: *const bounds.View) *draw.Group {
         if (self.foliage) |tree| {
@@ -812,6 +814,7 @@ pub const Library = struct {
         else
             .{ .world = bounds.world(p.position, p.yaw, p.scale) };
         try self.permanent(asset, instance, foliage);
+        self.fixed.items[self.fixed.items.len - 1].root = rootOf(row);
         if (live and (std.mem.eql(u8, key, "buildings/helipad") or std.mem.eql(u8, key, "buildings/balloon_field"))) return true;
         if (places.docked(row, key)) |dock| {
             if (try self.get(dock.name)) |craft| {
@@ -902,28 +905,28 @@ pub const Library = struct {
         return false;
     }
 
-    /// Bring the drawn trees in line with the park's, when nothing else that
-    /// `rebuild` places has changed. The trees that stay keep their level of
-    /// detail. False when a tree has no model and `rebuild` must draw it.
+    /// Bring the drawn trees and low plants in line with the park's, when nothing else that
+    /// `rebuild` places has changed. Those that stay keep their level of
+    /// detail. False when one has no model and `rebuild` must draw it.
     pub fn replant(self: *Library, sim: *const Simulation) !bool {
         const zone = park.trace.zone(@src(), "Replant");
         defer zone.end();
-        var wanted: std.AutoHashMapUnmanaged(TreeKey, u32) = .empty;
+        var wanted: std.AutoHashMapUnmanaged(Root, u32) = .empty;
         defer wanted.deinit(self.a);
         try wanted.ensureTotalCapacity(self.a, @intCast(sim.scenery.rows.len));
         for (sim.scenery.rows, 0..) |row, i| {
-            const tree = bounds.Foliage.from(row) orelse continue;
+            const root = rootOf(row) orelse continue;
             const key = places.key(&self.index, row) orelse return false;
             if (try self.get(key) == null) return false;
-            wanted.putAssumeCapacity(treeKey(tree), @intCast(i));
+            wanted.putAssumeCapacity(root, @intCast(i));
         }
         var i: usize = 0;
         while (i < self.fixed.items.len) {
-            const tree = self.fixed.items[i].foliage orelse {
+            const root = self.fixed.items[i].root orelse {
                 i += 1;
                 continue;
             };
-            if (wanted.remove(treeKey(tree))) i += 1 else {
+            if (wanted.remove(root)) i += 1 else {
                 self.uproot(i);
                 self.scenery_models -= 1;
             }
@@ -931,17 +934,17 @@ pub const Library = struct {
         if (wanted.count() == 0) return true;
         // In the order of the rows, so the picture never depends on a hash.
         for (sim.scenery.rows, 0..) |row, at| {
-            const tree = bounds.Foliage.from(row) orelse continue;
-            if (wanted.get(treeKey(tree)) != @as(u32, @intCast(at))) continue;
+            const root = rootOf(row) orelse continue;
+            if (wanted.get(root) != @as(u32, @intCast(at))) continue;
             if (try self.landmark(row, sim.catalog != null)) self.scenery_models += 1;
         }
         self.browse(sim);
         return true;
     }
 
-    const TreeKey = [4]u32;
-    fn treeKey(tree: bounds.Foliage) TreeKey {
-        return .{ @bitCast(tree.base[0]), @bitCast(tree.base[1]), @bitCast(tree.base[2]), @bitCast(tree.height) };
+    const Root = [4]u32;
+    fn rootOf(row: scenery.Row) ?Root {
+        return if (row.kind.grows()) .{ @bitCast(row.x), @bitCast(row.y), @bitCast(row.z), @bitCast(row.height) } else null;
     }
 
     /// Take a fixed model out. The last one moves into its place.

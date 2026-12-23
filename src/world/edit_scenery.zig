@@ -89,6 +89,9 @@ pub const Rock = struct {
     }
 };
 
+/// Rows that low plants leave free, so saplings can still sprout beside them.
+const low_room = 16384;
+
 /// Rocks and low plants live in SCN1, outside the pathfinding map. Carry occupancy in
 /// the draft so repeated stamps and a later clear see prior changes.
 pub fn initChanges(g: *const Grid, changes: []Change, rows: []const Row) void {
@@ -206,7 +209,7 @@ pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change,
     }
     for (changes, 0..) |change, i| {
         if (change.low == .plant) {
-            if (result.items.len >= scenery.max_rows) return error.InvalidSceneryLength;
+            if (result.items.len >= scenery.max_rows - low_room) return error.InvalidSceneryLength;
             try result.append(allocator, forest.lowPlantRow(seed, n, cell, grid.heights, i));
         }
         const row = switch (change.op) {

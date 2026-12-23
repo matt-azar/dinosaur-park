@@ -18,6 +18,14 @@ pub const Kind = enum(u8) {
     platform,
     pad,
     low_plant, // saves store the number, so new kinds go last
+
+    /// Trees and low plants come and go by themselves.
+    pub fn grows(self: Kind) bool {
+        return switch (self) {
+            .conifer, .cycad, .broadleaf, .giant, .low_plant => true,
+            else => false,
+        };
+    }
 };
 
 /// Bottom center in world meters, full dimensions in local meters.

@@ -131,6 +131,7 @@ test "field parity four and ten real axe blows fell an ordinary and a giant tree
     try s.submit(.{ .edit = &.{
         .{ .tool = .tree, .x = 64, .z = 10 },
         .{ .tool = .giant_tree, .x = 65, .z = 9 },
+        .{ .tool = .low_plant, .x = 64, .z = 10 },
     } });
     const bag = &s.survival.life.pack;
     for ([_]u8{ 4, 10 }, [_]u16{ 4, 16 }, 0..) |hits, wood, index| {
@@ -142,6 +143,9 @@ test "field parity four and ten real axe blows fell an ordinary and a giant tree
         try t.expectEqual(wood, bag.wood);
         try t.expectEqual((index + 1) * 2, bag.fiber);
     }
+    var plants: usize = 0;
+    for (s.scenery.rows) |row| plants += @intFromBool(row.kind == .low_plant);
+    try t.expectEqual(1, plants); // the axe leaves the fern under the tree
     try t.expectEqual(0, s.time.tick);
 }
 

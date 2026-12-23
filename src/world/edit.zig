@@ -332,7 +332,7 @@ pub const Draft = struct {
         self.changed[cell].op = .wild;
     }
 
-    /// Take a dead tree away and leave the low plants around it.
+    /// Take a dead or felled tree away and leave the low plants around it.
     pub fn fell(self: *Draft, cell: usize) void {
         self.grid.tree[cell] = 0;
         self.changed[cell].op = .clear;
