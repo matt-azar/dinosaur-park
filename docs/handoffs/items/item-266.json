@@ -3,26 +3,18 @@
   "goal": "One small hunter can't bring down a much bigger animal alone, and a pack still can",
   "accept": "A trained lone Deinonychus seldom kills a grown Edmontosaurus, a pack does, hatchlings stay easy prey",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/size-matters.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-size",
-  "paths": [
-    "src/game/dinosaurs/dino_damage.zig",
-    "src/game/dinosaurs/strike.zig",
-    "src/game/dinosaurs/strike_test.zig",
-    "src/game/dinosaurs/hunting_select.zig",
-    "src/game/dinosaurs/heft.zig",
-    "src/game/dinosaurs/heft_test.zig",
-    "docs/handoffs/size-matters.md",
-    "src/game/dinosaurs/safe_prey.zig",
-    "src/game/dinosaurs/animal_control.zig",
-    "src/game/wildlife/lurker.zig",
-    "src/game/dinosaurs/control_test.zig",
-    "src/game/wildlife/wild_water.zig",
-    "docs/concepts/animals.md",
-    "src/game/dinosaurs/routine_test.zig"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent-reviewer",
+    "summary": "Read the diff and its callers. Two bypasses found (zero blow throws, lunge skips the hide), both fixed and rechecked by tests",
+    "revision": "87d9fd7ccc188d8ddea82787744681d8ff5df7ce"
+  },
+  "checkpoint": {
+    "revision": "87d9fd7ccc188d8ddea82787744681d8ff5df7ce",
+    "checks": "changed.py, run_all.sh -q, 1 and 3 threads with restart same bytes, arena packs of 1 to 6"
+  },
+  "completed_by": "Claude@cloud-size"
 }
