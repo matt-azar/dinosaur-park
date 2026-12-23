@@ -1048,6 +1048,83 @@ test "herd routine: a territorial winner takes over the rival band and the loser
     try expect(!b.plans[f].route.empty() and second.health > 0);
 }
 
+test "herd routine: a hunter drives a rival female off its ground, unhurt and across a save, and leaves the young, a nesting pair and a duel alone" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(61);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const owner = try pen.add(.allosaurus, 15, 30);
+    const mate = try pen.add(.allosaurus, 13, 30);
+    const rival = try pen.add(.allosaurus, 23, 30);
+    const b = &pen.b;
+    b.kernel.env.reserve = true;
+    b.kernel.dinoRow(owner).flags = sp.CARNIVORE | sp.MALE;
+    for ([_]usize{ owner, mate, rival }, [_]u32{ 1, 1, 2 }) |i, group| {
+        const w = &b.plans[i].wild;
+        w.band = group;
+        w.center_x = b.kernel.dinoRow(if (group == 1) owner else rival).x;
+        w.center_z = b.kernel.dinoRow(i).z;
+        b.plans[i].patrol_post = 100;
+    }
+    for ([_]usize{ owner, mate }) |i| b.plans[i].wild.group_size = 2;
+    const territory = @import("territory.zig");
+    const rivalry = @import("rivalry.zig");
+    var d = b.kernel.dinoRow(owner);
+    var f = b.kernel.dinoRow(rival);
+    var turn: ai.Turn = undefined;
+    _ = pen.actor(&turn, owner);
+    try expect(territory.contested(b, mate) and territory.contested(b, rival));
+    // The bigger band owns the ground both live on.
+    try expect(territory.trespasses(b, owner, rival) and !territory.trespasses(b, rival, owner));
+    try expect(!territory.trespasses(b, owner, mate));
+    rivalry.challenge(b, rival);
+    try expect(ai.state(f) != .defend);
+    f.growth = 0.7;
+    rivalry.challenge(b, owner);
+    try expect(ai.state(d) != .defend and !territory.contested(b, mate));
+    f.growth = 1;
+    b.kernel.env.reserve = false;
+    try expect(!territory.trespasses(b, owner, rival));
+    b.kernel.env.reserve = true;
+    // Nor a rival that guards a clutch there, or one its mate is fighting.
+    const alloc = park.storage.host.allocator;
+    try b.ecology.nests.append(alloc, .{ .id = 1, .cell = 500, .species = b.plans[rival].wild.species, .count = 2, .days = 1, .band = 2, .mother = 3, .sire = 9, .genes = @splat(.{}) });
+    try expect(!territory.trespasses(b, owner, rival));
+    _ = b.ecology.nests.pop();
+    ai.pause(&b.plans[rival], f, .fight, 30);
+    rivalry.challenge(b, owner);
+    try expect(ai.state(d) != .defend);
+    ai.pause(&b.plans[rival], f, .idle, 0);
+    rivalry.challenge(b, owner);
+    try equal(.defend, ai.state(d));
+    const before = an.hyp(f.x - d.x, f.z - d.z);
+    var ran = false;
+    for (0..12 * clock.HZ) |n| {
+        _ = try run(b, 1);
+        // A save in the middle of the chase does not call it off.
+        if (n == 1) {
+            var saved: std.Io.Writer.Allocating = .init(t.allocator);
+            defer saved.deinit();
+            try b.writeState(&saved.writer);
+            try expect(!ran);
+            try pen.restore(saved.written(), park.world.get().tick);
+            b.kernel.env.reserve = true;
+            d = b.kernel.dinoRow(owner);
+            f = b.kernel.dinoRow(rival);
+        }
+        if (ai.state(f) == .flee) ran = true;
+        if (ran and ai.state(d) == .watch) break;
+    }
+    try expect(ran and f.health == 1);
+    // Its band has lost its ground, the owner's has not, and the owner stops.
+    try equal(-1, b.plans[rival].patrol_post);
+    try equal(100, b.plans[mate].patrol_post);
+    try equal(.watch, ai.state(d));
+    try expect(d.fight_cool > 0);
+    _ = try run(b, 3 * clock.HZ);
+    try expect(an.hyp(f.x - d.x, f.z - d.z) > before);
+}
+
 test "herd routine: the young follow their mother at a distance, even when she stops for food" {
     defer park.world.shutdown();
     _ = try fixture.habitat(41);

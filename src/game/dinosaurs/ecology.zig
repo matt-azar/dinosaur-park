@@ -204,7 +204,7 @@ pub const Block = enum(u8) {
     comfort,
     subordinate,
     unmated,
-    prey,
+    contested, // a grown rival of her kind is on her ground
     capacity,
     crowded,
     asleep,

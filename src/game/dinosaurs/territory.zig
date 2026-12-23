@@ -7,6 +7,7 @@ const an = park.animals;
 const sp = park.spatial;
 const Batch = @import("dinos.zig").DinoBatch;
 const Band = @import("ecology.zig").Band;
+const Bio = @import("ecology.zig").Bio;
 const Rng = park.rng.Rng;
 const Routine = @import("behavior.zig").Routine;
 const niche = @import("../wildlife/niche.zig");
@@ -170,6 +171,76 @@ pub fn refresh(b: *Batch, band: *const Band, tick: u64) void {
     }
     i = band.first;
     while (i) |id| : (i = b.ecology.next.items[id]) b.plans[id].patrol_post = anchor;
+}
+
+/// How far a hunter's own ground reaches, in meters: one and a half times
+/// its `Profile.territory`. Zero for a herd.
+fn reaches(w: *const Bio) f64 {
+    return 1.5 * an.Ground.now().cell() * @as(f64, @floatFromInt(w.kind.profile().territory));
+}
+
+/// Whether hunter `j` is a grown rival of `i`: one of its kind from another
+/// band of a reserve, on the ground and not played.
+fn rivals(b: *const Batch, i: usize, j: usize) bool {
+    const w = &b.plans[i].wild;
+    const o = &b.plans[j].wild;
+    const f = b.kernel.dinoRow(j);
+    return b.kernel.env.reserve and i != j and w.species == o.species and w.band != 0 and w.band != o.band and
+        w.kind.profile().territory > 0 and f.has(sp.CARNIVORE) and !f.has(sp.DEAD | sp.CARRIED | sp.GONE) and
+        f.growth >= 0.8 and !o.airborne and @as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED == 0;
+}
+
+/// Whether a grown rival of this hunter's kind is on the ground round it. No
+/// female nests there until one of the two has gone (Matt, 2026-12-22:
+/// pressure on numbers has to come from how real animals live).
+pub fn contested(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    const reach = reaches(&b.plans[i].wild);
+    if (reach <= 0) return false;
+    const g = an.Ground.now();
+    const region = g.regionOf(d.x, d.z);
+    var near = b.kernel.index.near(d.x, d.z, reach);
+    while (near.next()) |e| {
+        if (e.kind() != sp.DINO or !rivals(b, i, e.row())) continue;
+        const f = b.kernel.dinoRow(e.row());
+        if (an.hyp(f.x - d.x, f.z - d.z) < reach and g.regionOf(f.x, f.z) == region) return true;
+    }
+    return false;
+}
+
+/// Whether hunter `i` may drive `j`, a rival of its kind, off its band's
+/// ground. Where two bands live on the same ground it belongs to the bigger
+/// one, then to the older. A band with a clutch stays by it.
+pub fn trespasses(b: *const Batch, i: usize, j: usize) bool {
+    if (!rivals(b, i, j)) return false;
+    const f = b.kernel.dinoRow(j);
+    const w = &b.plans[i].wild;
+    const o = &b.plans[j].wild;
+    if (an.hyp(f.x - w.center_x, f.z - w.center_z) >= reaches(w)) return false;
+    if (an.hyp(o.center_x - w.center_x, o.center_z - w.center_z) >= reaches(w)) return true;
+    for (b.ecology.nests.items) |nest| if (nest.band == o.band and nest.species == o.species) return false;
+    return if (w.group_size == o.group_size) w.band < o.band else w.group_size > o.group_size;
+}
+
+/// Hunter `j` gives way to `i`. If its band's home is on that ground it has
+/// to find another, at the next census.
+pub fn lose(b: *Batch, i: usize, j: usize) void {
+    const w = &b.plans[i].wild;
+    const o = &b.plans[j].wild;
+    const g = an.Ground.now();
+    const post = b.plans[j].patrol_post;
+    if (post < 0) return;
+    const at = g.m.cellCenter(@rem(post, g.n()), @divTrunc(post, g.n()));
+    if (an.hyp(at.x - w.center_x, at.z - w.center_z) < reaches(w)) evict(b, o.band, o.species);
+}
+
+/// Its band gives up the ground it held. The next census finds it another.
+fn evict(b: *Batch, band: u32, species: u8) void {
+    for (b.kernel.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const w = &b.plans[i].wild;
+        if (w.band == band and w.species == species and !b.kernel.dinoRow(i).has(sp.DEAD | sp.CARRIED)) b.plans[i].patrol_post = -1;
+    }
 }
 
 pub fn around(r: *Routine) Range {

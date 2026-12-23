@@ -14,7 +14,12 @@
     "src/game/dinosaurs/life_test.zig",
     "src/ui/management/animal_parity_test.zig",
     "src/game/advisers/dave_animals.zig",
-    "docs/engine-changes.md"
+    "docs/engine-changes.md",
+    "src/game/dinosaurs/territory.zig",
+    "src/game/dinosaurs/rivalry.zig",
+    "src/game/dinosaurs/herd.zig",
+    "src/game/dinosaurs/routine_test.zig",
+    "docs/concepts/animals.md"
   ],
   "risk": "simulation",
   "next": "Matt's pick on realistic population pressure",

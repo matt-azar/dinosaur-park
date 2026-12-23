@@ -182,7 +182,7 @@ fn breeding(s: *const Sim, e: *Exchange, d: *const Dino, w: *const eco.Bio) void
             .unmated => "There is no mature male in her group.",
             .neutered => "All mature males in her group have been neutered.",
             .mate_far => "Her mate is too far away to breed.",
-            .prey => "There isn't enough prey for another brood.",
+            .contested => "A rival of her kind is on her ground. One of them has to leave first.",
             .capacity => "The island is at its animal limit.",
             .crowded => "The enclosure needs more room for young.",
             .asleep => "It must be awake on dry land.",

@@ -8,6 +8,7 @@ const lurker = @import("../wildlife/lurker.zig");
 const Routine = ai.Routine;
 const companions = @import("companions.zig");
 const rivalry = @import("rivalry.zig");
+const territory = @import("territory.zig");
 const brood = @import("brood.zig");
 const damage = @import("dino_damage.zig");
 const outsized = @import("outsized.zig");
@@ -307,6 +308,7 @@ fn pressed(self: *Routine, i: usize, gap: f64) bool {
     // A played animal that struck it (`strike.struck`) is fought while it stays near.
     if (@as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0 and gap < 16) return true;
     if (undersized(b, self.id, i) and gap < confrontRange(b, self.id, i) + 4) return true;
+    if (rivalry.givesWay(f) and territory.trespasses(b, self.id, i)) return true;
     return !brood.daunting(b, i, self.id) and brood.intruded(self, f.x, f.z, 6);
 }
 
@@ -520,7 +522,10 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
             return rivalry.resolve(self, i);
     }
     const gap = distance(d, f);
-    if (guard) try dodge(self, i, gap);
+    if (guard) {
+        try dodge(self, i, gap);
+        try yield(self, i, gap);
+    }
     if (state(d) == .spar) {
         if (!self.g.clear(d.x, d.z, f.x, f.z)) return pause(p, d, .idle, 0);
         return rivalry.press(self, f, gap, dt);
@@ -591,6 +596,25 @@ fn dodge(self: *Routine, i: usize, gap: f64) !void {
     f.lease = 0;
     if (raiding) f.raid_rest = @max(f.raid_rest, 60);
     f.hunt_rest = @max(f.hunt_rest, @as(f64, if (critical(b, f)) 8 else 25));
+}
+
+/// A hunter on a rival's ground runs once the owner comes this near, beyond
+/// the reach of a bite.
+const yield_m = 6.0;
+
+/// It gives way to the owner of the ground without a fight, and its band
+/// moves if that was where it lived. Cornered, it can be bitten.
+fn yield(self: *Routine, i: usize, gap: f64) !void {
+    const b = self.turn.batch;
+    const d = self.d;
+    const f = b.kernel.dinoRow(i);
+    if (gap > d.girth + f.girth + 2 + yield_m or !territory.trespasses(b, self.id, i)) return;
+    const p = &b.plans[i];
+    if (!rivalry.givesWay(f) or p.wild.manual.action == .held or p.impact.fall != .none) return;
+    var runner = Routine.init(self.turn, i, b.kernel.dino_region.items[i], park.world.get().tick);
+    if (!try fleeFrom(&runner, d.x, d.z)) return;
+    f.lease = 0;
+    territory.lose(b, self.id, i);
 }
 
 // Dinosaur._driven_off applies to defending livestock too. A hunter can

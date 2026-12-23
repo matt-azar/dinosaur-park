@@ -20,10 +20,6 @@ fn float(n: anytype) f64 {
 }
 
 const Island = struct {
-    living: [256]u16 = @splat(0),
-    young: [256]u16 = @splat(0),
-    meat: f64 = 0,
-    need: f64 = 0,
     free: usize = 0,
 };
 
@@ -163,7 +159,7 @@ fn survey(s: *Simulation) !Island {
     e.bands.clearRetainingCapacity();
     e.pens.clearRetainingCapacity();
     try e.next.resize(alloc, b.slots);
-    var counts = Island{ .free = stock.census(b).room() };
+    const counts = Island{ .free = stock.census(b).room() };
     for (k.d_live, 0..) |live, i| {
         if (live == 0) continue;
         const d = k.dinoRow(i);
@@ -174,13 +170,8 @@ fn survey(s: *Simulation) !Island {
         const here = m.cellOf(d.x, d.z);
         if (!w.airborne and w.foray < 0 and m.isWalkable(here.x, here.z) and !m.isWater(here.x, here.z) and
             (k.env.reserve or m.isExhibit(m.regionAt(here.x, here.z)))) plan.home = @intCast(m.index(here.x, here.z));
-        counts.living[w.species] += 1;
-        counts.young[w.species] += @intFromBool(d.growth < 1);
         try include(b, i);
-        if (k.env.reserve) {
-            const factor = 0.4 + 0.6 * d.growth;
-            if (d.has(sp.CARNIVORE)) counts.need += plan.food_kg * (0.25 + 0.75 * d.growth) else if (!w.kind.profile().safe or d.growth < 0.8) counts.meat += plan.mass_kg * factor * factor * factor;
-        } else {
+        if (!k.env.reserve) {
             const region = regionOf(b, i);
             const pen = try penFor(b, region);
             if (def.aquatic and pen.pool == 0) pen.pool = (try @import("../wildlife/fishery.zig").pool(b, region)).cells.items.len;
@@ -205,20 +196,10 @@ fn survey(s: *Simulation) !Island {
             previous = f.inside;
         }
     }
-    for (e.nests.items) |n| {
-        counts.young[n.species] += n.count;
-        if (!k.env.reserve) {
-            const pen = try penFor(b, m.region[n.cell]);
-            pen.space += @as(usize, n.count) * e.species[n.species].space;
-        }
-    }
-    if (k.env.reserve) {
-        for (k.s_live, 0..) |live, i| {
-            if (live == 0) continue;
-            const a = k.stockRow(i);
-            if (!a.has(an.SF.SF_DEAD)) counts.meat += b.stock.kinds[@intFromFloat(a.kind)].meat_kg;
-        }
-    }
+    if (!k.env.reserve) for (e.nests.items) |n| {
+        const pen = try penFor(b, m.region[n.cell]);
+        pen.space += @as(usize, n.count) * e.species[n.species].space;
+    };
     return counts;
 }
 
@@ -415,8 +396,7 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
         w.breed_days = @max(w.breed_days, @min(profile.every * 0.5, w.breed_days + days));
         return unavailableMate(b, band);
     };
-    if (k.env.reserve and hunter and counts.meat < 300 * @max(counts.need, 1) and
-        counts.living[w.species] >= 6 and counts.young[w.species] > 0) return .prey;
+    if (k.env.reserve and hunter and @import("territory.zig").contested(b, i)) return .contested;
     if (counts.free == 0) return .capacity;
     const room = if (pen) |space| @min(counts.free, roomFor(space, def)) else counts.free;
     if (room == 0) return .crowded;
@@ -444,7 +424,6 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     w.breed_days = 0;
     e.next_nest += 1;
     counts.free -= eggs;
-    counts.young[w.species] += eggs;
     if (pen) |where| where.space += @as(usize, eggs) * def.space;
     s.events.emit(.{ .kind = .nest_laid, .tick = s.time.tick, .subject = s.population.?.registry.handle(.dinosaur, i), .detail = def.id, .value = eggs });
     return .ready;

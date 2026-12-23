@@ -263,7 +263,12 @@ test "herd life: an established male and the older females keep a pack as offspr
     try equal(3, b.plans[3].wild.group_size);
     try equal(1, b.plans[3].wild.band);
     try expect(b.plans[0].wild.band != b.plans[3].wild.band);
-    try equal(.ready, b.plans[1].wild.breeding);
+    // The one that left is a rival now. Nobody nests until it has gone.
+    try checkBlock(&p, 1, .contested);
+    const near = b.kernel.dinoRow(0).z;
+    b.kernel.dinoRow(0).z = near + 100;
+    try checkBlock(&p, 1, .ready);
+    b.kernel.dinoRow(0).z = near;
     const newcomer = try p.founder("allosaurus", 46, 25, true);
     b.plans[newcomer.index].wild.band = 1;
     b.kernel.dinoRow(newcomer.index).age = 6;
@@ -413,7 +418,7 @@ test "herd life: every clutch holds its species' eggs, hatches in two to three d
     }
 }
 
-test "herd life: every Deinonychus female of a pack breeds and prey scarcity spares a species with no young" {
+test "herd life: every Deinonychus female of a pack breeds" {
     var p = try Scene.init(true);
     defer p.deinit();
     const b = &p.s.population.?.herd;
@@ -422,22 +427,13 @@ test "herd life: every Deinonychus female of a pack breeds and prey scarcity spa
         b.plans[h.index].wild.band = 1;
         b.kernel.dinoRow(h.index).age = @floatFromInt(15 - n);
         b.kernel.dinoRow(h.index).life = 45;
-        if (n != 4) continue;
-        // Four females and a male, too few for prey to matter: all four lay.
-        const mothers = [_]usize{ 0, 2, 3, 4 };
-        for (mothers) |i| b.plans[i].wild.breed_days = b.plans[i].wild.kind.profile().every;
-        try p.census();
-        try equal(mothers.len, b.ecology.nests.items.len);
-        for (b.ecology.nests.items, mothers) |nest, i| try equal(@as(u32, @intFromFloat(b.kernel.dinoRow(i).number)), nest.mother);
-        b.ecology.nests.clearRetainingCapacity();
     }
     b.ecology.next_band = 2;
-    try checkBlock(&p, 0, .ready);
-    for (2..6) |i| try equal(.ready, b.plans[i].wild.breeding);
-    b.kernel.dinoRow(5).growth = 0.5;
-    try checkBlock(&p, 0, .prey);
-    b.kernel.dinoRow(5).growth = 1;
-    try checkBlock(&p, 0, .ready);
+    const mothers = [_]usize{ 0, 2, 3, 4, 5 };
+    for (mothers) |i| b.plans[i].wild.breed_days = b.plans[i].wild.kind.profile().every;
+    try p.census();
+    try equal(mothers.len, b.ecology.nests.items.len);
+    for (b.ecology.nests.items, mothers) |nest, i| try equal(@as(u32, @intFromFloat(b.kernel.dinoRow(i).number)), nest.mother);
 }
 
 test "herd life: move a nest without a helicopter, sell its sibling clutch exactly once and hatch only the moved clutch" {

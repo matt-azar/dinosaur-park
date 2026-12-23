@@ -67,7 +67,7 @@ fn breedingNote(buf: []u8, d: *const an.Dino, w: *const ecology.Bio) !Text {
         .unmated => "No mature male in her group.",
         .neutered => "All mature males in her group are neutered.",
         .mate_far => "Her mate is too far away.",
-        .prey => "Too little prey for more young.",
+        .contested => "A rival is on her ground.",
         .capacity => "No room left on the island.",
         .crowded => "The exhibit needs more room for young.",
         .asleep => "Waiting to settle on open ground.",

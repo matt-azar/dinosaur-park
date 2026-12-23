@@ -1,5 +1,6 @@
 //! Social bouts cost no health. Territorial fights are separate, for
-//! mature male hunters in a reserve. Resolve both sides together.
+//! mature male hunters in a reserve. Resolve both sides together. Any grown
+//! hunter drives other rivals off its band's ground without a fight.
 const std = @import("std");
 const park = @import("park");
 const ai = @import("behavior.zig");
@@ -41,8 +42,13 @@ pub fn spar(r: *ai.Routine, i: usize) bool {
 
 fn fit(b: *const Batch, i: usize) bool {
     const d = b.kernel.dinoRow(i);
+    return d.has(sp.MALE) and able(b, i);
+}
+
+fn able(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
     const p = &b.plans[i];
-    if (!d.has(sp.MALE) or !d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne or
+    if (!d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne or
         d.growth < 1 or d.beaten > 0 or d.fight_cool > 0 or d.health <= 0.6 or d.hunger >= 0.8 or
         @as(u32, @intFromFloat(d.dflags)) & (an.DF.DF_CONTROLLED | an.DF.DF_WINDED) != 0) return false;
     return switch (ai.state(d)) {
@@ -54,14 +60,55 @@ fn fit(b: *const Batch, i: usize) bool {
 /// Called only after the two-second census has refreshed both bands.
 /// Membership and their centers are derived from the same set of rows.
 pub fn challenge(b: *Batch, i: usize) void {
-    if (!fit(b, i)) return;
+    if (able(b, i) and !duel(b, i)) driveOff(b, i);
+}
+
+/// How far a hunter spots a rival on its ground.
+const sight = 60;
+
+/// A rival in a hunt, a fight, the water or its sleep is left to it.
+pub fn givesWay(f: *const an.Dino) bool {
+    return switch (ai.state(f)) {
+        .sleep, .hunt, .flee, .fight, .defend, .swim, .wade, .return_bank, .fish, .ambush => false,
+        else => true,
+    };
+}
+
+/// A grown hunter goes for the nearest rival of its kind on its band's
+/// ground. The rival runs before it is caught (`herd.yield`).
+fn driveOff(b: *Batch, i: usize) void {
+    const territory = @import("territory.zig");
+    const d = b.kernel.dinoRow(i);
+    const g = an.Ground.now();
+    const region = g.regionOf(d.x, d.z);
+    if (region < 0) return;
+    var near = b.kernel.index.near(d.x, d.z, sight);
+    var best: f64 = sight;
+    var rival: ?usize = null;
+    while (near.next()) |e| {
+        if (e.kind() != sp.DINO or !territory.trespasses(b, i, e.row())) continue;
+        const f = b.kernel.dinoRow(e.row());
+        if (!givesWay(f)) continue;
+        const gap = an.hyp(f.x - d.x, f.z - d.z);
+        if (gap >= best or g.regionOf(f.x, f.z) != region) continue;
+        best = gap;
+        rival = e.row();
+    }
+    const j = rival orelse return;
+    ai.pause(&b.plans[i], d, .defend, 14);
+    d.skip = @floatFromInt(j);
+    d.lease = 0;
+}
+
+fn duel(b: *Batch, i: usize) bool {
+    if (!fit(b, i)) return false;
     const census = @import("breeding.zig");
-    const band = census.bandFor(b, i) orelse return;
+    const band = census.bandFor(b, i) orelse return false;
     const d = b.kernel.dinoRow(i);
     const w = &b.plans[i].wild;
     const g = an.Ground.now();
     const region = g.regionOf(d.x, d.z);
-    if (region < 0) return;
+    if (region < 0) return false;
     var near = b.kernel.index.near(d.x, d.z, 45);
     while (near.next()) |entry| {
         const j = entry.row();
@@ -80,8 +127,9 @@ pub fn challenge(b: *Batch, i: usize) void {
                 an.hyp(f.x - w.center_x, f.z - w.center_z) >= reach) continue;
         }
         pair(b, i, j, .fight, 30);
-        return;
+        return true;
     }
+    return false;
 }
 
 // The rig's hip radius is a poor proxy for a long animal's shoulder.
