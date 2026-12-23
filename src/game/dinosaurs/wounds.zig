@@ -27,9 +27,11 @@ pub const Wound = extern struct {
     /// The share of its health it cannot get back yet.
     depth: f64 = 0,
     bleed_s: f64 = 0,
+    /// 1 once a ranger has seen to it, until the next wound.
+    dressed: f64 = 0,
 
     pub fn valid(w: Wound) bool {
-        return w.depth >= 0 and w.depth <= 1 and w.bleed_s >= 0 and w.bleed_s <= bleeds_s;
+        return w.depth >= 0 and w.depth <= 1 and w.bleed_s >= 0 and w.bleed_s <= bleeds_s and (w.dressed == 0 or w.dressed == 1);
     }
 
     /// The most health it can have now.
@@ -48,6 +50,7 @@ pub fn cut(p: *Plan, share: f64) void {
     if (share <= 0) return;
     p.wound.depth = @min(1, p.wound.depth + share);
     p.wound.bleed_s = bleeds_s;
+    p.wound.dressed = 0;
 }
 
 /// A hard natural blow may land on a leg. A tail swings low, so it does
@@ -66,7 +69,7 @@ pub fn lame(b: *Batch, i: usize, share: f64, by: usize) void {
 pub fn heal(b: *Batch, i: usize, dt: f64) void {
     const p = &b.plans[i];
     const w = &p.wound;
-    if (w.depth == 0 and w.bleed_s == 0) return;
+    if (std.meta.eql(w.*, .{})) return;
     w.bleed_s = tm.down(w.bleed_s, dt);
     const d = b.kernel.dinoRow(i);
     const want = @max(d.hunger, d.thirst);
@@ -75,6 +78,7 @@ pub fn heal(b: *Batch, i: usize, dt: f64) void {
         const down = d.state == an.DS.DS_SLEEP or d.state == an.DS.DS_DOZE or p.wild.manual.action == .rest;
         const rate = heal_a_day * (if (down) @as(f64, lying) else 1) * (if (want < 0.7) @as(f64, 1) else wanting);
         w.depth = @max(0, w.depth - rate * dt / @max(1, b.kernel.tune.Game_DAY_LENGTH));
+        if (w.depth == 0) w.dressed = 0;
     }
     hold(d, p);
 }
@@ -87,7 +91,7 @@ pub fn hold(d: *an.Dino, p: *const Plan) void {
 /// A ranger cleans and closes what can be closed: half of the wound and of
 /// the limp are left.
 pub fn dress(d: *an.Dino, p: *Plan) void {
-    p.wound = .{ .depth = 0.5 * p.wound.depth };
+    p.wound = .{ .depth = 0.5 * p.wound.depth, .dressed = if (p.wound.depth > 0) 1 else 0 };
     d.lame *= 0.5;
 }
 

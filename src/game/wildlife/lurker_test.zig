@@ -207,6 +207,8 @@ test "lurker: prey heavier than itself is bitten, not held, and lighter prey tea
             }
         }
         try expect(bitten);
+        // All of it is a wound, the first bite too.
+        try t.expectApproxEqAbs(1 - o.health, b.plans[prey.index].wound.depth, 0.02);
         try equal(trial.held, held);
         if (held) try expect(loose and !o.has(sp.DEAD) and b.plans[prey.index].wild.manual.action != .held);
     }

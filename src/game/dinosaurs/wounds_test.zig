@@ -90,6 +90,12 @@ test "wounds: a hard blow lames some, a light one none, and a ranger closes half
     wounds.dress(d, &b.plans[rex]);
     try t.expectEqual(0.4, b.plans[rex].wound.depth);
     try t.expectEqual(0.4, d.lame);
+    // One visit settles the care card, until the animal is hurt again.
+    const ranger = @import("../staff/dispatch_ranger.zig");
+    const h = p.s.population.?.registry.handle(.dinosaur, rex).?;
+    try t.expect(!ranger.recommendCare(&p.s, h, d));
+    _ = damage.hurt(b, rex, 0.01 * damage.health(b, rex), null);
+    try t.expect(ranger.recommendCare(&p.s, h, d));
 }
 
 test "wounds: a save keeps them" {

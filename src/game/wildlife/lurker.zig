@@ -14,6 +14,7 @@ const DS = an.DS;
 const ai = @import("../dinosaurs/behavior.zig");
 const hunting = @import("../dinosaurs/hunting.zig");
 const damage = @import("../dinosaurs/dino_damage.zig");
+const wounds = @import("../dinosaurs/wounds.zig");
 const strike = @import("../dinosaurs/strike.zig");
 const water = @import("wild_water.zig");
 const breath = @import("../dinosaurs/rest.zig");
@@ -402,7 +403,14 @@ pub fn seize(b: *Batch, i: usize, blow: f64) bool {
     const p = &b.plans[i];
     const health = healthOf(b, q);
     const most = if (q.stock) b.stock.kinds[@intFromFloat(b.kernel.stockRow(q.row).kind)].hp * (0.4 + 0.6 * b.kernel.stockRow(q.row).growth) else damage.health(b, q.row);
-    health.* = @max(@min(health.*, 0.25), health.* - blow / most);
+    const before = health.*;
+    health.* = @max(@min(before, 0.25), before - blow / most);
+    if (!q.stock) {
+        const share = before - health.*;
+        wounds.cut(&b.plans[q.row], share);
+        wounds.lame(b, q.row, share, i);
+        @import("../dinosaurs/animal_tracks.zig").wound(b, q.row);
+    }
     p.wild.manual = .{ .action = .grip, .remaining = holds(load(b, i, q)) };
     p.route.clear();
     p.timer = 0;

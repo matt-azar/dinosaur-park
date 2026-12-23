@@ -114,6 +114,8 @@ pub fn needsAttention(s: *const Simulation, h: Handle) bool {
 /// Injuries without illness can still benefit from a manual care order.
 pub fn recommendCare(s: *const Simulation, h: Handle, d: *const park.animals.Dino) bool {
     if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0) return !careCovered(s, h);
+    // Time does the rest once a wound is dressed.
+    if (s.population.?.herd.plans[h.index].wound.dressed != 0) return false;
     return d.health < 0.6 and !reserved(s, h);
 }
 

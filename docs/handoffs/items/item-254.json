@@ -19,7 +19,11 @@
     "src/game/dinosaurs/wounds_test.zig",
     "src/game/dinosaurs/hunting.zig",
     "src/game/dinosaurs/stalking.zig",
-    "src/game/dinosaurs/stalking_test.zig"
+    "src/game/dinosaurs/stalking_test.zig",
+    "src/game/wildlife/lurker.zig",
+    "src/game/staff/dispatch_ranger.zig",
+    "src/game/player/played_animal.zig",
+    "src/game/wildlife/lurker_test.zig"
   ],
   "risk": "saves"
 }

@@ -401,8 +401,12 @@ pub fn resting(s: *const Simulation) bool {
 
 /// Decays a held input the way a mission does, one fixed step at a time.
 pub fn hold(s: *Simulation) !void {
-    if (mission(s)) if (target(s)) |t| if (t == .dinosaur) if (row(s, t.dinosaur)) |d|
-        tired.refresh(d, &s.population.?.herd.plans[t.dinosaur.index], flight.isFlyer(s, t.dinosaur));
+    if (mission(s)) if (target(s)) |t| if (t == .dinosaur) if (row(s, t.dinosaur)) |d| {
+        const plan = &s.population.?.herd.plans[t.dinosaur.index];
+        tired.refresh(d, plan, flight.isFlyer(s, t.dinosaur));
+        // A mission lasts minutes, so its animal mends in minutes too.
+        plan.wound = .{};
+    };
     const i = inputOf(s);
     if (i.ticks == 0) return;
     i.ticks -= 1;
