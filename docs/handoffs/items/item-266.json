@@ -1,0 +1,21 @@
+{
+  "title": "Big prey is hard for one small hunter",
+  "goal": "One small hunter can't bring down a much bigger animal alone, and a pack still can",
+  "accept": "A trained lone Deinonychus seldom kills a grown Edmontosaurus, a pack does, hatchlings stay easy prey",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/size-matters.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-size",
+  "paths": [
+    "src/game/dinosaurs/dino_damage.zig",
+    "src/game/dinosaurs/strike.zig",
+    "src/game/dinosaurs/strike_test.zig",
+    "src/game/dinosaurs/hunting_select.zig",
+    "src/game/dinosaurs/heft.zig",
+    "src/game/dinosaurs/heft_test.zig",
+    "docs/handoffs/size-matters.md"
+  ],
+  "risk": "simulation"
+}
