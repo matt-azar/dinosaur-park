@@ -46,7 +46,19 @@ Lab copy, 60 days of 720 s, one run on each of 16 islands. Both columns have the
 
 At 85%, on 8 of the islands, both small carnivores lasted everywhere and died mostly of old age. With large hunters unable to hurt Deinonychus at all it also lasted on all 8, which shows that hunting ended it.
 
-The finished game against dev: see Tests.
+The finished game, `reserve.py d5ccafbb 38b37561 --islands 8 --ticks 432000`, 16 reserves a side. Its 60 days are 7,200 ticks each, so this is 40 of the lab's days. Mean left, and reserves where the species is gone:
+
+| | Before | After | Verdict |
+| --- | --- | --- | --- |
+| Deinonychus | 2.9, gone in 8 | 8.8, gone in 0 | CHANGED |
+| Quetzalcoatlus | 1.1, gone in 9 | 4.9, gone in 1 | CHANGED |
+| Goats | 1.9, gone in 7 | 4.9, gone in 3 | |
+| Pigs | 0.7, gone in 13 | 1.7, gone in 11 | within chance |
+| Goats and pigs | 2.6 | 6.6 | beyond the chance column (±2.3), not flagged |
+| Carnivores | 40.4 | 52.3 | CHANGED, mostly the two small kinds |
+| Herbivores | 61.7, most 75 | 57.3, most 120 | mean within chance |
+
+One reserve ended with 120 herbivores, so single booms still happen.
 
 ## Choices made
 
@@ -70,7 +82,10 @@ The finished game against dev: see Tests.
 
 ## Tests
 
-Running. See the item record.
+- `tests/changed.py` passed on the first version, `tests/run_all.sh -q` on 38b37561.
+- A 21,600-tick reserve gives the same bytes on one thread and on four with a restart halfway.
+- `tools/film.sh deinonychus --reserve --when flee --angle above`: it slips past a charging Triceratops and runs off in a line. An Allosaurus chase was not filmed.
+- Not run: `dellpc`, a real GPU, or play in first person. The effect on parks was only covered by the suite.
 
 ## Left
 
