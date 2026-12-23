@@ -21,6 +21,8 @@ pub const Profile = struct {
     /// Only the oldest grown female of a band lays.
     one_mother: bool = false,
     browse: f64 = 0,
+    /// Eats grass, and strips leaves only once the grass around it is gone.
+    fallback_browse: bool = false,
     safe: bool = false,
     night: bool = false,
     run: f64 = 0,
@@ -63,7 +65,7 @@ pub const SpeciesId = enum(u8) {
             .edmontosaurus => .{ .browse = 0.25, .keen = .{ .ears = 1.4 }, .flight = .together, .calls = true },
             .deinonychus => .{ .night = true, .grow = 4, .brood = .{ 2, 3 }, .every = 8, .herd = 6, .males = 3, .spread = 6, .territory = 22, .keen = .{ .sight = 1.3, .ears = 1.2 } },
             .thescelosaurus => .{ .grow = 4, .brood = .{ 2, 4 }, .every = 8, .herd = 12, .spread = 6, .browse = 0.3, .keen = .{ .sight = 1.15, .nose = 0.8, .ears = 1.3 }, .flight = .scatter },
-            .triceratops => .{ .grow = 6, .brood = .{ 2, 3 }, .herd = 8, .keen = .{ .sight = 0.85, .nose = 1.4 } },
+            .triceratops => .{ .grow = 6, .brood = .{ 2, 3 }, .herd = 8, .fallback_browse = true, .keen = .{ .sight = 0.85, .nose = 1.4 } },
             .stegosaurus => .{ .grow = 6, .brood = .{ 1, 3 }, .every = 12, .herd = 6, .browse = 0.6, .keen = .{ .sight = 0.7, .nose = 1.3 } },
             .allosaurus => .{ .grow = 6, .brood = .{ 2, 3 }, .every = 9, .herd = 3, .males = 1, .spread = 6, .territory = 28 },
             .ankylosaurus => .{ .grow = 6, .brood = .{ 1, 3 }, .every = 12, .herd = 5, .browse = 0.15, .keen = .{ .sight = 0.7, .nose = 1.3 } },

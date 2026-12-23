@@ -652,6 +652,46 @@ test "herd habitat: the search for fresh ground stays on the same land and canno
     try expect(d.health < before and d.health > 0 and d.thirst == 1);
 }
 
+test "herd habitat: Triceratops grazes beside a tree and strips its leaves once the grass is gone, AI and played" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const m = &park.world.get().map;
+    Scene.fence(54, 74);
+    for (55..73) |z| for (55..73) |x| {
+        _ = m.setCell(@intCast(z * side + x), 0, 0, 0, 0, false);
+    };
+    const oak = 64 * side + 66;
+    _ = m.setCell(oak, 0, 0, 1, 0, false);
+    const h = try p.founder("triceratops", 64, 64, true);
+    try p.census();
+    const d = b.kernel.dinoRow(h.index);
+    const w = &b.plans[h.index].wild;
+    const g = park.animals.Ground.now();
+    const r = g.regionOf(d.x, d.z);
+    d.thirst = 0;
+    d.hunger = 0.6;
+    for (0..30 * clock.HZ) |_| {
+        _ = try run(b, 1);
+        try expect(w.food != .tree);
+    }
+    try expect(d.hunger < 0.6 and !plants.grazedOff(b, d, r));
+    const grass = b.kernel.grass();
+    for (50..79) |z| for (50..79) |x| {
+        _ = grass.graze(g, @intCast(x), @intCast(z), 1);
+    };
+    try expect(plants.grazedOff(b, d, r));
+    d.hunger = 0.6;
+    d.thirst = 0;
+    for (0..60 * clock.HZ) |_| {
+        _ = try run(b, 1);
+        if (w.food == .tree and ai.state(d) == .eat) break;
+    } else return error.NeverStrippedTheTree;
+    try equal(oak, w.food_cell);
+    _ = try run(b, 5 * clock.HZ);
+    try expect(d.hunger < 0.6 and plants.damage(b, oak)[0] > 0);
+}
+
 test "herd habitat: a fence closes the selected bank mid-walk, a bridge splits the pond and the next bank remains reachable after reload" {
     const Draft = @import("../../world/edit.zig").Draft;
     var p = try Scene.init(false);

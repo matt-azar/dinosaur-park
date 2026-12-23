@@ -247,6 +247,27 @@ pub fn browse(b: *const Batch, d: *const an.Dino, p: *const Plan, r: i32, reach:
     return giant.site;
 }
 
+/// Whether the grass within about 20 m is grazed off: no more than one spot
+/// in ten is worth a bite. A grazer that lives on grass turns to leaves then.
+pub fn grazedOff(b: *const Batch, d: *const an.Dino, r: i32) bool {
+    const g = an.Ground.now();
+    const cx = g.cellOf(d.x);
+    const cz = g.cellOf(d.z);
+    const grass = b.kernel.grass();
+    var ground: usize = 0;
+    var green: usize = 0;
+    var z = cz - 9;
+    while (z <= cz + 9) : (z += 3) {
+        var x = cx - 9;
+        while (x <= cx + 9) : (x += 3) {
+            if (g.regionAt(x, z) != r or !g.walkable(x, z)) continue;
+            ground += 1;
+            green += @intFromBool(grass.at(g, x, z) >= 0.25);
+        }
+    }
+    return green * 10 <= ground;
+}
+
 pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.rng.Rng) ?i32 {
     const g = an.Ground.now();
     const onward = trek.ahead(b, d, p);

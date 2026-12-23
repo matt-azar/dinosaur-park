@@ -774,7 +774,8 @@ pub const Routine = struct {
             }
             if (try self.goGrass(goal)) return true;
         }
-        if (!prefer and share > 0 and try self.goTree()) return true;
+        const strips = share > 0 or (p.wild.kind.profile().fallback_browse and plants.grazedOff(b, d, self.region));
+        if (!prefer and strips and try self.goTree()) return true;
         return self.goFeeder();
     }
 

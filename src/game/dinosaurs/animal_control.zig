@@ -423,7 +423,9 @@ pub fn feed(s: *Sim, h: Handle) !bool {
     } else {
         const cx = g.cellOf(d.x);
         const cz = g.cellOf(d.z);
-        const crown = if (w.kind.profile().browse > 0) plants.browse(b, d, p, r, 1) else null;
+        const diet = w.kind.profile();
+        const strips = diet.browse > 0 or (diet.fallback_browse and plants.grazedOff(b, d, r));
+        const crown = if (strips) plants.browse(b, d, p, r, 1) else null;
         if (crown) |site| {
             w.food = .tree;
             w.food_cell = site.plant;

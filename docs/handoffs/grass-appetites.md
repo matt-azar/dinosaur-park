@@ -11,6 +11,22 @@ Matt (2026-12-23): "Make grass and appetites more realistic". Then, about a tria
 - A played pig's mouthful of fruit takes fruit in proportion to its smaller stomach.
 - The season notices, the forecast, the Reserve window, Dave and the game guide say that grass waits for the rains.
 
+## Triceratops in the dry season
+
+Triceratops now strips leaves once the grass around it is gone (Matt, 2026-12-23). The rule is in [animals](../concepts/animals.md#grazing). No saved data was added and nothing was tuned.
+
+One run each on 3 islands of 256 cells, no player, living Triceratops at the last days of the dry season (before is `74c37d11`):
+
+| Island | Day 18 before | Day 18 now | Day 27 before | Day 27 now |
+| --- | ---: | ---: | ---: | ---: |
+| 7 | 51 | 50 | 16 | 36 |
+| 42 | 27 | 32 | 1 | 14 |
+| 2024 | 38 | 34 | 6 | 21 |
+
+They still get thin and some still starve. Trees lost stayed about the same. My choices, not confirmed by Matt: one spot in ten, 20 m, and that a Triceratops can reach as much of a tree as the other browsers can.
+
+Test: `tests/unit.py Triceratops`.
+
 ## Why the birth rule stays
 
 `stock_birth.pace` slows goat and pig births as their number grows. With realistic appetites the grass feeds even more of them, so removing it does the opposite of what was hoped. In one trial (3 islands, 60 days, no such rule, slower grass than now) goats and pigs passed 1,100 on average. With the dinosaurs that is near the limit of 1,500 animals, and at the limit no dinosaur can lay. So it was put back.
