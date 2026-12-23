@@ -46,11 +46,17 @@ Runs of one park differed by at most 1.9%. The slowest frames are two of 4,320, 
 
 ## Tests
 
-`tests/changed.py` and `tests/run_all.sh -q` pass. Focused: `tests/unit.py "low plants" "axe blows" "leave the rest placed"`, `tools/models.sh --check`, `scenery_lods.py --check` and `tests/godot_host.sh`. Seen in the game on High and Low, on foot and from above, with both brushes used from the Terrain menu. Pictures are in the project files under `agent-shots/2026-12-23-low-plants/`.
+`tests/changed.py` and `tests/run_all.sh -q` pass. Focused: `tests/unit.py "low plants" "axe blows" "leave the rest placed"`, `tools/models.sh --check`, `scenery_lods.py --check`. Of `tests/godot_host.sh`, G2a, the flow and the M3 check pass in the cloud, though the script reports the last two as failed because the machine has no sound card. G2b needs SDL, which the cloud network blocks. Seen in the game on High and Low, on foot and from above, with both brushes used from the Terrain menu. Pictures are in the project files under `agent-shots/2026-12-23-low-plants/`.
 
 An independent review of ec9ae04b found no defect in saves, prices or collision. Its three findings (lake steps, the axe, the scenery limit) are fixed in the next commit.
 
 ## Left
 
-- Matt's look, and his answer on low plants on new islands and as food.
+- Matt's look at the plants, the dead wood and new islands.
 - Trace the two slow frames if parks with many plants hitch.
+- **Food, a stage of its own.** Wait for `item-255`, which holds `wild_plants.zig`. What reading the code showed:
+  - What it can and can't do: a plant of this size has roughly 1 to 3 kg of leaves (an estimate, find a source). A 256 island has about 1,200, so with the 8 days a tree takes to grow its leaves back they give some 150 to 450 kg a day. One Triceratops eats 190. Low plants will not carry the big grazers through a dry season. They suit Thescelosaurus (12 kg a day) and goats. More plants would cost frame rate, so do not scale them up for food.
+  - Reuse `wild_plants` (`Plant` records by cell, `now`, `growth`, `strip`, `eat`), `browse` and `fodder`. Don't write a second store. A cell can hold a tree and a low plant, so a record needs to tell them apart, and saves then change.
+  - The map does not know low plants, only the scenery rows do. Animals need a per-cell lookup that follows edits, built from the rows and not saved.
+  - Leaves should follow the clock for leaves, not the one for grass: they grow back in the dry season too.
+  - Draw a cropped plant with the damage `Library.browse` gives trees. Low plants have no `foliage` on their fixed models, only `root`.
