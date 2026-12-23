@@ -64,10 +64,14 @@ fn follow(r: *Routine, i: usize, seconds: f64) !bool {
     const angle = if (d.x == other.x and d.z == other.z) d.number * 2.4 else std.math.atan2(d.x - other.x, d.z - other.z);
     const space = rivalry.space(d, other);
     const at = g.m.cellOf(other.x, other.z);
-    for ([_]f64{ 0, std.math.pi / 3.0, -std.math.pi / 3.0, std.math.pi }) |turn| {
+    // On a side of its friend that nobody else has, if there is one.
+    const sides = [_]f64{ 0, 1, -1, 2, -2, 3 };
+    for (0..2 * sides.len) |k| {
+        const turn = sides[k % sides.len] * std.math.pi / 3.0;
         const x = g.cellOf(other.x + @sin(angle + turn) * space);
         const z = g.cellOf(other.z + @cos(angle + turn) * space);
         if (g.regionAt(x, z) != r.region or (x == at.x and z == at.z)) continue;
+        if (k < sides.len and @import("elbow_room.zig").taken(r, g.center(x), g.center(z), i)) continue;
         if (!try r.routeTo(@intCast(g.m.index(x, z)), .follow)) continue;
         r.plan.timer = seconds;
         r.plan.routine.focus = @intCast(g.m.index(at.x, at.z));

@@ -14,6 +14,7 @@ const senses = @import("senses.zig");
 const world = @import("world.zig");
 const map_zig = @import("map.zig");
 const body_route = @import("body_route.zig");
+pub const spacing = @import("body_spacing.zig");
 const jobs = @import("jobs.zig");
 const List = sp.List;
 
@@ -376,6 +377,7 @@ pub const GO = struct {
 pub const DS = struct {
     pub const DS_IDLE = 0;
     pub const DS_EAT = 3;
+    pub const DS_TO_WATER = 4;
     pub const DS_HUNT = 6;
     pub const DS_FLEE = 7;
     pub const DS_RAMPAGE = 8;
@@ -1075,6 +1077,9 @@ pub const Animals = struct {
     /// sets it every tick before the index (`DinoBatch.begin`); nothing is
     /// saved. None (the default) keeps it on dry ground as before.
     dino_wet: List(map_zig.Wet),
+    /// Half the drawn width of each body, by row. Worked out anew each tick
+    /// from its growth, not saved. 0: as wide as its `trunk_half`.
+    dino_flank: List(f64),
     /// The share of the sight radius at which each hunter's bearing shows,
     /// set just before the livestock look round (`stalking.shows`).
     dino_shows: List(f64),
@@ -1098,7 +1103,7 @@ pub const Animals = struct {
     said: jobs.Lists(i32),
     /// Every dinosaur's (x, z) as `dinoMove` began, two a row: whom
     /// `dinoShy` steers round while chunks on other threads move the rows.
-    d_was: List(@import("body_spacing.zig").Snapshot),
+    d_was: List(spacing.Snapshot),
     walking: bool, // inside `dinoMove`'s job: `dinoShy` reads `d_was`
     wild: usize, // living goats and pigs outside any exhibit, as of the index
 
@@ -1123,6 +1128,7 @@ pub const Animals = struct {
         self.dino_freed = .{};
         self.dino_region = .{};
         self.dino_wet = .{};
+        self.dino_flank = .{};
         self.dino_shows = .{};
         self.index.init();
         self.pasture = .{};
@@ -1163,6 +1169,7 @@ pub const Animals = struct {
         self.dino_freed.deinit();
         self.dino_region.deinit();
         self.dino_wet.deinit();
+        self.dino_flank.deinit();
         self.dino_shows.deinit();
         self.index.deinit();
         self.pasture.deinit();
@@ -1231,10 +1238,11 @@ pub const Animals = struct {
         self.dino_sent.grow(self.dinos.slots, .{ 0, 0, 0 });
         self.dino_region.grow(self.dinos.slots, -1);
         self.dino_wet.grow(self.dinos.slots, .{});
+        self.dino_flank.grow(self.dinos.slots, 0);
         self.dino_shows.grow(self.dinos.slots, 1);
         self.watches.grow(self.dinos.slots, .{});
         self.footwork.grow(self.dinos.slots, .{});
-        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots or self.dino_wet.len < self.dinos.slots or self.dino_shows.len < self.dinos.slots) {
+        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots or self.dino_wet.len < self.dinos.slots or self.dino_flank.len < self.dinos.slots or self.dino_shows.len < self.dinos.slots) {
             self.dinos.remove(i);
             return -1;
         }
@@ -1243,6 +1251,7 @@ pub const Animals = struct {
         self.footwork.items[i] = .{};
         self.dino_region.items[i] = -1;
         self.dino_wet.items[i] = .{};
+        self.dino_flank.items[i] = 0;
         self.dino_shows.items[i] = 1;
         self.dinoRow(i).* = defaultDino();
         return @intCast(i);
@@ -1289,6 +1298,7 @@ pub const Animals = struct {
         self.dino_freed.clear();
         self.dino_region.clear();
         self.dino_wet.clear();
+        self.dino_flank.clear();
         self.index.begin();
         self.index.build();
         self.pasture.wipe();
@@ -2251,7 +2261,8 @@ pub const Animals = struct {
         rest_grade: ?f64 = null, // only voluntary rests need a level stance
         mud: bool = false,
         near: i64 = -1, // a companion's bank: two cells² further a cell² away from it; -1 none
-        busy: []const i64 = &.{}, // banks others drink at or make for: 100 m² further
+        busy: []const i64 = &.{}, // banks others drink at or make for
+        room: f64 = 0, // meters it keeps from those, 0: just not the same bank
     };
 
     /// The bank a thirsty animal drinks at: of its region's shore cells
@@ -2259,13 +2270,17 @@ pub const Animals = struct {
     /// the nearest where it can drink (`byWater`), within its reach, weighed
     /// by `ask`. The cell's index, or -1. Goats, pigs and dinosaurs alike.
     pub fn bank(self: *Animals, ask: BankAsk) i64 {
+        const DETOUR = 10.0; // meters it goes farther along the shore for room to drink
         const g = Ground.now();
         const n = g.n();
         if (n <= 0) return -1;
         const info = g.m.regionInfo(ask.region) orelse return -1;
         const shore = if (self.env.reserve) info.fresh else info.shore;
         var best: i64 = -1;
-        var best_d = ask.reach * ask.reach;
+        // The preferences below choose among the banks within reach. They
+        // never put the only one out of reach.
+        const most = ask.reach * ask.reach;
+        var best_d = std.math.inf(f64);
         const occupied: f64 = 100.0; // same spacing around an approach that failed as around another drinker
         for (shore) |i| {
             if (i < 0 or i >= n * n) continue;
@@ -2278,6 +2293,7 @@ pub const Animals = struct {
             const px = g.center(cx) - ask.x;
             const pz = g.center(cz) - ask.z;
             var dist = px * px + pz * pz;
+            if (dist >= most) continue;
             // A small pond may have all its banks near a failed one.
             // Leave room where possible without sending a thirsty
             // dinosaur to the other end of the park.
@@ -2290,8 +2306,10 @@ pub const Animals = struct {
                 dist += 2.0 * g.cell() * g.cell() * @as(f64, @floatFromInt(nx * nx + nz * nz));
             }
             for (ask.busy) |b| {
-                if (b == i) {
-                    dist += occupied;
+                const ox = g.cell() * @as(f64, @floatFromInt(cx - @rem(b, n)));
+                const oz = g.cell() * @as(f64, @floatFromInt(cz - @divTrunc(b, n)));
+                if (b == i or ox * ox + oz * oz < ask.room * ask.room) {
+                    dist += occupied + 2.0 * DETOUR * hyp(px, pz);
                     break;
                 }
             }
@@ -2445,10 +2463,9 @@ pub const Animals = struct {
     fn steerPastNeighbors(self: *Animals, comptime walking: bool, row: usize, x: f64, z: f64, girth: f64, skip: i64) [2]f64 {
         var sx: f64 = 0;
         var sz: f64 = 0;
-        const spacing = @import("body_spacing.zig");
         const actor = self.dinoRow(row);
         var current: spacing.Snapshot = .{};
-        if (!walking) current.update(actor, actor.heading);
+        if (!walking) current.update(actor, actor.heading, self.dino_flank.items[row]);
         const prev = if (walking) &self.d_was.items[row] else &current;
         const trunk = prev.facing(actor);
         var it = self.index.near(x, z, (girth + 6.0) * 1.1);
@@ -2459,7 +2476,7 @@ pub const Animals = struct {
             var live: spacing.Snapshot = .{};
             if (!walking) {
                 const d = self.dinoRow(r);
-                live.update(d, d.heading);
+                live.update(d, d.heading, self.dino_flank.items[r]);
             }
             const o = if (walking) &self.d_was.items[r] else &live;
             var dx = x - o.x;
@@ -2473,7 +2490,7 @@ pub const Animals = struct {
             const reach = prev.reach + o.reach + margin;
             const dist_sq = dx * dx + dz * dz;
             if (dist_sq <= reach * reach + widths * widths and margin > 0) {
-                const push = spacing.steer(trunk, o.trunk, dx, dz, row < r, widths, margin);
+                const push = spacing.steer(trunk, o.trunk, dx, dz, row < r, widths, margin, o.still);
                 sx += push[0];
                 sz += push[1];
             }
@@ -2496,6 +2513,43 @@ pub const Animals = struct {
             sz /= len;
         }
         return .{ sx, sz };
+    }
+
+    /// The body this one is deepest into, as `dinoMove` found them, or null.
+    /// `skip` is the row of the one it is making for, or -1.
+    fn touching(self: *Animals, row: usize, d: *const Dino) ?spacing.Contact {
+        if (!self.walking) return null;
+        const mine = &self.d_was.items[row];
+        const trunk = mine.facing(d);
+        var out: ?spacing.Contact = null;
+        var it = self.index.near(d.x, d.z, (d.girth + 6.0) * 1.1);
+        while (it.next()) |e| {
+            const r = e.row();
+            if (e.kind() != sp.DINO or r == row or @as(f64, @floatFromInt(r)) == d.skip or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+            const o = &self.d_was.items[r];
+            const dx = d.x - o.x;
+            const dz = d.z - o.z;
+            const reach = mine.reach + o.reach + trunk.half + o.trunk.half;
+            if (dx * dx + dz * dz >= reach * reach) continue;
+            const c = spacing.contact(trunk, o.trunk, dx, dz, BRUSH) orelse continue;
+            if (out == null or c.depth > out.?.depth) out = c;
+        }
+        return out;
+    }
+
+    /// Whether an animal standing still leaves this one no room at a point
+    /// of its way.
+    fn stoodOn(self: *Animals, row: usize, d: *const Dino, x: f64, z: f64) bool {
+        if (!self.walking) return false;
+        const half = self.d_was.items[row].trunk.half;
+        var it = self.index.near(x, z, (d.girth + 6.0) * 1.1);
+        while (it.next()) |e| {
+            const r = e.row();
+            if (e.kind() != sp.DINO or r == row or @as(f64, @floatFromInt(r)) == d.skip or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+            const o = &self.d_was.items[r];
+            if (o.still and spacing.covers(o.trunk, half, x - o.x, z - o.z)) return true;
+        }
+        return false;
     }
 
     // --- Dinosaurs: needs, walking, drawing ---
@@ -2681,7 +2735,7 @@ pub const Animals = struct {
         for (self.d_live[0..self.dinos.slots], 0..) |live, i| {
             if (live == 0) continue;
             const d = self.dinoRow(i);
-            self.d_was.items[i].update(d, d.pheading);
+            self.d_was.items[i].update(d, d.pheading, self.dino_flank.items[i]);
         }
         self.walking = true;
         defer self.walking = false;
@@ -2895,6 +2949,12 @@ pub const Animals = struct {
             d.shy_z = v[1];
         }
         const shy = d.shy_x != 0.0 or d.shy_z != 0.0;
+        // One held up for long by others squeezes past them, sooner if it is
+        // hungry or thirsty, so that nobody goes without water in a crowd.
+        const pressing = @max(d.hunger, d.thirst) > PRESSING;
+        const held_up = d.held > @as(f64, if (pressing) SQUEEZE_SOON else SQUEEZE_AFTER);
+        // It walks round another's body, not through it.
+        const against = if (shy and !held_up and !rampage) self.touching(row, d) else null;
         // Past the two waypoints it knows it waits for its script to say more.
         const known = d.route_n > 0.0 and d.wn > 0.0;
         if (!known and d.speed < 0.01 and !shy) return what; // standing still with room round it
@@ -2935,6 +2995,12 @@ pub const Animals = struct {
             if (!past and fences.n == 0 and d.wn > 1.0 and !rampage and d.speed > d.walk and dist < 2.0 * d.speed / agility and
                 (d.w0x - d.x) * @sin(d.heading) + (d.w0z - d.z) * @cos(d.heading) <= 0.0 and
                 g.clear(d.x, d.z, d.w1x, d.w1z)) past = true;
+            // A point of its way under an animal that stands there cannot be
+            // reached. It makes for the next one and goes round, or stops
+            // short of the last one. A drinker needs its bank.
+            if (!past and shy and fences.n == 0 and !rampage and self.stoodOn(row, d, d.w0x, d.w0z)) {
+                if (d.wn > 1.0) past = g.clear(d.x, d.z, d.w1x, d.w1z) else past = d.route_n == 1.0 and st != DS.DS_TO_WATER and st != DS.DS_HUNT and dist < d.trunk_front + 2.0;
+            }
             const tx = aim_x - d.x;
             const tz = aim_z - d.z;
             const aim = hyp(tx, tz);
@@ -2966,16 +3032,24 @@ pub const Animals = struct {
                 // them, and slows while it is close to one ahead.
                 var ax = tx / @max(1.0e-9, aim);
                 var az = tz / @max(1.0e-9, aim);
-                if (shy and !run) {
+                if (shy and !held_up) {
                     const ahead = -(d.shy_x * ax + d.shy_z * az); // > 0: they are in front
-                    ax += d.shy_x * 1.4;
-                    az += d.shy_z * 1.4;
+                    const give: f64 = if (pressing) 1.2 else 2.2;
+                    ax += d.shy_x * give;
+                    az += d.shy_z * give;
+                    // Beside it, it turns along its side instead of leaning on it.
+                    if (against) |c| {
+                        const into = @min(0.0, ax * c.x + az * c.z);
+                        ax -= c.x * into;
+                        az -= c.z * into;
+                    }
                     const len = hyp(ax, az);
                     if (len > 1.0e-9) {
                         ax /= len;
                         az /= len;
                     }
-                    want *= 1.0 - 0.5 * clamp(ahead, 0.0, 1.0);
+                    const slow: f64 = if (run) 0.2 else if (pressing) 0.4 else 0.8;
+                    want *= 1.0 - slow * clamp(ahead, 0.0, 1.0);
                 }
                 const diff = wrapPi(std.math.atan2(ax, az) - d.heading);
                 motion.pace = want;
@@ -3070,6 +3144,23 @@ pub const Animals = struct {
                 const fz = @cos(d.heading);
                 const stride = @min(left, t.Dinosaur_STRIDE);
                 left -= stride;
+                if (against) |c| {
+                    // Along its side, and a little away from it, never back.
+                    const facing = fx * c.x + fz * c.z;
+                    const out = if (facing < 0.0) -facing else 0.0;
+                    const aside = 0.35 * @min(1.0, c.depth);
+                    const wx = fx + c.x * out + (c.x - fx * facing) * aside;
+                    const wz = fz + c.z * out + (c.z - fz * facing) * aside;
+                    const ax = d.x + wx * stride;
+                    const az = d.z + wz * stride;
+                    d.speed = @min(d.speed, @max(0.06, d.speed * (1.0 - out * out * 0.2)));
+                    if (g.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(ax), g.cellOf(az)) and
+                        bodyTo(g, d, body, &fences, ax, az, d.heading) == 1.0) continue;
+                    if (out > 0.5 and fences.n == 0) {
+                        d.speed = 0;
+                        break;
+                    }
+                }
                 const nx = d.x + fx * stride;
                 const nz = d.z + fz * stride;
                 const dry = g.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz));
@@ -3097,6 +3188,13 @@ pub const Animals = struct {
         return what;
     }
     const HOLD_MOST: f64 = 15.0;
+    /// Seconds without headway before it pushes past the animal in its way.
+    const SQUEEZE_AFTER: f64 = 8.0;
+    /// The same for one this hungry or thirsty.
+    const SQUEEZE_SOON: f64 = 2.0;
+    const PRESSING: f64 = 0.6;
+    /// How near it walks along another's side, meters.
+    const BRUSH: f64 = 0.4;
     /// How far down its route it steers for on open ground, meters.
     const LEAD_LEAST: f64 = 1.5;
     const LEAD_MOST: f64 = 4.0;

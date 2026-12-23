@@ -875,7 +875,11 @@ pub fn leisure(self: *Routine) !bool {
     if (w.group_size < 2) return false;
     const center = an.hyp(w.center_x - d.x, w.center_z - d.z);
     if (b.kernel.env.reserve and center > @as(f64, @floatFromInt(profile.spread)) * self.g.cell() * 1.5 and w.leader != @as(u32, @intFromFloat(d.number))) {
-        if (try to(self, w.center_x + self.rng.range(-3, 3), w.center_z + self.rng.range(-3, 3), .follow)) {
+        // Back among them, not to the one spot in the middle.
+        const loose = 0.4 * @as(f64, @floatFromInt(profile.spread)) * self.g.cell();
+        const x = self.g.cellOf(w.center_x + self.rng.range(-loose, loose));
+        const z = self.g.cellOf(w.center_z + self.rng.range(-loose, loose));
+        if (self.g.regionAt(x, z) == self.region and try self.routeTo(@import("elbow_room.zig").near(self, @intCast(self.g.m.index(x, z))), .follow)) {
             self.plan.timer = 15;
             return true;
         }

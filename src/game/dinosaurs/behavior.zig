@@ -20,6 +20,7 @@ const social = @import("herd.zig");
 const niche = @import("../wildlife/niche.zig");
 const plants = @import("../wildlife/wild_plants.zig");
 const cropping = @import("../wildlife/cropping.zig");
+const elbow_room = @import("elbow_room.zig");
 const animal = park.animals;
 const Animals = animal.Animals;
 const Ground = animal.Ground;
@@ -34,7 +35,7 @@ pub const State = enum(u8) {
     wander = 1,
     to_food = 2,
     eat = DS.DS_EAT,
-    to_water = 4,
+    to_water = DS.DS_TO_WATER,
     drink = 5,
     hunt = DS.DS_HUNT,
     flee = DS.DS_FLEE,
@@ -464,8 +465,8 @@ pub const Routine = struct {
                 },
             }
         }
-        if (candidate) |goal| if (try self.routeTo(goal, action)) {
-            if (!reserve and d.has(sp.CARNIVORE) and self.plan.patrol_post < 0) self.plan.patrol_post = goal;
+        if (candidate) |goal| if (try self.routeTo(elbow_room.near(self, goal), action)) {
+            if (!reserve and d.has(sp.CARNIVORE) and self.plan.patrol_post < 0) self.plan.patrol_post = self.plan.goal;
             return;
         };
         pause(self.plan, d, .watch, 4);
@@ -601,6 +602,7 @@ pub const Routine = struct {
             .body = straightBody(d, &shapes),
             .refused = &refused,
             .busy = busy[0..count],
+            .room = 2 * self.plan.growth.flank(d) + 1,
             .near = companion,
         });
         return bank >= 0 and try self.routeTo(@intCast(bank), .to_water);
@@ -629,7 +631,7 @@ pub const Routine = struct {
         const c = self.g.m.cellOf(x, z);
         if (self.g.m.regionOf(c.x, c.z) != self.region or !self.g.clear(self.d.x, self.d.z, x, z)) return false;
         const goal: i32 = @intCast(self.g.m.index(c.x, c.z));
-        return !self.refuses(goal) and self.stance(goal) == .forward;
+        return !self.refuses(goal) and self.stance(goal) == .forward and !elbow_room.taken(self, x, z, null);
     }
 
     pub fn food(self: *Routine, cx: i32, cz: i32) f64 {
@@ -659,7 +661,8 @@ pub const Routine = struct {
         return self.goGrass(@intCast(self.g.m.index(c.x, c.z)));
     }
 
-    fn goGrass(self: *Routine, goal: i32) !bool {
+    fn goGrass(self: *Routine, patch: i32) !bool {
+        const goal = elbow_room.near(self, patch);
         if (!try self.routeTo(goal, .to_food)) return false;
         self.plan.wild.food = .grass;
         self.plan.wild.food_cell = goal;

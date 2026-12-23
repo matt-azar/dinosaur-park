@@ -384,6 +384,7 @@ test "herd routine: long shoulders steer clear of a walking neighbor before hip 
     slow.trunk_back = 1.36;
     slow.trunk_half = 0.75;
     slow.walk = 1.8;
+    slow.speed = 1.8;
     const behind = try batch.add(large, .{});
     const ahead = try batch.add(slow, .{});
     batch.begin(1, dt);

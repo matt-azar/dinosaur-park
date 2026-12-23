@@ -75,6 +75,12 @@ pub const Growth = extern struct {
         for (body, g.body) |*part, base| part.* = base * size;
         for ([_]usize{ 2, 4, 6 }) |i| body[i] = @min(body[i], g.side_most);
     }
+
+    /// Half the width of the trunk as it is drawn, wider than the one that
+    /// goes through gates (`side_most`).
+    pub fn flank(g: *const Growth, d: *const an.Dino) f64 {
+        return g.body[2] * d.girth / g.girth;
+    }
 };
 
 pub const Plan = struct {
@@ -685,6 +691,7 @@ pub const DinoBatch = struct {
             d.py = d.y;
             d.pz = d.z;
             d.pheading = d.heading;
+            k.dino_flank.items[id] = self.plans[id].growth.flank(d);
             // Flight physics and flinching run at game rate even for a
             // sleeper or a carcass whose AI runs only once a second.
             const p = &self.plans[id];

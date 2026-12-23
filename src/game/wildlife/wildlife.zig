@@ -843,6 +843,8 @@ test "wildlife hunters spare a rare species until starving and a kill records th
     hunter.hunger = 0.92;
     try t.expectEqual(victim.index, hunting.nearest(b, hunter, plan, region).?.row);
     prey.health = 0.001;
+    // Facing its prey, or the prey is gone before it has turned round.
+    hunter.heading = std.math.atan2(prey.x - hunter.x, prey.z - hunter.z);
     plan.think = 0;
     for (0..45) |_| if (!prey.has(sp.DEAD)) try s.step();
     try t.expect(prey.has(sp.DEAD));

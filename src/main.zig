@@ -11,6 +11,7 @@ const format = @import("saves/format.zig");
 const routes = @import("world/routes.zig");
 const guests = @import("game/visitors/guests.zig");
 const dinos = @import("game/dinosaurs/dinos.zig");
+const crowding = @import("game/dinosaurs/crowding.zig");
 const entities = @import("game/simulation/entities.zig");
 const sim = @import("game/simulation/simulation.zig");
 const Simulation = sim.Simulation;
@@ -152,9 +153,12 @@ fn options(cmd: Command, args: Args) !Options {
     return opts;
 }
 
-fn advance(s: *Simulation, cmd: Command, args: Args) !void {
+fn advance(s: *Simulation, cmd: Command, args: Args, crowd: ?*crowding.Tally) !void {
     if (cmd == .run) {
-        for (0..try int(u32, args[0])) |_| try s.step();
+        for (0..try int(u32, args[0])) |_| {
+            try s.step();
+            if (crowd) |tally| if (s.population) |*p| crowding.sample(&p.herd, s.time.tick, tally);
+        }
         return;
     }
     const fps = try int(u32, args[0]);
@@ -378,6 +382,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
                 var s = try Simulation.init(input, init.gpa);
                 defer s.deinit();
                 if (opts.seed) |seed| @import("integration/paritydiff/reseed.zig").apply(&s, seed);
+                var crowd: crowding.Tally = .{};
                 switch (cmd) {
                     .trace => {
                         try @import("integration/paritydiff/trace.zig").runFile(&s, init.io, rest[0], out);
@@ -423,7 +428,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
                         try s.submit(.{ .edit = changes.value });
                         try out.print("EDIT count={d} graph={d} scenery={d}\n", .{ changes.value.len, s.input.graph_version, s.scenery.rows.len });
                     },
-                    .run, .pace => try advance(&s, cmd, rest),
+                    .run, .pace => try advance(&s, cmd, rest, if (opts.stats) &crowd else null),
                     .inspect, .remove => if (rest.len != 0) try resident(&s, cmd, rest, out),
                     .verify => {
                         const again = try s.checkpoint(init.gpa);
@@ -457,6 +462,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
                     try out.print("SWAY ticks={d} flips={d} whips={d} pivots={d} nose_mean_mm_s={d} turn_change_mean_mrad_s2={d}\n", .{
                         g.ticks.load(.monotonic), g.flips.load(.monotonic), g.whips.load(.monotonic), g.pivots.load(.monotonic), g.nose_sum.load(.monotonic) / n, g.jerk_sum.load(.monotonic) / n,
                     });
+                    try crowd.print(out);
                 }
             }
         },

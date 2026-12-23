@@ -158,6 +158,16 @@ Items 170, 176 and 190. The keys are the helicopter's, and both use `glide` in [
 
 **Fall damage** ([fall_damage.zig](../../src/game/survival/fall_damage.zig)) is one curve: none up to 3 m, deadly at 15 m, and water counts as 35% of the height. A guest who loses 75% or more dies. A smaller injury goes to the medics.
 
+## Room between animals
+
+Item-251 (Matt, 2026-12-23). Dinosaurs of a pack or herd keep about a meter apart and go round each other.
+
+- **Width.** A body squeezes through gates at up to 0.75 m a side (`Growth.side_most`). Other animals see its drawn width (`Growth.flank`, `Animals.dino_flank`, worked out each tick and not saved).
+- **Where it stops** ([elbow_room.zig](../../src/game/dinosaurs/elbow_room.zig)). Walks, grass, beds and the way back to the herd end at a place nobody has or is on the way to. Drinkers pick banks a body's width apart (`BankAsk.room`). These are preferences. With no room, an animal goes where it wanted to.
+- **On the way** (`Animals.touching`, `stoodOn`, [body_spacing.zig](../../src/kernels/body_spacing.zig)). It walks along another's side instead of through it, running or not, and skips points of its route under an animal that stands there. The one it hunts, greets or fights does not count. Held up for 8 seconds, or 2 when hungry or thirsty, it stops giving way and squeezes past. Without this, thirsty Brachiosaurus died a few meters from the water behind their own herd.
+
+`park run FILE TICKS --stats` prints CROWD: how often a torso, or a head and neck, is over 15 cm inside another of its kind.
+
 ## Measuring and testing
 
 Compare paired reserves: the same seeds, 256 cells and 90,000 ticks (12.5 game days), at least 24 of them, before and after on one machine. Totals of a few runs are noise. Keep kills within about 25% of the baseline and watch starvation and thirst. Current baselines are in the open notes above.
@@ -187,6 +197,7 @@ These are the agents' choices. Matt has not confirmed them.
 - **Sprint:** 1.4 times the run for 12.5 seconds.
 - **Grazing:** how long a spot lasts, and that eating from trees is not limited.
 - **Habitat:** the ground each species prefers, such as Allosaurus at the forest edge and Tyrannosaurus in nearly open country.
+- **Room:** about a meter between bodies, and squeezing past after 8 seconds, or 2 when in need.
 - **Eggs as food:** which animals can eat them, and that wild raiders spare species with fewer than ten animals.
 - **Goats and pigs:** how quickly they turn, how fast they sprint, how long they last without water, that crags and thickets slow big hunters but not the dinosaur the player plays, and how far a hunter smells prey.
 - **Leaving an animal:** Tab leaves it. A mission's animal cannot be left.
