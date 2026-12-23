@@ -3,20 +3,12 @@
   "goal": "Fast forward has its own tab in the Reserve window with a field for the days, and shows every species while it runs",
   "accept": "Matt can type a number of days and watch each species' count change",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/reserve-fast-forward.md",
-  "next": "Population graph on the fast forward screen",
+  "next": "Matt's try in the game",
   "checkpoint": {
-    "revision": "51075a5d1450ffe6107b5e8d0def18bd36e4cd28",
-    "checks": "tests/run_all.sh -q ENGINE PASS, test-uidiff diff=0, typed and run in Godot (software rendering)"
-  },
-  "mode": "manual",
-  "owner": "Claude@cloud-ff",
-  "paths": [
-    "docs/handoffs/reserve-fast-forward.md",
-    "src/presentation/fast_forward.zig",
-    "src/presentation/reserve.zig",
-    "src/ui/management/fast_forward_test.zig"
-  ]
+    "revision": "6d8d2e705cdcfb7a7c00e92c1e2d180244579e54",
+    "checks": "tests/run_all.sh -q ENGINE PASS, test-uidiff diff=0, graph picked and hovered in Godot (software rendering)"
+  }
 }
