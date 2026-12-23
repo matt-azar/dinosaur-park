@@ -324,6 +324,6 @@ pub fn seasonTip(c: Canvas, w: *Simulation) !void {
     var buf: [155]u8 = undefined;
     try c.box(161, 64, 406, 79, 7, teal);
     try c.text(173, 76, try print(&buf, "{s} season    •    Day {d} of {d}", .{ if (sky.wet) @as(Text, "Wet") else "Dry", sky.day, half }), 12, paper);
-    try c.text(173, 98, if (sky.wet) "Grass is growing back." else "Grass will not grow until the rains.", 10, paper);
+    try c.text(173, 98, if (sky.wet) "Eaten grass is growing back." else "Eaten grass will not grow back until the rains.", 10, paper);
     try c.text(173, 119, if (sky.wet) "Storms are more frequent." else "Grass turns brown. Storms are rare and never severe.", 10, paper);
 }

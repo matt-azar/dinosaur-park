@@ -33,3 +33,11 @@ One short run to see that it works: 3 islands of 256 cells, 30 days of 720 s, on
 
 - `tests/changed.py` passed (1,547 unit tests and all scenarios).
 - `tests/unit.py "rainy season" "own clock" "played pig"` covers the season rule in parks and reserves, older saves and the pig's fruit.
+- `tests/run_all.sh -q` passed on 135de5e1. 10,800 ticks of a reserve give the same bytes on one thread and on four with a restart halfway, and a save from before this work loads and plays on.
+- An independent review of 135de5e1 found no defect in the clock or the saves. Its small findings (season texts, comments, the pig's dry season ration) are fixed.
+- Not run: `dellpc`, a real GPU, play by hand.
+
+## Left
+
+- Matt's look at a reserve through a dry season.
+- Mown lawns in parks (`services.growingClock`) still grow slowly in the dry season. Only eaten grass waits for the rains.

@@ -1,5 +1,5 @@
 //! Decisions layered on StockSense. The shared kernel passes alarms
-//! through a herd, moves its rows and regrows the grass in every season.
+//! through a herd, moves its rows and keeps the pasture.
 const std = @import("std");
 const park = @import("park");
 const tm = park.timers;

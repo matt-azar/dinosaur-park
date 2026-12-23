@@ -83,7 +83,7 @@ Use `tools/run.sh starter --save starter.save` or `tools/run.sh showcase --save 
 | GST1 | Guest rows, remaining routes, traffic, tuning and reference events | Run needs, movement, following, separation and crowd indexing |
 | DIN1 | Dinosaur rows, plans, feeder access, tuning, livestock, pasture and reference events | Update the herd, move animals and choose new behavior |
 
-The first `DPARK001` captures have only MAP1, RTE1 and GST1. The CLI can still replay them. DIN1 can also read the first dinosaur captures made without its LIV1 livestock data.
+The first `DPARK001` captures have only MAP1, RTE1 and GST1. The CLI can still replay them. DIN1 can also read the first dinosaur captures made without its livestock data (LIV1, or LIV2 since grass has its own clock).
 
 ## What is shared?
 

@@ -59,7 +59,7 @@ fn swing(day: f64) f64 {
     return @sin(day * (2 * std.math.pi / @as(f64, days)));
 }
 
-/// Season.rate used by Livestock.grass_clock. Keep old pasture timestamps
+/// Season.rate, for leaves, fruit, trees and fish (`Pasture.clock`). Keep old timestamps
 /// meaningful by adding growth to the existing clock, including after load.
 pub fn growthRate(tick: u64, day_ticks: u64) f64 {
     const date = @as(f64, @floatFromInt(tick % (days * day_ticks))) / @as(f64, @floatFromInt(day_ticks));

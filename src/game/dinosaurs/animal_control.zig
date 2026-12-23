@@ -486,9 +486,10 @@ pub fn feedStock(s: *Sim, n: u32) !bool {
         const yaw = if (@import("../player/played_animal.zig").isStock(s, n)) @import("../player/played_animal.zig").input(s).yaw else a.heading;
         if (forage.tree(a.x, a.z, yaw)) |cell| {
             if (plants.forageLeft(s, cell) >= 0.199) {
-                // A mouthful fills it as much as one of grass does.
+                // The owner's handful scaled to its stomach, leaner in the dry season.
+                const ripe: f64 = if (@import("../survival/reserve.zig").season(s).wet) 1 else 0.5;
                 const stomach = b.kernel.kindOf(a).eat * b.kernel.sizeOf(a) * plants.patch_kg;
-                a.hunger = @max(0, a.hunger - try plants.strip(b, a, cell, 0.07 * stomach) / stomach);
+                a.hunger = @max(0, a.hunger - try plants.strip(b, a, cell, 0.07 * stomach) / stomach * ripe);
                 state = ST.ST_FORAGE;
             }
         }

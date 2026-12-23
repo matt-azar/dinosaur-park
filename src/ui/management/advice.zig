@@ -436,7 +436,7 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .season => if (same(raw, "Wet"))
             (if (n == 2) "The wet season has begun. Grass and leaves grow back fast, and storms come more often and refill the lakes." else if (n == 1) "The wet season has begun. Grass and leaves grow back fast and storms come more often." else "The wet season has begun. Grass grows fast, so there is more mowing, and storms come more often.")
         else
-            (if (n == 2) "The dry season has begun. Grass stops growing, leaves grow back slowly, lakes fall and small ponds can dry up. Storms are rare." else if (n == 1) "The dry season has begun. Grass stops growing and turns brown, and leaves grow back slowly. Storms are rare." else "The dry season has begun. Grass stops growing and turns brown. Storms are rare."),
+            (if (n == 2) "The dry season has begun. Eaten grass stops growing back, leaves grow back slowly, lakes fall and small ponds can dry up. Storms are rare." else if (n == 1) "The dry season has begun. Eaten grass stops growing back and the rest turns brown, and leaves grow back slowly. Storms are rare." else "The dry season has begun. Eaten grass stops growing back and the rest turns brown. Storms are rare."),
         .building_started => try print(buf, "Construction started on {s}.", .{label}),
         .completed => try print(buf, "{s} is ready.", .{label}),
         .feeder_changed => try print(buf, "Livestock feeder switched {s}.", .{raw}),
