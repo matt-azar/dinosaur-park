@@ -66,7 +66,7 @@ fn stray(self: *Routine, why: Stray) ?i32 {
                     have += kg * fish.density(self.turn.batch, patch);
                 }
             }
-            if (have >= 1) points += have / cap;
+            if (have >= 1) points += have / cap * @min(1, cap / fish.worthwhile);
         }
         if (points > score) {
             best = @intCast(m.index(x, z));

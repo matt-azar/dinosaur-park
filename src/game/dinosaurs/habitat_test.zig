@@ -400,9 +400,13 @@ test "herd habitat: a shallow pond holds fewer fish than deep water and a drough
     const patch = fish.patchOf(81 * side + 80);
     pondBed(6);
     try equal(640, fish.capacity(patch));
+    pondBed(4);
+    const deep = fish.prospect(b, patch);
+    pondBed(0.05);
+    try expect(fish.prospect(b, patch) < 0.6 * deep);
     pondBed(0.4);
     try t.expectApproxEqAbs(@as(f64, 64), fish.capacity(patch), 0.01);
-    // Four days of one Quetzalcoatlus empties it.
+    // Three Quetzalcoatlus (11 kg a day each) fish it down in four days.
     var rng = park.rng.at(1, 2, 3, 4);
     for (0..40) |_| {
         _ = try fish.take(b, patch, 3.3, &rng);

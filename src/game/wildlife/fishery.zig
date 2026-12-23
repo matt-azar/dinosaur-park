@@ -237,10 +237,12 @@ pub fn density(b: *const Batch, cell: i32) f64 {
     return if (cap > 0) balance(b, rows[i], cap) / cap else 0;
 }
 
-/// How good a place looks to a fisher: `density`, less where the water holds
-/// so few fish that the trip is hardly worth it.
+/// Water that holds less than this many kg is hardly worth a trip.
+pub const worthwhile = 16;
+
+/// How good a place looks to a fisher: `density`, less where the water
+/// is not `worthwhile`.
 pub fn prospect(b: *const Batch, cell: i32) f64 {
-    const worthwhile = 16;
     return density(b, cell) * @min(1, capacity(patchOf(cell)) / worthwhile);
 }
 

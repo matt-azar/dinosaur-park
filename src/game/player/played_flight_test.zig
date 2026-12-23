@@ -281,6 +281,10 @@ test "played flight: circling slowly in a midday thermal it climbs without flapp
     // A strong thermal ahead, and the animal on the ground and awake.
     const control = @import("../dinosaurs/animal_control.zig");
     while (later(s, m, 20) < 3 or later(s, m, 80) < 3 or !control.controllable(s, h)) {
+        // The wait can take days, and this island's water is too shallow to feed it.
+        const waiting = b.kernel.dinoRow(h.index);
+        try t.expect(!waiting.has(park.spatial.DEAD));
+        waiting.hunger = 0;
         if (b.kernel.dinoRow(h.index).state == DS.DS_SLEEP) b.kernel.dinoRow(h.index).state = DS.DS_IDLE;
         try s.step();
     }
