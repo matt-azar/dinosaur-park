@@ -1173,7 +1173,6 @@ pub const Rig = struct {
     /// down instead, and a carcass sinks toward the flank it lies on.
     fn waste(self: *const Rig, state: *const State, gaunt: f32, out: []data.Mat4) void {
         if (gaunt <= 0) return;
-
         const fallen: f32 = @floatCast(smooth(0.13, 0.86, state.fall));
         const lying: f32 = if (self.lie != null) (1 - fallen) * @as(f32, @floatCast(smooth(0, 1, state.clock.lie))) else 0;
         for (flesh) |part| {

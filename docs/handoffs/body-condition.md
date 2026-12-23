@@ -42,8 +42,8 @@ Grass eaters go thin first: every Triceratops was thin from day 18 on. Big carni
 
 - `tests/unit.py condition`: hungry days against one meal, the same for a played animal, starving, clutches, rest, a save.
 - The rig test "a gaunt animal" (run by `tools/models.sh`): every species, awake, asleep and dead.
-- Results of the full suite and the thread and restart comparison are in the assignment record.
-- An independent review of cd5ef128 found a mission save that failed on the tick of a starvation, floating sleepers and carcasses, and wrong laying forecasts. All are fixed.
+- `tests/run_all.sh -q` passed at f1da69c3 (before the last rebase). 3,000 ticks of the 30-day reserve gave the same bytes on one thread, and on two and four with a restart halfway.
+- An independent review found a mission save that failed on the tick of a starvation, floating sleepers and carcasses, and wrong laying forecasts. All are fixed.
 - Seen only in software rendering. The line on the animal's card was not looked at on screen.
 
 ## Left
