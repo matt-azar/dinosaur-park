@@ -3,16 +3,18 @@
   "goal": "Every carnivore hunts the young of big and armored herbivores, and prefers the youngest prey, in parks and reserves",
   "accept": "On test islands every carnivore species kills young armored herbivores, and hatchlings die more per head than half-grown animals",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/young-prey.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-young",
-  "paths": [
-    "src/game/dinosaurs/hunting_select.zig",
-    "src/game/dinosaurs/dino_damage.zig",
-    "src/game/dinosaurs/young_prey_test.zig",
-    "docs/handoffs/young-prey.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent-reviewer",
+    "summary": "Three findings (park claim, bonus for young carnivores, missing tests) fixed and rechecked by mutation. No code defects left.",
+    "revision": "59cf652f96f93ba85eb38fd9372845c6751da2ec"
+  },
+  "checkpoint": {
+    "revision": "59cf652f96f93ba85eb38fd9372845c6751da2ec",
+    "checks": "run_all.sh -q before the last rebase, changed.py, unit tests after it, 24 reserves before and after, thread and restart comparison"
+  },
+  "completed_by": "Claude@cloud-young"
 }
