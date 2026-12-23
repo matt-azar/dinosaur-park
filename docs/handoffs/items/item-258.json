@@ -1,0 +1,18 @@
+{
+  "title": "Carnivores favor hatchlings of every herbivore",
+  "goal": "Every carnivore hunts the young of big and armored herbivores, and prefers the youngest prey, in parks and reserves",
+  "accept": "On test islands every carnivore species kills young armored herbivores, and hatchlings die more per head than half-grown animals",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/young-prey.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-young",
+  "paths": [
+    "src/game/dinosaurs/hunting_select.zig",
+    "src/game/dinosaurs/dino_damage.zig",
+    "src/game/dinosaurs/young_prey_test.zig",
+    "docs/handoffs/young-prey.md"
+  ],
+  "risk": "simulation"
+}
