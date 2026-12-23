@@ -1,10 +1,12 @@
 # Animals remember places and weigh risk against need
 
-Status: open
+Status: done
 
 Topics 1 and 2 of [smarter animals](animal-minds.md) (item-255). Matt (2026-12-23): "Do all 6. Emphasize 2. For example, animals should rarely die of thirst if they know of a viable water source because they should be willing to take any risk to satisfy their needs in desperate situations, including leaving their herd."
 
 ## Done
+
+Commits `c5538835`, `49b1a91d`, `9ccf3091`.
 
 - **Memory** (`src/game/dinosaurs/memory.zig`). Each band of dinosaurs, goats or pigs keeps up to 8 places where it was attacked, 4 where it drank undisturbed and 4 where it killed. A band shares one memory, so the young know what their herd knows. Bands that split both keep it, and one that joins another brings its own. In a park a species shares one.
 - **Weighing** (`src/game/dinosaurs/risk.zig`, `animals.care`). One figure says how much danger still counts, from 1 down to 0 as thirst or hunger nears death. Danger is put in meters: a place counts as that much farther away. `Animals.bank` adds it to the distance and to the reach, so a slightly thirsty herd goes to a safer lake or waits, and a desperate animal takes the nearest water.
@@ -20,10 +22,12 @@ Topics 1 and 2 of [smarter animals](animal-minds.md) (item-255). Matt (2026-12-2
 
 | | Before | After |
 | --- | --- | --- |
-| Dinosaurs dead of thirst | 11 | 0 |
-| Killed by hunters | 345 | 356 |
-| Herbivores left | 1,626 | 1,580 |
-| Carnivores left | 391 | 411 |
+| Dinosaurs dead of thirst | 11 | 2 |
+| Killed by hunters | 345 | 348 |
+| Herbivores left | 1,626 | 1,609 |
+| Carnivores left | 391 | 401 |
+
+After is the state before `9ccf3091`, which only makes goats and pigs in no need easier to surprise and adds the player's hunter. Two other versions gave 0 and 1 deaths, so only the drop in thirst is a real effect. A tick with 94 dinosaurs took about 0.10 ms before and 0.11 ms after on one cloud thread, with the other threads' changes of the day included. Not measured on `dellpc`.
 
 The 11 deaths before: 8 were Edmontosaurus, 5 of them young. All but one had water within 75 m when at 0.8 thirst, had a hunter near for minutes, and had spent their last minutes walking to water, fleeing, giving way and napping in turn.
 
@@ -45,9 +49,16 @@ tests/unit.py memory: risk: wary: outsized:
 tests/changed.py
 ```
 
-One thread, four threads and a restart halfway give the same bytes over 18,000 ticks on a reserve.
+One thread, four threads and a restart halfway give the same bytes over 12,000 ticks on a reserve. The whole suite passes at `9ccf3091`.
+
+Seen on screen (software drawing): a thirsty herd between a pond and a lake splits between them, walks to the lake after an attack at the pond, and at 0.93 thirst drinks at the pond with a Tyrannosaurus walking beside it.
+
+## Review
+
+An independent review of `c5538835` and `49b1a91d` found no fault in saves or replay. Its behavior findings are fixed in `49b1a91d` and `9ccf3091`, each with a test. The last commit was not reviewed again.
 
 ## Left
 
-1. Independent review.
-2. Matt's look at the clip.
+1. Drinks taken while swimming are not remembered (`wild_water.zig`).
+2. One of the two last thirst deaths was a Triceratops calf that kept walking to food for minutes at high thirst with water 13 m away. Not explained.
+3. Ideas 3 to 6 of [smarter animals](animal-minds.md).

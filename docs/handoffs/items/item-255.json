@@ -41,5 +41,10 @@
     "src/game/dinosaurs/routine_test.zig",
     "src/kernels/animals.zig"
   ],
-  "risk": "saves"
+  "risk": "saves",
+  "review": {
+    "by": "review subagent",
+    "summary": "No fault in saves or replay. Behavior findings fixed in 49b1a91d and 9ccf3091 with tests",
+    "revision": "49b1a91d6fd91a7bca54d81b5877e029facd2a5a"
+  }
 }
