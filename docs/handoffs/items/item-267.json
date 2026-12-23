@@ -1,0 +1,20 @@
+{
+  "title": "Pack roles and learning from experience",
+  "goal": "Packs drive prey to others lying in wait, and hunters avoid prey that hurt them",
+  "accept": "A pack of three or more splits into drivers and ambushers, and a gored hunter leaves that kind alone until hungry or days later",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/pack-roles.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-roles",
+  "paths": [
+    "docs/handoffs/pack-roles.md",
+    "src/game/dinosaurs/stalking.zig",
+    "src/game/dinosaurs/stalking_test.zig",
+    "src/game/dinosaurs/lessons.zig",
+    "src/game/dinosaurs/lessons_test.zig",
+    "src/game/dinosaurs/hunting.zig"
+  ],
+  "risk": "simulation"
+}
