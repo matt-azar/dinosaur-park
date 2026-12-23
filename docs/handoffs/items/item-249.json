@@ -16,6 +16,19 @@
     "src/game/wildlife/stock_routine.zig",
     "src/game/wildlife/stock_bands.zig",
     "src/game/dinosaurs/hunting_select.zig",
-    "src/game/dinosaurs/breeding.zig"
+    "src/game/dinosaurs/breeding.zig",
+    "docs/handoffs/carnivore-prey.md",
+    "docs/handoffs/items/item-247.json",
+    "docs/concepts/animals.md",
+    "src/game/dinosaurs/outsized.zig",
+    "src/game/dinosaurs/wary.zig",
+    "src/game/dinosaurs/herd.zig",
+    "src/game/dinosaurs/habits.zig",
+    "src/game/dinosaurs/territory.zig",
+    "src/game/dinosaurs/herd_test.zig",
+    "src/game/dinosaurs/rest_test.zig",
+    "src/game/wildlife/wild_flight.zig",
+    "src/game/wildlife/stock_day_test.zig",
+    "src/kernels/animals.zig"
   ]
 }
