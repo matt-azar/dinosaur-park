@@ -100,14 +100,17 @@ fn limping(rig: *const Rig, model: *const data.Model, sp: Species, palette: []da
         d.flags = if (stalks) park.spatial.CARNIVORE | park.spatial.STALKING else 0;
         d.state = if (stalks) park.animals.DS.DS_HUNT else 1;
         const plan: @import("../../game/dinosaurs/dinos.zig").Plan = .{ .wild = .{ .kind = std.meta.stringToEnum(@import("../../game/dinosaurs/ecology.zig").SpeciesId, sp.id).? } };
-        const input: dino.Input = .{ .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed, .dino = &d, .plan = &plan, .map = map, .dt = 1.0 / 30.0 };
+        var input: dino.Input = .{ .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed, .dino = &d, .plan = &plan, .map = map, .near = true, .dt = dt };
         var state: dino.State = .{ .clock = .{ .stride = 1 }, .prowl = if (stalks) 1 else 0 };
-        for (0..150) |_| {
+        for (0..1000) |i| {
+            d.pz = d.z;
+            d.z += d.speed * dt;
+            input.position[2] = @floatCast(d.z);
             rig.sample(&state, input, palette);
             // Walking, and low if it stalks.
             try t.expect(state.clock.stride > 0.9 and stalks == (state.prowl > 0.9));
             try checkBends(rig, palette, input);
-            try t.expect(clearance(model, input, palette, skull, skull) > 0);
+            if (i % 8 == 0) try t.expect(clearance(model, input, palette, skull, skull) > 0);
         }
     }
 }

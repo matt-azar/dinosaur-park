@@ -1,6 +1,6 @@
 # Wounds that last
 
-Status: open
+Status: done
 
 Matt (2026-12-23) said "Do all 5" to a list of realism ideas. This is the first: "An animal bitten almost to death heals fully in 4 minutes, and only gunshots cause a limp. Bites, horns and tails could too, with healing over days, so a hunter hurt by a Triceratops would struggle to feed itself." He also said not to tune for artificial metrics such as species surviving, so no balance comparison was run.
 
@@ -32,7 +32,9 @@ One ordinary reserve (`park new 31 256 --mode reserve --stock normal`), six days
 ## Tests
 
 - `tests/unit.py wounds` · hunger mends in minutes and wounds in days, the same for a played animal, how often a blow lames, a ranger's visit, a save.
-- `tests/changed.py`
+- `tests/changed.py`, and `tests/run_all.sh -q` once before the last changes to the limp.
+- A reserve with wounded animals, 3,000 ticks: one thread, and four threads with a save halfway, gave the same bytes.
+- The rig tests in `tools/models.sh --check` (`dino_rig_test`): every species limps and stalks at 0.9 lame with its knees and head right.
 - On film: `tools/film.sh allosaurus --play third --keys "0.2 +W" --seconds 7 --clip` with a save of lame animals, beside a healthy one (project files `animal-wounds/limp-compare.mp4`). Not seen on a GPU, and the note on the animal's card was not looked at on screen.
 
 ## Left
