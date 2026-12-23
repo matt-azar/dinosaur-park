@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Pack hunts</title>
+<style>
+body { margin: 0; background: #1d1f1a; color: #e9e4d4; font: 15px/1.4 system-ui, sans-serif; display: flex; height: 100vh }
+aside { width: 270px; padding: 16px; overflow: auto; box-sizing: border-box }
+h1 { font-size: 17px; margin: 0 0 12px } h2 { font-size: 13px; font-weight: 600; margin: 14px 0 4px; color: #b9b39d }
+main { flex: 1; display: flex; flex-direction: column; min-width: 0 }
+canvas { flex: 1; min-height: 0; width: 100% }
+button { font: inherit; color: inherit; background: #33372d; border: 0; border-radius: 6px; padding: 5px 9px; cursor: pointer }
+aside button { display: block; width: 100%; text-align: left; margin: 3px 0 } button.on { background: #6b4a22 }
+footer { display: flex; gap: 10px; padding: 10px; align-items: center } input[type=range] { flex: 1 }
+p { color: #b9b39d; font-size: 13px } i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px }
+</style>
+<aside><h1><!--RUN--></h1><div id="list"></div>
+<p><i style="background:#ff8a3c"></i>hunter, <i style="background:#ffd34d"></i>biting<br><i style="background:#7cc7ff"></i>prey, <i style="background:#fff"></i>running, <i style="background:#555"></i>dead<br>The line shows the last five seconds. A thin bar shows stamina. Space pauses.</p></aside>
+<main><canvas id="c"></canvas><footer><button id="play">Pause</button><button id="speed">1x</button><button id="view">Follow</button><input type="range" id="at" min="0" value="0"><span id="time"></span></footer></main>
+<script>
+const hunts = /*HUNTS*/, $ = id => document.getElementById(id), ctx = $("c").getContext("2d"), W = 8
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+let h, t = 0, on = true, speed = 1, follow = true, eye = null, last = 0
+for (const one of hunts) {
+  one.f = new Int16Array(bytes(one.frames).buffer); one.each = one.pack + one.herd
+  const n = one.size, hs = bytes(one.heights), ks = bytes(one.kinds), map = document.createElement("canvas"); map.width = map.height = n
+  const g = map.getContext("2d"), img = g.createImageData(n, n)
+  for (let i = 0; i < n * n; i++) {
+    const slope = (hs[i] - hs[i % n ? i - 1 : i]) * 3, k = ks[i]
+    const c = k & 1 ? [50, 84, 98] : k & 2 ? [44, 66, 36] : [96 + hs[i] / 6, 104 + hs[i] / 8, 66 + hs[i] / 6]
+    for (let j = 0; j < 3; j++) img.data[i * 4 + j] = c[j] + (k & 1 ? 0 : slope)
+    img.data[i * 4 + 3] = 255
+  }
+  g.putImageData(img, 0, 0); one.map = map
+}
+let head = ""
+for (const one of hunts) {
+  if (one.who !== head) { head = one.who; const e = document.createElement("h2"); e.textContent = head[0].toUpperCase() + head.slice(1); $("list").append(e) }
+  const b = document.createElement("button"), r = one.result
+  b.textContent = `Island ${one.island}: ` + (r.kill ? `kill in ${r.seconds.toFixed(0)} s, ${r.biters} bit` : "no kill"); b.onclick = () => pick(one); one.button = b; $("list").append(b)
+}
+function pick(one) { h = one; t = 0; eye = null; $("at").max = h.ticks - 1; for (const o of hunts) o.button.className = o === h ? "on" : "" }
+const get = (tick, who, what) => h.f[(tick * h.each + who) * W + what]
+function place(who, at) {
+  const a = Math.floor(at), b = Math.min(h.ticks - 1, a + 1), k = at - a, mix = w => get(a, who, w) * (1 - k) + get(b, who, w) * k
+  return { x: mix(0) / 10, z: mix(1) / 10, yaw: get(a, who, 2) / 100, health: get(a, who, 4), stamina: get(a, who, 5) / 100, state: get(a, who, 6), bite: get(a, who, 7) }
+}
+function draw(now) {
+  requestAnimationFrame(draw)
+  const dt = Math.min(0.1, (now - last) / 1000); last = now
+  if (on) t = Math.min(h.ticks - 1, t + dt * 15 * speed)
+  const c = $("c"), d = devicePixelRatio; if (c.width !== c.clientWidth * d || c.height !== c.clientHeight * d) { c.width = c.clientWidth * d; c.height = c.clientHeight * d }
+  const all = [...Array(h.each).keys()].map(i => place(i, t)), size = h.size * 2
+  const near = all.filter((a, i) => i < h.pack || all.slice(0, h.pack).some(b => Math.hypot(a.x - b.x, a.z - b.z) < 60))
+  const lo = f => Math.min(...near.map(f)), hi = f => Math.max(...near.map(f))
+  const want = follow ? { x: (lo(a => a.x) + hi(a => a.x)) / 2, z: (lo(a => a.z) + hi(a => a.z)) / 2, r: Math.max(45, hi(a => a.x) - lo(a => a.x) + 20, hi(a => a.z) - lo(a => a.z) + 20) } : { x: size / 2, z: size / 2, r: size }
+  if (!eye) eye = want; else for (const k in eye) eye[k] += (want[k] - eye[k]) * Math.min(1, dt * 3)
+  const s = Math.min(c.width, c.height) / eye.r, X = x => (x - eye.x) * s + c.width / 2, Z = z => (z - eye.z) * s + c.height / 2
+  ctx.fillStyle = "#1d1f1a"; ctx.fillRect(0, 0, c.width, c.height); ctx.imageSmoothingEnabled = true; ctx.drawImage(h.map, X(0), Z(0), size * s, size * s)
+  all.forEach((a, i) => {
+    const hunter = i < h.pack, from = Math.max(0, Math.floor(t) - 75), dead = a.health <= 0
+    const color = dead ? "#555" : hunter ? (a.bite ? "#ffd34d" : "#ff8a3c") : a.state === 7 ? "#fff" : "#7cc7ff"
+    ctx.strokeStyle = color; ctx.globalAlpha = 0.45; ctx.lineWidth = 1.5 * d; ctx.beginPath()
+    for (let k = from; k <= t; k += 3) ctx.lineTo(X(get(Math.floor(k), i, 0) / 10), Z(get(Math.floor(k), i, 1) / 10))
+    ctx.stroke(); ctx.globalAlpha = 1
+    const long = Math.max(1.8 * s, 7 * d), x = X(a.x), z = Z(a.z)
+    ctx.save(); ctx.translate(x, z); ctx.rotate(Math.PI - a.yaw); ctx.fillStyle = color; ctx.strokeStyle = "#0008"; ctx.lineWidth = d
+    ctx.beginPath(); ctx.moveTo(0, -long); ctx.quadraticCurveTo(long * 0.6, 0, 0, long); ctx.quadraticCurveTo(-long * 0.6, 0, 0, -long); ctx.fill(); ctx.stroke(); ctx.restore()
+    if (!dead) { ctx.fillStyle = "#0007"; ctx.fillRect(x - 10 * d, z + long + 3 * d, 20 * d, 3 * d); ctx.fillStyle = "#9fd08a"; ctx.fillRect(x - 10 * d, z + long + 3 * d, 20 * d * a.stamina, 3 * d) }
+  })
+  ctx.fillStyle = "#fffc"; const bar = 10 * s; ctx.fillRect(20 * d, c.height - 24 * d, bar, 3 * d); ctx.font = `${12 * d}px system-ui`; ctx.fillText("10 m", 20 * d, c.height - 30 * d)
+  $("at").value = t; $("time").textContent = `${(t / 15).toFixed(1)} s`
+}
+$("play").onclick = () => { if (!on && t >= h.ticks - 1) t = 0; on = !on; $("play").textContent = on ? "Pause" : "Play" }
+$("speed").onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : speed === 4 ? 0.5 : 1; $("speed").textContent = speed + "x" }
+$("view").onclick = () => { follow = !follow; $("view").textContent = follow ? "Follow" : "Whole island" }
+$("at").oninput = e => { t = +e.target.value }
+addEventListener("keydown", e => { if (e.key === " ") { e.preventDefault(); $("play").click() } })
+pick(hunts[0]); requestAnimationFrame(draw)
+</script>
+</html>

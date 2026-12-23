@@ -138,6 +138,19 @@ pub fn build(b: *std.Build) void {
     const place = b.addInstallFileWithDir(extension.getEmittedBin(), .{ .custom = "../godot/bin" }, "libdinopark_host.linux.x86_64.so");
     b.step("godot", "Build the Godot host library into godot/bin").dependOn(&place.step);
 
+    // The pack trainer (tools/training/README.md): the simulation as a C
+    // library for Python. No other build includes it.
+    const training = b.addLibrary(.{ .name = "pack_arena", .linkage = .dynamic, .root_module = b.createModule(.{
+        .root_source_file = b.path("src/training.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .pic = true,
+        .strip = optimize != .debug,
+        .imports = &.{ .{ .name = "content", .module = content }, .{ .name = "park", .module = park } },
+    }) });
+    b.step("training", "Build the pack hunting arena for tools/training").dependOn(&b.addInstallArtifact(training, .{}).step);
+
     // view.sh prepares bindings and shaders under a content-addressed SDK
     // directory. Keep that optional dependency out of all headless builds.
     if (b.option(std.Build.LazyPath, "viewer-sdk", "Prepared SDL3 and shader directory")) |sdk| {

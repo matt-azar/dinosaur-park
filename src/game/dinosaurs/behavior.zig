@@ -105,6 +105,11 @@ pub const Turn = struct {
     searches: usize = dinos.route_budget,
 };
 
+/// Decides for a hunter in place of its routine, and returns false to leave
+/// it to the routine. Null in the game: only the pack trainer sets it
+/// (`training/pilot.zig`).
+pub var pilot: ?*const fn (*Turn, usize, f64) error{OutOfMemory}!bool = null;
+
 /// Needs, decisions, then movement for the entire herd, as in Dinosaur.Herd.
 pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
     return stepWithGuests(batch, tick, dt, null, &.{});
@@ -170,6 +175,7 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
         // A defending or bitten animal lands its blow beside its routine.
         // So does a hunter its bite, and it waits a moment after it.
         try @import("strike.zig").dinoTick(&turn, id, due[i + 1]);
+        if (pilot) |decide| if (try decide(&turn, id, due[i + 1])) continue;
         var routine = Routine.init(&turn, id, kernel.dino_region.items[id], tick);
         try routine.live(due[i + 1]);
         if (routine.plan.wild.airborne or water.moving(d) or flight.afloat(&routine)) {
