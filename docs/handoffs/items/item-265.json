@@ -3,22 +3,9 @@
   "goal": "Herds walk together to lasting lakes when their ground dries out, hunters follow, and they spread out again in the rains",
   "accept": "In one reserve year herds are seen leaving dry or bare ground together, gathering at lakes that last, and going back in the rains",
   "rank": 20,
-  "state": "claimed",
+  "state": "blocked",
   "needs": [],
   "handoff": "docs/handoffs/seasonal-herds.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-seasons",
-  "paths": [
-    "src/game/dinosaurs/trek.zig",
-    "src/game/dinosaurs/trek_test.zig",
-    "src/game/dinosaurs/territory.zig",
-    "src/game/dinosaurs/memory.zig",
-    "src/game/dinosaurs/memory_test.zig",
-    "src/game/dinosaurs/behavior.zig",
-    "src/game/dinosaurs/breeding.zig",
-    "src/game/dinosaurs/habitat_test.zig",
-    "src/game/wildlife/wild_plants.zig",
-    "docs/engine-changes.md"
-  ],
-  "risk": "saves"
+  "risk": "saves",
+  "next": "Matt looks at a reserve through a dry season. The review of a04afe75 found three behavior faults, fixed in a2d64b1e with tests and not reviewed again. Full suite passed at c2176e62."
 }

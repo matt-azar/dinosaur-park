@@ -42,6 +42,8 @@ tests/changed.py
 
 9,000 ticks of a reserve from day 34 give the same bytes on one thread and on four with a restart halfway.
 
+`tests/run_all.sh -q` passed at c2176e62.
+
 ## Left
 
 1. Matt's look.
