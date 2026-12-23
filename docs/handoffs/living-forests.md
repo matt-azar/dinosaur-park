@@ -30,6 +30,19 @@ Medium islands (256), trees and lakes alone with no animals, days 0, 40, 100 and
 
 Map edits, lakes included: about 2 a day. Seed 7 with animals: 2,960 trees at the start, 2,870 after 30 days, 2,240 after 90. Rocks unchanged. Pictures: project files `agent-shots/2026-12-23-living-forests/`.
 
+On `dellpc` (GTX 1660 Ti, High, 1280x720, release build, 3 runs each, a66c4c28 against 97e03e39, `tools/bench/compare.sh --parks huge,medium --quality high --repeat 3`):
+
+| Park | Build | Mean frame | 1% low | Over 33 ms | Miss 60 fps |
+| --- | --- | --- | --- | ---: | --- |
+| Huge | before | 9.60-10.10 ms | 51.6-55.1 fps | 0 | 1.6-2.7% |
+| Huge | forests | 9.80-10.21 ms | 50.4-53.9 fps | 0 | 2.1-3.3% |
+| Medium | before | 7.06-7.40 ms | 68.1-71.1 fps | 0 | 0.02-0.09% |
+| Medium | forests | 7.11-7.38 ms | 69.0-71.9 fps | 0 | 0-0.05% |
+
+A Huge reserve on day 14: 10.99-11.24 ms before, 11.06-11.27 ms with forests.
+
+Longest frame of one change on a Huge reserve without animals: a lake step 43-46 ms before and with trees, trees alone without seedlings 37-40 ms, with 537 seedlings 92-100 ms. No whole rebuild ran. The seedlings' share was a search of every tree for each seedling. It now looks only around each one, with an identical save after 288,000 ticks on a Huge island.
+
 ## Choices made (not confirmed by Matt)
 
 - All the figures above, and leaving parks out.
@@ -40,4 +53,5 @@ Map edits, lakes included: about 2 a day. Seed 7 with animals: 2,960 trees at th
 
 ## Left
 
-- Frame figures on `dellpc`, pictures, independent review, the full suite.
+- Matt's look and his word on the figures above.
+- A sapling browsed to death gives as much wood as a full tree.

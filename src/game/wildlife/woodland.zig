@@ -167,7 +167,7 @@ fn collect(s: *Sim, draft: ?*Draft) !bool {
     const rows = &b.ecology.plants;
     var found = false;
     var saplings = false;
-    var sprouts: std.ArrayList(Sprout) = .empty;
+    var sprouts: std.ArrayList(usize) = .empty;
     defer sprouts.deinit(s.allocator);
     var used: usize = 0;
     for (rows.items) |row| {
@@ -186,7 +186,7 @@ fn collect(s: *Sim, draft: ?*Draft) !bool {
                 if (draft) |d| if (d.changed[@intCast(row.cell)].existing_rock) continue;
                 if (!open(s, x, z) or b.kernel.grass().at(g, x, z) < least_grass) continue;
                 // Something stands on it for now.
-                if (!trees.occupied(s, row.cell)) try sprouts.append(s.allocator, .{ .cell = @intCast(row.cell), .growth = 0 });
+                if (!trees.occupied(s, row.cell)) try sprouts.append(s.allocator, @intCast(row.cell));
             },
             .giant_seed => if (age >= seed_days and trees.giantFits(s, row.cell) and !trees.occupied(s, row.cell)) {
                 found = true;
@@ -210,16 +210,13 @@ fn collect(s: *Sim, draft: ?*Draft) !bool {
         }
         return false;
     };
-    for (s.scenery.rows) |row| {
+    // Which tree stands on each cell, so a sprout looks only around itself.
+    const standing = try s.allocator.alloc(u32, if (sprouts.items.len == 0) 0 else n * n);
+    defer s.allocator.free(standing);
+    @memset(standing, none);
+    for (s.scenery.rows, 0..) |row, i| {
         const cell = treeCell(n, row) orelse continue;
-        if (row.kind != .giant) for (sprouts.items) |*sprout| {
-            const dx = row.x / g.m.cellSize() - @as(f64, @floatFromInt(sprout.cell % n));
-            const dz = row.z / g.m.cellSize() - @as(f64, @floatFromInt(sprout.cell / n));
-            const far = dx * dx + dz * dz;
-            if (far >= sprout.far) continue;
-            sprout.far = far;
-            sprout.parent = row;
-        };
+        if (standing.len != 0 and row.kind != .giant) standing[cell] = @intCast(i);
         if (!saplings) continue;
         const plant = plants.now(b, @intCast(cell));
         // Trees stand where they are drawn, so a sapling under a new lake or
@@ -232,25 +229,51 @@ fn collect(s: *Sim, draft: ?*Draft) !bool {
     }
     for (sprouts.items) |sprout| {
         // Two that come up at once side by side: the first keeps the place.
-        const x = sprout.cell % n;
-        const z = sprout.cell / n;
+        const x = sprout % n;
+        const z = sprout / n;
         const beside = for (z -| 1..@min(n, z + 2)) |j| {
             if (std.mem.findNone(u8, d.grid.tree[j * n + (x -| 1) .. j * n + @min(n, x + 2)], &.{0}) != null) break true;
         } else false;
-        if (beside or d.changed[sprout.cell].op != .keep) continue;
-        const parent = sprout.parent orelse forest.treeRow(s.input.seed, n, m.cellSize(), d.grid.heights, sprout.cell, park.map.TREE);
-        try d.grow(sprout.cell, grownRow(s, d.grid.heights, sprout.cell, parent, 0));
+        if (beside or d.changed[sprout].op != .keep) continue;
+        const parent = nearest(s.scenery.rows, standing, n, sprout) orelse forest.treeRow(s.input.seed, n, m.cellSize(), d.grid.heights, sprout, park.map.TREE);
+        try d.grow(sprout, grownRow(s, d.grid.heights, sprout, parent, 0));
     }
     d.natural = true;
     return found;
 }
 
-const Sprout = struct {
-    cell: usize,
-    growth: f64,
-    far: f64 = std.math.inf(f64),
-    parent: ?scenery.Row = null,
-};
+/// No tree on a cell.
+const none = std.math.maxInt(u32);
+/// Cells a seed can come from, a little more than birds carry one.
+const farthest = 48;
+
+/// The tree closest to a cell, searched outward in rings.
+fn nearest(rows: []const scenery.Row, standing: []const u32, n: usize, cell: usize) ?scenery.Row {
+    const size = park.world.get().map.cellSize();
+    const x = cell % n;
+    const z = cell / n;
+    var far = std.math.inf(f64);
+    var found: ?scenery.Row = null;
+    for (0..farthest) |r| {
+        // A tree stands anywhere in its cell, so the next ring may be closer.
+        if (r > 1 and @as(f64, @floatFromInt((r - 1) * (r - 1))) >= far) break;
+        for (z -| r..@min(n, z + r + 1)) |j| {
+            const edge = j + r == z or j == z + r;
+            var i = if (x >= r) x - r else if (edge) 0 else x + r;
+            while (i < @min(n, x + r + 1)) : (i += if (edge or r == 0) 1 else 2 * r) {
+                const at = standing[j * n + i];
+                if (at == none) continue;
+                const row = rows[at];
+                const dx = row.x / size - @as(f64, @floatFromInt(x));
+                const dz = row.z / size - @as(f64, @floatFromInt(z));
+                if (dx * dx + dz * dz >= far) continue;
+                far = dx * dx + dz * dz;
+                found = row;
+            }
+        }
+    }
+    return found;
+}
 
 fn treeCell(n: usize, row: scenery.Row) ?usize {
     switch (row.kind) {
