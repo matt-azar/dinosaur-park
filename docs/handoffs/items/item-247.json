@@ -3,11 +3,11 @@
   "goal": "Hungry large carnivores eat much smaller ones, which keep away from them",
   "accept": "Tests cover the hunt and the fear, paired reserve runs show the effect on each species",
   "rank": 20,
-  "state": "waiting",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/carnivore-prey.md",
   "risk": "simulation",
-  "next": "Matt's verdict on the figures and how it looks in play",
+  "next": "Keep Deinonychus and Quetzalcoatlus alive over 60 days through behavior, see Left in the handoff",
   "checkpoint": {
     "revision": "07b386c5a53af90239e867aded1424ac026897f5",
     "checks": "run_all.sh passed, 48 reserves over 12.5 days within chance, 30-day figures in the handoff"
