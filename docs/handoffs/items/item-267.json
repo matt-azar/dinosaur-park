@@ -3,29 +3,18 @@
   "goal": "Packs drive prey to others lying in wait, and hunters avoid prey that hurt them",
   "accept": "A pack of three or more splits into drivers and ambushers, and a gored hunter leaves that kind alone until hungry or days later",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/pack-roles.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-roles",
-  "paths": [
-    "docs/handoffs/pack-roles.md",
-    "src/game/dinosaurs/stalking.zig",
-    "src/game/dinosaurs/stalking_test.zig",
-    "src/game/dinosaurs/lessons.zig",
-    "src/game/dinosaurs/lessons_test.zig",
-    "src/game/dinosaurs/hunting.zig",
-    "docs/handoffs/animal-minds.md"
-  ],
   "risk": "simulation",
-  "next": "Nothing",
   "checkpoint": {
-    "revision": "b9909ed060229dea53d6f1609e1cd73e0f95fdd3",
-    "checks": "Full suite, changed.py, one reserve run, same bytes across threads and a restart"
+    "revision": "5b7ef62ab9d46d9d46282af5039e1190e922ea65",
+    "checks": "Only notes changed since b9909ed0, where the full suite passed"
   },
   "review": {
     "by": "independent-reviewer",
-    "summary": "No fault in saves or memory. Behavior faults found are fixed and rechecked at this commit.",
-    "revision": "b9909ed060229dea53d6f1609e1cd73e0f95fdd3"
-  }
+    "summary": "Only notes changed since b9909ed0, where the reviewer confirmed all behavior faults closed and no fault in saves.",
+    "revision": "5b7ef62ab9d46d9d46282af5039e1190e922ea65"
+  },
+  "completed_by": "Claude@cloud-roles"
 }
