@@ -6,7 +6,7 @@ Topics 1 and 2 of [smarter animals](animal-minds.md) (item-255). Matt (2026-12-2
 
 ## Done
 
-Commits `c5538835`, `49b1a91d`, `9ccf3091`.
+Commits `c5538835`, `49b1a91d`, `9ccf3091`, `15a70d57`.
 
 - **Memory** (`src/game/dinosaurs/memory.zig`). Each band of dinosaurs, goats or pigs keeps up to 8 places where it was attacked, 4 where it drank undisturbed and 4 where it killed. A band shares one memory, so the young know what their herd knows. Bands that split both keep it, and one that joins another brings its own. In a park a species shares one.
 - **Weighing** (`src/game/dinosaurs/risk.zig`, `animals.care`). One figure says how much danger still counts, from 1 down to 0 as thirst or hunger nears death. Danger is put in meters: a place counts as that much farther away. `Animals.bank` adds it to the distance and to the reach, so a slightly thirsty herd goes to a safer lake or waits, and a desperate animal takes the nearest water.
@@ -49,17 +49,13 @@ tests/unit.py memory: risk: wary: outsized:
 tests/changed.py
 ```
 
-One thread, four threads and a restart halfway give the same bytes over 12,000 ticks on a reserve. The whole suite passes at `9ccf3091`.
+One thread, four threads and a restart halfway give the same bytes over 12,000 ticks on a reserve. The whole suite passes at `15a70d57`.
 
 Seen on screen (software drawing): a thirsty herd between a pond and a lake splits between them, walks to the lake after an attack at the pond, and at 0.93 thirst drinks at the pond with a Tyrannosaurus walking beside it.
 
 ## Review
 
-An independent review of `c5538835` and `49b1a91d` found no fault in saves or replay. Its behavior findings are fixed in `49b1a91d` and `9ccf3091`, each with a test. The last commit was not reviewed again.
-
-## Notes from others
-
-- Item-261 (nesting season) changed three lines of the pace in `breeding.lay`, the mating check `receptive` and the readiness check in `seekMate`.
+Independent reviews of `c5538835`, `49b1a91d`, `9ccf3091` and `15a70d57` found no fault in saves or replay. Every behavior fault they found is fixed with a test, and the last review found nothing more.
 
 ## Left
 
