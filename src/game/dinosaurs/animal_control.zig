@@ -350,11 +350,24 @@ fn beginDrink(a: *Manual, x: f64, z: f64) bool {
     return true;
 }
 /// `left`: the rest of this dip. Returns it, a new dip's, or 0 once done.
-fn swallow(thirst: *f64, left: f64, x: f64, z: f64, dt: f64) f64 {
+fn swallow(b: *Batch, who: @import("../wildlife/contagion.zig").Patient, left: f64, dt: f64) f64 {
+    const x, const z = switch (who) {
+        .dinosaur => |i| .{ b.kernel.dinoRow(i).x, b.kernel.dinoRow(i).z },
+        .stock => |i| .{ b.kernel.stockRow(i).x, b.kernel.stockRow(i).z },
+    };
     if (!fresh(x, z)) return 0;
-    thirst.* = @max(0, thirst.* - dt / @import("needs.zig").drink_s);
+    const thirst = switch (who) {
+        .dinosaur => |i| thirst: {
+            @import("drinking.zig").dinosaur(b, i, dt);
+            break :thirst b.kernel.dinoRow(i).thirst;
+        },
+        .stock => |i| thirst: {
+            @import("drinking.zig").stock(b, i, dt);
+            break :thirst b.kernel.stockRow(i).thirst;
+        },
+    };
     if (left > 1e-8) return left;
-    return if (thirst.* > 0) drink_time else 0;
+    return if (thirst > 0) drink_time else 0;
 }
 pub fn drink(s: *Sim, h: Handle) !bool {
     const b = try take(s, h);
@@ -704,7 +717,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
             } else if (a.remaining <= 1e-8) a.* = .{ .dx = a.dx, .dz = a.dz, .run = a.run };
         },
         .none => try walk(d, p, a, if (i < b.kernel.dino_wet.len) b.kernel.dino_wet.items[i] else .{}),
-        .drink => a.remaining = swallow(&d.thirst, a.remaining, d.x, d.z, before - a.remaining),
+        .drink => a.remaining = swallow(b, .{ .dinosaur = i }, a.remaining, before - a.remaining),
         .eat => {
             if (p.wild.food == .eggs) {
                 // One egg an action, swallowed at its end.
@@ -786,7 +799,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
     switch (manual.action) {
         .none, .lunge, .grip, .held, .fish => {},
         .rest => unreachable,
-        .drink => manual.remaining = swallow(&a.thirst, manual.remaining, a.x, a.z, before - manual.remaining),
+        .drink => manual.remaining = swallow(b, .{ .stock = i }, manual.remaining, before - manual.remaining),
         .eat => {
             a.put(SF.SF_HEAD_DOWN, true);
             if (a.state == ST.ST_SCAVENGE) {

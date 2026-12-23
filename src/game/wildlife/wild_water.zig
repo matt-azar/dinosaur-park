@@ -1,6 +1,7 @@
 //! WaterHabitat. The walker takes the animal to dry ground at the edge.
 //! The same swept body and saved waypoint list then serve in the water.
 const std = @import("std");
+const drinking = @import("../dinosaurs/drinking.zig");
 const park = @import("park");
 const tm = park.timers;
 const Behavior = @import("../dinosaurs/behavior.zig");
@@ -462,7 +463,7 @@ fn clock(self: *Routine, dt: f64, cell: i32) !bool {
     p.timer = tm.sub(p.timer, dt);
     if (p.timer > 0) return true;
     p.timer = 2.2;
-    d.thirst = @max(0, d.thirst - 2.2 / @import("../dinosaurs/needs.zig").drink_s);
+    drinking.dinosaur(b, self.id, 2.2);
     const daily = p.food_kg * (0.25 + 0.75 * d.growth);
     const got = try fish.take(b, cell, daily * 0.3, &self.rng);
     if (got > 0) {
@@ -743,7 +744,7 @@ pub fn live(self: *Routine, dt: f64) !bool {
         w.misses = 0;
     } else {
         if (p.timer <= 0) p.timer = if (w.wading) self.rng.range(5, 12) else if (lurks) self.rng.range(30, 70) else self.rng.range(8, 18);
-        d.thirst = @max(0, d.thirst - dt / @import("../dinosaurs/needs.zig").drink_s);
+        drinking.dinosaur(self.turn.batch, self.id, dt);
         p.timer = tm.sub(p.timer, dt);
         if (p.timer <= 0 and keen and d.hunger <= 0.8) p.timer = self.rng.range(20, 40);
         if (p.timer <= 0) try leave(self);

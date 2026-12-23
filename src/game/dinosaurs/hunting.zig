@@ -18,6 +18,7 @@ const lurker = @import("../wildlife/lurker.zig");
 const stalking = @import("stalking.zig");
 const chase = @import("chase.zig");
 const memory = @import("memory.zig");
+const drinking = @import("drinking.zig");
 const needs = @import("needs.zig");
 const gone = 0.05; // Carcass.GONE, kg
 // Keep searches local on large maps. This covers a park exhibit and
@@ -483,9 +484,9 @@ pub const Herd = struct {
             k.giveUp(id, a);
             a.put(SF.SF_HEAD_DOWN, true);
             if (sim) self.batch.stock.social[id].rest = 0;
-            a.thirst = @max(0, a.thirst - dt / needs.drink_s);
+            drinking.stock(self.batch, id, dt);
             a.state = if (a.thirst <= 0.02) ST.ST_GRAZE else ST.ST_DRINK;
-            if (sim and a.thirst <= 0.02) memory.drankAt(self.batch, memory.livestock(a), a.x, a.z);
+            if (sim and a.thirst <= 0.02 and drinking.foul(a.x, a.z) < drinking.bad) memory.drankAt(self.batch, memory.livestock(a), a.x, a.z);
             return;
         }
         const g = Ground.now();

@@ -279,6 +279,44 @@ const Info = struct {
     weak: bool = false,
 };
 
+/// One lake or pond of a reserve. `world/lakes.zig` moves its water, and what
+/// animals do to it is in `game/dinosaurs/drinking.zig`.
+pub const Lake = struct {
+    /// Its lowest-numbered cell when full.
+    first: u32,
+    /// How far drinking has lowered it, meters, on top of `Map.lake_drop`,
+    /// and the same in steps as the map shows it.
+    taken: f64 = 0,
+    steps: u8 = 0,
+    /// Liters drunk from it lately. Whoever drinks also tramples the edge
+    /// and leaves dung, about in proportion to its size.
+    fouling: f64 = 0,
+    /// How foul it is drawn, in eighths.
+    murk: u8 = 0,
+    /// Cells it covers when full.
+    cells: u32 = 0,
+    /// Under water now: square meters and cubic meters.
+    area: f64 = 0,
+    volume: f64 = 0,
+    /// How well it would keep several large herds through the worst drought,
+    /// 0 for a pond that dries up to nearly 1 for a big lake.
+    lasting: f64 = 0,
+
+    /// Meters in a step.
+    pub const step = 0.05;
+    /// Liters of `fouling` in a liter of water that make it as foul as it gets.
+    const foulest = 1.0 / 7.0;
+
+    pub fn extra(self: *const Lake) f64 {
+        return step * @as(f64, @floatFromInt(self.steps));
+    }
+    /// 0 for clean water, 1 for mud and dung.
+    pub fn foul(self: *const Lake) f64 {
+        if (self.volume <= 0) return 0;
+        return @min(1, self.fouling / (1000 * self.volume * foulest));
+    }
+};
+
 /// A list that grows, on the engine's allocator.
 pub fn List(comptime T: type) type {
     return struct {
@@ -366,6 +404,17 @@ pub const Map = struct {
     water_level: f64,
     /// Meters the lakes stand below that (world/lakes.zig). 0 in parks.
     lake_drop: f64,
+    /// Which lake covers a cell when full, or lies within two cells of it,
+    /// counted from 1. 0 for none. Empty where no lake has a level of its own
+    /// (world/lakes.zig numbers them).
+    lake: []u16 = &.{},
+    lakes: []Lake = &.{},
+    /// Whether `Lake.steps` is above 0 for any of them.
+    lake_drunk: bool = false,
+    /// Counts the times the lakes were numbered anew, and every change to
+    /// how they look.
+    lake_map: u32 = 0,
+    lake_look: u32 = 0,
 
     // --- The cells: n * n of each, index z * n + x ---
     n: i64,
@@ -502,7 +551,7 @@ pub const Map = struct {
         if (self.upkeep.litter.values.ptr != keep.upkeep.litter.values.ptr) self.upkeep.litter.data.deinit();
         if (self.upkeep.cuts.values.ptr != keep.upkeep.cuts.values.ptr) self.upkeep.cuts.data.deinit();
         if (self.heights.items().ptr != keep.heights.items().ptr) self.heights.deinit();
-        inline for (.{ "flags", "bridge", "tree", "deck", "hole", "fence_h", "fence_v", "gate_h", "gate_v", "open_h", "open_v", "zone", "region", "sea", "reach", "cells_flat" }) |name| {
+        inline for (.{ "flags", "bridge", "tree", "deck", "hole", "fence_h", "fence_v", "gate_h", "gate_v", "open_h", "open_v", "zone", "region", "sea", "reach", "cells_flat", "lake", "lakes" }) |name| {
             const mine = @field(self, name);
             if (mine.len != 0 and mine.ptr != @field(keep, name).ptr) {
                 if (!keep.giveSpare(mine)) alloc.free(mine);
@@ -583,6 +632,8 @@ pub const Map = struct {
         drop(&self.sea);
         drop(&self.reach);
         drop(&self.cells_flat);
+        drop(&self.lake);
+        drop(&self.lakes);
         self.n = 0;
     }
 
@@ -1786,12 +1837,27 @@ pub const Map = struct {
     /// The level of the water in or nearest to a cell: the sea's at the sea
     /// and beside it, the lakes' elsewhere.
     pub inline fn levelAt(self: *const Map, cx: i64, cz: i64) f64 {
-        if (self.lake_drop == 0) return self.water_level;
-        return if (self.bySea(cx, cz)) self.water_level else self.water_level - self.lake_drop;
+        if (!self.lowered()) return self.water_level;
+        return if (self.bySea(cx, cz)) self.water_level else self.water_level - self.lake_drop - self.drunk(cx, cz);
+    }
+    /// Whether any lake stands below its full shore.
+    pub inline fn lowered(self: *const Map) bool {
+        return self.lake_drop != 0 or self.lake_drunk;
+    }
+    /// How far animals have drunk a cell's lake below the others, meters.
+    fn drunk(self: *const Map, cx: i64, cz: i64) f64 {
+        const l = self.lakeAt(cx, cz) orelse return 0;
+        return l.extra();
+    }
+    /// The lake at a cell or beside it.
+    pub inline fn lakeAt(self: *const Map, cx: i64, cz: i64) ?*Lake {
+        if (self.lake.len == 0 or !self.inBounds(cx, cz)) return null;
+        const id = self.lake[self.index(cx, cz)];
+        return if (id == 0) null else &self.lakes[id - 1];
     }
     /// `levelAt` the cell a point is in.
     pub inline fn waterY(self: *const Map, x: f64, z: f64) f64 {
-        if (self.lake_drop == 0) return self.water_level;
+        if (!self.lowered()) return self.water_level;
         const c = self.cellOf(x, z);
         return self.levelAt(c.x, c.z);
     }
@@ -1810,7 +1876,7 @@ pub const Map = struct {
     /// Ground a full lake covers, wet or dry. Nothing that stays may stand
     /// here: the water comes back.
     pub fn isLakeBed(self: *const Map, cx: i64, cz: i64) bool {
-        return self.lake_drop != 0 and self.inBounds(cx, cz) and self.sea[self.index(cx, cz)] == 0 and
+        return self.lowered() and self.inBounds(cx, cz) and self.sea[self.index(cx, cz)] == 0 and
             self.cellHeight(cx, cz) < self.water_level;
     }
     /// ParkMap.is_fresh: water that is not sea.

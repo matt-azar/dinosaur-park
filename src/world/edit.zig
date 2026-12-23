@@ -10,6 +10,7 @@ const decor = @import("edit_scenery.zig");
 const transport = @import("edit_transport.zig");
 const fence = @import("edit_fence.zig");
 const routes = @import("edit_routes.zig");
+const lakes = @import("lakes.zig");
 const Scenery = @import("../presentation/scenery.zig").Scenery;
 const lots = @import("../game/buildings/building_world.zig");
 const feed = @import("../game/buildings/building_feed.zig");
@@ -244,6 +245,8 @@ pub const Draft = struct {
     guards: ?[]const terrain.Guard = null,
     /// Meters the lakes stand below full on the new map (lakes.zig).
     drop: f64,
+    /// Let each lake take the steps that drinking has moved it.
+    drunk: bool = false,
 
     pub fn grading(self: *Draft, s: *Simulation) !void {
         const guards = try self.grid.arena.allocator().alloc(terrain.Guard, self.grid.water.len);
@@ -349,11 +352,12 @@ pub const Draft = struct {
         const g = &self.grid;
         if (s.input.graph_version != self.version or old.n != g.h.n) return error.StaleEdit;
         // A dig or a lake step wets and dries cells by the lakes' own level.
+        var waters: lakes.Plan = .{};
+        errdefer waters.deinit(old);
         if (s.hasLakes()) {
             old.settle();
             const same_ground = std.mem.eql(f32, g.heights, old.field.heights);
-            if (self.drop != old.lake_drop or self.drop != 0)
-                try @import("lakes.zig").fill(g, self.drop, if (same_ground) old.sea else null);
+            try lakes.prepare(self, old, same_ground, &waters);
         }
         try fence.pruneOpen(g);
         decor.clearObstructions(g, self.changed, old);
@@ -365,6 +369,7 @@ pub const Draft = struct {
         const section = try g.bakeFrom(a, &next, if (patching) .{ .map = old, .bytes = s.input.map } else null);
         errdefer g.giveBack(a, section);
         next.lake_drop = self.drop;
+        if (s.hasLakes()) lakes.finish(&waters, &next);
         if (verify) try check(a, section, &next);
         if (!breach_only and self.guards == null) try visitResidents(s, true, MapChange{ .old = old, .next = &next }, protect);
         if (data) |d| try lots.checkDoors(&next, buildings, d);
@@ -384,7 +389,8 @@ pub const Draft = struct {
         if (same_map and std.mem.eql(u8, std.mem.sliceAsBytes(s.scenery.rows), std.mem.sliceAsBytes(placements.rows))) return error.NoChange;
         // The lakes' and woods' own edits stop only the animals whose way
         // they flood or dry out. Trees block nobody.
-        const quiet = self.natural or self.drop != old.lake_drop;
+        const stepped = self.drunk or self.drop != old.lake_drop;
+        const quiet = self.natural or stepped;
         const moved = try g.arena.allocator().alloc(u8, if (quiet) g.water.len else 0);
         // Caches may key on the address of the native map and a revision.
         // This replacement reuses the address, so all revisions must advance.
@@ -392,7 +398,7 @@ pub const Draft = struct {
             @field(next, name) = @field(old, name) + 1;
         next.markBaked();
         @import("../game/wildlife/wild_trees.zig").edited(s, self.changed, self.natural);
-        if (self.guards != null or g.bank_grades.count() > 0 or self.drop != old.lake_drop) routes.reground(&s.population.?, &s.visitors, old, &next);
+        if (self.guards != null or g.bank_grades.count() > 0 or stepped) routes.reground(&s.population.?, &s.visitors, old, &next);
         const shore: ?routes.Shoreline = if (!quiet) null else .{ .moved = moved, .version = s.input.graph_version };
         for (moved, old.flags[0..moved.len], next.flags[0..moved.len]) |*on, was, now| on.* = (was ^ now) & park.map.WATER;
         old.releaseExcept(&next);

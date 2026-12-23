@@ -318,6 +318,7 @@ pub const Scene = struct {
     graph_version: ?u64 = null,
     /// A lake's surface can move and wet no other cell (world/lakes.zig).
     lake_drop: f64 = 0,
+    lake_look: u32 = 0,
     /// A step of the lakes waits a frame to be drawn.
     lake_waited: bool = false,
     /// The step of the lakes being worked out on a thread.
@@ -810,6 +811,7 @@ pub const Scene = struct {
         self.ui.map.cells = @intCast(m.n);
         self.graph_version = self.world.input.graph_version;
         self.lake_drop = park.world.get().map.lake_drop;
+        self.lake_look = park.world.get().map.lake_look;
         self.rails = rails;
         self.scenery_seen = lake_step.sceneryKey(self.world);
         var line: [320]u8 = undefined;
@@ -949,7 +951,7 @@ pub const Scene = struct {
         if (self.ui.modal(self.world)) self.overlay = true;
         try lake_step.take(self);
         const version = self.world.input.graph_version;
-        const stepped = self.lake_drop != park.world.get().map.lake_drop;
+        const stepped = self.lake_drop != park.world.get().map.lake_drop or self.lake_look != park.world.get().map.lake_look;
         // A step of the lakes already took a good part of this frame, and
         // 5 cm of water can wait for the next one.
         // So can a tree that came up or fell by itself.

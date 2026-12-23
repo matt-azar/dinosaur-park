@@ -111,7 +111,7 @@ pub const Simulation = struct {
     // Derived each tick before the animals decide. Never saved.
     dome_guests: @import("../buildings/dome_guests.zig").Watchers = .{},
     forecast: ?@import("../../world/weather.zig").State = null,
-    // Worked out from the calendar. Never saved.
+    // The weather's part, worked out from the calendar. Never saved.
     lakes: @import("../../world/lakes.zig").State = .{},
 
     /// How dry or lush the island was made. Unknown on one from before
@@ -193,7 +193,7 @@ pub const Simulation = struct {
         instance.survival = try @import("../survival/survival.zig").State.restore(input.survival);
         errdefer instance.survival.deinit();
         try @import("../survival/survival.zig").validate(&instance);
-        @import("../../world/lakes.zig").restore(&instance);
+        try @import("../../world/lakes.zig").restore(&instance);
         @import("../wildlife/wildlife.zig").prepare(&instance);
         try @import("../wildlife/wildlife.zig").validate(&instance);
         try @import("../missions/scenario.zig").validate(&instance);
@@ -483,6 +483,10 @@ pub const Simulation = struct {
             try self.ops.writeState(&staff_out.writer);
             input.operations = staff_out.written();
         }
+        var lakes_out = std.Io.Writer.Allocating.init(alloc);
+        defer lakes_out.deinit();
+        try @import("../../world/lakes.zig").write(&park.world.get().map, &lakes_out.writer);
+        input.lakes = lakes_out.written();
         return save.encodeOpen(alloc, input, self.time, &p.registry, &self.visitors, &p.herd);
     }
 
@@ -525,7 +529,7 @@ pub const Simulation = struct {
 
 // Save order differs after progress. Digest order is part of replay identity.
 const digest_fields = [_][]const u8{
-    "buildings", "finance", "visits", "operations", "research", "progress", "advisers", "owner", "story", "survival", "scenario", "park_log", "gates", "climate",
+    "buildings", "finance", "visits", "operations", "research", "progress", "advisers", "owner", "story", "survival", "scenario", "park_log", "gates", "climate", "lakes",
 };
 comptime {
     if (digest_fields.len != format.optional_fields.len) @compileError("incomplete digest");
@@ -545,6 +549,8 @@ test "populated optional sections retain the historical replay digest" {
     inline for (format.optional_fields) |field| @field(snapshot, field) = field;
     // An island from before 2026-12-21 has none.
     snapshot.climate = "";
+    // Before 2026-12-23 drinking took nothing from a lake.
+    snapshot.lakes = "";
     var hash = Sha256.init(.{});
     digestOptional(&hash, &snapshot);
     var bytes: [32]u8 = undefined;

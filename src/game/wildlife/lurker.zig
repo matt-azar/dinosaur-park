@@ -659,7 +659,7 @@ pub fn playedTick(b: *Batch, i: usize, dt: f64) void {
     if (ashore(b, i) < 1 and !inWater(d))
         breath.exert(&b.plans[i], dt / sprint_s * std.math.clamp((@abs(d.speed) - d.walk) / d.walk, 0, 1));
     if (inWater(d)) d.y = rest(b, i);
-    if (inWater(d) and @import("forage.zig").water(d.x, d.z) == .fresh) d.thirst = @max(0, d.thirst - dt / @import("../dinosaurs/needs.zig").drink_s);
+    if (inWater(d) and @import("forage.zig").water(d.x, d.z) == .fresh) @import("../dinosaurs/drinking.zig").dinosaur(b, i, dt);
     if (park.world.get().tick % 5 == 0) startle(b, i);
 }
 

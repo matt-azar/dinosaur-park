@@ -18,7 +18,7 @@ const Map = park.map.Map;
 const able = !@import("builtin").cpu.arch.isWasm() and @hasDecl(gpu.Renderer, "sortSegments");
 
 /// The layers of the map that the ground, the meadow and the minimap read.
-const layers = .{ "flags", "tree", "hole", "bridge", "deck", "sea", "fence_h", "fence_v", "gate_h", "gate_v", "open_h", "open_v" };
+const layers = .{ "flags", "tree", "hole", "bridge", "deck", "sea", "fence_h", "fence_v", "gate_h", "gate_v", "open_h", "open_v", "lake", "lakes" };
 
 pub const Job = struct {
     arena: std.heap.ArenaAllocator,
@@ -112,6 +112,7 @@ pub fn start(scene: anytype) bool {
     const job = begin(scene, tiles) catch return false;
     scene.lake_job = job;
     scene.graph_version = scene.world.input.graph_version;
+    scene.lake_look = job.map.lake_look;
     scene.lake_drop = job.map.lake_drop;
     return true;
 }
@@ -142,6 +143,7 @@ fn begin(scene: anytype, tiles: *terrain.Cache) !*Job {
     job.map.n = m.n;
     job.map.water_level = m.water_level;
     job.map.lake_drop = m.lake_drop;
+    inline for (.{ "lake_drunk", "lake_map", "lake_look" }) |name| @field(job.map, name) = @field(m, name);
     job.map.field = m.field;
     job.map.field.heights = try copy.dupe(f32, m.field.heights);
     inline for (layers) |name| @field(job.map, name) = try copy.dupe(@typeInfo(@TypeOf(@field(m, name))).pointer.child, @field(m, name));

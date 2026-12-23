@@ -223,7 +223,7 @@ fn floor(source: anytype, r: Rect, moving: ?Rect) !f64 {
                 if (source.built[i] | source.path[i] | source.road[i] | source.track[i] | source.bridge[i] | source.water[i] != 0)
                     return error.BuildingSiteBlocked;
                 // The lake comes back over a bed it left dry.
-                if (park.world.get().map.lake_drop != 0 and source.height(i) < source.h.level) return error.BuildingSiteBlocked;
+                if (park.world.get().map.lowered() and source.height(i) < source.h.level) return error.BuildingSiteBlocked;
             } else {
                 const old = if (moving) |o| x >= o.x and x < o.x + o.w and z >= o.z and z < o.z + o.d else false;
                 if (!old and (source.flags[i] & (park.map.BUILT | park.map.PATH | park.map.ROAD | park.map.TRACK | park.map.WATER) != 0 or source.bridge[i] != 0))

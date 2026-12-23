@@ -17,6 +17,8 @@ const needs_of = @import("needs.zig");
 const tired = @import("rest.zig");
 const risk = @import("risk.zig");
 const memory = @import("memory.zig");
+const drinking = @import("drinking.zig");
+const waterside = @import("waterside.zig");
 const Registry = @import("../simulation/entities.zig").Registry;
 const leisure = @import("leisure.zig");
 const brood = @import("brood.zig");
@@ -632,9 +634,10 @@ pub const Routine = struct {
         for (&refused, self.plan.refused) |*to, from| to.* = from;
         const dangers = risk.Dangers.around(self);
         const known = risk.Known.of(self.turn.batch, memory.dinosaur(self.turn.batch, self.id));
-        const bank = kernel.bank(.{
+        var ask: animal.Animals.BankAsk = .{
             .danger = dangers.slice(),
             .known = known.slice(),
+            .foul = drinking.avoid_m * risk.care(self.turn.batch, self.id),
             .x = d.x,
             .z = d.z,
             .region = self.region,
@@ -644,7 +647,14 @@ pub const Routine = struct {
             .busy = busy[0..count],
             .room = 2 * self.plan.growth.flank(d) + 1,
             .near = companion,
-        });
+        };
+        const drinkers = waterside.held(self.turn.batch, self.id);
+        ask.held = drinkers.slice();
+        const bank = kernel.bank(ask);
+        if (drinkers.n > 0) {
+            ask.held = &.{};
+            if (waterside.waits(self, bank, kernel.bank(ask))) return true;
+        }
         return bank >= 0 and try self.routeTo(@intCast(bank), .to_water);
     }
 
@@ -958,6 +968,7 @@ pub const Routine = struct {
                     return pause(p, d, .idle, 0);
                 }
                 if (action == .to_water) {
+                    if (!try waterside.arrive(self)) return;
                     self.face(@intCast(edge));
                     d.state = @backingInt(State.drink);
                     p.timer = needs_of.drink_s;
@@ -965,8 +976,8 @@ pub const Routine = struct {
                 }
                 if (p.timer == needs_of.drink_s) self.turn.stats.drinks += 1;
                 p.timer = tm.sub(p.timer, dt);
-                d.thirst = @max(0, d.thirst - dt / needs_of.drink_s);
-                if (d.thirst <= 0.02) memory.drankAt(self.turn.batch, memory.dinosaur(self.turn.batch, self.id), d.x, d.z);
+                drinking.dinosaur(self.turn.batch, self.id, dt);
+                if (d.thirst <= 0.02 and drinking.foul(d.x, d.z) < drinking.bad) memory.drankAt(self.turn.batch, memory.dinosaur(self.turn.batch, self.id), d.x, d.z);
                 if (d.thirst <= 0.02 or p.timer <= 0) pause(p, d, .idle, 0);
             },
             .wander, .patrol => if (p.route.empty()) {

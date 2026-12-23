@@ -21,7 +21,7 @@ pub fn surface(old: *const Map, next: *const Map, x: f64, y: f64, z: f64) f64 {
     const level = next.levelAt(c.x, c.z);
     const rise = level - old.levelAt(c.x, c.z);
     // The lakes' surface moves under whatever flies or falls above it.
-    if (old.lake_drop != next.lake_drop and y > @max(old.roadY(x, z), if (was_wet) level - rise else bed) + 0.05) return y;
+    if (rise != 0 and y > @max(old.roadY(x, z), if (was_wet) level - rise else bed) + 0.05) return y;
     if (wet == was_wet and bed == old.roadY(x, z) and (!wet or rise == 0)) return y;
     if (!wet) return bed;
     // A body on the bed stays there. One afloat moves with the surface.

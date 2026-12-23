@@ -27,6 +27,9 @@ const catching = 0.5;
 const fatal = 0.3;
 /// The chance a day that a healthy animal falls ill by itself.
 const outbreak = 0.001;
+/// Stands for bad water where a sick animal's number would be. No animal has
+/// it, and it gives the draw a stream of its own.
+const water = 1 << 31;
 /// Ticks between two rounds of catching it.
 const period = 2 * hz;
 
@@ -126,6 +129,11 @@ pub fn spread(b: *Batch, p: Patient, tick: u64, chance: f64) void {
         if (!alike(b, p, e.kind(), row) or an.hyp(e.x - x, e.z - z) >= reach) continue;
         infect(b, living(b, e.kind() == sp.DINO, row) orelse continue, tick, source, chance);
     }
+}
+
+/// It has drunk from fouled water, which made it ill at this chance.
+pub fn swallowed(b: *Batch, p: Patient, tick: u64, chance: f64) void {
+    infect(b, p, tick, water, chance);
 }
 
 /// One tick for a sick or recovered animal. The dying weaken bit by bit, or

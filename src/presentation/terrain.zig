@@ -206,7 +206,7 @@ pub const Cache = struct {
         self.finished = false;
         self.woods = false;
         self.builds += 1;
-        self.lake_step = self.last.n == @as(usize, @intCast(m.n)) and self.last.drop != m.lake_drop;
+        self.lake_step = self.last.n == @as(usize, @intCast(m.n)) and (self.last.drop != m.lake_drop or self.last.look != m.lake_look);
         self.parts.clearRetainingCapacity();
         self.parts_lost = false;
         self.changed = try self.last.update(self.allocator, m, seed);
@@ -415,6 +415,10 @@ const Inputs = struct {
     cell: f64 = 0,
     water: f64 = 0,
     drop: f64 = 0,
+    /// The look of each lake, and which numbering they are in (`Map.lake_map`).
+    look: u32 = 0,
+    lake_map: u32 = 0,
+    lakes: []Surface = &.{},
     seed: u64 = 0,
     heights: []f32 = &.{},
     deck: []f32 = &.{},
@@ -428,7 +432,10 @@ const Inputs = struct {
     /// no other change.
     only_step: bool = false,
 
+    const Surface = struct { steps: u8, murk: u8 };
+
     fn deinit(self: *Inputs, a: std.mem.Allocator) void {
+        a.free(self.lakes);
         a.free(self.moved.on);
         a.free(self.fences);
         a.free(self.heights);
@@ -456,6 +463,7 @@ const Inputs = struct {
             self.cell = m.cellSize();
             self.water = m.water_level;
             self.drop = m.lake_drop;
+            try self.keepLakes(a, m);
             self.seed = seed;
             self.store(m, 0, n);
             return null;
@@ -474,13 +482,16 @@ const Inputs = struct {
         if (self.fences_moved) try self.keepFences(a, &parts);
         var box = Cells{ .x0 = n + 1, .z0 = n + 1, .x1 = 0, .z1 = 0 };
         @memset(self.moved.on, false);
-        const lowered = self.drop != 0 or m.lake_drop != 0;
-        self.only_step = @abs(self.drop - m.lake_drop) < 1.5 * @import("../world/lakes.zig").step_m;
-        if (self.drop != m.lake_drop) {
+        const low = self.lowered() or m.lowered();
+        self.only_step = self.largest(m) < 1.5 * @import("../world/lakes.zig").step_m;
+        if (self.drop != m.lake_drop or self.look != m.lake_look) {
+            // Drinking moves or fouls one lake at a time.
+            const all = self.drop != m.lake_drop or self.lake_map != m.lake_map;
             self.drop = m.lake_drop;
             // The surface moves over every lake, wet cells changed or not.
             // Its banks dip under it too.
-            for (0..n) |z| for (0..n) |x| if (lakeAt(m, x, z)) self.widen(&box, x -| 1, z -| 1, @min(n, x + 2), @min(n, z + 2));
+            for (0..n) |z| for (0..n) |x| if ((all or self.altered(m, x, z)) and lakeAt(m, x, z)) self.widen(&box, x -| 1, z -| 1, @min(n, x + 2), @min(n, z + 2));
+            try self.keepLakes(a, m);
         }
         // Corner (x, z) touches cells x - 1 and x.
         for (0..n + 1) |z| {
@@ -500,7 +511,7 @@ const Inputs = struct {
             const now = m.sea[z * n ..][0..n];
             if (std.mem.eql(u8, was, now)) continue;
             self.only_step = false;
-            if (lowered) for (was, now, 0..) |p, q, x| if (p != q) self.widen(&box, x -| 1, z -| 1, @min(n, x + 2), @min(n, z + 2));
+            if (low) for (was, now, 0..) |p, q, x| if (p != q) self.widen(&box, x -| 1, z -| 1, @min(n, x + 2), @min(n, z + 2));
             @memcpy(was, now);
         }
         for (0..n) |z| {
@@ -521,6 +532,38 @@ const Inputs = struct {
             self.store(m, z, z + 1);
         }
         return box;
+    }
+
+    fn keepLakes(self: *Inputs, a: std.mem.Allocator, m: *const Map) !void {
+        self.lakes = try a.realloc(self.lakes, m.lakes.len);
+        for (self.lakes, m.lakes) |*to, *l| to.* = .{ .steps = l.steps, .murk = l.murk };
+        self.look = m.lake_look;
+        self.lake_map = m.lake_map;
+    }
+
+    fn lowered(self: *const Inputs) bool {
+        return self.drop != 0 or for (self.lakes) |l| {
+            if (l.steps != 0) break true;
+        } else false;
+    }
+
+    /// Whether the lake at a cell looks different, in the same numbering.
+    fn altered(self: *const Inputs, m: *const Map, x: usize, z: usize) bool {
+        if (m.lake.len == 0) return false;
+        const id = m.lake[z * @as(usize, @intCast(m.n)) + x];
+        return id != 0 and !std.meta.eql(self.lakes[id - 1], Surface{ .steps = m.lakes[id - 1].steps, .murk = m.lakes[id - 1].murk });
+    }
+
+    /// The farthest a lake has moved, in meters.
+    fn largest(self: *const Inputs, m: *const Map) f64 {
+        const all = @abs(self.drop - m.lake_drop);
+        if (self.lake_map != m.lake_map or self.lakes.len != m.lakes.len) return all;
+        var most = all;
+        for (self.lakes, m.lakes) |was, *l| {
+            const now = m.lake_drop + l.extra();
+            most = @max(most, @abs(self.drop + park.map.Lake.step * @as(f64, @floatFromInt(was.steps)) - now));
+        }
+        return most;
     }
 
     fn keepFences(self: *Inputs, a: std.mem.Allocator, parts: []const []const u8) !void {
@@ -577,10 +620,17 @@ fn tileKey(m: *const Map, x: usize, z: usize) u64 {
         inline for (.{ m.flags, m.tree, m.hole, m.bridge, m.deck }) |field|
             h.update(std.mem.sliceAsBytes(field[start..end]));
     }
-    if (m.lake_drop != 0) {
+    if (m.lowered() or m.lakes.len != 0) {
         var lake = false;
+        var last: u16 = 0;
         for (z -| 2..@min(n, z + tile_size + 2)) |row| for (x -| 2..@min(n, x + tile_size + 2)) |col| {
-            lake = lake or lakeAt(m, col, row);
+            if (!lakeAt(m, col, row)) continue;
+            lake = true;
+            const id = if (m.lake.len != 0) m.lake[row * n + col] else 0;
+            if (id == last) continue;
+            last = id;
+            const own = if (id != 0) [_]u8{ m.lakes[id - 1].steps, m.lakes[id - 1].murk } else [_]u8{ 0, 0 };
+            h.update(&own);
         };
         if (lake) {
             h.update(std.mem.asBytes(&m.lake_drop));
@@ -680,7 +730,7 @@ fn weight(value: f32) u32 {
     return @intFromFloat(@round(std.math.clamp(value, 0, 1) * 63));
 }
 
-fn cell(mesh: *Mesh, lakes: *Mesh, chunk: *const Chunk, first: usize, surface: u8, level: f32, curve: u32, counts: *Counts) !void {
+fn cell(mesh: *Mesh, lakes: *Mesh, chunk: *const Chunk, first: usize, surface: u8, level: f32, foul: f32, curve: u32, counts: *Counts) !void {
     counts.cells += 1;
     if (surface == ground.SURFACE_HOLE) return;
     const land = try mesh.vertices.addManyAsArray(mesh.allocator, 6);
@@ -698,9 +748,15 @@ fn cell(mesh: *Mesh, lakes: *Mesh, chunk: *const Chunk, first: usize, surface: u
             const p = chunk.positions[k];
             // Keep the dry corners negative for a true intersection with
             // the bed. Clamping at corners paints foam up the bank.
-            v.* = .{ .pos = .{ p.x, level, p.z }, .normal = .{ 0, 1, 0 }, .color = .{ level - p.y, 0, 0, -3 } };
+            v.* = .{ .pos = .{ p.x, level, p.z }, .normal = .{ 0, 1, 0 }, .color = .{ level - p.y, foul, 0, -3 } };
         }
     }
+}
+
+/// How foul a cell's water is drawn, 0 to 1.
+fn murk(m: *const Map, x: i64, z: i64) f32 {
+    const l = m.lakeAt(x, z) orelse return 0;
+    return @as(f32, @floatFromInt(l.murk)) / 8;
 }
 
 fn point(m: *const Map, x: i64, z: i64) Vec {
@@ -1243,7 +1299,7 @@ fn buildTile(mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, tint: []co
         const i = m.index(x, z);
         const surface = ground.surface(m, x, z);
         const curve = curveTag(chunk, at * 6, surface, m, x, z);
-        try cell(mesh, lakes, chunk, at * 6, surface, @floatCast(m.levelAt(x, z)), curve, &counts);
+        try cell(mesh, lakes, chunk, at * 6, surface, @floatCast(m.levelAt(x, z)), murk(m, x, z), curve, &counts);
         if (m.flags[i] & cells.PATH != 0) counts.paths += 1;
         if (m.flags[i] & cells.ROAD != 0) counts.roads += 1;
         if (m.flags[i] & cells.TRACK != 0) counts.tracks += 1;

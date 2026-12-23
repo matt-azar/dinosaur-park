@@ -2315,6 +2315,8 @@ pub const Animals = struct {
         busy: []const i64 = &.{}, // banks others drink at or make for
         room: f64 = 0, // meters it keeps from those, 0: just not the same bank
         danger: []const Danger = &.{}, // a bank is this much farther than it is, also for its reach
+        held: []const Danger = &.{}, // drinkers it can't push aside: no bank within `reach` of one will do
+        foul: f64 = 0, // meters farther that the foulest water counts. Never out of reach
         known: []const Danger = &.{}, // good water it knows. Any other counts as `cost` farther, but never out of reach
     };
 
@@ -2366,7 +2368,7 @@ pub const Animals = struct {
                     break;
                 }
             }
-            if (ask.danger.len > 0 or ask.known.len > 0) {
+            if (ask.danger.len > 0 or ask.known.len > 0 or ask.foul > 0) {
                 const bank_x = g.center(cx);
                 const bank_z = g.center(cz);
                 const way = hyp(px, pz);
@@ -2376,8 +2378,14 @@ pub const Animals = struct {
                 farther += for (ask.known) |*good| {
                     if (hyp(good.x - bank_x, good.z - bank_z) < good.reach) break 0;
                 } else if (ask.known.len > 0) ask.known[0].cost else 0;
+                if (ask.foul > 0) {
+                    if (g.m.lakeAt(cx, cz)) |l| farther += ask.foul * l.foul();
+                }
                 dist += farther * (farther + 2 * way);
             }
+            if (ask.held.len > 0 and for (ask.held) |*h| {
+                if (hyp(h.x - g.center(cx), h.z - g.center(cz)) < h.reach) break true;
+            } else false) continue;
             // Check only contenders. The ordinary herd preferences
             // apply to every usable bank, even if the nearest is barred.
             if (dist >= best_d or std.mem.findScalar(i64, ask.refused, i) != null) continue;
@@ -2396,8 +2404,8 @@ pub const Animals = struct {
     /// The bank a goat or pig drinks at (`bank`): within `reach`,
     /// not the very same cell as the rest of its herd,
     /// not within two cells of the one it gave up on.
-    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32, reach: f64, danger: []const Danger, known: []const Danger) i64 {
-        return self.bank(.{ .danger = danger, .known = known, .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = reach, .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
+    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32, reach: f64, danger: []const Danger, known: []const Danger, foul: f64) i64 {
+        return self.bank(.{ .danger = danger, .known = known, .foul = foul, .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = reach, .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
     }
 
     /// Stock._bank_near: the nearest bank of fresh water in its region within
