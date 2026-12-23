@@ -31,3 +31,24 @@ Matt (2026-12-23): "Add the low plants, dry branches, and second fallen trunk. C
 - The scans' shrubs are bare twigs up close, so their leaves are 35% larger and several sprigs stand together.
 - New islands grow none, and no animal eats them. Both wait for Matt.
 
+## Measured
+
+`dellpc` (GTX 1660 Ti, 1280 x 720), commit 8ba90663, `tools/bench/compare.sh --parks medium --repeat 2`, the frozen Showcase against the same park with 5,799 low plants from `tools/bench/low_plants.py`:
+
+| Preset | Average fps | Slowest 1% fps | GPU ms | Slowest frame ms |
+| --- | --- | --- | --- | --- |
+| High | 156 -> 138 | 76 -> 68 | 5.14 -> 5.91 | 15.7 -> 22.1 |
+| Low | 243 -> 214 | 89 -> 84 | 1.65 -> 1.82 | 13.6 -> 22.6 |
+
+Runs of one park differed by at most 1.9%. The slowest frames are two of 4,320, 45 seconds apart, where the simulation and the draw lists each take longer. They exist without the plants too, at 10 to 14.5 ms. Not traced. `mjapc` was not measured.
+
+## Tests
+
+`tests/changed.py` and `tests/run_all.sh -q` pass. Focused: `tests/unit.py "low plants" "axe blows" "leave the rest placed"`, `tools/models.sh --check`, `scenery_lods.py --check` and `tests/godot_host.sh`. Seen in the game on High and Low, on foot and from above, with both brushes used from the Terrain menu. Pictures are in the project files under `agent-shots/2026-12-23-low-plants/`.
+
+An independent review of ec9ae04b found no defect in saves, prices or collision. Its three findings (lake steps, the axe, the scenery limit) are fixed in the next commit.
+
+## Left
+
+- Matt's look, and his answer on low plants on new islands and as food.
+- Trace the two slow frames if parks with many plants hitch.
