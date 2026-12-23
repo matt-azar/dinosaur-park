@@ -24,8 +24,6 @@
     "src/game/dinosaurs/companions.zig",
     "src/game/dinosaurs/leisure.zig",
     "src/game/dinosaurs/hunting.zig",
-    "src/game/dinosaurs/dino_damage.zig",
-    "src/game/dinosaurs/hunting_select.zig",
     "src/game/dinosaurs/dinos.zig",
     "src/game/dinosaurs/ecology.zig",
     "src/game/dinosaurs/signals.zig",
@@ -34,13 +32,13 @@
     "docs/handoffs/animal-memory.md",
     "src/game/dinosaurs/risk.zig",
     "src/game/dinosaurs/risk_test.zig",
-    "src/kernels/animals.zig",
     "src/game/wildlife/wild_plants.zig",
     "src/game/wildlife/lurker.zig",
     "src/game/dinosaurs/rivalry.zig",
     "src/game/wildlife/stock_birth.zig",
-    "docs/concepts/animals.md",
-    "src/game/dinosaurs/calls.zig"
+    "src/game/dinosaurs/calls.zig",
+    "src/game/dinosaurs/outsized_test.zig",
+    "src/game/dinosaurs/routine_test.zig"
   ],
   "risk": "saves"
 }
