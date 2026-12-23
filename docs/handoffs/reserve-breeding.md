@@ -56,7 +56,25 @@ The table is from before the dodge below.
 
 Matt (2026-12-22): "Deinonychus should dodge charging threats if it isn't already. Don't leave things that obviously make no sense." `herd.dodge`: any carnivore small enough to be charged leaps aside 1.5 m before a blow could reach it and runs, then leaves hunting for 25 s (8 s if starving) and nests for 60 s. Asleep, down, cornered or taken from behind it can still be hit.
 
-## Population pressure (trials, nothing built)
+## Hunters hold ground (built)
+
+The coordinator's call on 2026-12-23, not confirmed by Matt. A grown hunter drives rivals of its kind off its band's ground, and a female does not lay while one is near. See [animals](../concepts/animals.md). It replaces the rule that stopped hunters breeding when the island held little meat.
+
+8 islands of 256 cells, 60 days of 720 s, one run each, against 50ff0668. Mean (most) alive:
+
+| | Before, day 20 | Built, day 20 | Before, day 59 | Built, day 59 |
+| --- | --- | --- | --- | --- |
+| Herbivores | 83 (99) | 97 (135) | 40 (56) | 61 (167) |
+| Carnivores | 58 (73) | 45 (54) | 46 (56) | 32 (49) |
+| Allosaurus | 16 | 11 | 15 | 8 |
+| Edmontosaurus | 17 | 24 | 6 | 22 (119) |
+| Deinonychus | 12 | 10 | 0, gone on 8 | 2.8, gone on 7 |
+| Quetzalcoatlus | 3.8 | 3.8 | 0, gone on 8 | 1.0, gone on 6 |
+| Goats and pigs | 8.5 | 11 | 0.8, gone on 7 | 0, gone on 8 |
+
+Without the meat rule and without this one, carnivores averaged 157 on day 59.
+
+## Population pressure (earlier trials)
 
 Matt (2026-12-22): "Don't add superficial fixes. Any solutions should add realism. The true fix is making animal behavior and the environment realistic enough that overpopulation naturally fixes itself." So no caps and no birth rates tied to a count.
 
@@ -74,24 +92,27 @@ Matt (2026-12-22): "Don't add superficial fixes. Any solutions should add realis
 - With the meat check gone and nothing in its place, carnivores reached 500 on one island. A carcass holds half the body mass and a hunter eats well under 1% of its mass a day, so meat almost never limits hunters.
 - Disease among neighbors of one kind lowered the mean a little and let some booms grow larger.
 - Goats and pigs die out on most islands in every trial.
-- Hidden rules left: the meat check in `breeding.lay`, `stock_birth.pace`, and fewer than ten spared in `hunting_select.takes` and `herd.rare`.
+- Hidden rules left: `stock_birth.pace`, and fewer than ten spared in `hunting_select.takes` and `herd.rare`.
 
 ## Choices made
 
 - Two spells in three, the rarest charge cut that keeps Deinonychus alive on every island without the largest numbers.
 
 - Quetzalcoatlus keeps the oldest-female rule, because Matt named only Deinonychus.
+- Ground reaches 1.5 territories, a rival is spotted from 60 m and gives way 6 m short of a bite. The bigger band stays, then the older. A band with a clutch is left alone. A played animal is neither driven off nor counted.
 - The new hatching time applies to nests in every mode, not to eggs bought at a hatchery.
 
 ## Tests
 
 - `tests/changed.py`: 437 unit tests and the construction, park and year scenarios pass.
 - `tests/unit.py "herd life" "herd UI" nest`
-- `tests/run_all.sh -q` passes.
+- `tests/run_all.sh -q` passes with all of it.
+- One thread against four with a restart halfway, 40,000 ticks of a reserve: identical saves.
+- `tools/film.sh allosaurus --save FILE --when defend --angle above`: the owner turns on a rival and it leaves. Not seen at normal play distance or on a GPU.
+- The faults the review of the ground rule found are fixed and tested, but were not reviewed again.
 
 ## Left
 
-- Matt's pick: hunters need their own ground to raise young (recommended). Build it on `rivalry.challenge` and `territory`, so rivals are seen to be driven off.
 1. `brood.tend` stops at a father's first nest that another parent guards and never looks at his later ones. An old limit, commoner now that several Deinonychus mothers share a male. Found by reading in review.
-2. Goats and pigs die out in reserves within 40 to 60 days.
+2. Goats and pigs die out in reserves within 40 to 60 days, and Deinonychus and Quetzalcoatlus on most islands since large carnivores hunt them (item-247). Edmontosaurus still boomed to 119 on one island of 8.
 3. Fold the clutch rules into [animals](../concepts/animals.md#nests-and-eggs) once item-243 releases that file.

@@ -3,33 +3,13 @@
   "goal": "Every grown Deinonychus female breeds, Deinonychus lays 2-3 eggs, Thescelosaurus 2-4, and all eggs in nests hatch in 2-3 days",
   "accept": "Unit tests cover each rule, old and new saves load, paired reserves compared before and after",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/reserve-breeding.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-breeding",
-  "paths": [
-    "src/game/dinosaurs/breeding.zig",
-    "src/game/dinosaurs/ecology.zig",
-    "src/game/dinosaurs/life_test.zig",
-    "src/ui/management/animal_parity_test.zig",
-    "src/game/advisers/dave_animals.zig",
-    "docs/engine-changes.md",
-    "src/game/dinosaurs/territory.zig",
-    "src/game/dinosaurs/rivalry.zig",
-    "src/game/dinosaurs/herd.zig",
-    "src/game/dinosaurs/routine_test.zig",
-    "docs/concepts/animals.md"
-  ],
   "risk": "simulation",
-  "next": "Matt's pick on realistic population pressure",
+  "next": "Matt's look at hunters driving rivals off, then goats, pigs and small carnivores dying out",
   "checkpoint": {
-    "revision": "18c92450a73c1f2c8d0df5d043c329d6592adeed",
-    "checks": "run_all.sh -q passes, 33 herd routine tests"
-  },
-  "review": {
-    "by": "independent-reviewer",
-    "summary": "Dodge reviewed. Two high findings fixed (egg raiders' rest, stale walk lease), last-moment timing and fallen animals corrected, tests extended. Fixes not reviewed again",
-    "revision": "18c92450a73c1f2c8d0df5d043c329d6592adeed"
+    "revision": "dd47456e277446b1aa8f0e593bce600e3f22b597",
+    "checks": "run_all.sh -q passes, 109 herd tests, threads and restart identical, 8 islands of 60 days before and after"
   }
 }
