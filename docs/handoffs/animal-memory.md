@@ -31,6 +31,8 @@ After is the state before `9ccf3091`, which only makes goats and pigs in no need
 
 The 11 deaths before: 8 were Edmontosaurus, 5 of them young. All but one had water within 75 m when at 0.8 thirst, had a hunter near for minutes, and had spent their last minutes walking to water, fleeing, giving way and napping in turn.
 
+Later the same day the islands held nearly twice the animals (2,821 herbivores and 600 carnivores), from other changes on `dev`. Ten dinosaurs died of thirst there, most of them small carnivores that a big herbivore charged at the water again and again. Since the last commit they pick a bank without one and turn back once they are 12 m off. That left 4 deaths, with 2,861 and 580 animals.
+
 ## Choices made
 
 Not confirmed by Matt.
@@ -60,5 +62,5 @@ Independent reviews of `c5538835`, `49b1a91d`, `9ccf3091` and `15a70d57` found n
 ## Left
 
 1. Drinks taken while swimming are not remembered (`wild_water.zig`).
-2. One of the two last thirst deaths was a Triceratops calf that kept walking to food for minutes at high thirst with water 13 m away. Not explained.
+2. Three of the last four thirst deaths were herbivores that spent two minutes or so walking to food at over 0.7 thirst, one of them with water 12 m away. Probably they were as hungry as thirsty. Not looked into.
 3. Ideas 3 to 6 of [smarter animals](animal-minds.md).

@@ -14,6 +14,7 @@ const damage = @import("dino_damage.zig");
 const flight = @import("../wildlife/wild_flight.zig");
 const outsized = @import("outsized.zig");
 const risk = @import("risk.zig");
+const wary = @import("wary.zig");
 const memory = @import("memory.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -137,6 +138,27 @@ fn pursuer(self: *const Routine) ?*const an.Dino {
     }
     return best;
 }
+
+/// Whether it got away: no hunter runs after it, no carnivore is within
+/// `bolt_m`, and nothing that charged it is within `off_m`.
+fn clear(self: *const Routine) bool {
+    if (pursuer(self) != null) return false;
+    const d = self.d;
+    const b = self.turn.batch;
+    var near = b.kernel.index.near(d.x, d.z, bolt_m);
+    while (near.next()) |entry| {
+        const i = entry.row();
+        if (entry.kind() != sp.DINO or i == self.id or entry.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
+        const f = b.kernel.dinoRow(i);
+        const gap = distance(d, f);
+        if (f.has(sp.CARNIVORE) and gap < bolt_m and wary.shows(b, i) > 0 and !wary.harmless(b, self.id, i)) return false;
+        if (state(f) == .defend and f.skip == @as(f64, @floatFromInt(self.id)) and gap < off_m) return false;
+    }
+    return true;
+}
+
+/// How far one that dodged a charge goes before it turns back, in meters.
+const off_m = 12.0;
 
 /// Whether the way it has set out on leads back past the danger at (x, z).
 fn runsInto(self: *const Routine, x: f64, z: f64) bool {
@@ -867,6 +889,11 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
             if (thinking and p.route.left() <= 3) if (pursuer(self)) |f| {
                 if (try flee(self, f) or state(d) != .flee) return true;
             };
+            // One in need goes back to it as soon as nothing is after it.
+            if (thinking and risk.care(self.turn.batch, self.id) < 0.5 and clear(self)) {
+                pause(p, d, .idle, 0);
+                return true;
+            }
             if (self.turn.batch.kernel.env.reserve) {
                 if (p.route.empty()) pause(p, d, .idle, 0);
             } else {

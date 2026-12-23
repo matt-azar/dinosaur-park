@@ -212,6 +212,41 @@ test "risk: a parched animal drinks on beside a hunter, runs only from one comin
     try equal(.flee, try w.meet(9, .patrol, .idle));
 }
 
+test "risk: a parched small carnivore drinks away from a big herbivore, and turns back soon after it dodged one" {
+    var w = try Ponds.init("deinonychus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const guard = (try w.p.founder("stegosaurus", 49, 42, true)).index;
+    try w.p.census();
+    // Nothing else is near.
+    const rex = b.kernel.dinoRow(w.foe);
+    rex.x, rex.z = .{ 20, 230 };
+    const g = b.kernel.dinoRow(guard);
+    const d = b.kernel.dinoRow(w.i);
+    // The near pond is 30 m closer, so it goes round the guard, not to the
+    // other pond.
+    g.x, g.z = .{ 99, 81 };
+    var turn: ai.Turn = undefined;
+    var r = w.actor(&turn);
+    d.thirst = 0.92;
+    ai.pause(r.plan, d, .idle, 0);
+    try expect(try r.goDrink(-1, std.math.inf(f64)));
+    const at = r.center(r.plan.goal);
+    try expect(an.hyp(at.x - g.x, at.z - g.z) > herd.confrontRange(b, guard, w.i));
+    // Charged, it runs on while the guard is near, or while it can wait.
+    for ([_]struct { gap: f64, thirst: f64, runs: bool }{ .{ .gap = 8, .thirst = 0.92, .runs = true }, .{ .gap = 14, .thirst = 0.92, .runs = false }, .{ .gap = 14, .thirst = 0.2, .runs = true } }) |case| {
+        ai.pause(&b.plans[guard], g, .defend, 14);
+        g.skip = @floatFromInt(w.i);
+        g.x, g.z = .{ d.x + case.gap, d.z };
+        r = w.actor(&turn);
+        d.thirst = case.thirst;
+        ai.pause(r.plan, d, .idle, 0);
+        try expect(try r.routeTo(20 * side + 20, .flee));
+        _ = try herd.live(&r, clock.TICK, true);
+        try equal(case.runs, ai.state(d) == .flee);
+    }
+}
+
 test "risk: badly thirsty, it leaves its herd, and sleep waits until it has drunk" {
     var w = try Ponds.init("edmontosaurus");
     defer w.p.deinit();

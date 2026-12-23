@@ -16,6 +16,7 @@ const park = @import("park");
 const ai = @import("behavior.zig");
 const memory = @import("memory.zig");
 const wary = @import("wary.zig");
+const herd = @import("herd.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const an = park.animals;
 const sp = park.spatial;
@@ -30,6 +31,9 @@ const seen_reach = 35.0;
 /// Even an animal that takes any risk picks the bank away from the hunter if
 /// it is hardly farther.
 const beside_m = 15.0;
+/// A bank where a big herbivore would charge it is no use however thirsty it
+/// is, unless the next one is this much farther.
+const charge_m = 40.0;
 /// Water it does not know is safe counts as this much farther. It is only a
 /// preference between banks: nobody passes up a drink for it.
 const strange_m = 20.0;
@@ -96,7 +100,8 @@ pub const Dangers = struct {
         }
     }
 
-    /// The carnivores it notices round it now.
+    /// The carnivores it notices round it now. A small carnivore also keeps
+    /// off a bank with a big herbivore, which would charge it there.
     fn look(self: *Dangers, r: *ai.Routine, mind: f64) void {
         const b = r.turn.batch;
         const d = r.d;
@@ -104,11 +109,16 @@ pub const Dangers = struct {
         const sight = r.plan.wild.kind.profile().keen.sight * 36 * @as(f64, if (k.env.reserve and k.env.dark) k.tune.Dinosaur_NIGHT_SIGHT else 1);
         var near = k.index.near(d.x, d.z, 60);
         while (near.next()) |e| {
-            if (e.kind() != sp.DINO or e.row() == r.id or e.flags & (sp.CARNIVORE | sp.DEAD | sp.CARRIED) != sp.CARNIVORE) continue;
+            if (e.kind() != sp.DINO or e.row() == r.id or e.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
             const f = k.dinoRow(e.row());
+            if (!f.has(sp.CARNIVORE)) {
+                if (d.has(sp.CARNIVORE) and self.n < 10 and herd.undersized(b, e.row(), r.id))
+                    self.add(.{ .x = f.x, .z = f.z, .reach = herd.confrontRange(b, e.row(), r.id) + 4, .cost = charge_m });
+                continue;
+            }
             const shown = wary.shows(b, e.row());
             if (shown == 0 or wary.harmless(b, r.id, e.row())) continue;
-            if (@import("herd.zig").notice(r, e.row(), if (f.has(sp.STALKING)) null else shown, null, sight, 36) < 1) continue;
+            if (herd.notice(r, e.row(), if (f.has(sp.STALKING)) null else shown, null, sight, 36) < 1) continue;
             self.add(.{ .x = f.x, .z = f.z, .reach = seen_reach, .cost = beside_m + seen_m * mind });
         }
     }
