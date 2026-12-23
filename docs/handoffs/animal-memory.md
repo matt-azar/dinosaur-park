@@ -57,7 +57,7 @@ Seen on screen (software drawing): a thirsty herd between a pond and a lake spli
 
 ## Review
 
-Independent reviews of `c5538835`, `49b1a91d`, `9ccf3091` and `15a70d57` found no fault in saves or replay. Every behavior fault they found is fixed with a test, and the last review found nothing more.
+Independent reviews of `c5538835`, `49b1a91d`, `9ccf3091` and `15a70d57` found no fault in saves or replay. Every behavior fault they found is fixed with a test, and the last review, of `8275264d`, found only a danger list too short for a big herd, which is longer now.
 
 ## Left
 

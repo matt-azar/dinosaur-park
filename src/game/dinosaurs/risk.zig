@@ -77,7 +77,7 @@ pub fn care(b: *const Batch, i: usize) f64 {
 
 /// The dangers an animal knows of, for the choice of a place.
 pub const Dangers = struct {
-    buf: [16]an.Danger = undefined,
+    buf: [40]an.Danger = undefined,
     n: usize = 0,
 
     pub fn slice(self: *const Dangers) []const an.Danger {
@@ -112,7 +112,7 @@ pub const Dangers = struct {
             if (e.kind() != sp.DINO or e.row() == r.id or e.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
             const f = k.dinoRow(e.row());
             if (!f.has(sp.CARNIVORE)) {
-                if (d.has(sp.CARNIVORE) and self.n < 10 and herd.undersized(b, e.row(), r.id))
+                if (d.has(sp.CARNIVORE) and self.n < 24 and herd.undersized(b, e.row(), r.id))
                     self.add(.{ .x = f.x, .z = f.z, .reach = herd.confrontRange(b, e.row(), r.id) + 4, .cost = charge_m });
                 continue;
             }
