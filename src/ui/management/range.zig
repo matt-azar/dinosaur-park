@@ -99,7 +99,7 @@ fn land(name: Text, icon: Text, hint: Text, pick: palette.Choice, key: ?@import(
 
 fn items(rows: []Entry, shelf: Tool, data: *const Data) []Entry {
     if (shelf == .clear) {
-        rows[0] = land("Bulldoze", "g_bulldoze", "Remove trees, rocks and feeders.", palette.extraChoice(.bulldoze), .tool_bulldoze);
+        rows[0] = land("Bulldoze", "g_bulldoze", "Remove trees and rocks.", palette.extraChoice(.bulldoze), .tool_bulldoze);
         return rows[0..1];
     }
     if (shelf == .terrain) {
@@ -129,15 +129,6 @@ fn items(rows: []Entry, shelf: Tool, data: *const Data) []Entry {
             rows[n] = .{ .name = name, .picture = picture, .tip = "", .action = .{ .reserve = .{ .place = item } } };
             n += 1;
         }
-    } else {
-        const list = Tools.init(data);
-        for (list.choices[0..list.count], 0..) |idx, k| {
-            const b = data.buildings[idx];
-            if (!std.mem.eql(u8, b.id, "carnivore_feeder")) continue;
-            rows[n] = land(b.name, b.id, "Switched on, it lets out a live goat or pig four times a day. They form herds, graze, drink and breed, and carnivores hunt them. Switch it off when there are enough.", .{ .kind = .building, .index = k }, null);
-            n += 1;
-            break;
-        }
     }
     return rows[0..n];
 }
@@ -155,7 +146,7 @@ fn toolbar(c: Canvas, active: Tool) !void {
 fn card(c: Canvas, s: *const Sim, entry: Entry, center: f32, above: f32) !void {
     const data = s.catalog.?.data();
     var buf: [384]u8 = undefined;
-    const free = entry.action == .reserve or entry.action.select.kind == .building;
+    const free = entry.action == .reserve;
     const hint = try entry.hint(s, &buf);
     var rest = hint;
     const lead: f32 = if (free) 69 else 43;
@@ -174,19 +165,7 @@ fn card(c: Canvas, s: *const Sim, entry: Entry, center: f32, above: f32) !void {
     var id: [136]u8 = undefined;
     try c.picture(x + 8, y + (h - 112) / 2, 112, try entry.icon(data, &id));
     try c.titleLine(x + 132, y + 13, 300, entry.name, 12, dev.teal);
-    if (free) {
-        try dev.chip(c, x + 132, y + 36, 44, "Free", dev.teal);
-        if (entry.action == .select) {
-            const b = data.buildingById(entry.picture).?;
-            const dist = @import("preferences.zig").steppedDistance;
-            var d1: [48]u8 = undefined;
-            var d2: [48]u8 = undefined;
-            const cell = data.settings.cell;
-            const unit = c.ui.settings.dist_unit;
-            const size = try print(&id, "{s} x {s}", .{ dist(&d1, cell * f(b.size[0]), unit, 1), dist(&d2, cell * f(b.size[1]), unit, 1) });
-            try dev.chip(c, x + 182, y + 36, c.bodyWidth(size, 9) + 16, size, dev.ink);
-        }
-    }
+    if (free) try dev.chip(c, x + 132, y + 36, 44, "Free", dev.teal);
     var top = y + lead;
     rest = hint;
     while (rest.len > 0) : (top += 19) {
@@ -255,8 +234,6 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
             @import("estimate.zig").rejected(sel.feedback.rejected, sel.removal != null)
         else if (sel.removal) |v|
             try v.hint(s, &buf)
-        else if (tools != null)
-            "Right-click to place the feeder."
         else if (sel.plants) |p|
             try print(&buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" })
         else if (sel.round) |stencil|

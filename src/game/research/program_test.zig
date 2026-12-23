@@ -328,7 +328,11 @@ test "research-story park, sandbox and reserve grants persist before tick one" {
             if (mode == .reserve or mode == .sandbox) {
                 try t.expect(s.research == null);
                 try t.expectError(error.ResearchDisabled, research.quote(s, .expedition, "ashfall"));
-                if (mode == .reserve) try t.expectError(error.ParkRequired, s.submit(.{ .sell_hatchling = egg }));
+                if (mode == .reserve) {
+                    try t.expectError(error.ParkRequired, s.submit(.{ .sell_hatchling = egg }));
+                    // Matt took the last building out of the reserve on 2026-12-23.
+                    try t.expectError(error.ParkRequired, s.submit(.{ .build = .{ .type = "carnivore_feeder", .x = 60, .z = 60 } }));
+                }
                 continue;
             }
             const data = s.catalog.?.data();

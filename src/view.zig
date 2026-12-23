@@ -1931,11 +1931,7 @@ pub const Scene = struct {
             .select => |choice| {
                 switch (choice.kind) {
                     .land => if (choice.group(null, null) != .terrain and choice.group(null, null) != .bulldoze) return true,
-                    .building => {
-                        const t = Tools.init(w.catalog.?.data());
-                        if (choice.index >= t.count or !std.mem.eql(u8, w.catalog.?.data().buildings[t.choices[choice.index]].id, "carnivore_feeder")) return true;
-                    },
-                    .egg => return true,
+                    .building, .egg => return true,
                 }
             },
             else => {},

@@ -24,7 +24,8 @@ pub const Target = union(enum) {
         const lot = s.buildings.get(id).?;
         const kind = lot.definition(data).kind;
         // Survival structures cost timber and go through their own camp
-        // controls. A reserve only permits hand-built livestock feeders.
+        // controls. Older reserves may still hold a
+        // livestock feeder, which the player can remove.
         if (s.isReserve() and kind != .feeder) return null;
         const row = @import("../../presentation/building_visual.zig").styled(lot.definition(data), lot.site.x, lot.site.z, lot.site.rotation, map.cellSize(), 0, lot.ready <= s.time.tick, lot.food_theme);
         return .{ .building = .{ .id = id, .site = lot.site, .size = lot.size(data), .kind = lot.kind, .height = row.height } };

@@ -169,7 +169,6 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
         };
     }
     if (s.isReserve()) switch (action) {
-        .build => |b| if (!std.mem.eql(u8, b.type, "carnivore_feeder")) return error.ParkRequired,
         .edit => |batch| for (batch) |a| switch (a.tool) {
             .tree, .giant_tree, .rock, .clear, .raise, .lower, .level, .smooth => {},
             else => return error.ParkRequired,
