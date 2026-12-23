@@ -3,49 +3,18 @@
   "goal": "Herds and packs remember where they were attacked, drank and fed, and weigh that danger against how badly they need water or food",
   "accept": "A slightly thirsty herd drinks at a safer lake after an attack. A desperate animal that knows water takes any risk for it, including leaving its herd. Memory fades, is shared with the young and survives a save.",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/animal-memory.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-minds",
-  "paths": [
-    "src/game/dinosaurs/memory.zig",
-    "src/game/dinosaurs/memory_test.zig",
-    "src/game/dinosaurs/needs.zig",
-    "src/game/dinosaurs/needs_test.zig",
-    "src/game/dinosaurs/herd.zig",
-    "src/game/dinosaurs/wary.zig",
-    "src/game/dinosaurs/wary_test.zig",
-    "src/game/dinosaurs/rest.zig",
-    "src/game/dinosaurs/behavior.zig",
-    "src/game/dinosaurs/bands.zig",
-    "src/game/dinosaurs/breeding.zig",
-    "src/game/dinosaurs/territory.zig",
-    "src/game/dinosaurs/companions.zig",
-    "src/game/dinosaurs/leisure.zig",
-    "src/game/dinosaurs/hunting.zig",
-    "src/game/dinosaurs/dinos.zig",
-    "src/game/dinosaurs/ecology.zig",
-    "src/game/dinosaurs/signals.zig",
-    "src/game/wildlife/stock_day.zig",
-    "src/game/wildlife/stock_bands.zig",
-    "docs/handoffs/animal-memory.md",
-    "src/game/dinosaurs/risk.zig",
-    "src/game/dinosaurs/risk_test.zig",
-    "src/game/wildlife/wild_plants.zig",
-    "src/game/wildlife/lurker.zig",
-    "src/game/dinosaurs/rivalry.zig",
-    "src/game/wildlife/stock_birth.zig",
-    "src/game/dinosaurs/calls.zig",
-    "src/game/dinosaurs/outsized_test.zig",
-    "src/game/dinosaurs/routine_test.zig",
-    "src/kernels/animals.zig",
-    "src/game/wildlife/lurker_test.zig"
-  ],
   "risk": "saves",
   "review": {
     "by": "review subagent",
-    "summary": "No fault in saves or replay. Behavior findings fixed in 49b1a91d and 9ccf3091 with tests",
-    "revision": "49b1a91d6fd91a7bca54d81b5877e029facd2a5a"
-  }
+    "summary": "Reviewed 15a70d57: all findings resolved, nothing new. Only the handoff text changed since",
+    "revision": "7fed545e1d20419220aafc5eb150dd36f43c1b62"
+  },
+  "checkpoint": {
+    "revision": "7fed545e1d20419220aafc5eb150dd36f43c1b62",
+    "checks": "tests/run_all.sh -q PASS at 15a70d57, 1 and 3 threads with a restart identical"
+  },
+  "completed_by": "Claude@cloud-minds"
 }
