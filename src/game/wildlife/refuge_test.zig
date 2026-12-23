@@ -224,6 +224,11 @@ test "refuge: on bare ground a goat strips leaves and a pig takes fruit, and bot
         for (0..2) |edge| for (0..side) |line| {
             _ = m.setEdge(1, @intCast(line * (side + 1) + @as(usize, @intCast(x)) + edge), 0);
         };
+        // Fenced off to the north and south, it still has the tree it stands by.
+        const own = m.index(x - 1, z);
+        for ([_]usize{ own, own + side }) |edge| _ = m.setEdge(0, @intCast(edge), park.map.FENCE_HIGH);
+        if (kind == sp.GOAT) try t.expectEqual(@as(i32, @intCast(own)), plants.fodder(b, a, x - 1, z).cell);
+        for ([_]usize{ own, own + side }) |edge| _ = m.setEdge(0, @intCast(edge), 0);
         a.hunger = 0.8;
         try t.expect(try day.crop(b, b.kernel.stock.used - 1, a, 4));
         try t.expect(a.hunger < 0.8);

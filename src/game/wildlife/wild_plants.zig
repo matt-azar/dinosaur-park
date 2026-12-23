@@ -99,7 +99,9 @@ pub fn fodder(b: *const Batch, a: *const an.Stock, cx: i32, cz: i32) Fodder {
     const m = &park.world.get().map;
     var best: Fodder = .{};
     for ([_]i32{ -1, 0, 1 }) |dz| for ([_]i32{ -1, 0, 1 }) |dx| {
-        if (!m.inBounds(cx + dx, cz + dz) or m.treeAt(cx + dx, cz + dz) != 1 or !m.canStep(cx, cz, cx + dx, cz + dz)) continue;
+        if (!m.inBounds(cx + dx, cz + dz) or m.treeAt(cx + dx, cz + dz) != 1) continue;
+        // `canStep` within one cell would ask about the fence along its edge.
+        if ((dx != 0 or dz != 0) and !m.canStep(cx, cz, cx + dx, cz + dz)) continue;
         const cell: i32 = @intCast(m.index(cx + dx, cz + dz));
         const left = if (a.kind == park.spatial.PIG) fruit(b, cell) else blk: {
             const row = now(b, cell);

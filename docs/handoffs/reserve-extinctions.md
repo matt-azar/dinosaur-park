@@ -2,7 +2,7 @@
 
 Status: open
 
-Goats, pigs, Deinonychus and Quetzalcoatlus were gone from most reserves by day 60. Deinonychus and Quetzalcoatlus now last. Goats and pigs last longer but still die out in many.
+Goats, pigs, Deinonychus and Quetzalcoatlus were gone from most reserves by day 60. They now last in most: over 60 long days goats die out on 1 of 16 islands and pigs on 6.
 
 ## Matt's rules
 
@@ -58,8 +58,6 @@ The finished game, `reserve.py d5ccafbb 5de36ba4 --islands 8 --ticks 432000`, 16
 | Carnivores | 40.4 | 51.3 | CHANGED, mostly the two small kinds |
 | Herbivores | 61.7, most 75 | 56.2, most 95 | mean within chance |
 
-Over the lab's longer 60 days, on an earlier version of the fixes, goats and pigs still died out in most reserves (table above). The finished game has not been run that long.
-
 ## Choices made
 
 - 75% is the coordinator's call, not Matt's (2026-12-23). He asked that large carnivores eat smaller ones "if they get hungry enough", and 57% was our own figure. `outsized.peckish` is the one number to change.
@@ -87,9 +85,55 @@ Over the lab's longer 60 days, on an earlier version of the fixes, goats and pig
 - `tools/film.sh deinonychus --reserve --when flee --angle above`: it slips past a charging Triceratops and runs off in a line. An Allosaurus chase was not filmed.
 - Not run: `dellpc`, a real GPU, or play in first person. The effect on parks was only covered by the suite.
 
+## Goats and pigs (second round)
+
+Hunting causes 9 in 10 deaths, over half of all chases ended in a kill, and a hunter that fails tries again until it is fed. So speed, dodging, sharper eyes or more food alone made no lasting difference. A goat spent no more time on steep ground than chance, and an 8 t hunter climbed it as easily. What works is several things together:
+
+- **Refuges.** A bolting goat makes for crags and a pig for trees, and their herds feed and sleep there while they are not hungry. Big dinosaurs run slower there and prefer prey in the open until 85% hungry. Rules and names are in the [animal guide](../concepts/animals.md#attacks-and-defense).
+- **Sprint and jink**, on the same stamina and rules as small dinosaurs, for the played goat and pig too. Hunters sprint after them.
+- **Food and water.** Grass under trees grows back faster, goats strip leaves, pigs root for fruit. 3 days between drinks for goats and 2 for pigs, 1.5 before.
+- **A hunter smells prey 150 m off**, not the whole island. A herd of under four sets out to join one up to 250 m away, not 80.
+
+Lab scripts, 60 days of 720 s, 16 islands, one run each. Before is `bc1f434d`. Mean alive on day 59, and islands where the species is gone:
+
+| | Before | After |
+| --- | --- | --- |
+| Goats | 4.8, gone on 7 | 59.9 (median 12), gone on 1 |
+| Pigs | 0.9, gone on 14 | 4.0, gone on 6 |
+| Neither left | 5 | 1 |
+| Deinonychus | 7.4, gone on 2 | 11.1, gone on 0 |
+| Quetzalcoatlus | 2.1, gone on 6 | 4.2, gone on 0 |
+| Thescelosaurus | 4.4, gone on 5 | 5.0, gone on 7 |
+| Herbivores | 43.1 | 57.5 |
+| Carnivores | 39.4 | 46.6 |
+
+**Booms.** A few islands carry over 100 goats. The highest reached 298 goats and pigs around day 60 and had settled near 190 by day 120.
+
+BALANCE_TABLE
+
+### Choices made (Matt has not confirmed them)
+
+- Every figure above, the sprints (1.7 times the run for goats, 2.4 for pigs) and the three times quicker growth under trees at 25% cover.
+- The played dinosaur keeps full speed on crags and among trees. The AI's does not.
+- Hunters sprint after goats and pigs in parks too.
+- `tests/year.sh` tolerates a hatch whose spot is occupied, as `operations.sh` does. An animal now stands there at that tick.
+
+### Tried and dropped
+
+- Pig herds closing ranks, with small hunters passing over three or more grown pigs: no help.
+- Pigs standing against a hunter for 30 s, not 9: not kept, the result was as good without.
+- Refusing prey on crags outright: it amounted to a hidden protection.
+- **Removing the hidden rules** (`hunting_select.stockAvailable`, "fewer than ten left" in `takes`, `stock_birth.pace`). On 8 islands Edmontosaurus and Thescelosaurus then died out on all of them. They stay until those two can last on their own.
+
+### Checks
+
+- `tests/changed.py`, the review of the first version (nine findings) and of the fixes (one more bug), all fixed, with tests in `refuge_test.zig`, `tools/film.sh goat` and `pig` with `--reserve --when flee --angle above`.
+- 21,600 ticks give the same bytes on one thread and on four with a restart halfway.
+- Not run: `dellpc`, a real GPU, playing a goat by hand.
+
 ## Left
 
-- **Goats and pigs.** Large and small hunters cause nearly all their deaths: 60 goats and 45 pigs an island in 60 days, against 45 and 32 born. Allosaurus takes the most. Pigs stop being born after day 20 to 30, when too few are left to meet a mate. Leads, untested: lone animals looking farther than 60 m for a herd (`stock_bands.join`), goats fleeing to steep ground and pigs into thick cover, a boar or sow that stands up to a Deinonychus.
-- `hunting_select.stockAvailable` and the "fewer than ten left" rule in `takes` still spare rare prey until a hunter is 85% hungry. That is the kind of hidden protection Matt ruled out.
-- Low findings of the last review: prey that keeps its route after a failed jink loses one tick of running (`leapAside` clears the lease), and a flyer fleeing on foot finishes its run before it takes off.
-- `stock_birth.pace` is a hidden limit on births too, though it hardly acts at these numbers.
+- Pigs still die out on about a third of islands. The last ones are killed or die of old age without a mate.
+- The hidden rules above. Edmontosaurus and Thescelosaurus need a natural way to last first.
+- Felling or planting trees rescales the grass a grazed patch has regrown so far (`Pasture.grown` uses today's trees). Settling the patch at that moment would fix it.
+- Low findings of the first round's review: prey that keeps its route after a failed jink loses one tick of running (`leapAside` clears the lease), and a flyer fleeing on foot finishes its run before it takes off.
