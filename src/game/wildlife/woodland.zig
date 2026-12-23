@@ -129,8 +129,8 @@ fn strip(s: *Sim, z: usize, day: u64) !void {
     }
 }
 
-/// Whether a seed has a place here: bare land, clear of other trees and of
-/// the player's camp.
+/// Whether a seed has a place here: bare land, clear of other trees, camps,
+/// buildings and the helicopter's pad.
 fn open(s: *const Sim, x: i64, z: i64) bool {
     const m = &park.world.get().map;
     if (!m.inBounds(x, z) or !@import("../../world/edit_scenery.zig").plantable(m, x, z)) return false;
@@ -139,6 +139,13 @@ fn open(s: *const Sim, x: i64, z: i64) bool {
     for (s.survival.sites.items) |site| {
         if (@abs(@rem(site.cell, m.n) - x) <= 4 and @abs(@divTrunc(site.cell, m.n) - z) <= 4) return false;
     }
+    if (s.catalog) |*catalog| for (s.buildings.rows.items) |e| {
+        const w, const d = e.size(catalog.data());
+        if (x >= @as(i64, e.site.x) - 5 and x < @as(i64, e.site.x) + w + 5 and
+            z >= @as(i64, e.site.z) - 5 and z < @as(i64, e.site.z) + d + 5) return false;
+    };
+    const pad: i64 = s.survival.outpost.pad;
+    if (pad != 0 and @abs(@rem(pad, m.n) - x) <= 8 and @abs(@divTrunc(pad, m.n) - z) <= 8) return false;
     return true;
 }
 
@@ -169,6 +176,8 @@ fn collect(s: *Sim, draft: ?*Draft) !bool {
                 if (draft) |d| try d.paint(.{ .tool = .clear, .x = @intCast(x), .z = @intCast(z) });
             },
             .seed => if (age >= seed_days) {
+                // The map has no rocks. Only a draft knows where they lie.
+                if (draft) |d| if (d.changed[@intCast(row.cell)].existing_rock) continue;
                 if (!open(s, x, z) or b.kernel.grass().at(g, x, z) < least_grass) continue;
                 // Something stands on it for now.
                 if (!trees.occupied(s, row.cell)) try sprouts.append(s.allocator, .{ .cell = @intCast(row.cell), .growth = 0 });

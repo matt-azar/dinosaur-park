@@ -42,6 +42,12 @@ const Island = struct {
     }
 };
 
+fn countRocks(s: *const Simulation) usize {
+    var rocks: usize = 0;
+    for (s.scenery.rows) |row| rocks += @intFromBool(row.kind == .rock);
+    return rocks;
+}
+
 fn count(m: *const park.map.Map) usize {
     return m.tree.len - std.mem.countScalar(u8, m.tree, 0);
 }
@@ -55,6 +61,7 @@ test "woods seed, grow and die for a year without filling the island, on few edi
     const before = try t.allocator.dupe(u8, m.tree);
     defer t.allocator.free(before);
     const began = count(m);
+    const rocks = countRocks(s);
     var alone: usize = 0;
     var last = s.input.graph_version;
     for (0..60) |_| {
@@ -66,6 +73,8 @@ test "woods seed, grow and die for a year without filling the island, on few edi
         }
         try t.expect(count(m) < began * 5 / 4 and count(m) > began / 2);
     }
+    // No seedling comes up through a rock.
+    try t.expectEqual(rocks, countRocks(s));
     // The lakes carry most changes. A day never takes two edits for trees.
     try t.expect(alone < 60);
     var came: usize = 0;

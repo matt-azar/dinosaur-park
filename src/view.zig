@@ -953,7 +953,7 @@ pub const Scene = struct {
         // A step of the lakes already took a good part of this frame, and
         // 5 cm of water can wait for the next one.
         // So can a tree that came up or fell by itself.
-        const quiet = stepped or (self.graph_version != version and lake_step.natural(self.world));
+        const quiet = if (self.graph_version != version) lake_step.natural(self.world) else stepped;
         const lake_only = quiet and self.graph_version != null and version -% self.graph_version.? <= 1;
         if (lake_only and !self.lake_waited) {
             self.lake_waited = true;

@@ -326,6 +326,7 @@ pub const Draft = struct {
     /// Put a wild tree, `row`, on its cell, in place of a smaller one there.
     pub fn grow(self: *Draft, cell: usize, row: @import("../presentation/scenery.zig").Row) !void {
         try self.wild.append(self.grid.arena.allocator(), row);
+        std.debug.assert(!self.changed[cell].existing_rock);
         if (self.grid.tree[cell] == 0) self.grid.tree[cell] = park.map.TREE;
         self.changed[cell] = .{ .op = .wild };
     }
@@ -374,7 +375,10 @@ pub const Draft = struct {
         // Rows, not the stored bytes: loading replaces a removed tree kind
         // (`scenery.withoutWillow`), which alone is no edit.
         if (same_map and std.mem.eql(u8, std.mem.sliceAsBytes(s.scenery.rows), std.mem.sliceAsBytes(placements.rows))) return error.NoChange;
-        const moved = try g.arena.allocator().alloc(u8, if (self.drop == old.lake_drop) 0 else g.water.len);
+        // The lakes' and woods' own edits stop only the animals whose way
+        // they flood or dry out. Trees block nobody.
+        const quiet = self.natural or self.drop != old.lake_drop;
+        const moved = try g.arena.allocator().alloc(u8, if (quiet) g.water.len else 0);
         // Caches may key on the address of the native map and a revision.
         // This replacement reuses the address, so all revisions must advance.
         inline for (.{ "rev", "ground_rev", "cells_rev", "tree_rev", "fence_rev", "region_rev", "road_rev" }) |name|
@@ -382,7 +386,7 @@ pub const Draft = struct {
         next.markBaked();
         @import("../game/wildlife/wild_trees.zig").edited(s, self.changed, self.natural);
         if (self.guards != null or g.bank_grades.count() > 0 or self.drop != old.lake_drop) routes.reground(&s.population.?, &s.visitors, old, &next);
-        const shore: ?routes.Shoreline = if (self.drop == old.lake_drop) null else .{ .moved = moved, .version = s.input.graph_version };
+        const shore: ?routes.Shoreline = if (!quiet) null else .{ .moved = moved, .version = s.input.graph_version };
         for (moved, old.flags[0..moved.len], next.flags[0..moved.len]) |*on, was, now| on.* = (was ^ now) & park.map.WATER;
         old.releaseExcept(&next);
         old.* = next;

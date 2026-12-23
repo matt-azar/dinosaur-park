@@ -51,12 +51,13 @@ pub fn edited(s: *Sim, changes: []const Change, natural: bool) void {
         used += 1;
     }
     rows.shrinkRetainingCapacity(used);
-    // A replacement never inherits a previous tree's partial harvest.
+    // A replacement never inherits a previous tree's partial harvest. A
+    // sapling that grows is still the same tree.
     const work = &s.survival.work;
     var i: usize = 0;
     while (i < work.items.len) {
         const target = work.items[i];
-        if (target.kind == .tree and changes[@intCast(target.cell)].op != .keep) {
+        if (target.kind == .tree and changes[@intCast(target.cell)].op != .keep and changes[@intCast(target.cell)].op != .wild) {
             _ = work.orderedRemove(i);
         } else i += 1;
     }

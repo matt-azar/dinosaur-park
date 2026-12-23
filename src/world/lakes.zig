@@ -80,6 +80,7 @@ pub fn advance(s: *Simulation) !void {
     var draft = try Draft.init(s);
     defer draft.deinit();
     draft.drop = drop;
+    draft.natural = true;
     try @import("../game/wildlife/woodland.zig").ride(s, &draft);
     draft.level(s) catch |err| switch (err) {
         // Steep banks all round: the surface moves, no cell does.

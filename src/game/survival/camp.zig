@@ -466,9 +466,12 @@ pub fn harvest(s: *Sim, aimed: Work, event: *Event) !void {
     var wood: u16 = 1;
     switch (mark.kind) {
         .tree => {
-            const snag = @import("../wildlife/wild_plants.zig").snag(&s.population.?.herd, mark.cell);
+            const row = @import("../wildlife/wild_plants.zig").now(&s.population.?.herd, mark.cell);
+            const snag = row.stage == .snag;
             try edit.apply(s, &.{.{ .tool = .clear, .x = x, .z = z }});
             wood = if (mark.id == 1) 4 else 12;
+            // A sapling is poles, not logs.
+            if (row.stage == .sapling) wood = @intFromFloat(@ceil(4 * @import("../wildlife/woodland.zig").sizeOf(row.fruit)));
             st.life.pack.fiber += @min(st.life.pack.room(.fiber), 2);
             const ecology = &s.population.?.herd.ecology;
             if (!snag) {
