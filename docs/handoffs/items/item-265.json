@@ -1,0 +1,16 @@
+{
+  "title": "Herds follow the seasons",
+  "goal": "Herds walk together to lasting lakes when their ground dries out, hunters follow, and they spread out again in the rains",
+  "accept": "In one reserve year herds are seen leaving dry or bare ground together, gathering at lakes that last, and going back in the rains",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/seasonal-herds.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-seasons",
+  "paths": [
+    "src/game/dinosaurs/trek.zig",
+    "src/game/dinosaurs/trek_test.zig"
+  ],
+  "risk": "saves"
+}
