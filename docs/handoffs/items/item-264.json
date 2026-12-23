@@ -17,5 +17,10 @@
     "src/game/dinosaurs/stalking_test.zig",
     "docs/handoffs/hunters-ahead.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "review subagent",
+    "summary": "Three findings (fence beside the line, crowd, early braking) fixed and rechecked with the same scenes, nothing new found",
+    "revision": "12156727789e926d595748c2cd1bdee2661036a9"
+  }
 }

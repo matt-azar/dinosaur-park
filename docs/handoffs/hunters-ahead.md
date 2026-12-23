@@ -1,6 +1,6 @@
 # Hunters think ahead
 
-Status: open
+Status: done
 
 Topic 3 of [smarter animals](animal-minds.md) (item-264). Matt (2026-12-23): "Do all 6."
 
@@ -15,7 +15,7 @@ All in `src/game/dinosaurs/chase.zig`, used by `bite.quarry`, `bite.close`, `hun
 
 ## Measured
 
-8 reserves of 256 cells, twice each, 90,000 ticks (12.5 days), on the same islands. This shows that the feature happens and moves nothing else. A mean of one reserve:
+Before the review fixes below. 8 reserves of 256 cells, twice each, 90,000 ticks (12.5 days), on the same islands. This shows that the feature happens and moves nothing else. A mean of one reserve:
 
 | | Before | After | Chance |
 | --- | --- | --- | --- |
@@ -36,7 +36,11 @@ tests/unit.py chase stalk bite:
 tests/changed.py
 ```
 
-One thread, and four threads with a restart halfway, gave the same bytes over 12,000 ticks on a reserve.
+One thread, and four threads with a restart halfway, gave the same bytes over 12,000 ticks on a reserve. The full suite passed. One Allosaurus hunt was watched from above in software drawing (stalk, rush, bite). Giving up was not watched on screen, and nothing was run on `dellpc`.
+
+## Review
+
+An independent review found that a fence beside the straight line could end a hunt, that a hunter no longer squeezed through a crowd to its prey, and that it slowed too early for prey running at it. All three are fixed (`chase.open`, `bite.close`) and were rechecked with the same scenes.
 
 ## Notes for others
 
