@@ -1,0 +1,30 @@
+{
+  "title": "Ponds foul, sink and crowd under big herds",
+  "goal": "A large herd cannot live off a tiny pond: it muddies the water, drinks it down and has no room at the edge",
+  "accept": "A small pond with a big herd turns foul, falls below the other lakes and makes weak animals wait. A big lake hardly changes. Everything survives a save.",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/crowded-ponds.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-ponds",
+  "paths": [
+    "src/world/lakes.zig",
+    "src/world/lakes_test.zig",
+    "src/kernels/map.zig",
+    "src/world/edit_routes.zig",
+    "src/world/world_patch.zig",
+    "src/presentation/terrain.zig",
+    "src/presentation/lake_step.zig",
+    "src/game/dinosaurs/waterside.zig",
+    "src/game/dinosaurs/waterside_test.zig",
+    "src/game/dinosaurs/drinking.zig",
+    "src/game/wildlife/contagion.zig",
+    "src/saves/format.zig",
+    "src/presentation/reserve.zig",
+    "godot/shaders/zig_water.gdshader",
+    "src/viewer/shaders/water.glsl",
+    "docs/handoffs/crowded-ponds.md"
+  ],
+  "risk": "saves"
+}
