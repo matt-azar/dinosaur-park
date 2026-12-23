@@ -1,0 +1,17 @@
+{
+  "title": "Fast forward tab, typed days, live species list",
+  "goal": "Fast forward has its own tab in the Reserve window with a field for the days, and shows every species while it runs",
+  "accept": "Matt can type a number of days and watch each species' count change",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/reserve-fast-forward.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-ff",
+  "paths": [
+    "docs/handoffs/reserve-fast-forward.md",
+    "src/presentation/fast_forward.zig",
+    "src/presentation/reserve.zig",
+    "src/ui/management/fast_forward_test.zig"
+  ]
+}
