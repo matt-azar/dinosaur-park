@@ -14,6 +14,8 @@ const fish = @import("fishery.zig");
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Target = hunting.Target;
 const tired = @import("../dinosaurs/rest.zig");
+const safe = @import("../dinosaurs/safe_prey.zig");
+const memory = @import("../dinosaurs/memory.zig");
 const Stray = @import("../dinosaurs/ecology.zig").Stray;
 
 fn flies(self: *Routine) bool {
@@ -122,7 +124,7 @@ pub fn route(self: *Routine, goal: i32) void {
         begin(self, goal, .none);
         return;
     }
-    if (far < @as(f64, if (b.kernel.env.reserve) 36 else 50)) return;
+    if (far < farOff(b)) return;
     if (b.ecology.storm and canLeave(self) and self.rng.float() < @as(f64, if (b.ecology.severe) 0.5 else 0.3)) {
         if (stray(self, .storm)) |destination| return begin(self, destination, .storm);
     }
@@ -296,6 +298,7 @@ pub fn step(self: *Routine, dt: f64) bool {
         leaveWater(self);
         return true;
     }
+    if (charged(self)) return true;
     if (w.water.poor > 0 and self.d.hunger > 0.6 and canLeave(self) and self.rng.float() < dt / 120) {
         if (stray(self, .fish)) |destination| {
             pause(self.plan, self.d, .patrol, 0);
@@ -344,14 +347,59 @@ fn quarry(self: *Routine, outbound: bool) ?Target {
         const r = g.regionOf(animal.x, animal.z);
         if (r < 0 or (if (outbound) g.m.isExhibit(r) else r != self.region)) continue;
         const t = hunting.lookup(b, row, true, r) orelse continue;
-        const dist = t.distance(d);
-        if (dist > reach or (scraps and t.living())) continue;
-        if (dist >= distance and (scraps or t.living())) continue;
+        const gap = t.distance(d);
+        if (gap > reach or (scraps and t.living())) continue;
+        const dist = gap * safe.weight(safe.cost(b, d, self.plan, t) orelse continue);
+        if (best != null and dist >= distance and (scraps or t.living())) continue;
         if (!t.living()) scraps = true;
         distance = dist;
         best = t;
     }
     return best;
+}
+
+/// How near an animal that charges it may come before it leaves, meters.
+const leave_m = 10.0;
+
+/// Takes wing when a plant eater charges it, from a drink or a meal too,
+/// and remembers the place, so that it goes to another one next. It used to
+/// drink on while a Thescelosaurus kicked it away from its nest.
+fn charged(self: *Routine) bool {
+    const b = self.turn.batch;
+    const d = self.d;
+    switch (state(d)) {
+        .fight, .defend, .flee, .sleep => return false,
+        else => {},
+    }
+    if (!safe.choosy(b, d, self.plan) or !ready(b, self.id) or self.region < 0 or self.turn.searches == 0) return false;
+    var near = b.kernel.index.near(d.x, d.z, leave_m);
+    while (near.next()) |e| {
+        if (e.kind() != park.spatial.DINO or e.row() == self.id) continue;
+        const foe = b.kernel.dinoRow(e.row());
+        if (state(foe) != .defend or foe.has(park.spatial.CARNIVORE | park.spatial.DEAD) or
+            foe.skip != @as(f64, @floatFromInt(self.id)) or an.hyp(foe.x - d.x, foe.z - d.z) > leave_m) continue;
+        const x = d.x;
+        const z = d.z;
+        if (!(@import("../dinosaurs/herd.zig").fleeFrom(self, foe.x, foe.z) catch false)) return false;
+        memory.note(b, memory.dinosaur(b, self.id), .attack, x, z, memory.bitten);
+        return true;
+    }
+    return false;
+}
+
+/// Flies to living prey too far off to walk to and lands a little short of
+/// it. It chooses again from there, because the prey has moved.
+pub fn swoop(self: *Routine, prey: Target) bool {
+    if (!prey.living() or !safe.soars(self.turn.batch, self.d, self.plan) or prey.distance(self.d) < farOff(self.turn.batch)) return false;
+    const spot = huntingGround(self, prey) orelse return false;
+    pause(self.plan, self.d, .patrol, 0);
+    begin(self, spot, .none);
+    return true;
+}
+
+/// The shortest way worth a takeoff on an errand, in meters.
+fn farOff(b: *const Batch) f64 {
+    return if (b.kernel.env.reserve) 36 else 50;
 }
 
 pub fn venture(self: *Routine) bool {

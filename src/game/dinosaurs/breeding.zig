@@ -298,6 +298,12 @@ fn sire(b: *const Batch, f: *const an.Dino, band: *const eco.Band, species: u8) 
     return best;
 }
 
+/// The male that would father her clutch now.
+pub fn mate(b: *const Batch, i: usize) ?usize {
+    const band = bandFor(b, i) orelse return null;
+    return sire(b, b.kernel.dinoRow(i), &band, b.plans[i].wild.species);
+}
+
 /// The nearest grown male of a reserve that could father her young.
 pub fn suitorNear(b: *const Batch, f: *const an.Dino, species: u8, reach: f64) ?usize {
     const g = an.Ground.now();
@@ -441,6 +447,7 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     const m = &park.world.get().map;
     const c = m.cellOf(d.x, d.z);
     if (w.airborne or w.foray >= 0 or d.state == DS.DS_SLEEP or m.isWater(c.x, c.z) or !m.isWalkable(c.x, c.z)) return .asleep;
+    if (@import("nest_site.zig").scout(b, i, father) != null) return .scouting;
     const site = @import("nest_site.zig").nearby(b, i) orelse return .crowded;
     var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x62726f6f64);
     const eggs: u8 = @intCast(@min(room, condition.clutch(p, @intCast(profile.brood[0] + rng.below(profile.brood[1] - profile.brood[0] + 1)))));

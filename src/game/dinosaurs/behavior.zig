@@ -424,6 +424,7 @@ pub const Routine = struct {
         if (hungry and d.has(sp.CARNIVORE) and try @import("hunting_select.zig").prowl(self)) return;
         if (desperate and try territory.rangeFar(self)) return;
         if (state(d) != .idle) return;
+        if (try @import("nest_site.zig").seek(self)) return;
         if (habits.timeToRest(self)) return habits.seekBed(self);
         if (try self.seekMate()) return;
         if (try water.idle(self) or try social.leisure(self) or try leisure.choose(self)) return;
@@ -803,6 +804,7 @@ pub const Routine = struct {
         // A peckish raptor follows a distant Thescelosaurus before it
         // settles for livestock. A carcass or a local dinosaur still wins.
         if (prey.kind == .alive and self.d.hunger <= 0.5 and try @import("hunting_select.zig").prowl(self)) return true;
+        if (flight.swoop(self, prey)) return true;
         if (!try self.routeTo(prey.cell, if (prey.living()) .hunt else .to_food)) return false;
         prey.choose(self.d, self.plan);
         if (prey.living()) {

@@ -436,6 +436,7 @@ pub fn breedingCard(s: *const Sim, i: usize, reason: @import("../../game/dinosau
         .capacity => "No room left on the island.",
         .crowded => "The exhibit needs more room",
         .asleep => "Waiting to settle on open ground.",
+        .scouting => "Looking for a safe place to nest.",
         .male => "Male",
     };
     try labels.expectText(&mesh, expected);

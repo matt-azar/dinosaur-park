@@ -158,11 +158,14 @@ fn raid(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
     const data = &b.stock.social[i];
     var best: ?usize = null;
     var reach: f64 = egg_smell;
+    var effort: f64 = egg_smell;
     for (b.ecology.nests.items, 0..) |*n, at| {
         const q = g.m.cellCenter(@rem(@as(i64, n.cell), g.m.n), @divTrunc(@as(i64, n.cell), g.m.n));
         const gap = an.hyp(q.x - a.x, q.z - a.z);
-        if (gap >= reach or @as(f64, @floatFromInt(g.m.region[n.cell])) != a.region or
+        const far = gap * @import("../dinosaurs/nest_site.zig").climb(n.cell);
+        if (far >= effort or @as(f64, @floatFromInt(g.m.region[n.cell])) != a.region or
             @import("../dinosaurs/brood.zig").guarded(b, n, null)) continue;
+        effort = far;
         reach = gap;
         best = at;
     }

@@ -7,6 +7,7 @@ const Behavior = @import("../dinosaurs/behavior.zig");
 const Routine = Behavior.Routine;
 const state = Behavior.state;
 const pause = Behavior.pause;
+const safe = @import("../dinosaurs/safe_prey.zig");
 const fish = @import("fishery.zig");
 const hunting = @import("../dinosaurs/hunting.zig");
 const select = @import("../dinosaurs/hunting_select.zig");
@@ -95,8 +96,16 @@ pub fn meal(self: *Routine) !bool {
             const nz = z + dir[1];
             if (!fish.open(m, x, z, nx, nz) or (b.kernel.env.reserve and m.isSea(nx, nz))) continue;
             const at: i32 = @intCast(m.index(nx, nz));
-            const score = fish.prospect(b, at) - far / (reach * 3);
+            var score = fish.prospect(b, at) - far / (reach * 3);
             if (score <= best) continue;
+            if (safe.choosy(b, self.d, self.plan)) {
+                // It lands where nothing waits for it.
+                const pt = self.center(c);
+                const cost = safe.around(b, self.id, pt.x, pt.z, null);
+                if (!safe.accepts(self.d, cost)) continue;
+                score -= 0.3 * @min(1, cost);
+                if (score <= best) continue;
+            }
             landing = c;
             food = at;
             best = score;

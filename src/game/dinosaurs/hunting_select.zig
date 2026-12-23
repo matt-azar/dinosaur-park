@@ -11,6 +11,7 @@ const Target = hunting.Target;
 const an = park.animals;
 const sp = park.spatial;
 const needs = @import("needs.zig");
+const safe = @import("safe_prey.zig");
 const DS = an.DS;
 
 fn hp(b: *const Batch, d: *const an.Dino, p: *const dinos.Plan) f64 {
@@ -172,6 +173,7 @@ pub fn scent(b: *Batch, id: usize, region: i32) ?i32 {
             if (score >= nearest) continue;
             if (!stock and (b.kernel.dinoRow(row).has(sp.CARNIVORE) or !takes(b, d, p, row, pack))) continue;
             if (stalking.of(p.wild.kind).shore > 0 and d.hunger < 0.75 and !stalking.byShore(target)) continue;
+            if (safe.cost(b, d, p, target) == null) continue;
             nearest = score;
             best = target.cell;
         }
@@ -190,6 +192,7 @@ fn remains(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, region: i32) ?i32
         const distance = t.distance(d);
         if (t.living() or distance >= gap or distance < 3 or std.mem.findScalar(i32, &p.refused, t.cell) != null) continue;
         if (@import("carcass_rank.zig").shuns(b, d, p, t)) continue;
+        if (safe.cost(b, d, p, t) == null) continue;
         gap = distance;
         best = t.cell;
     }
@@ -249,7 +252,9 @@ pub fn ambush(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, home: i32) ?Ta
 pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target {
     const need = needs.hunger(b, d, p);
     const able = p.attack > 0 and d.hunt_rest <= 0 and (!b.kernel.env.reserve or d.growth > 0.3);
-    return within(b, d, p, r, needs.detour(need), if (able) needs.chase(b, need) else 0);
+    // One that can fly there goes farther for the same meal.
+    const range: f64 = if (safe.soars(b, d, p)) safe.range else 1;
+    return within(b, d, p, r, range * needs.detour(need), if (able) range * needs.chase(b, need) else 0);
 }
 
 /// The nearest carcass it may eat within `reach` meters.
@@ -266,7 +271,7 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
     const desperate = d.hunger >= 0.85;
     // How far it senses a meal. `meat` and `live` say how much of that it is
     // hungry enough to walk.
-    const reach: f64 = if (!reserve) 240 else if (d.growth > 0.3 and d.hunger > k.tune.Dinosaur_DESPERATE) 140 else 70;
+    const reach: f64 = if (!reserve) 240 else if (safe.soars(b, d, p)) safe.soar_m else if (d.growth > 0.3 and d.hunger > k.tune.Dinosaur_DESPERATE) 140 else 70;
     const small = p.food_kg * (0.25 + 0.75 * d.growth) * d.meal < 60;
     const player = @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0;
     const way = stalking.of(p.wild.kind);
@@ -303,6 +308,7 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
         if (!t.living()) {
             if (@import("carcass_rank.zig").shuns(b, d, p, t)) continue;
             rank = if (t.kind == .dinosaur) 0 else 1;
+            if (rank < priority or score < best_score) score *= safe.weight(safe.cost(b, d, p, t) orelse continue);
         } else {
             if (reserve and !desperate and !stalking.fromHere(d, way, t, dist)) continue;
             const easy = reserve and d.hunger <= 0.5;
@@ -334,6 +340,7 @@ fn within(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32, meat: f64,
             // livestock still comes before any dinosaur (`rank`).
             score *= tender(b, t);
             if (!desperate) score *= an.trouble(d, t.x, t.z);
+            if (rank < priority or score < best_score or pack.assisting != null) score *= safe.weight(safe.cost(b, d, p, t) orelse continue);
             if (pack.assisting) |ally| {
                 if (ally.kind == t.kind and ally.row == t.row) score = -1;
             }

@@ -211,6 +211,7 @@ pub const Block = enum(u8) {
     neutered,
     mate_far,
     thin, // poorly fed for days (`condition.zig`)
+    scouting, // a flyer on the way to a safer place to nest (`nest_site.zig`)
 };
 pub const Water = struct {
     version: u64 = 0,

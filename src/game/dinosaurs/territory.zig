@@ -239,15 +239,20 @@ fn rivals(b: *const Batch, i: usize, j: usize) bool {
 /// pressure on numbers has to come from how real animals live).
 pub fn contested(b: *const Batch, i: usize) bool {
     const d = b.kernel.dinoRow(i);
+    return contestedAt(b, i, d.x, d.z);
+}
+
+/// The same for a place she might go to.
+pub fn contestedAt(b: *const Batch, i: usize, x: f64, z: f64) bool {
     const reach = reaches(&b.plans[i].wild);
     if (reach <= 0) return false;
     const g = an.Ground.now();
-    const region = g.regionOf(d.x, d.z);
-    var near = b.kernel.index.near(d.x, d.z, reach);
+    const region = g.regionOf(x, z);
+    var near = b.kernel.index.near(x, z, reach);
     while (near.next()) |e| {
         if (e.kind() != sp.DINO or !rivals(b, i, e.row())) continue;
         const f = b.kernel.dinoRow(e.row());
-        if (an.hyp(f.x - d.x, f.z - d.z) < reach and g.regionOf(f.x, f.z) == region) return true;
+        if (an.hyp(f.x - x, f.z - z) < reach and g.regionOf(f.x, f.z) == region) return true;
     }
     return false;
 }

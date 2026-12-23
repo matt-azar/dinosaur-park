@@ -1001,7 +1001,7 @@ pub fn raid(self: *Routine) !bool {
     for (b.ecology.nests.items, 0..) |n, i| {
         if (n.species == p.wild.species or g.m.region[n.cell] != self.region) continue;
         const at = self.center(@intCast(n.cell));
-        const gap = an.hyp(at.x - d.x, at.z - d.z);
+        const gap = an.hyp(at.x - d.x, at.z - d.z) * if (@import("safe_prey.zig").soars(b, d, p)) 1 else @import("nest_site.zig").climb(n.cell);
         if (gap >= reach or brood.guarded(b, &n, self.id)) continue;
         reach = gap;
         best = i;

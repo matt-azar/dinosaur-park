@@ -82,6 +82,7 @@ fn breedingNote(buf: []u8, b: *const @import("../../game/dinosaurs/dinos.zig").D
         .capacity => "No room left on the island.",
         .crowded => "The exhibit needs more room for young.",
         .asleep => "Waiting to settle on open ground.",
+        .scouting => "Looking for a safe place to nest.",
         .male, .immature, .sterile => "Adult female.",
     };
 }

@@ -188,6 +188,7 @@ fn breeding(s: *const Sim, e: *Exchange, d: *const Dino, p: *const @import("../d
             .capacity => "The island is at its animal limit.",
             .crowded => "The enclosure needs more room for young.",
             .asleep => "It must be awake on dry land.",
+            .scouting => "She is ready and looking for high, steep ground to nest on.",
             .male => "Males can sire young. Check the female to see what's holding up a nest.",
         };
         e.add(" {s}", .{reason});
