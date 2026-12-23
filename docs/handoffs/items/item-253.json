@@ -13,12 +13,7 @@
     "src/game/wildlife/woodland.zig",
     "src/game/wildlife/wild_trees.zig",
     "src/world/lakes.zig",
-    "src/world/edit.zig",
-    "src/world/edit_scenery.zig",
-    "src/world/generation/forest.zig",
-    "src/presentation/lake_step.zig",
-    "src/presentation/models.zig",
-    "src/view.zig"
+    "src/presentation/lake_step.zig"
   ],
   "risk": "simulation",
   "review": {
