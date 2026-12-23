@@ -13,6 +13,7 @@ const Routine = @import("behavior.zig").Routine;
 const niche = @import("../wildlife/niche.zig");
 const memory = @import("memory.zig");
 const risk = @import("risk.zig");
+const trek = @import("trek.zig");
 const hz = @import("../../integration/clock.zig").HZ;
 
 pub const Range = struct { x: i64, z: i64, reach: i32 };
@@ -72,31 +73,20 @@ fn huntingGround(b: *Batch, g: an.Ground, i: usize, region: i32) ?i32 {
     return best;
 }
 
-fn valid(g: an.Ground, cell: i32, region: i32) bool {
+pub fn valid(g: an.Ground, cell: i32, region: i32) bool {
     if (cell < 0 or region < 0) return false;
     const x = @rem(cell, g.n());
     const z = @divTrunc(cell, g.n());
     return g.m.regionOf(x, z) == region and g.m.isWalkable(x, z);
 }
 
-fn offset(rng: *Rng, reach: i32) i32 {
+pub fn offset(rng: *Rng, reach: i32) i32 {
     return @as(i32, @intCast(rng.below(@intCast(reach * 2 + 1)))) - reach;
-}
-
-fn watered(shore: []const i32, n: i32, x: i32, z: i32) bool {
-    const count = @min(256, shore.len);
-    for (0..count) |j| {
-        const c = shore[j * shore.len / count];
-        const dx = @rem(c, n) - x;
-        const dz = @divTrunc(c, n) - z;
-        if (dx * dx + dz * dz <= 38 * 38) return true;
-    }
-    return false;
 }
 
 // Probe only the local index. Count each neighboring herd once even
 // if a large family has gathered at the same drinking spot.
-fn spacing(b: *Batch, g: an.Ground, lead: usize, x: i32, z: i32, hunter: bool) f64 {
+pub fn spacing(b: *Batch, g: an.Ground, lead: usize, x: i32, z: i32, hunter: bool) f64 {
     const here = g.m.cellCenter(x, z);
     const w = &b.plans[lead].wild;
     const reach: f64 = if (hunter) 60 else 20;
@@ -139,7 +129,6 @@ fn suits(b: *const Batch, g: an.Ground, lead: usize, x: i32, z: i32) f64 {
 }
 
 pub fn choose(b: *Batch, g: an.Ground, band: *const Band, from: i32, hunter: bool, reach: i32, rng: *Rng) i32 {
-    const region = g.m.regionInfo(band.region) orelse return from;
     var best = from;
     var best_score = -std.math.inf(f64);
     const attempts: usize = if (hunter) 14 else 8;
@@ -156,7 +145,7 @@ pub fn choose(b: *Batch, g: an.Ground, band: *const Band, from: i32, hunter: boo
         } else {
             score += suited * herd_ground;
             score += b.kernel.grass().at(g, x, z) * 8 + rng.float() * 2;
-            if (!watered(region.fresh, g.n(), x, z)) score -= 8;
+            score -= 8 * (1 - trek.water(g.m, band.region, x, z));
             // The herd moves away from where it was attacked.
             const at = g.m.cellCenter(x, z);
             score -= herd_dread * risk.dread(b, memory.dinosaur(b, band.lead.?), at.x, at.z);
@@ -172,7 +161,7 @@ pub fn choose(b: *Batch, g: an.Ground, band: *const Band, from: i32, hunter: boo
 // Called only for the first member in the completed, stable census.
 // Stagger the shifts by group rather than storing a second migration
 // countdown. No scratch band table is needed between censuses.
-pub fn refresh(b: *Batch, band: *const Band, tick: u64) void {
+pub fn refresh(b: *Batch, band: *const Band, tick: u64) !void {
     const g = an.Ground.now();
     const lead = band.lead.?;
     const p = &b.plans[lead];
@@ -187,23 +176,39 @@ pub fn refresh(b: *Batch, band: *const Band, tick: u64) void {
     hunger /= @floatFromInt(band.size);
     var rng = park.rng.at(park.world.get().seed, p.wild.band, tick, 0x6c616e64);
     if (!valid(g, anchor, band.region)) {
-        anchor = if (valid(g, p.home, band.region)) p.home else -1;
+        const d = b.kernel.dinoRow(lead);
+        const here = g.m.cellOf(d.x, d.z);
+        anchor = if (territory == 0 and g.m.regionOf(here.x, here.z) == band.region and g.m.isWalkable(here.x, here.z))
+            // A herd that has parted from another settles where it is, which
+            // can be far from where it hatched.
+            @intCast(g.m.index(here.x, here.z))
+        else if (valid(g, p.home, band.region)) p.home else -1;
         if (anchor >= 0 and territory != 0) anchor = choose(b, g, band, anchor, true, territory * 3, &rng);
+    } else if (try trek.follow(b, g, band, anchor)) |next| {
+        anchor = next;
     } else {
         var schedule = park.rng.at(park.world.get().seed, p.wild.band, 0, 0x6d6f7665);
         const period: u64 = if (territory == 0) 90 + schedule.below(61) else 120;
         const phase = (tick / hz + schedule.below(period)) % period;
         const suited = if (phase == 0) suits(b, g, lead, @rem(anchor, g.n()), @divTrunc(anchor, g.n())) else 1;
         if (territory != 0) {
-            if (hunger > 0.8 and phase == 0) {
+            const meal = if (hunger > 0.8 and phase == 0)
                 // With nothing on the wind, to where it made a kill before.
-                if (@import("hunting_select.zig").scent(b, lead, band.region) orelse huntingGround(b, g, lead, band.region)) |meal| anchor = meal;
+                @import("hunting_select.zig").scent(b, lead, band.region) orelse huntingGround(b, g, lead, band.region)
+            else
+                null;
+            if (meal) |cell| {
+                anchor = cell;
+            } else if (phase == 0 and hunger > 0.4 and !trek.game(b, g, anchor) and trek.ambush(b, g, band, anchor, &rng)) {
+                // It sets out at the next census.
             } else if (hunger < 0.6 and phase == 0 and suited < poor) {
                 // Fed again after following prey, it goes back to ground
                 // where its way of hunting works.
                 const better = choose(b, g, band, anchor, true, territory * 2, &rng);
                 if (suits(b, g, lead, @rem(better, g.n()), @divTrunc(better, g.n())) > suited + 0.15) anchor = better;
             }
+        } else if (phase == 0 and trek.migrate(b, g, band, anchor, &rng)) {
+            // It sets out at the next census.
         } else if (phase == 0 or (phase == period - 59 and hunger > 0.45)) {
             const bare = b.kernel.grass().at(g, @rem(anchor, g.n()), @divTrunc(anchor, g.n())) < 0.3;
             if (phase == 0 or bare) anchor = choose(b, g, band, anchor, false, if (bare or suited < poor) 30 else 12, &rng);
@@ -292,6 +297,11 @@ fn evict(b: *Batch, band: u32, species: u8) void {
     }
 }
 
+/// How far from the middle of its ground an animal wanders, in cells.
+pub fn roams(profile: @import("ecology.zig").Profile) i32 {
+    return if (profile.territory > 0) @divTrunc(profile.territory * 3, 5) else profile.spread;
+}
+
 pub fn around(r: *Routine) Range {
     const b = r.turn.batch;
     const d = r.d;
@@ -315,7 +325,7 @@ pub fn around(r: *Routine) Range {
         }
     }
     const post = r.plan.patrol_post;
-    const reach = if (profile.territory > 0) @divTrunc(profile.territory * 3, 5) else profile.spread;
+    const reach = roams(profile);
     if (!valid(r.g, post, r.region)) return .{ .x = here.x, .z = here.z, .reach = reach };
     return .{ .x = @rem(post, n), .z = @divTrunc(post, n), .reach = reach };
 }

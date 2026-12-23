@@ -592,7 +592,7 @@ pub fn advance(s: *Simulation) !void {
         if (live == 0 or k.dinoRow(i).has(sp.DEAD | sp.CARRIED)) continue;
         const w = &b.plans[i].wild;
         const band = e.bands.getPtr(groupOf(b, i)).?;
-        if (k.env.reserve and band.first == i) @import("territory.zig").refresh(b, band, s.time.tick);
+        if (k.env.reserve and band.first == i) try @import("territory.zig").refresh(b, band, s.time.tick);
         w.group_size = band.size;
         w.center_x = band.x / float(band.size);
         w.center_z = band.z / float(band.size);

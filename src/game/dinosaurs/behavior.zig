@@ -407,6 +407,7 @@ pub const Routine = struct {
         }
         if (try needs_of.passing(self)) return;
         if (try tired.first(self)) return;
+        if (state(d) == .idle and try @import("trek.zig").walk(self, true)) return;
         const dry = needs_of.thirst(self.turn.batch, d, self.plan);
         const first = d.thirst >= d.hunger or d.thirst > 0.8;
         if (first and try self.seekWater(dry)) return;
@@ -425,6 +426,7 @@ pub const Routine = struct {
         if (state(d) != .idle and !desperate) return;
         if (hungry and try stalking.keepWatch(self)) return;
         if (hungry and d.has(sp.CARNIVORE) and try @import("hunting_select.zig").prowl(self)) return;
+        if (try @import("trek.zig").walk(self, false)) return;
         if (desperate and try territory.rangeFar(self)) return;
         if (state(d) != .idle) return;
         if (try @import("nest_site.zig").seek(self)) return;

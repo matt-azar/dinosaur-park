@@ -143,7 +143,7 @@ fn fed(b: *const Batch, r: i32) bool {
 
 /// As far as a hungry hunter follows its nose to prey it can't see, meters.
 /// It used to be the whole island, so nothing lived out of its reach.
-const scent_m = 150;
+pub const scent_m = 150;
 
 // Scent gives a destination, never a lock on distant prey. At the next
 // decision nearby meat, water or danger can interrupt the approach. A free

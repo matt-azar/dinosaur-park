@@ -1,6 +1,7 @@
 //! What a herd or pack remembers of places: where it was attacked, where it
 //! drank in peace and where it killed. Dinosaurs, goats and pigs, in parks
-//! and reserves (Matt, 2026-12-23).
+//! and reserves (Matt, 2026-12-23). In a dry season it also knows the ground
+//! it left and where it is walking to (`trek.zig`).
 //!
 //! A band shares one memory, so the young know what their herd knows. Bands
 //! that part each keep it, and one that joins another brings its own. An
@@ -20,7 +21,16 @@ const sp = park.spatial;
 const alloc = park.storage.host.allocator;
 const hz = @import("../../integration/clock.zig").HZ;
 
-pub const Kind = enum(u8) { attack, water, prey };
+pub const Kind = enum(u8) {
+    attack,
+    water,
+    prey,
+    /// The ground a herd left when it dried out or was grazed bare.
+    home,
+    /// Where the band is walking to. `tick` is when it set out on this leg.
+    bound,
+};
+const kinds = std.enums.values(Kind).len;
 
 pub const Place = struct {
     species: u16,
@@ -67,9 +77,11 @@ pub const pig = @import("../survival/reserve_records.zig").pig;
 /// 720 s. A kill is remembered for about three days, a scare for one.
 fn half_s(kind: Kind) f64 {
     return switch (kind) {
-        .attack => 720,
+        .attack, .bound => 720,
         .prey => 1440,
         .water => 2880,
+        // It outlasts a dry season of 12 days.
+        .home => 8640,
     };
 }
 /// Below this it is forgotten.
@@ -80,8 +92,18 @@ const same_m = 25.0;
 const event_s = 30;
 /// How many places of each kind a band keeps, the strongest.
 fn most(kind: Kind) usize {
-    return if (kind == .attack) 8 else 4;
+    return switch (kind) {
+        .attack => 8,
+        .water, .prey => 4,
+        .home, .bound => 1,
+    };
 }
+
+const most_all = total: {
+    var n: usize = 0;
+    for (std.enums.values(Kind)) |kind| n += most(kind);
+    break :total n;
+};
 
 /// How far off a bandmate notices one of them being killed, in meters.
 const witness_m = 60.0;
@@ -118,6 +140,24 @@ pub fn of(b: *const Batch, who: ?Who) []Place {
 
 pub fn note(b: *Batch, whose: ?Who, kind: Kind, x: f64, z: f64, weight: f64) void {
     _ = visit(b, whose, kind, x, z, weight);
+}
+
+/// The one place of its kind that a band keeps, if it is not forgotten.
+pub fn single(b: *const Batch, whose: ?Who, kind: Kind) ?*Place {
+    std.debug.assert(most(kind) == 1);
+    for (of(b, whose)) |*p| if (p.kind == kind) return p;
+    return null;
+}
+
+pub fn set(b: *Batch, who: Who, kind: Kind, x: f64, z: f64) void {
+    forget(b, who, kind);
+    _ = keep(b, .{ .species = who.species, .band = who.band, .kind = kind, .x = x, .z = z, .strength = 1, .tick = park.world.get().tick });
+}
+
+pub fn forget(b: *Batch, who: Who, kind: Kind) void {
+    const p = single(b, who, kind) orelse return;
+    const all = &b.ecology.places;
+    _ = all.orderedRemove(@divExact(@intFromPtr(p) - @intFromPtr(all.items.ptr), @sizeOf(Place)));
 }
 
 /// Adds an event to a band's memory. Returns false if it is part of one it
@@ -213,11 +253,13 @@ pub fn share(b: *Batch, from: ?Who, to: ?Who) void {
     const new = to orelse return;
     if (std.meta.eql(old, new)) return;
     // `keep` can move the list, so copy the few there are.
-    var known: [16]Place = undefined;
+    var known: [most_all]Place = undefined;
     const source = of(b, old);
     const count = source.len;
     @memcpy(known[0..count], source);
     for (known[0..count]) |p| {
+        // Its new band is not on the way there.
+        if (p.kind == .bound) continue;
         var copy = p;
         copy.species = new.species;
         copy.band = new.band;
@@ -278,18 +320,18 @@ pub fn read(b: *Batch, in: *std.Io.Reader) !void {
     try all.ensureTotalCapacity(alloc, count);
     const m = &park.world.get().map;
     const limit = @as(f64, @floatFromInt(m.n)) * m.cellSize();
-    var kinds: [3]usize = @splat(0);
+    var counts: [kinds]usize = @splat(0);
     for (0..count) |_| {
         var p: Place = undefined;
         try eco.decode(in, &p);
         if (!p.valid(limit)) return error.InvalidPlace;
         if (all.getLastOrNull()) |last| switch ((Who{ .species = p.species, .band = p.band }).order(&last)) {
             .lt => return error.InvalidPlace,
-            .gt => kinds = @splat(0),
+            .gt => counts = @splat(0),
             .eq => {},
         };
-        kinds[@backingInt(p.kind)] += 1;
-        if (kinds[@backingInt(p.kind)] > most(p.kind)) return error.InvalidPlace;
+        counts[@backingInt(p.kind)] += 1;
+        if (counts[@backingInt(p.kind)] > most(p.kind)) return error.InvalidPlace;
         all.appendAssumeCapacity(p);
     }
 }

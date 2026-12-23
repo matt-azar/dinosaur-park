@@ -12,6 +12,7 @@ const clock = @import("../../integration/clock.zig");
 const niche = @import("niche.zig");
 const cropping = @import("cropping.zig");
 const risk = @import("../dinosaurs/risk.zig");
+const trek = @import("../dinosaurs/trek.zig");
 
 /// Grass on a full patch of pasture, kilograms.
 pub const patch_kg = 90;
@@ -193,8 +194,7 @@ const Choice = struct {
 pub fn browse(b: *const Batch, d: *const an.Dino, p: *const Plan, r: i32, reach: i32) ?Site {
     const g = an.Ground.now();
     const m = g.m;
-    const cx = g.cellOf(d.x);
-    const cz = g.cellOf(d.z);
+    const cx, const cz = trek.ahead(b, d, p) orelse .{ g.cellOf(d.x), g.cellOf(d.z) };
     const tall = reachesGiants(d, p);
     const threshold: f64 = if (d.hunger >= 0.6) 0.25 else 0.4;
     var giant = Choice{};
@@ -249,12 +249,12 @@ pub fn browse(b: *const Batch, d: *const an.Dino, p: *const Plan, r: i32, reach:
 
 pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.rng.Rng) ?i32 {
     const g = an.Ground.now();
-    var cx = g.cellOf(d.x);
-    var cz = g.cellOf(d.z);
+    const onward = trek.ahead(b, d, p);
+    var cx, var cz = onward orelse .{ g.cellOf(d.x), g.cellOf(d.z) };
     const grass = b.kernel.grass();
     const gap = cropping.dinosaurReach(d);
     const fresh = p.crop.fresh(d.x, d.z, gap, cropping.dinosaur_s);
-    if (fresh and grass.at(g, cx, cz) >= 0.25) return @intCast(g.m.index(cx, cz));
+    if (fresh and onward == null and grass.at(g, cx, cz) >= 0.25) return @intCast(g.m.index(cx, cz));
     const reserve = b.kernel.env.reserve;
     const far = if (reserve) @import("../dinosaurs/herd.zig").critical(b, d) else d.hunger > 0.85;
     var reach: i32 = if (far) 60 else if (d.hunger > 0.7) 28 else 9;

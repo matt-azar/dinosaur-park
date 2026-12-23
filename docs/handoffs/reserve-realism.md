@@ -10,7 +10,7 @@ This is a survey. Nothing here is built. "Now" was read in the code at 995120f1,
 | --- | --- | --- |
 | 1 | Wounds that last | Now, thread "Make animal wounds last" |
 | 2 | Hunger that shows and builds up | After item-252 (grass and appetites) |
-| 3 | Herds that follow the seasons | After item-252 |
+| 3 | Herds that follow the seasons | Built, item-265, [handoff](seasonal-herds.md) |
 | 4 | A nesting season | Built, item-261, [handoff](nesting-season.md) |
 | 5 | Forests that spread and shrink | Now, thread "Make forests spread and shrink" |
 

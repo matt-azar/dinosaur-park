@@ -10,7 +10,15 @@
   "owner": "Claude@cloud-seasons",
   "paths": [
     "src/game/dinosaurs/trek.zig",
-    "src/game/dinosaurs/trek_test.zig"
+    "src/game/dinosaurs/trek_test.zig",
+    "src/game/dinosaurs/territory.zig",
+    "src/game/dinosaurs/memory.zig",
+    "src/game/dinosaurs/memory_test.zig",
+    "src/game/dinosaurs/behavior.zig",
+    "src/game/dinosaurs/breeding.zig",
+    "src/game/dinosaurs/habitat_test.zig",
+    "src/game/wildlife/wild_plants.zig",
+    "docs/engine-changes.md"
   ],
   "risk": "saves"
 }
