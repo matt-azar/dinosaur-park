@@ -195,7 +195,7 @@ pub fn quarry(b: *Batch, row: usize) ?Quarry {
     const gap = at.distance - reach(d, p);
     const region = b.kernel.dino_region.items[row];
     if (chase.aim(d, region, at.x, at.z, gap, chase.motion(b, prey))) |to| return .{ .at = at, .prey = prey, .to = to };
-    if (gap > rush_m or g.regionOf(at.x, at.z) != region or !g.clear(d.x, d.z, at.x, at.z)) return null;
+    if (gap > rush_m or g.regionOf(at.x, at.z) != region or !chase.open(d, at.x, at.z)) return null;
     return .{ .at = at, .prey = prey, .to = .{ at.x, at.z } };
 }
 
@@ -224,10 +224,12 @@ pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
         return true;
     }
     const brake = 6.0; // m/s2, about what the walker manages
-    const go = if (closing > 0 and closing * closing > 2 * brake * gap) 0 else run;
+    const go = if (gap <= rush_m and closing > 0 and closing * closing > 2 * brake * gap) 0 else run;
     // The walker measures headway by the distance to its waypoint, which here
-    // runs ahead of it. Nearer the prey is headway enough.
-    if (chase.closing(d, prey, away) > chase.even) d.best = 0;
+    // runs ahead of it. Nearer the prey is headway enough, unless others
+    // hold it up: then the walker has to count, to squeeze past them.
+    const leads = target.to[0] != at.x or target.to[1] != at.z;
+    if (leads and d.shy_x == 0 and d.shy_z == 0 and chase.closing(d, prey, away) > chase.even) d.best = 0;
     p.route.pts.push(.{ .x = @floatCast(target.to[0]), .z = @floatCast(target.to[1]) });
     b.go(row, go);
     return true;

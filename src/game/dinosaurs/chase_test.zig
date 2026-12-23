@@ -104,3 +104,20 @@ test "chase: a hunter soon gives up on prey that outruns it, and keeps on while 
         }
     }
 }
+
+test "chase: a fence beside its line does not stop a hunter" {
+    var h = try Hunt.init("allosaurus", "edmontosaurus", 26);
+    defer h.deinit();
+    const d = h.b.kernel.dinoRow(0);
+    const f = h.b.kernel.dinoRow(1);
+    const m = &park.world.get().map;
+    for (28..34) |z| try expect(m.setEdge(1, @as(i64, @intCast(z)) * (m.n + 1) + 19, park.map.FENCE_HIGH));
+    var prey = Runner{ .x = 59, .z = 63, .heading = 0.5 * std.math.pi, .speed = 2 };
+    try expect(an.Ground.now().clear(d.x, d.z, prey.x, prey.z) and !chase.open(d, prey.x, prey.z));
+    for (0..150) |_| {
+        try prey.step(&h);
+        try expect(ai.state(d) == .hunt);
+        if (f.health < 1) break;
+    }
+    try expect(f.health < 1);
+}

@@ -66,9 +66,16 @@ pub fn aim(d: *const an.Dino, region: i32, x: f64, z: f64, gap: f64, to: Motion)
     for ([_]f64{ 1, 0.5 }) |part| {
         const ax = x + to.x * time * part;
         const az = z + to.z * time * part;
-        if (g.regionOf(ax, az) == region and g.clear(x, z, ax, az) and g.clear(d.x, d.z, ax, az)) return .{ ax, az };
+        if (g.regionOf(ax, az) == region and g.clear(x, z, ax, az) and open(d, ax, az)) return .{ ax, az };
     }
     return null;
+}
+
+/// Whether it can run straight there: the walker agrees that no fence is in
+/// the way.
+pub fn open(d: *const an.Dino, x: f64, z: f64) bool {
+    const g = an.Ground.now();
+    return g.clear(d.x, d.z, x, z) and !an.Animals.fencedWay(g, d.x, d.z, x, z);
 }
 
 /// How fast the gap shrinks, in m/s. Less than 0 as it grows.

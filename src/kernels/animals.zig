@@ -3283,10 +3283,16 @@ pub const Animals = struct {
     /// if the body never comes nearer. A drink route whose chord only clips
     /// the shore is still a way.
     fn wayThrough(d: *const Dino, g: Ground) bool {
-        var ax: i64 = g.cellOf(d.x);
-        var az: i64 = g.cellOf(d.z);
-        const bx: i64 = g.cellOf(d.w0x);
-        const bz: i64 = g.cellOf(d.w0z);
+        return fencedWay(g, d.x, d.z, d.w0x, d.w0z);
+    }
+    /// The same for any two places. A caller that sets a waypoint more than
+    /// a cell away checks it here: this walk can meet a fence that the
+    /// straight line of `Ground.clear` passes by.
+    pub fn fencedWay(g: Ground, x0: f64, z0: f64, x1: f64, z1: f64) bool {
+        var ax: i64 = g.cellOf(x0);
+        var az: i64 = g.cellOf(z0);
+        const bx: i64 = g.cellOf(x1);
+        const bz: i64 = g.cellOf(z1);
         var n: i32 = 0;
         while ((ax != bx or az != bz) and n < 48) : (n += 1) {
             const sx: i64 = if (bx > ax) 1 else if (bx < ax) -1 else 0;
