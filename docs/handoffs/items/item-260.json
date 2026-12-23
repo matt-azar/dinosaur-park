@@ -1,0 +1,18 @@
+{
+  "title": "Train Deinonychus packs to hunt (experiment tool)",
+  "goal": "Matt can train a Deinonychus pack in the game's own simulation, change the scoring, and watch what it learned",
+  "accept": "A trained pack beats today's hunting code in the same arena, with nothing changed in normal play",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/pack-training.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-pack",
+  "paths": [
+    "src/training/",
+    "src/training.zig",
+    "tools/training/",
+    "docs/handoffs/pack-training.md",
+    "build.zig"
+  ]
+}
