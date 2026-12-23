@@ -1,0 +1,12 @@
+{
+  "title": "Train prey to escape the pack (experiment tool)",
+  "goal": "Prey that learns to escape, so that charging stops working and Deinonychus packs have a reason to find roles",
+  "accept": "Trained prey escapes a trained pack more often than today's prey, and a pack trained against it is compared with one trained against today's prey, with nothing changed in normal play",
+  "rank": 90,
+  "state": "open",
+  "needs": [
+    "dellpc"
+  ],
+  "handoff": "docs/handoffs/prey-training.md",
+  "next": "Waits for Matt. Do not start until he asks (2026-12-23)"
+}

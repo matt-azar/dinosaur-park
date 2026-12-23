@@ -75,5 +75,6 @@ Not confirmed by Matt:
 
 ## Left
 
-- Prey that learns too, or ground that favors ambush, if Matt wants to push for roles.
+- Prey that learns too: [in the backlog](prey-training.md), not to start until Matt asks.
+- Ground that favors ambush, another way to push for roles.
 - Runs on Edmontosaurus have been short and in the cloud only. The dellpc teamwork scripts are in `~/.cache/dinopark/training/teamwork/` there and are not in the repository.
