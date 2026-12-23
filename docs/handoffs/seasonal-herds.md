@@ -17,7 +17,7 @@ Topic 3 of [what else can be more realistic](reserve-realism.md) (item-265). Mat
 
 ## Measured
 
-Three reserves of 256 cells, 33 days, nobody playing, one run each, after merging the pond work. No herd left its ground in the first six days of the rains. 67 of the 119 departures fell on days 12 to 17, as the ponds dried. Returns came when the lakes had filled again, most of them on day 32. The rains take about a week to refill the lakes, so herds go home late in them. On the one island followed day by day, the average distance of a herbivore to a lake that lasts fell from about 60 m in the late rains to 30 to 45 m in the drought. A journey of about 110 m took about a day. In the runs on two islands followed closely, very hungry herds straggled.
+Three reserves of 256 cells, 33 days, nobody playing, one run each, after merging the pond work and before the fixes under Review. No herd left its ground in the first six days of the rains. 66 of the 119 departures fell on days 12 to 17, as the ponds dried. Of 12 returns, 6 came on days 32 and 33, when the lakes had filled again, and 4 after a storm on days 14 and 15. The rains take about a week to refill the lakes, so herds go home late in them. On the one island followed day by day, the average distance of a herbivore to a lake that lasts fell from about 60 m in the late rains to 30 to 50 m in the drought. A journey of about 110 m took about a day. In the runs on two islands followed closely, very hungry herds straggled.
 
 Hunters never had to set out for a lake there: these islands are small and prey was always within scent. That rule was only seen in its unit test. Bigger islands and the frame time on `dellpc` were not tried.
 
