@@ -68,7 +68,6 @@ test "condition: an empty stomach kills only once the fat is gone, sooner when t
         while (d.health > 0 and lived.* < 10) : (lived.* += 0.05) try pass(b, 0.05, 1);
         try t.expectApproxEqAbs(d.health, driven.health, 0.02);
     }
-    std.debug.print("DAYS {any}\n", .{days});
     try t.expect(days[0] > 2 and days[0] < 4);
     try t.expect(days[1] > 0.3 and days[1] < 0.5 * days[0]);
 }
