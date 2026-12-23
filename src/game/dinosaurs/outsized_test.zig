@@ -324,12 +324,14 @@ test "outsized: small prey jinks aside as the jaws come unless it is asleep or w
             _ = try w.meet(5, .hunt);
             ai.pause(p, d, doing, 20);
             d.heading = 0;
+            d.lease = 3;
             b.kernel.buildIndex();
             var turn = ai.Turn{ .batch = b };
             try herd.sidestep(&turn, w.big, w.small);
             const leaps = small and doing == .watch;
             try equal(if (leaps) ai.State.flee else doing, ai.state(d));
             if (!leaps) continue;
+            try equal(0, d.lease);
             const goal = p.route.get(p.route.left() - 1);
             try expect(@abs(goal.x - d.x) > @abs(goal.z - d.z));
         }

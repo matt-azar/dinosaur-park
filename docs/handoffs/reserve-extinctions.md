@@ -27,7 +27,7 @@ Goats, pigs, Deinonychus and Quetzalcoatlus were gone from most reserves by day 
 
 ## Done
 
-- **Goats and pigs starved beside good grass.** Grown females were too hungry to breed about 60% of the time. The herd called them back to a bare grazing ground, and they slept through the night hungry. Now one over 40% hungry stays where the grass is better (`stock_routine.grazedOut`) and grazes at night (`forage_hunger`). Births in the first 20 days rose from 8.9 to about 16 goats and from 6.8 to about 16 pigs an island with either half alone.
+- **Goats and pigs starved beside good grass.** Grown females were too hungry to breed about 60% of the time. The herd called them back to a bare grazing ground, and they slept through the night hungry. Now a hungry one stays where the grass is about as good or better (`stock_routine.grazedOut`), and at night it gets up at 40% hunger and grazes down to 20% (`forages`). Births in the first 20 days rose from 8.9 to about 16 goats and from 6.8 to about 16 pigs an island with either half alone.
 - **Fleeing animals made senseless moves.** They ran round a lake into the hunter, zigzagged from cell to cell while the hunter ran straight, circled a point they had missed, and stopped with the hunter behind them. See [flight](../concepts/animals.md#attacks-and-defense). These are fixed because they made no sense. They did not save a species.
 - **Large carnivores hunt small ones from 75% hunger**, not about 57% (`outsized.peckish`). This is what saves Deinonychus and Quetzalcoatlus.
 
@@ -51,7 +51,7 @@ The finished game against dev: see Tests.
 ## Choices made
 
 - 75% is the coordinator's call, not Matt's (2026-12-23). He asked that large carnivores eat smaller ones "if they get hungry enough", and 57% was our own figure. `outsized.peckish` is the one number to change.
-- 40% hunger for goats and pigs, the 40 m within which a hunter counts as chasing, and the quarter of the hunter's mass for the sidestep are mine.
+- 40% and 20% hunger for goats and pigs, the 40 m within which a hunter counts as chasing, and the quarter of the hunter's mass for the sidestep are mine.
 - `data/examples/attractions.json`: the last hatch moved two cells (72,36 to 72,38), because an animal now stands there at that tick.
 
 ## Tried and dropped

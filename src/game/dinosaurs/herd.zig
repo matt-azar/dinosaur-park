@@ -170,8 +170,11 @@ pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
             const cx = @as(i32, @intCast(here.x)) + @as(i32, @intFromFloat(@round(radius * dx)));
             const cz = @as(i32, @intCast(here.z)) + @as(i32, @intFromFloat(@round(radius * dz)));
             if (self.g.regionAt(cx, cz) != self.region) continue;
-            if (try self.routeTo(@intCast(self.g.m.index(cx, cz)), .flee) and
-                (self.plan.wild.airborne or !runsInto(self, x0, z0))) return true;
+            if (!try self.routeTo(@intCast(self.g.m.index(cx, cz)), .flee)) continue;
+            if (self.plan.wild.airborne or !runsInto(self, x0, z0)) return true;
+            // Cornered, it stands and faces the danger, unless there is
+            // another way out.
+            watchAt(self, x0, z0);
         }
     }
     const limit: f64 = if (d.growth < 0.5) 14 else 24;
@@ -677,7 +680,6 @@ fn dodge(self: *Routine, i: usize, gap: f64) !void {
     if (gap > d.girth + f.girth + 2 + @as(f64, if (sees) dodge_m else 0)) return;
     const raiding = p.wild.food == .eggs;
     if (!try leapAside(self.turn, d, i, 0.8)) return;
-    f.lease = 0;
     if (raiding) f.raid_rest = @max(f.raid_rest, 60);
     f.hunt_rest = @max(f.hunt_rest, @as(f64, if (critical(b, f)) 8 else 25));
 }
@@ -713,7 +715,10 @@ fn leapAside(turn: *ai.Turn, d: *const an.Dino, i: usize, slant: f64) !bool {
     const from = away + std.math.copysign(slant, park.map.wrapPi(f.heading - away));
     const gap = distance(d, f);
     var runner = Routine.init(turn, i, turn.batch.kernel.dino_region.items[i], park.world.get().tick);
-    return fleeFrom(&runner, f.x - gap * @sin(from), f.z - gap * @cos(from));
+    if (!try fleeFrom(&runner, f.x - gap * @sin(from), f.z - gap * @cos(from))) return false;
+    // It may be walking on from an earlier thought. The leap comes first.
+    f.lease = 0;
+    return true;
 }
 
 /// A hunter on a rival's ground runs once the owner comes this near, beyond

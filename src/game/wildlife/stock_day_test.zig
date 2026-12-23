@@ -282,14 +282,27 @@ test "stock day: a hungry goat stays on grass past its bare grazing ground and g
     var p = try Scene.init(true);
     defer p.deinit();
     const k = p.s.population.?.herd.kernel;
-    for ([_]f64{ 0.2, 0.55 }, 0..) |hunger, i| {
+    for ([_]f64{ 0.1, 0.55 }, 0..) |hunger, i| {
         const a = try animal(&p, sp.GOAT, @intCast(40 + 40 * i), 64);
         a.band = @floatFromInt(i + 1);
         a.hunger = hunger;
     }
     time(&p, 0.97);
     k.env.dark = true;
-    for (0..20 * Hz) |_| try step(&p);
-    try check.expect(k.stockRow(0).state == ST.ST_REST);
-    try check.expect(k.stockRow(1).state != ST.ST_REST);
+    var risen: usize = 0;
+    var resting = false;
+    for (0..60 * Hz) |i| {
+        try step(&p);
+        if (i == 20 * Hz) {
+            try check.expect(k.stockRow(0).state == ST.ST_REST);
+            try check.expect(k.stockRow(1).state != ST.ST_REST);
+            // Asleep again, it does not get up for each mouthful.
+            k.stockRow(0).hunger = 0.399;
+        }
+        if (i <= 20 * Hz) continue;
+        const now = k.stockRow(0).state == ST.ST_REST;
+        if (resting and !now) risen += 1;
+        resting = now;
+    }
+    try check.expect(risen <= 1);
 }
