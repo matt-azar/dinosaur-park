@@ -661,8 +661,9 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
     }
     const gap = distance(d, f);
     if (guard) {
-        try dodge(self, i, gap);
+        const missed = try dodge(self, i, gap);
         try yield(self, i, gap);
+        if (missed) return;
     }
     if (state(d) == .spar) {
         if (!self.g.clear(d.x, d.z, f.x, f.z)) return pause(p, d, .idle, 0);
@@ -714,21 +715,24 @@ const dodge_view = 2.1;
 /// runs (Matt, 2026-12-22: "Deinonychus should dodge charging threats").
 /// It waits until the charge is nearly on it, then goes off to a side. One
 /// asleep, down or with nowhere to run takes the blow. A starving hunter is
-/// soon back.
-fn dodge(self: *Routine, i: usize, gap: f64) !void {
+/// soon back. True when it got clear before the blow began. One the charge
+/// took from behind, lying down or at its bite can still be hit as it runs.
+fn dodge(self: *Routine, i: usize, gap: f64) !bool {
     const b = self.turn.batch;
     const d = self.d;
     const f = b.kernel.dinoRow(i);
     const p = &b.plans[i];
-    if (!f.has(sp.CARNIVORE) or !undersized(b, self.id, i) or state(f) == .flee or !nimble(b, i)) return;
+    if (!f.has(sp.CARNIVORE) or !undersized(b, self.id, i) or state(f) == .flee or !nimble(b, i)) return false;
     const sees = watches(b, i, d.x, d.z);
-    if (gap > d.girth + f.girth + 2 + @as(f64, if (sees) dodge_m else 0)) return;
+    if (gap > d.girth + f.girth + 2 + @as(f64, if (sees) dodge_m else 0)) return false;
     const raiding = p.wild.food == .eggs;
-    if (!try leapAside(self.turn, d, i, 0.8)) return;
+    const caught = state(f) == .hunt or raiding or @import("rest.zig").lying(f);
+    if (!try leapAside(self.turn, d, i, 0.8)) return false;
     // In need it does not run far: the charge soon ends (`pressed`).
     if (risk.care(b, i) < 0.5 and !p.wild.airborne) shorten(&p.route, f, off_m);
     if (raiding) f.raid_rest = @max(f.raid_rest, 60);
     f.hunt_rest = @max(f.hunt_rest, @as(f64, if (critical(b, f)) 8 else 25));
+    return sees and !caught;
 }
 
 /// Prey this much of its hunter's mass or less is quick enough to jink.

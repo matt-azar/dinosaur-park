@@ -123,6 +123,83 @@ test "wary: a Triceratops gives way later and at a walk, and nobody minds a rapt
     try equal(.idle, try w.meet(15, .idle));
 }
 
+test "wary: a small carnivore keeps out of reach of a giant and never walks past under its feet" {
+    for ([_][]const u8{ "deinonychus", "quetzalcoatlus" }) |kind| {
+        var w = try Field.init(kind, "brachiosaurus");
+        defer w.p.deinit();
+        const b = w.batch();
+        const reach = herd.confrontRange(b, w.foe, w.prey);
+        try equal(.idle, try w.meet(reach + 6, .idle));
+        // It walks off before it would be charged, and does not run.
+        try equal(.wander, try w.meet(reach + 2, .idle));
+        try expect(w.goal() > reach + 4);
+        // A way that leads under the giant is no way on.
+        _ = try w.meet(reach + 6, .idle);
+        var turn = ai.Turn{ .batch = b };
+        var r = ai.Routine.init(&turn, w.prey, b.kernel.dino_region.items[w.prey], park.world.get().tick);
+        const past: i32 = 65 * 128 + 40;
+        try expect(try r.routeTo(past, .patrol));
+        b.kernel.dinoRow(w.foe).z = r.d.z + reach + 3;
+        _ = try w.look();
+        try expect(b.plans[w.prey].goal != past);
+        // It minds none that sleeps, and little while it is parched.
+        try equal(.idle, try w.meet(reach + 2, .sleep));
+        _ = try w.meet(45, .idle);
+        const d = b.kernel.dinoRow(w.prey);
+        d.thirst = 0.95;
+        b.kernel.dinoRow(w.foe).z = d.z + reach + 2;
+        try equal(.idle, try w.look());
+    }
+    // A hunter close up is run from, whatever giants stand nearer or round it.
+    {
+        var w = try Field.init("deinonychus", "tyrannosaurus");
+        defer w.p.deinit();
+        const b = w.batch();
+        var herd_of: [18]usize = undefined;
+        for (&herd_of, 0..) |*g, i| g.* = (try w.p.founder("triceratops", @intCast(20 + 6 * (i % 9)), @intCast(80 + 6 * (i / 9)), true)).index;
+        try w.p.census();
+        const d = b.kernel.dinoRow(w.prey);
+        for (herd_of, 0..) |g, i| {
+            const a = std.math.tau * @as(f64, @floatFromInt(i)) / 18.0;
+            const trike = b.kernel.dinoRow(g);
+            trike.x = d.x + 16 * @sin(a);
+            trike.z = d.z + 16 * @cos(a);
+        }
+        try equal(.flee, try w.meet(6, .idle));
+        b.kernel.dinoRow(herd_of[0]).x = d.x - 3;
+        b.kernel.dinoRow(herd_of[0]).z = d.z;
+        try equal(.flee, try w.meet(6, .idle));
+    }
+    // A big one has nothing to fear from it.
+    var w = try Field.init("tyrannosaurus", "brachiosaurus");
+    defer w.p.deinit();
+    try equal(.idle, try w.meet(9, .idle));
+}
+
+test "wary: a small carnivore that saw a charge begin beside it gets clear before the blow" {
+    var w = try Field.init("deinonychus", "brachiosaurus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const giant = b.kernel.dinoRow(w.foe);
+    for ([_]bool{ true, false }) |sees| {
+        _ = try w.meet(45, .idle);
+        const d = b.kernel.dinoRow(w.prey);
+        d.heading = if (sees) 0 else std.math.pi;
+        giant.x = d.x;
+        giant.z = d.z + 4;
+        ai.pause(&b.plans[w.foe], giant, .defend, 14);
+        giant.skip = @floatFromInt(w.prey);
+        b.plans[w.foe].wild.manual = .{};
+        b.kernel.buildIndex();
+        var turn = ai.Turn{ .batch = b };
+        var r = ai.Routine.init(&turn, w.foe, b.kernel.dino_region.items[w.foe], park.world.get().tick);
+        _ = try herd.live(&r, clock.TICK, false);
+        try equal(.flee, ai.state(d));
+        // One taken from behind may still be hit.
+        try equal(!sees, b.plans[w.foe].wild.manual.action == .strike);
+    }
+}
+
 test "wary: a played carnivore is given way to as it walks up, fled from at a run, and hides by standing still" {
     var w = try Field.init("edmontosaurus", "tyrannosaurus");
     defer w.p.deinit();

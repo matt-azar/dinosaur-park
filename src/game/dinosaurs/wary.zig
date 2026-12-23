@@ -1,5 +1,6 @@
 //! Herbivores keep their distance from a carnivore that is not after them, and
-//! so does a carnivore from one big enough to eat it (`outsized.zig`).
+//! so does a carnivore from one big enough to eat it (`outsized.zig`) and a
+//! small one from a plant eater big enough to charge it (`herd.undersized`).
 //! They let it pass far off, walk away as it comes near, and run once it is
 //! on top of them (Matt, 2026-12-22: "Herbivores should be more avoidant of
 //! predators"). Hunts and other open threats stay in `herd.alert`, which
@@ -27,6 +28,9 @@ const sp = park.spatial;
 pub const space_m = 30.0;
 const armed_space_m = 20.0;
 const bolt_m = 8.0;
+/// How much farther off than it would be charged from a small carnivore
+/// passes a big herbivore, in meters.
+const berth_m = 4.0;
 /// An exhibit has less room to give.
 pub const pen_share = 0.5;
 /// A carnivore asleep or at a meal is let nearer, and so is any by a
@@ -98,10 +102,18 @@ fn room(b: *const Batch, i: usize, fi: usize, busy: bool, care: f64) f64 {
     return if (settled) reach * settled_share else reach;
 }
 
+/// How far a small carnivore keeps from a big herbivore that it is not
+/// after, 0 for one it needs no room from.
+fn berth(b: *const Batch, i: usize, fi: usize, care: f64) f64 {
+    if (ai.state(b.kernel.dinoRow(fi)) == .sleep or !herd.undersized(b, fi, i)) return 0;
+    return (herd.confrontRange(b, fi, i) + berth_m) * care;
+}
+
 /// `walking` is the room it wants once it is under way.
 const Foe = struct { x: f64, z: f64, gap: f64, room: f64, walking: f64 };
 
-/// Gives way to a calm carnivore it notices too near. True when it has
+/// Gives way to a calm carnivore it notices too near, or a small carnivore to
+/// a giant. True when it has
 /// chosen what to do about it or is on its way out already.
 pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
     const d = self.d;
@@ -125,15 +137,31 @@ pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
         .eat, .drink, .to_food, .to_water, .fish => true,
         else => false,
     };
-    // Every carnivore near, so that it does not walk from one to the next.
-    var foes: [16]Foe = undefined;
+    // Every carnivore near, and every giant near a small one, so that it does not walk from one to the next.
+    var foes: [32]Foe = undefined;
     var count: usize = 0;
+    // A herd of giants leaves places for the hunters among them.
+    var giants: usize = 0;
+    // The nearest carnivore so close that it runs, whatever else is near.
+    var hot: ?usize = null;
     var worst: ?usize = null;
     var near = b.kernel.index.near(d.x, d.z, space_m);
     while (near.next()) |entry| {
-        if (entry.kind() != sp.DINO or entry.flags & (sp.CARNIVORE | sp.DEAD | sp.CARRIED) != sp.CARNIVORE) continue;
+        if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
         const fi = entry.row();
         const f = b.kernel.dinoRow(fi);
+        if (entry.flags & sp.CARNIVORE == 0) {
+            if (!hunter or giants == foes.len / 2 or f.has(sp.GONE)) continue;
+            const wide = berth(b, self.id, fi, care);
+            const gap = an.hyp(d.x - f.x, d.z - f.z);
+            // Beyond this it is in the way of nothing it might do about one.
+            if (wide == 0 or gap > wide + 10 or self.g.regionOf(f.x, f.z) != self.region) continue;
+            foes[count] = .{ .x = f.x, .z = f.z, .gap = gap, .room = wide, .walking = wide };
+            if (gap < wide and (worst == null or gap / wide < foes[worst.?].gap / foes[worst.?].room)) worst = count;
+            count += 1;
+            giants += 1;
+            continue;
+        }
         const seen = shows(b, fi);
         // A hunter creeping up is the business of `herd.alert`, which leaves
         // a carnivore to keep clear of one after other prey.
@@ -145,14 +173,15 @@ pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
         if (count < foes.len) {
             foes[count] = foe;
             if (gap < foe.room and (worst == null or gap / foe.room < foes[worst.?].gap / foes[worst.?].room)) worst = count;
+            if (gap < foe.room and gap < bolt_m * care and (hot == null or gap < foes[hot.?].gap)) hot = count;
             count += 1;
         }
     }
-    const foe = foes[worst orelse return false];
+    const foe = foes[hot orelse worst orelse return false];
     // It does not leave its clutch to one that is only near.
     if (@import("brood.zig").sits(self)) return false;
     const armed = d.armed != 0 and d.growth > 0.7;
-    if (b.kernel.env.reserve and !armed and foe.gap < bolt_m * care) {
+    if (b.kernel.env.reserve and hot != null and !armed) {
         if (try herd.warned(self, foe.x, foe.z)) return true;
     }
     if (leaving(self, foe, foes[0..count])) return true;

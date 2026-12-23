@@ -602,7 +602,9 @@ test "herd routine: a grown herbivore charges a small carnivore instead of fleei
     try expect(try decide(&pen, &turn, big));
     try equal(.defend, ai.state(trike));
     try equal(@as(f64, @floatFromInt(small)), trike.skip);
+    // Taken from behind, it has no time to leap clear.
     raptor.x = trike.x + 3;
+    raptor.heading = std.math.pi / 2.0;
     try expect(try decide(&pen, &turn, big));
     try land(&turn, big);
     try expect(raptor.health < 1 and raptor.hunt_rest == 90);
