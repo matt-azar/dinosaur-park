@@ -26,6 +26,7 @@ const tau = 2.0 * std.math.pi;
 /// Gaits give planted stride, extra stance per side and lateral sway.
 /// Hunters add seconds per snap, gape, sideways pull and neck curl.
 const Profile = struct {
+    crest: bool = false, // plates or a sail along the back
     name: []const u8,
     graze: f64,
     gait: Vec,
@@ -63,7 +64,7 @@ const profiles = [_]Profile{
     .{ .name = "raptor", .feet = .splayed_toes, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ Bite.raptor, 0.55, 0.18, 0.22 }, .grip = 0.10, .ajar = 0.38, .bill = .{ 0, -0.33, 0.7 } },
     .{ .name = "thescelosaur", .graze = 0.65, .gait = .{ 0.98, 0.005, 0.016 } },
     .{ .name = "crocodilian", .aquatic = true, .graze = 0.12, .gait = .{ 0.84, 0.025, 0.025 }, .hunt = .{ Bite.crocodilian, 0.45, 0.28, 0.035 }, .bill = .{ 0, -0.52, 0.63 } },
-    .{ .name = "stegosaur", .graze = 0.25, .gait = .{ 0.78, 0.018, 0.016 }, .bill = .{ 0, -0.05, 0.5 } },
+    .{ .name = "stegosaur", .crest = true, .graze = 0.25, .gait = .{ 0.78, 0.018, 0.016 }, .bill = .{ 0, -0.05, 0.5 } },
     .{ .name = "theropod", .graze = 0.75, .gait = .{ 0.99, 0.010, 0.018 }, .hunt = .{ Bite.theropod, 0.60, 0.15, 0.19 }, .grip = 0.10, .ajar = 0.50, .bill = .{ 0, -0.5, 0.8 } },
     .{ .name = "ankylosaur", .graze = 0.2, .gait = .{ 0.86, 0.022, 0.018 } },
     .{ .name = "ceratopsian", .graze = 0.3, .gait = .{ 0.90, 0.016, 0.013 }, .bill = .{ 0, -0.15, 0.95 } },
@@ -78,7 +79,7 @@ const profiles = [_]Profile{
         .walk = .{ .reach = 0.39, .stance = 0.70 },
         .run = .{ .reach = 0.47, .stance = 0.58 },
     },
-    .{ .name = "spinosaur", .aquatic = true, .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ Bite.spinosaur, 0.50, 0.15, 0.14 }, .grip = 0.06, .ajar = 0.68, .bill = .{ 0, -0.85, 1.24 } },
+    .{ .name = "spinosaur", .crest = true, .aquatic = true, .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ Bite.spinosaur, 0.50, 0.15, 0.14 }, .grip = 0.06, .ajar = 0.68, .bill = .{ 0, -0.85, 1.24 } },
     .{ .name = "tyrannosaur", .graze = 0.7, .gait = .{ 1, 0.015, 0.023 }, .hunt = .{ Bite.tyrannosaur, 0.62, 0.12, 0.17 }, .grip = 0.10, .ajar = 0.52, .bill = .{ 0, -0.48, 1.05 } },
 };
 
@@ -1150,16 +1151,20 @@ pub const Rig = struct {
     /// Hunger over days takes the flesh off the trunk, the neck and the root
     /// of the tail: narrower flanks and a belly drawn up. The hips, legs and
     /// skull keep their size, so they stand out. Each bone's skin is squeezed
-    /// where it was bound, which leaves the skeleton and the feet alone.
+    /// where it was bound, which leaves the skeleton and the feet alone. The
+    /// back stays at its height and the belly rises to it.
     fn waste(self: *const Rig, gaunt: f32, out: []data.Mat4) void {
         if (gaunt <= 0) return;
         const b = &self.tracks.bones;
         for ([_]usize{ 0, 1, 2, 5, 6, 7 }, [_][2]f32{ .{ 0.45, 0.32 }, .{ 0.38, 0.16 }, .{ 0.24, 0.08 }, .{ 0.42, 0.24 }, .{ 0.36, 0.18 }, .{ 0.26, 0.14 } }) |k, by| {
             const bone: usize = @intCast(b[k]);
             const m = &out[bone];
-            const at = self.jointAt(bone);
+            var at = self.jointAt(bone);
+            at[1] += self.hip32() * @as(f32, if (k == 0) 0.4 else 0.12);
             inline for (0..2) |axis| {
-                const keep = 1 - gaunt * by[axis];
+                // Plates and a sail are not flesh.
+                const share: f32 = if (axis == 1 and self.profile.crest) 0.3 else 1;
+                const keep = 1 - gaunt * share * by[axis];
                 for (0..3) |r| {
                     m[12 + r] += m[4 * axis + r] * at[axis] * (1 - keep);
                     m[4 * axis + r] *= keep;
