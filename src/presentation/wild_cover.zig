@@ -143,7 +143,7 @@ test "pasture keeps mowing separate from grazing and skips unchanged uploads" {
     pasture.pending = false;
     try pasture.sample(&herd, &m, 4);
     try t.expect(!pasture.pending);
-    herd.clock = herd.regrow;
+    herd.rain = herd.regrow;
     try pasture.sample(&herd, &m, 5);
     try t.expect(pasture.pending);
     try t.expectEqualSlices(u8, &.{ 0, 0, 0, 0, 0, 128, 0, 0 }, pasture.pixels);

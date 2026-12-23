@@ -1353,7 +1353,7 @@ test "wildlife played pig takes seasonal fruit then eats goat carrion instead of
     pig.hunger = 0.7;
     try t.expect(try feedStock(&s, n));
     try t.expectEqual(an.ST.ST_FORAGE, pig.state);
-    try t.expectApproxEqAbs(@as(f64, 0.8), forageLeft(&s, cell), 1e-7);
+    try t.expectApproxEqAbs(1 - 0.07 * 12.0 / 35.0, forageLeft(&s, cell), 1e-6);
     try t.expect(pig.hunger < 0.69);
     releaseStock(&s, n);
     pig.* = old;
@@ -1540,6 +1540,7 @@ test "wildlife tree falls, allows use of its cell and regrows after a saved graz
     try trees.advance(&s);
     try t.expectEqual(before, s.input.graph_version);
     grass.clock += grass.regrow;
+    grass.rain += grass.regrow;
     const at = m.cellCenter(64, 8);
     try @import("../player/owner.zig").place(&s, at.x, at.z, 0);
     try trees.advance(&s);

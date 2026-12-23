@@ -23,6 +23,10 @@ pub fn dayTicks(s: *const Simulation) u64 {
 pub fn day(s: *const Simulation) u64 {
     return 1 + s.time.tick / dayTicks(s);
 }
+/// Seconds of a day and its night, given the daylight.
+pub fn cycle_s(sunlight: f64) f64 {
+    return sunlight + 240;
+}
 pub fn daytimeTick(tick: u64, sunlight: u64) u64 {
     const cycle = sunlight + 240 * @import("../../integration/clock.zig").HZ;
     return (tick / cycle) * sunlight + @min(tick % cycle, sunlight - 1);

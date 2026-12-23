@@ -10,12 +10,17 @@
   "owner": "Claude@cloud-grass",
   "paths": [
     "docs/handoffs/grass-appetites.md",
-    "src/game/wildlife/wild_plants.zig",
     "src/game/wildlife/stock_birth.zig",
-    "src/game/wildlife/stock_routine.zig",
     "src/game/simulation/population.zig",
     "src/kernels/animals.zig",
-    "docs/concepts/animals.md"
+    "docs/concepts/animals.md",
+    "src/presentation/livestock.zig",
+    "src/game/wildlife/refuge_test.zig",
+    "src/presentation/wild_cover.zig",
+    "src/game/wildlife/wild_plants.zig",
+    "src/game/wildlife/stock.zig",
+    "src/game/dinosaurs/hunting.zig",
+    "src/world/weather.zig"
   ],
   "risk": "simulation"
 }

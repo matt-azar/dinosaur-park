@@ -267,7 +267,7 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
     try out.print(". {d} eggs in {d} nests.", .{ summary.eggs, b.ecology.nests.items.len });
     try dev.bodyText(body, out.buffered(), 12, 25, dim);
     const season = reserve.season(s);
-    try dev.bodyText(body, try print(&buf, "{s} season, day {d} of 12. Grass and leaves regrow at {d:.0}% of the usual rate.", .{ season.season(), season.day, @round(season.rate * 100) }), 12, 25, if (season.wet) green else dev.red);
+    try dev.bodyText(body, try print(&buf, "{s} season, day {d} of 12. {s} Leaves regrow at {d:.0}% of the usual rate.", .{ season.season(), season.day, @as([]const u8, if (season.wet) "Grass is growing back." else "Grass waits for the rains."), @round(season.rate * 100) }), 12, 25, if (season.wet) green else dev.red);
     const low = park.world.get().map.lake_drop;
     if (low > 0) {
         var depth: [32]u8 = undefined;

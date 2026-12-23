@@ -198,7 +198,7 @@ The project's own comparison agrees: `tools/balance/reserve.py 37031a41 4ee9a9ba
 
 ## Left
 
-- `stock_birth.pace` still slows goat and pig births as the island's pasture fills. It is the last rule tied to a count. Without it they reach 700 or more, because the pasture feeds far more goats than a real one would. A goat eats about its own weight a day here. Fixing how much grass grows and how much animals eat is the natural next step, and it touches every herbivore.
+- `stock_birth.pace` still slows goat and pig births as their number grows. It is the last rule tied to a count. Item-252 tried to remove it, see [why it stays](grass-appetites.md#why-the-birth-rule-stays).
 - Goats settle near 140 an island, well above the 40 of before.
 - A sick goat or pig walks at its usual speed. Only dinosaurs slow down.
 

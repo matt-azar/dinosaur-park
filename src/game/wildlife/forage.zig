@@ -71,7 +71,7 @@ pub fn tree(x: f64, z: f64, yaw: f64) ?i32 {
     return picked;
 }
 
-/// A handful is the same size for a foraging pig and the owner.
+/// A handful for the owner.
 pub fn handful(s: *Sim, cell: i32) !f64 {
     const got = try wildlife.takeForage(s, cell, 0.2);
     return 0.07 * (got / 0.2) * @as(f64, if (@import("../survival/reserve.zig").season(s).wet) 1 else 0.5);

@@ -76,7 +76,7 @@ pub const Brush = struct {
         try economy.check(.{ .category = .construction, .amount = amount });
         for (selected.items) |i| {
             grass.left[i] = 1;
-            grass.then[i] = grass.clock;
+            grass.then[i] = grass.rain;
         }
         return amount;
     }

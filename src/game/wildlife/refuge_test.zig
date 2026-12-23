@@ -192,7 +192,7 @@ test "refuge: grass under trees grows back faster, alike for every cell of a pat
     const g = an.Ground.now();
     const grass = k.grass();
     for ([_]i32{ 41, 81 }) |x| _ = grass.graze(g, x, 41, 1);
-    grass.clock += 0.2 * grass.regrow;
+    grass.rain += 0.2 * grass.regrow;
     const shaded = grass.at(g, 41, 41);
     try t.expectApproxEqAbs(0.2, grass.at(g, 81, 41), 1e-9);
     try t.expect(shaded > 0.3);

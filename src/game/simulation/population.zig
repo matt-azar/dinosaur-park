@@ -13,6 +13,14 @@ const Entity = entities.Entity;
 const Registry = entities.Registry;
 const dt = @import("../../integration/clock.zig").TICK;
 
+/// What a goat and a pig eat from hungry to full, in full patches of grass
+/// (`wild_plants.patch_kg`). They empty in 1.5 days, so this is 5.3 and 8 kg of
+/// fresh grass a day. That is 3% of a 55 kg goat's weight in dry grass and
+/// 2.5% of a 95 kg pig's, in line with what the dinosaurs eat for their size.
+const goat_eats = 8.0 / @as(comptime_float, patch_kg);
+const pig_eats = 12.0 / @as(comptime_float, patch_kg);
+const patch_kg = @import("../wildlife/wild_plants.zig").patch_kg;
+
 pub const Population = struct {
     registry: Registry,
     herd: dinos.DinoBatch,
@@ -72,8 +80,8 @@ pub const Population = struct {
         };
         // Stock.KINDS has movement and feeding in the native kernel and
         // life, health and meat on the host side.
-        k.kinds[sp.GOAT] = .{ .walk = 1, .run = 5, .mature = 3, .alarm = 18, .eat = 0.75 };
-        k.kinds[sp.PIG] = .{ .walk = 0.8, .run = 4.3, .mature = 3, .alarm = 12, .eat = 1.1, .tusks = 1 };
+        k.kinds[sp.GOAT] = .{ .walk = 1, .run = 5, .mature = 3, .alarm = 18, .eat = goat_eats };
+        k.kinds[sp.PIG] = .{ .walk = 0.8, .run = 4.3, .mature = 3, .alarm = 12, .eat = pig_eats, .tusks = 1 };
         herd.stock.kinds[sp.GOAT] = .{ .meat_kg = 45, .hp = 40, .life_min = 48, .life_max = 72 };
         herd.stock.kinds[sp.PIG] = .{ .meat_kg = 90, .hp = 70, .life_min = 30, .life_max = 40 };
         return .{ .registry = Registry.init(alloc), .herd = herd };
@@ -84,9 +92,15 @@ pub const Population = struct {
         errdefer registry.deinit();
         var herd = if (input.kind == .save) try dinos.DinoBatch.restore(input.dinos) else try dinos.DinoBatch.init(input.dinos);
         errdefer herd.deinit();
-        if (input.kind == .save) for (herd.kernel.d_live, 0..) |live, id| {
-            if (live != 0) @import("../dinosaurs/hatch.zig").refit(&herd.plans[id].growth, herd.kernel.dinoRow(id));
-        };
+        if (input.kind == .save) {
+            const k = herd.kernel;
+            // A save carries the appetites it was made with. These are today's.
+            k.kinds[park.spatial.GOAT].eat = goat_eats;
+            k.kinds[park.spatial.PIG].eat = pig_eats;
+            for (k.d_live, 0..) |live, id| {
+                if (live != 0) @import("../dinosaurs/hatch.zig").refit(&herd.plans[id].growth, k.dinoRow(id));
+            }
+        }
         var result = Population{ .registry = registry, .herd = herd };
         try result.validate(batch);
         return result;

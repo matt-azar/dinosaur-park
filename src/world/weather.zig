@@ -66,6 +66,12 @@ pub fn growthRate(tick: u64, day_ticks: u64) f64 {
     return 1 + rules.swing * swing(date);
 }
 
+/// Whether a day falls in the rainy season, the first half of the year. Grass
+/// grows only then.
+pub fn rainy(tick: u64, day_ticks: u64) bool {
+    return tick % (days * day_ticks) < half * day_ticks;
+}
+
 const Rain = struct {
     kind: Kind,
     peak: f64,

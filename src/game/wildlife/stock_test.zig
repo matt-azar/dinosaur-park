@@ -102,9 +102,10 @@ fn pastureBatch() !Batch {
     row.hunger = 0.8;
     _ = try s.add(row, .{ .meat_kg = 45 });
     const a = k.stockRow(0);
-    k.grass().clock = 25;
+    k.grass().rain = 25;
     _ = k.eat(a, 0.125);
     k.grass().clock = 42.25;
+    k.grass().rain = 30.5;
     a.region = @floatFromInt(an.Ground.now().regionOf(a.x, a.z));
     try testing.expectEqual(1, k.headFor(0, a, 27, 9, false));
     try testing.expect(k.setRoute(0, a, &.{ 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77 }));
@@ -117,6 +118,7 @@ fn advance(batch: *Batch, out: *std.Io.Writer) !void {
     for (1..61) |tick| {
         batch.begin(tick, dt);
         k.grass().clock += dt;
+        k.grass().rain += dt;
         k.stockSense(dt);
         _ = k.eat(k.stockRow(0), dt / k.tune.Game_DAY_LENGTH);
         k.stockMove(dt);
@@ -153,6 +155,7 @@ test "native goal, route suffix, patch times and feeder controls resume exactly"
     try testing.expectEqual(0.375, stock.acc);
     try testing.expectEqual(320, k.steps);
     try testing.expectEqual(42.25, k.grass().clock);
+    try testing.expectEqual(30.5, k.grass().rain);
     try testing.expectEqual(25, k.grass().then[4]);
     try testing.expectEqual(1 - 0.125 * 0.75, k.grass().left[4]);
     try testing.expectEqual(0.75, k.kinds[sp.GOAT].eat);
@@ -178,8 +181,8 @@ test "invalid livestock, diet and pasture records cannot leave a partial park" {
         try batch.writeState(&out.writer);
     }
     const bytes = out.written();
-    const header = std.mem.indexOf(u8, bytes, "LIV1").?;
-    const kind = header + 56;
+    const header = std.mem.indexOf(u8, bytes, "LIV2").?;
+    const kind = header + 56 + 8;
     const feeder = kind + 2 * (@sizeOf(an.StockKind) + 32);
     const patch = feeder + 2 * 24;
     const record = patch + 16;
@@ -188,6 +191,7 @@ test "invalid livestock, diet and pasture records cannot leave a partial park" {
     try bad(bytes, header - 40, u64, 0, error.InvalidDinoFood);
     try bad(bytes, header + 8, u32, 0xffffffff, error.InvalidStockHeader);
     try bad(bytes, header + 32, u64, 0xffffffffffffffff, error.InvalidStockHeader);
+    try bad(bytes, header + 56, u64, @bitCast(@as(f64, -1)), error.InvalidStockHeader);
     try bad(bytes, kind + @offsetOf(an.StockKind, "mature"), u64, 0, error.InvalidStockKind);
     try bad(bytes, feeder + 12, u32, 8, error.InvalidStockFeeder);
     try bad(bytes, patch, u32, 0xffffffff, error.InvalidPasture);
@@ -500,4 +504,60 @@ test {
 test {
     _ = @import("stock_day_test.zig");
     _ = @import("refuge_test.zig");
+}
+
+test "a herd saved before grass had its own clock keeps what has grown" {
+    defer park.world.shutdown();
+    try plainMap();
+    var out = std.Io.Writer.Allocating.init(testing.allocator);
+    defer out.deinit();
+    var left: f64 = 0;
+    {
+        var batch = try pastureBatch();
+        defer batch.deinit();
+        const grass = batch.kernel.grass();
+        grass.rain = grass.clock;
+        left = grass.grown(&park.world.get().map, 4);
+        try batch.writeState(&out.writer);
+    }
+    const bytes = out.written();
+    const header = std.mem.indexOf(u8, bytes, "LIV2").?;
+    const old = try std.mem.concat(testing.allocator, u8, &.{ bytes[0 .. header + 3], "1", bytes[header + 4 .. header + 56], bytes[header + 64 ..] });
+    defer testing.allocator.free(old);
+    var restored = try Batch.restore(old);
+    defer restored.deinit();
+    const grass = restored.kernel.grass();
+    try testing.expectEqual(grass.clock, grass.rain);
+    try testing.expectEqual(left, grass.grown(&park.world.get().map, 4));
+}
+
+test "grass grows back over the rainy season's days and not in the dry season" {
+    defer park.world.shutdown();
+    try plainMap();
+    var batch = try Batch.empty(&.{});
+    defer batch.deinit();
+    const k = batch.kernel;
+    const g = an.Ground.now();
+    const weather = @import("../../world/weather.zig");
+    const hz = @import("../../integration/clock.zig").HZ;
+    k.tune.Game_DAY_LENGTH = 480;
+    for ([_]bool{ false, true }) |reserve| {
+        k.env.reserve = reserve;
+        const day: u64 = if (reserve) 720 * hz else 480 * hz;
+        k.pasture.wipe();
+        k.pasture.rain = 0;
+        k.pasture.regrow = 12 * 480;
+        try testing.expectEqual(1, k.grass().graze(g, 8, 8, 1));
+        // Ten steps a day, each worth a tenth of it.
+        for (0..240) |i| {
+            try @import("../dinosaurs/hunting.zig").move(&batch, i * day / 10, @as(f64, @floatFromInt(day)) / 10 / hz);
+            if (i == 59) try testing.expectApproxEqAbs(0.5, k.grass().at(g, 8, 8), 1e-6);
+            if (i == 119) {
+                try testing.expectApproxEqAbs(1, k.grass().at(g, 8, 8), 1e-6);
+                _ = k.grass().graze(g, 8, 8, 0.75);
+            }
+        }
+        try testing.expectApproxEqAbs(0.25, k.grass().at(g, 8, 8), 1e-6);
+        try testing.expect(!weather.rainy(12 * 480 * hz, 480 * hz) and weather.rainy(24 * 480 * hz, 480 * hz));
+    }
 }

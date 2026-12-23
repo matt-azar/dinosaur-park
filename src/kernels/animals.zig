@@ -823,18 +823,23 @@ pub fn haven(a: *const Stock, g: Ground, cx: i64, cz: i64) f64 {
 }
 
 /// The grass: what is left on each patch of `patch` cells square and when it
-/// was last eaten (Livestock.pasture). It grows back by the grass clock.
+/// was last eaten (Livestock.pasture). It grows back in the rainy season only
+/// (Matt, 2026-12-23).
 pub const Pasture = struct {
     /// Under trees ferns, shoots and shaded grass grow back faster than open
     /// grass, three times as fast where a quarter of the cells have trees.
-    /// It is what woodland feeds its animals on through the dry season.
     const undergrowth = 8.0;
 
     side: usize = 0,
     patch: i32 = 4,
     left: []f32 = &.{},
     then: []f64 = &.{},
+    /// Growth of leaves, fruit, trees and fish: faster in the rainy season,
+    /// slower in the dry one.
     clock: f64 = 0.0,
+    /// Growth of grass, what `then` is counted in: the seconds of daylit days
+    /// that passed in rainy seasons.
+    rain: f64 = 0.0,
     regrow: f64 = 5760.0, // game-seconds from bare to full
 
     pub fn deinit(self: *Pasture) void {
@@ -886,7 +891,7 @@ pub const Pasture = struct {
     /// What is left on patch `b`, 0..1.
     pub fn grown(self: *const Pasture, m: *const map_zig.Map, b: usize) f64 {
         const bare: f64 = self.left[b];
-        const open = (self.clock - self.then[b]) / self.regrow;
+        const open = (self.rain - self.then[b]) / self.regrow;
         if (bare + open >= 1.0 or open <= 0.0) return @min(1.0, bare + open);
         const half = @divTrunc(self.patch, 2);
         const cx = @as(i64, @intCast(b % self.side)) * self.patch + half;
@@ -900,7 +905,7 @@ pub const Pasture = struct {
         if (got > 0.0) {
             if (self.block(cx, cz)) |b| {
                 self.left[b] = @floatCast(have - got);
-                self.then[b] = self.clock;
+                self.then[b] = self.rain;
             }
         }
         return got;

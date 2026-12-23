@@ -352,7 +352,7 @@ test "detached replay checks event order, due times, turns, cursors and every ph
     try testing.expectError(error.EndOfStream, sim.DinoBatch.init(bytes[0 .. bytes.len - 1]));
     try testing.expectError(error.InvalidDinoHeader, sim.DinoBatch.restore(bytes));
     // Older DIN1 files omit both the food fields and the livestock block.
-    const legacy_end = std.mem.indexOf(u8, bytes, "LIV1").? - 2 * 5 * 8;
+    const legacy_end = std.mem.indexOf(u8, bytes, "LIV2").? - 2 * 5 * 8;
     const legacy = try std.mem.concat(testing.allocator, u8, &.{ bytes[0..legacy_end], bytes[start..] });
     defer testing.allocator.free(legacy);
     legacy[36] &= ~@as(u8, 8);

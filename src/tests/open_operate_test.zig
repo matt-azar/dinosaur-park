@@ -1097,7 +1097,7 @@ test "open-operate weather follows wet and dry notices, vegetation and yearly od
             try t.expectEqual(.season, item.kind);
             var text: [256]u8 = undefined;
             const message = try notice.entryText(item, s.catalog.?.data(), &text);
-            if (sample.elapsed == 12) try t.expectEqualStrings("The dry season has begun. Grass grows slowly and turns brown. Storms are rare.", message) else try t.expectEqualStrings("The wet season has begun. Grass grows fast, so there is more mowing, and storms come more often.", message);
+            if (sample.elapsed == 12) try t.expectEqualStrings("The dry season has begun. Grass stops growing and turns brown. Storms are rare.", message) else try t.expectEqualStrings("The wet season has begun. Grass grows fast, so there is more mowing, and storms come more often.", message);
         }
     }
     // A rainy interval lasts at least 40 seconds. Sampling every 30 seconds

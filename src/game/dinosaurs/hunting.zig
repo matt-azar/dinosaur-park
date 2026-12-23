@@ -534,7 +534,13 @@ pub fn move(batch: *Batch, tick: u64, dt: f64) !void {
     const k = batch.kernel;
     const day: u64 = @intFromFloat(k.tune.Game_DAY_LENGTH * @import("../../integration/clock.zig").HZ);
     const date = if (k.env.reserve) @import("../survival/reserve.zig").daytimeTick(tick, @max(1, day)) else tick;
-    k.pasture.clock += dt * @import("../../world/weather.zig").growthRate(date, @max(1, day));
+    const weather = @import("../../world/weather.zig");
+    k.pasture.clock += dt * weather.growthRate(date, @max(1, day));
+    // Whole calendar days count. A reserve's are longer by the night.
+    if (weather.rainy(date, @max(1, day))) k.pasture.rain += if (k.env.reserve)
+        dt * k.tune.Game_DAY_LENGTH / @import("../survival/reserve.zig").cycle_s(k.tune.Game_DAY_LENGTH)
+    else
+        dt;
     for (k.d_live, 0..) |live, id| {
         if (live == 0) continue;
         // `wary` for a carnivore that is not hunting, as for the dinosaurs.

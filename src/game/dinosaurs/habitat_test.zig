@@ -600,7 +600,7 @@ test "herd habitat: hungry reserve animals leave a barren home patch, hold cours
         const grass = b.kernel.grass();
         try expect(grass.left.len > 0);
         @memset(grass.left, 0.03);
-        @memset(grass.then, grass.clock);
+        @memset(grass.then, grass.rain);
         d.hunger = 0.95;
         d.thirst = 0.1;
         actor.plan.fatigue = 0.96;

@@ -87,8 +87,11 @@ const Gate = extern struct {
     left_s: f64,
 };
 
+/// Follows the header since LIV2: how far the grass has grown. Before, grass
+/// was counted by the clock in the header.
+const with_rain = "LIV2";
 const Header = extern struct {
-    magic: [4]u8 = "LIV1".*,
+    magic: [4]u8 = with_rain.*,
     width: u32 = an.STOCK_W,
     slots: u32,
     rows: u32,
@@ -101,7 +104,7 @@ const Header = extern struct {
     clock: f64,
 
     fn check(h: Header, grass: *const an.Pasture) !void {
-        if (!std.mem.eql(u8, &h.magic, "LIV1") or h.width != an.STOCK_W or h.kind_width != an.KIND_N or
+        if ((!std.mem.eql(u8, &h.magic, with_rain) and !std.mem.eql(u8, &h.magic, "LIV1")) or h.width != an.STOCK_W or h.kind_width != an.KIND_N or
             h.slots > max_slots or h.rows > h.slots or h.feeders > max_feeders or h.patches > grass.left.len or
             h.counter > std.math.maxInt(i32) or h.steps > 1 << 53 or
             !(h.acc >= 0 and h.acc <= 1) or !(h.clock >= 0 and h.clock <= 1 << 53))
@@ -120,7 +123,7 @@ const Patch = extern struct {
     then: f64,
 
     fn check(p: Patch, grass: *const an.Pasture) !void {
-        if (p.id >= grass.left.len or !(p.left >= 0 and p.left <= 1) or !(p.then >= 0 and p.then <= grass.clock))
+        if (p.id >= grass.left.len or !(p.left >= 0 and p.left <= 1) or !(p.then >= 0 and p.then <= grass.rain))
             return error.InvalidPasture;
     }
 };
@@ -132,7 +135,7 @@ const Record = extern struct {
 };
 
 comptime {
-    // Validation scans the entire saved LIV1 row as a flat f64 array.
+    // Validation scans the entire saved row as a flat f64 array.
     const names = @typeInfo(an.Stock).@"struct".field_names;
     for (names, 0..) |name, i| {
         if (@FieldType(an.Stock, name) != f64 or @offsetOf(an.Stock, name) != i * @sizeOf(f64))
@@ -195,6 +198,7 @@ pub const Stock = struct {
         allocator.free(self.feeders);
         self.kernel.kinds = @splat(.{});
         self.kernel.pasture.clock = 0;
+        self.kernel.pasture.rain = 0;
         self.kernel.recs.clear();
         self.kernel.plans.clear();
         self.* = undefined;
@@ -289,6 +293,8 @@ pub const Stock = struct {
         self.acc = h.acc;
         k.steps = h.steps;
         grass.clock = h.clock;
+        grass.rain = if (std.mem.eql(u8, &h.magic, with_rain)) @bitCast(try in.takeInt(u64, .little)) else h.clock;
+        if (!(grass.rain >= 0 and grass.rain <= 1 << 53)) return error.InvalidStockHeader;
         for ([_]usize{ sp.GOAT, sp.PIG }) |kind| {
             k.kinds[kind] = try in.takeStruct(an.StockKind, .little);
             self.kinds[kind] = try in.takeStruct(Kind, .little);
@@ -353,6 +359,7 @@ pub const Stock = struct {
         };
         try h.check(grass);
         try out.writeStruct(h, .little);
+        try out.writeInt(u64, @bitCast(grass.rain), .little);
         for ([_]usize{ sp.GOAT, sp.PIG }) |kind| {
             try self.kinds[kind].check(k.kinds[kind]);
             try out.writeStruct(k.kinds[kind], .little);
