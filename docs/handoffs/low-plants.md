@@ -29,7 +29,9 @@ Matt (2026-12-23): "Add the low plants, dry branches, and second fallen trunk. C
 - Low plants are drawn as far as people are (212 m on Medium), and cast shadows for half the distance other things do.
 - Leaves are more saturated than the scans and take light as the generated trees do, or they read pale beside them. The dead wood is lighter than its scans, the first fallen log included, because it read black.
 - The scans' shrubs are bare twigs up close, so their leaves are 35% larger and several sprigs stand together.
-- New islands grow none, and no animal eats them. Both wait for Matt.
+- **New islands grow them** (`forest.undergrowth`): thickets mostly in and along the woods, at most about 2,400 however large the island. Seed 7 has 320 on 128 cells, 1,224 on 256 and about 2,450 on 384 and 768. Existing parks, stored grounds and leveled layouts keep what they had. The coordinator chose this, Matt has been told and has not answered.
+- Each plant has its own drawing distance, 40 to 100% of a person's, so they thin out instead of ending in a ring.
+- No animal eats them yet.
 
 ## Measured
 

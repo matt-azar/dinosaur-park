@@ -572,8 +572,11 @@ fn record(b: *gpu.Batch) void {
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
                         .flora => {
-                            // A low plant is as small as a person.
-                            if (vis_dist > person_r) continue;
+                            // A low plant is as small as a person. Each has a
+                            // reach of its own (`Foliage.stagger`), so they
+                            // thin out with distance, not end in a ring.
+                            const share = std.math.clamp(0.7 + 3 * inst.gait[2], 0.4, 1);
+                            if (vis_dist > person_r * share) continue;
                             target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 2, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
                             if (eff_dist > 0.5 * shadow_max) no_shadow = true;
                         },

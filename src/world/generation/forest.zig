@@ -13,7 +13,7 @@ const Rng = park.rng.Rng;
 const climate = @import("climate.zig");
 const Climate = climate.Climate;
 
-const Stream = enum(u64) { woodland = 0x666f72657374, gaps, stand, cover, tree, stone, trim, shape, giant, grow, carpet, low };
+const Stream = enum(u64) { woodland = 0x666f72657374, gaps, stand, cover, tree, stone, trim, shape, giant, grow, carpet, low, thicket };
 
 fn random(seed: u64, x: usize, z: usize, stream: Stream) Rng {
     return park.rng.at(seed, x, z, @backingInt(stream));
@@ -515,6 +515,59 @@ fn generateWithin(limit: usize, allocator: std.mem.Allocator, seed: u64, n: usiz
     return rows;
 }
 
+/// About how many low plants a new island starts with at most. Every one of
+/// them costs frame rate (docs/handoffs/low-plants.md), so a large island
+/// spreads the same number thinner instead of growing more.
+const undergrowth_most = 2400;
+
+/// The rows of a new island with low plants after them, in cell order. They
+/// gather in thickets, mostly in and along the woods, and keep off sand,
+/// cliffs and rocks.
+pub fn undergrowth(allocator: std.mem.Allocator, rows: []const Row, seed: u64, n: usize, cell: f64, level: f64, corners: []const f32, water: []const u8, ground: Climate) ![]Row {
+    const Spot = struct { cell: u32, chance: f32 };
+    var spots: std.ArrayList(Spot) = .empty;
+    defer spots.deinit(allocator);
+    const rock = try allocator.alloc(bool, n * n);
+    defer allocator.free(rock);
+    @memset(rock, false);
+    for (rows) |row| if (row.kind == .rock) {
+        rock[@as(usize, @intFromFloat(row.z / cell)) * n + @as(usize, @intFromFloat(row.x / cell))] = true;
+    };
+    var expected: f64 = 0;
+    for (water, rock, 0..) |wet, stone, i| {
+        if (wet != 0 or stone) continue;
+        const x = i % n;
+        const z = i / n;
+        const thicket = smooth((patch(seed, x, z, 6, .thicket) - 0.58) / 0.16);
+        if (thicket == 0) continue;
+        const a = z * (n + 1) + x;
+        const around = [_]f32{ corners[a], corners[a + 1], corners[a + n + 1], corners[a + n + 2] };
+        const low = std.mem.min(f32, &around);
+        const slope = std.mem.max(f32, &around) - low;
+        const height = low - level;
+        if (height < sand_top or slope > 1.5) continue;
+        const at = [2]f64{ @as(f64, @floatFromInt(x)) + 0.5, @as(f64, @floatFromInt(z)) + 0.5 };
+        const wood = ground.forest(at[0], at[1]);
+        const dry = ground.savanna(at[0], at[1]);
+        const alpine = smooth((height - alpine_from) / (tree_line - alpine_from));
+        const chance = thicket * (1 - alpine) * (0.30 * wood + 0.03 * dry + 0.12 * @max(0, 1 - wood - dry));
+        if (chance <= 0) continue;
+        try spots.append(allocator, .{ .cell = @intCast(i), .chance = @floatCast(chance) });
+        expected += chance;
+    }
+    const share = @min(1, undergrowth_most / @max(1, expected));
+    var out: std.ArrayList(Row) = .empty;
+    errdefer out.deinit(allocator);
+    try out.appendSlice(allocator, rows);
+    for (spots.items) |spot| {
+        if (out.items.len >= scenery.max_rows) break;
+        var rng = random(seed, spot.cell % n, spot.cell / n, .thicket);
+        _ = rng.float(); // the lattice point's own draw
+        if (rng.float() < spot.chance * share) try out.append(allocator, lowPlantRow(seed, n, cell, corners, spot.cell));
+    }
+    return out.toOwnedSlice(allocator);
+}
+
 /// Give the seedlings room, tallest first. The ones that found it move to
 /// the front in cell order, their trees in the grid. Returns how many.
 fn contend(allocator: std.mem.Allocator, seed: u64, n: usize, seedlings: []Seedling, trees: []u8) !usize {
@@ -574,6 +627,34 @@ fn regrow(allocator: std.mem.Allocator, seed: u64, n: usize, level: f64, corners
     const samples = try climate.survey(t.allocator, seed, n, level, corners, water);
     defer t.allocator.free(samples);
     return generate(allocator, seed, n, 2, level, corners, water, trees, try .read(samples, n), layout);
+}
+
+test "a new island's low plants keep off rocks, sand and water, and a large one stays sparse" {
+    var count: [2]usize = undefined;
+    for (&count, [_]usize{ 128, 512 }) |*got, n| {
+        const corners = try t.allocator.alloc(f32, (n + 1) * (n + 1));
+        defer t.allocator.free(corners);
+        for (corners, 0..) |*h, i| h.* = if (i / (n + 1) < 8) 0.5 else 3;
+        const water = try t.allocator.alloc(u8, n * n);
+        defer t.allocator.free(water);
+        for (water, 0..) |*w, i| w.* = @intFromBool(i % n < 4);
+        const samples = try climate.survey(t.allocator, 7, n, 0, corners, water);
+        defer t.allocator.free(samples);
+        const rock = rockRow(7, n, 2, corners, 40 * n + 40, 5, 0);
+        const rows = try undergrowth(t.allocator, &.{rock}, 7, n, 2, 0, corners, water, try .read(samples, n));
+        defer t.allocator.free(rows);
+        const again = try undergrowth(t.allocator, &.{rock}, 7, n, 2, 0, corners, water, try .read(samples, n));
+        defer t.allocator.free(again);
+        try t.expectEqualSlices(u8, std.mem.sliceAsBytes(rows), std.mem.sliceAsBytes(again));
+        try t.expectEqual(rock, rows[0]);
+        for (rows[1..]) |row| {
+            const x: usize = @intFromFloat(row.x / 2);
+            const z: usize = @intFromFloat(row.z / 2);
+            try t.expect(row.kind == .low_plant and z >= 8 and x >= 4 and !(x == 40 and z == 40));
+        }
+        got.* = rows.len - 1;
+    }
+    try t.expect(count[0] > 100 and count[1] < undergrowth_most * 11 / 10);
 }
 
 test "low plants cover every kind over an island and gather by kind" {

@@ -351,7 +351,10 @@ fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: 
         samples = try climate.survey(alloc, seed, size, settings.water_level, grid.heights, grid.water);
         const made = try forest.generate(alloc, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, grid.tree, try .read(samples, size), layout);
         defer alloc.free(made);
-        break :made try Scenery.encode(alloc, made);
+        if (layout != .generated) break :made try Scenery.encode(alloc, made);
+        const grown = try forest.undergrowth(alloc, made, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, try .read(samples, size));
+        defer alloc.free(grown);
+        break :made try Scenery.encode(alloc, grown);
     };
     defer alloc.free(scenery);
     var decoded = try Scenery.init(alloc, scenery);

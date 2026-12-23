@@ -37,6 +37,7 @@
     "tools/polyhaven/convert.py",
     "tools/polyhaven/fetch.py",
     "tools/polyhaven/plants.py",
-    "tools/standalone/art/scenery_lods.py"
+    "tools/standalone/art/scenery_lods.py",
+    "src/world/island.zig"
   ]
 }
