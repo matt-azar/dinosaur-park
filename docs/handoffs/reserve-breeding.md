@@ -56,6 +56,26 @@ The table is from before the dodge below.
 
 Matt (2026-12-22): "Deinonychus should dodge charging threats if it isn't already. Don't leave things that obviously make no sense." `herd.dodge`: any carnivore small enough to be charged leaps aside 1.5 m before a blow could reach it and runs, then leaves hunting for 25 s (8 s if starving) and nests for 60 s. Asleep, down, cornered or taken from behind it can still be hit.
 
+## Population pressure (trials, nothing built)
+
+Matt (2026-12-22): "Don't add superficial fixes. Any solutions should add realism. The true fix is making animal behavior and the environment realistic enough that overpopulation naturally fixes itself." So no caps and no birth rates tied to a count.
+
+6 islands of 256 cells, 60 days of 720 s, on d46a0f09 with test switches. Mean (most) alive:
+
+| Trial | Herbivores day 20 | Herbivores day 59 | Carnivores day 59 | Deinonychus day 59 |
+| --- | --- | --- | --- | --- |
+| dev | 68 (82) | 26 (38) | 60 (70) | 3.8 |
+| A hunter nests only with no grown rival of another band within 1.5 territories | 87 (113) | 51 (99) | 36 (41) | 7.5 |
+| The same within 3 territories | 85 (107) | 72 (161) | 19 (22) | 2.8 |
+| 1.5 territories, and hungry mothers lay later and fewer, without the meat check and livestock pace | 56 (68) | 24 (38) | 30 (41) | 3.8 |
+| Hungry mothers and hunters eating 5 times as much | 45 (50) | 6 (12) | 17 (27) | 0 |
+
+- Before carcasses spoiled (8 islands, 18c92450 with an earlier dodge): 110 herbivores on day 20, 53 on day 59, 95 carnivores.
+- With the meat check gone and nothing in its place, carnivores reached 500 on one island. A carcass holds half the body mass and a hunter eats well under 1% of its mass a day, so meat almost never limits hunters.
+- Disease among neighbors of one kind lowered the mean a little and let some booms grow larger.
+- Goats and pigs die out on most islands in every trial.
+- Hidden rules left: the meat check in `breeding.lay`, `stock_birth.pace`, and fewer than ten spared in `hunting_select.takes` and `herd.rare`.
+
 ## Choices made
 
 - Two spells in three, the rarest charge cut that keeps Deinonychus alive on every island without the largest numbers.
@@ -71,5 +91,7 @@ Matt (2026-12-22): "Deinonychus should dodge charging threats if it isn't alread
 
 ## Left
 
+- Matt's pick: hunters need their own ground to raise young (recommended). Build it on `rivalry.challenge` and `territory`, so rivals are seen to be driven off.
 1. `brood.tend` stops at a father's first nest that another parent guards and never looks at his later ones. An old limit, commoner now that several Deinonychus mothers share a male. Found by reading in review.
-2. Fold the clutch rules into [animals](../concepts/animals.md#nests-and-eggs) once item-243 releases that file.
+2. Goats and pigs die out in reserves within 40 to 60 days.
+3. Fold the clutch rules into [animals](../concepts/animals.md#nests-and-eggs) once item-243 releases that file.
