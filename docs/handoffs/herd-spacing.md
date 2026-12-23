@@ -29,6 +29,10 @@ The rules are in [animals.md](../concepts/animals.md#room-between-animals). Ther
 
 `tools/balance/reserve.py 237df609 .`, 48 reserves a side: one row CHANGED of 51, 0.56 more Brachiosaurus left per reserve (6.5 to 7.1, chance 0.32). Hunts are `maybe` 8% fewer (145 to 133), with kills and meals within chance. Carnivores (40.0 to 39.4), herbivores (91.8 to 90.4), livestock, thirst and hunger deaths are within chance.
 
+That run was on the version before the review fixes. The final code over 60 days, `reserve.py --ticks 432000 023b7228 .`, 48 reserves a side: Brachiosaurus left 7.7 to 10.4 (CHANGED). Two rows are `maybe`, thirst deaths 3.0 to 2.0 and kills by Allosaurus 10.3 to 12.8. Livestock 56.0 to 57.2, carnivores and herbivores are within chance.
+
+Simulator time for 21,600 ticks on one thread, three reserves twice each: 2.0 s to 2.2 s on average, with single runs 0.5 s apart. Checkpoints match at 1 and 4 threads and across a restart.
+
 Animals now step partly sideways more often, 2.7% of ticks to 4.6% in the showcase, as they slide along each other.
 
 ## Choices made
