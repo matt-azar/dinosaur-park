@@ -14,14 +14,12 @@
     "src/game/wildlife/contagion.zig",
     "src/game/wildlife/contagion_test.zig",
     "src/game/wildlife/wildlife.zig",
-    "src/kernels/animals.zig",
     "src/game/dinosaurs/hatch.zig",
     "src/game/dinosaurs/animal_control.zig",
     "src/presentation/animation/dino_rig.zig",
     "src/presentation/animation/dino_rig_test.zig",
     "src/ui/management/animal_card.zig",
     "src/godot/film.zig",
-    "docs/concepts/animals.md",
     "docs/handoffs/body-condition.md"
   ],
   "risk": "saves"
