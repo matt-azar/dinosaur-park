@@ -192,7 +192,7 @@ The project's own comparison agrees: `tools/balance/reserve.py 37031a41 4ee9a9ba
 - An independent review of the first version found eight defects, all fixed. The worst: a lone female stopped after one step toward the male, and illness reached twice its 15 m. The fixes were not reviewed again.
 - The same bytes on one thread, on four, and after a restart at an odd tick, over 21,600 and 151,200 ticks.
 - `tools/film.sh "291,219" --save x1.sav`: an Edmontosaurus herd moving about its nest (project files, `agent-shots/2026-12-23-nest-care/`).
-- SUITE
+- `tests/run_all.sh -q`: the whole headless suite passes.
 - Not run: `dellpc`, a real GPU, playing by hand, a sick animal on screen.
 
 ## Left
