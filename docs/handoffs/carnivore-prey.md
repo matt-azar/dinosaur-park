@@ -2,9 +2,7 @@
 
 Status: open
 
-Matt (2026-12-22): "Large carnivores should eat smaller carnivores if they get hungry enough. Small carnivores should be afraid of large carnivores."
-
-Overlap: item-243 claims `herd.zig` and `wary.zig`. Its owner agreed to these edits.
+Matt (2026-12-22): "Large carnivores should eat smaller carnivores if they get hungry enough. Small carnivores should be afraid of large carnivores." On reserve numbers, later that day: "Don't add superficial fixes. Any solutions should add realism." So no rule spares a carnivore for being rare.
 
 ## Before
 
@@ -12,8 +10,45 @@ A starving reserve hunter could take a much smaller carnivore, but almost none d
 
 ## Done
 
-`src/game/dinosaurs/outsized.zig` holds the one rule, by body mass. A carnivore of another kind up to 55% of the hunter's mass is prey to it and fears it. Young ones count at their own mass.
+On dev up to `afa95fb1`. [outsized.zig](../../src/game/dinosaurs/outsized.zig) holds the one rule, by body mass, for parks and reserves. A carnivore of another kind up to 55% of the hunter's mass is prey to it and fears it. Young ones count at their own mass.
 
-- **Hunting** (`hunting_select.takes`): the smaller the prey, the sooner. A Deinonychus tempts a Tyrannosaurus at 55% hunger, an Allosaurus at 82%. Other prey at the same distance comes first. A kind with fewer than four left is spared until 85%. Parks and reserves share this.
-- **Fear** (`herd.alert`, `wary.giveWay`): it flees a hunter after it or its kind, and a played one at a run. It walks off from a calm or patrolling one within 30 m and runs from one within 8 m, as plant eaters do. An exhibit halves the distances.
-- At a carcass the old ranking still decides (`carcass_rank`), and a small carnivore on its own hunt breaks off only when it is hunted.
+- **Hunting** (`hunting_select.takes`): the smaller the prey, the sooner. A Deinonychus tempts a Tyrannosaurus at 55% hunger, an Allosaurus at 82%. Easier prey comes first (`outsized.trouble`), and one that is faster is left alone unless it is near, asleep or badly hurt.
+- **Fear** (`herd.alert`, `wary.giveWay`): it flees a hunter after it or its kind, and a played one at a run. It walks off from a calm, patrolling or creeping one within 30 m and runs from one within 8 m. The 30 m shrinks to as little as half when it easily outruns the other or can fly. An exhibit halves it again. A parched one drinks regardless.
+- **Senses** (`Profile.keen`): Deinonychus and Quetzalcoatlus see farther than other animals.
+- **Flight** (`wild_flight.route`): a fleeing Quetzalcoatlus takes off, from any danger. Just brought down, it runs for 20 s first.
+- At a carcass the old ranking still decides (`carcass_rank`), and a small carnivore on its own hunt breaks off only when hunted.
+
+## Measured
+
+`tools/balance/reserve.py 9511e6e2 afa95fb1 --first-island 25 --ticks 216000`: 48 reserves over 30 days, a mean of one reserve. The build before has longer meals (item-245), the better Deinonychus breeding (item-246) and the dodge.
+
+| | Before | After | Chance |
+| --- | --- | --- | --- |
+| Carnivores killed by hunters | 1.3 | 5.5 | |
+| Deinonychus killed by hunters | 1.3 | 4.1 | ±0.8 |
+| Deinonychus left | 24.7 | 14.7 | ±2.7 |
+| Quetzalcoatlus left | 7.5 | 4.8 | ±0.8 |
+| Carnivores left | 72.3 | 60.4 | ±3.1 |
+| Herbivores left | 69.2 | 78.1 | ±3.8 |
+| Triceratops left | 13.3 | 16.6 | ±1.8 |
+| Reserves without Deinonychus, Quetzalcoatlus | 0, 0 of 48 | 3, 3 of 48 | |
+
+The other carnivores and starvation stay within chance. Small carnivores also eat fewer meals, because they keep away.
+
+## Review
+
+Two independent reviewers. Fixed: raptors died of thirst beside a sleeping Tyrannosaurus, a hunter creeping after other prey was ignored, a fleeing Quetzalcoatlus came down again at once, and natural sleep did not count as asleep. Both rechecked their findings, the last at `47942095`. `afa95fb1` adds the one line the second reviewer proposed after that.
+
+## Choices made
+
+Not confirmed by Matt: 55% of the mass, the hunger at which each is hunted, the distances, the sharper senses, and that this also happens in exhibits.
+
+## Tests
+
+- `tests/unit.py outsized wary`, and `tests/run_all.sh -q` at `47942095`. `tests/changed.py` at `afa95fb1`.
+- Not looked at on screen.
+
+## Left
+
+- A Quetzalcoatlus that is fishing does not notice a hunter (`water.live` runs before `herd.live`).
+- Hunters still spare any herbivore species with fewer than ten left until they are 85% hungry (`hunting_select.takes`). That is a hidden protection of the kind Matt does not want.
