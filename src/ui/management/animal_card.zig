@@ -14,6 +14,7 @@ const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const Handle = @import("../../game/simulation/entities.zig").Handle;
 const wildlife = @import("../../game/wildlife/wildlife.zig");
 const ecology = @import("../../game/dinosaurs/ecology.zig");
+const condition = @import("../../game/dinosaurs/condition.zig");
 const Plan = @import("../../game/dinosaurs/dinos.zig").Plan;
 const breeding = @import("../../game/dinosaurs/breeding.zig");
 const economy = @import("../../game/economy/economy.zig");
@@ -61,6 +62,7 @@ fn breedingNote(buf: []u8, d: *const an.Dino, w: *const ecology.Bio) !Text {
         .old => "Too old to breed.",
         .outside => "Lays only in an exhibit.",
         .hungry => "Too hungry or thirsty to breed.",
+        .thin => "Too thin to breed.",
         .injured => "Too hurt to breed.",
         .comfort => "Too uncomfortable to breed.",
         .subordinate => "Only the leading female of her pack lays.",
@@ -572,6 +574,7 @@ const Inspector = struct {
         if (!s.isReserve() and wildlife.escaped(s, h)) try self.line("LOOSE IN THE PARK", bad, "");
         if (sick(d)) try self.line(if (self.needs_care) "Sick, needs a ranger" else "Sick", if (self.needs_care) warn else dim, "");
         try self.meters(d, p);
+        if (condition.word(p)) |thin| try self.line(thin, if (p.flesh < 0.5) bad else warn, "Fed poorly for days. Thin animals lay fewer eggs and fall ill more easily. Several days of good food bring it back.");
         try self.comfort(s, h);
         if (s.isReserve()) {
             try self.line(try group(&buf, s, h), dim, "");

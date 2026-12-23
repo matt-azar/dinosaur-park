@@ -325,9 +325,15 @@ test "herd life: a breeding decision distinguishes no mate, neutered, out of rea
     d.age = d.life * 0.92;
     try checkBlock(&p, i, .old);
     d.age = old;
-    d.hunger = 0.71;
+    d.hunger = 1;
     try checkBlock(&p, i, .hungry);
+    // One empty hour matters little, thin from days of them she waits.
+    d.hunger = 0.71;
+    try checkBlock(&p, i, .ready);
     d.hunger = 0.31;
+    b.plans[i].flesh = 0.2;
+    try checkBlock(&p, i, .thin);
+    b.plans[i].flesh = 1;
     d.thirst = 0.71;
     try checkBlock(&p, i, .hungry);
     d.thirst = 0.32;

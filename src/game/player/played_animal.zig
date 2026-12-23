@@ -406,6 +406,9 @@ pub fn hold(s: *Simulation) !void {
         tired.refresh(d, plan, flight.isFlyer(s, t.dinosaur));
         // A mission lasts minutes, so its animal mends in minutes too.
         plan.wound = .{};
+        // Nor has it days of fat to live off once its stomach is empty.
+        plan.flesh = 1;
+        if (d.hunger >= 1) d.health -= @import("../../integration/clock.zig").TICK / d.starve;
     };
     const i = inputOf(s);
     if (i.ticks == 0) return;

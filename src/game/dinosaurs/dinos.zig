@@ -25,11 +25,13 @@ const has_crop = 128; // the spot each live animal last grazed
 const has_breath = 256; // stamina used up, one figure for each live goat and pig
 const has_illness = 512; // illness and immunity, of each live animal
 const has_wounds = 1024; // `Plan.wound` of each live dinosaur
+const has_flesh = 2048; // `Plan.flesh` of each live dinosaur
 const has_places = 4096; // `ecology.places`, what each band remembers
 const memory = @import("memory.zig");
 const Crop = @import("../wildlife/cropping.zig").Crop;
 const Illness = @import("../wildlife/contagion.zig").Illness;
 const wounds = @import("wounds.zig");
+const condition = @import("condition.zig");
 const impact_data = @import("../wildlife/wild_impact.zig");
 const has_livestock = 8; // New DIN1 captures also carry food and livestock.
 pub const defaultRow = an.defaultDino;
@@ -110,6 +112,7 @@ pub const Plan = struct {
     crop: Crop = .{},
     illness: Illness = .{},
     wound: wounds.Wound = .{},
+    flesh: f64 = 1, // the fat and muscle it carries (`condition.zig`)
     food_kg: f64 = 1, // adult daily requirement, including build
     mass_kg: f64 = 1, // adult body weight, including build
     attack: f64 = 1,
@@ -568,6 +571,12 @@ pub const DinoBatch = struct {
             if (!w.valid()) return error.InvalidWound;
             batch.plans[id].wound = w;
         };
+        if (h.env & has_flesh != 0) for (k.d_live, 0..) |live, id| {
+            if (live == 0) continue;
+            const flesh: f64 = @bitCast(try in.takeInt(u64, .little));
+            if (!(flesh >= 0 and flesh <= 1)) return error.InvalidDinoPlan;
+            batch.plans[id].flesh = flesh;
+        };
         if (h.env & has_places != 0) try memory.read(&batch, in);
         if (steps == 0 and in.bufferedLen() != 0) return error.InvalidDinoLength;
         // Early captures stored a hunter's target row but omitted the
@@ -660,6 +669,9 @@ pub const DinoBatch = struct {
         const hurt = for (k.d_live, 0..) |live, id| {
             if (live != 0 and !std.meta.eql(self.plans[id].wound, wounds.Wound{})) break true;
         } else false;
+        const fed = for (k.d_live, 0..) |live, id| {
+            if (live != 0 and self.plans[id].flesh != 1) break false;
+        } else true;
         const remembered = self.ecology.places.items.len > 0;
         const h: Header = .{
             .slots = @intCast(self.slots),
@@ -669,7 +681,7 @@ pub const DinoBatch = struct {
             .env = @as(u32, @intFromBool(k.env.dark)) | @as(u32, @intFromBool(k.env.reserve)) << 1 |
                 @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock | wild | (if (impacts > 0) @as(u32, has_impact) else 0) | (if (spent) @as(u32, has_spent) else 0) |
                 (if (crops) @as(u32, has_crop) else 0) | (if (breaths) @as(u32, has_breath) else 0) | (if (ill) @as(u32, has_illness) else 0) |
-                (if (hurt) @as(u32, has_wounds) else 0) | (if (remembered) @as(u32, has_places) else 0),
+                (if (hurt) @as(u32, has_wounds) else 0) | (if (fed) 0 else @as(u32, has_flesh)) | (if (remembered) @as(u32, has_places) else 0),
             .player_x = k.env.player_x,
             .player_z = k.env.player_z,
         };
@@ -717,6 +729,9 @@ pub const DinoBatch = struct {
         if (hurt) for (k.d_live, 0..) |live, id| {
             if (live != 0) try out.writeStruct(self.plans[id].wound, .little);
         };
+        if (!fed) for (k.d_live, 0..) |live, id| {
+            if (live != 0) try out.writeInt(u64, @bitCast(self.plans[id].flesh), .little);
+        };
         if (remembered) try memory.write(self, out);
     }
 
@@ -739,6 +754,7 @@ pub const DinoBatch = struct {
             d.py = d.y;
             d.pz = d.z;
             d.pheading = d.heading;
+            k.dino_drain.items[id] = condition.drain(&self.plans[id]);
             k.dino_flank.items[id] = self.plans[id].growth.flank(d);
             // Flight physics and flinching run at game rate even for a
             // sleeper or a carcass whose AI runs only once a second.
@@ -756,7 +772,9 @@ pub const DinoBatch = struct {
         k.buildIndex();
         k.dinoNeeds(dt);
         for (k.d_live, 0..) |live, id| {
-            if (live != 0 and !k.dinoRow(id).has(sp.DEAD)) wounds.heal(self, id, dt);
+            if (live == 0 or k.dinoRow(id).has(sp.DEAD)) continue;
+            wounds.heal(self, id, dt);
+            condition.step(self, id, dt);
         }
         const needs = k.d_events.slice();
         for (0..needs.len / 2) |i| {

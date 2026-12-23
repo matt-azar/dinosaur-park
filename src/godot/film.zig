@@ -286,7 +286,7 @@ pub fn run(scene: *Scene, ticks: usize) !void {
     for (0..ticks) |_| try scene.world.step();
 }
 
-/// Makes the subject want something now: "hungry", "thirsty" or "tired".
+/// Makes the subject want something now: "hungry", "thirsty", "tired" or "thin".
 pub fn need(scene: *Scene, what: []const u8) bool {
     switch (subject orelse return false) {
         .dinosaur => |h| {
@@ -294,6 +294,7 @@ pub fn need(scene: *Scene, what: []const u8) bool {
             const d = herd.kernel.dinoRow(h.index);
             if (std.mem.eql(u8, what, "hungry")) d.hunger = 0.95 //
             else if (std.mem.eql(u8, what, "thirsty")) d.thirst = 0.95 //
+            else if (std.mem.eql(u8, what, "thin")) herd.plans[h.index].flesh = 0.1 //
             else if (std.mem.eql(u8, what, "tired")) herd.plans[h.index].fatigue = 0.95 //
             else return false;
             // Its next meal would otherwise wait out the last hunt's rest.

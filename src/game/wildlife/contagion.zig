@@ -9,6 +9,7 @@ const std = @import("std");
 const park = @import("park");
 const an = park.animals;
 const sp = park.spatial;
+const condition = @import("../dinosaurs/condition.zig");
 const SF = an.SF;
 const DF = an.DF;
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
@@ -60,6 +61,15 @@ pub const Patient = union(enum) {
         };
     }
 
+    /// A thin dinosaur has less to fight it with. Goats and pigs keep no
+    /// record of how they have fed.
+    fn frailty(p: Patient, b: *const Batch) f64 {
+        return switch (p) {
+            .dinosaur => |i| condition.frailty(&b.plans[i]),
+            .stock => 1,
+        };
+    }
+
     fn played(p: Patient, b: *const Batch) bool {
         return switch (p) {
             .dinosaur => |i| @as(u32, @intFromFloat(b.kernel.dinoRow(i).dflags)) & DF.DF_CONTROLLED != 0,
@@ -97,8 +107,9 @@ fn infect(b: *Batch, p: Patient, tick: u64, source: f64, chance: f64) void {
     if (c.left > 0 or c.immune > 0 or p.played(b)) return;
     const salt = 0x696c6c << 32 | @as(u64, @intFromFloat(source));
     var rng = park.rng.at(park.world.get().seed, @as(u64, @intFromFloat(p.number(b))) << 1 | @intFromBool(p == .stock), tick, salt);
-    if (rng.float() >= chance) return;
-    c.* = .{ .left = course, .dying = if (rng.float() < fatal) 1 else 0 };
+    const frail = p.frailty(b);
+    if (rng.float() >= frail * chance) return;
+    c.* = .{ .left = course, .dying = if (rng.float() < frail * fatal) 1 else 0 };
     p.mark(b, true);
 }
 

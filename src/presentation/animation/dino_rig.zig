@@ -8,6 +8,7 @@ const Dino = park.animals.Dino;
 const Behavior = @import("../../game/dinosaurs/behavior.zig").State;
 const Bite = @import("../../game/dinosaurs/ecology.zig").Bite;
 const strike = @import("../../game/dinosaurs/strike.zig");
+const condition = @import("../../game/dinosaurs/condition.zig");
 const bounds = @import("../rendering/bounds.zig");
 const data = @import("../../core/assets/model_data.zig");
 const geo = @import("../rendering/mesh.zig");
@@ -1146,10 +1147,32 @@ pub const Rig = struct {
         foot.rotation = math.slerp(foot.rotation, rotation, swim.weight);
     }
 
+    /// Hunger over days takes the flesh off the trunk, the neck and the root
+    /// of the tail: narrower flanks and a belly drawn up. The hips, legs and
+    /// skull keep their size, so they stand out. Each bone's skin is squeezed
+    /// where it was bound, which leaves the skeleton and the feet alone.
+    fn waste(self: *const Rig, gaunt: f32, out: []data.Mat4) void {
+        if (gaunt <= 0) return;
+        const b = &self.tracks.bones;
+        for ([_]usize{ 0, 1, 2, 5, 6, 7 }, [_][2]f32{ .{ 0.45, 0.32 }, .{ 0.38, 0.16 }, .{ 0.24, 0.08 }, .{ 0.42, 0.24 }, .{ 0.36, 0.18 }, .{ 0.26, 0.14 } }) |k, by| {
+            const bone: usize = @intCast(b[k]);
+            const m = &out[bone];
+            const at = self.jointAt(bone);
+            inline for (0..2) |axis| {
+                const keep = 1 - gaunt * by[axis];
+                for (0..3) |r| {
+                    m[12 + r] += m[4 * axis + r] * at[axis] * (1 - keep);
+                    m[4 * axis + r] *= keep;
+                }
+            }
+        }
+    }
+
     fn finish(self: *const Rig, state: *State, in: Input, joints: []const Joint, out: []data.Mat4) void {
         const jaw = joints[@intCast(self.tracks.bones[4])].point(self.profile.bill);
         state.jaw = geo.local(in.position, @floatCast(in.heading), geo.mul(jaw, @floatCast(in.size)));
         const angle: f32 = @floatCast(grapple.roll(state, in, self.hip));
+        defer if (in.plan) |p| self.waste(@floatCast(condition.gaunt(p)), out);
         if (angle == 0) {
             for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = j.skin(bone.inverse_bind);
             return;

@@ -176,6 +176,7 @@ fn breeding(s: *const Sim, e: *Exchange, d: *const Dino, w: *const eco.Bio) void
             .outside => "Release it inside a fenced pen.",
             .old => "It is past breeding age.",
             .hungry => "Improve the food supply and access to water.",
+            .thin => "It has fed poorly for days. It needs several days of good food first.",
             .injured => "It needs to regain its health first.",
             .comfort => "Improve its comfort above 35% first.",
             .subordinate => "The oldest female in this group has breeding priority.",
@@ -292,6 +293,7 @@ fn individual(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
             e.intent = .dino_health;
             e.add(" has {d:.0}% health, {d:.0}% hunger, {d:.0}% thirst and {d:.0}% comfort. Age {d:.1} days, food {d:.1} kg a day.", .{ 100 * d.health, 100 * park.animals.felt(d.hunger), 100 * park.animals.felt(d.thirst), 100 * w.comfort, d.age, daily(p, d) });
             if (sick(d)) e.add(" It is sick.", .{});
+            if (@import("../dinosaurs/condition.zig").word(p) != null) e.add(" It is thin from days of poor feeding.", .{});
             if (w.loose) e.add(" It is loose.", .{});
             recommendation(s, e);
         }

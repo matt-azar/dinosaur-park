@@ -425,6 +425,7 @@ pub fn breedingCard(s: *const Sim, i: usize, reason: @import("../../game/dinosau
         .old => "Too old to breed.",
         .outside => "Lays only in an exhibit.",
         .hungry => "Too hungry or thirsty to breed.",
+        .thin => "Too thin to breed.",
         .injured => "Too hurt to breed.",
         .comfort => "Too uncomfortable to breed.",
         .subordinate => "Only the leading female",

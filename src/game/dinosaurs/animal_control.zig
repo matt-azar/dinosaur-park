@@ -822,7 +822,7 @@ pub fn needs(b: *Batch, dt: f64) !void {
         if (bits(d) & controlled == 0 or d.has(sp.DEAD)) continue;
         d.hunger = @min(1, d.hunger + days / @max(0.01, d.meal) * lurker.appetite(b, i));
         d.thirst = @min(1, d.thirst + dt * d.thirst_rate);
-        if (d.hunger >= 1) d.health -= dt / d.starve;
+        if (d.hunger >= 1) d.health -= @import("condition.zig").drain(&b.plans[i]) * dt / d.starve;
         if (d.thirst >= 1) d.health -= dt / 90;
         if (d.hunger < 0.7 and d.thirst < 0.7 and bits(d) & an.DF.DF_SICK == 0) d.health = @min(b.plans[i].wound.limit(), d.health + dt / 240);
     }

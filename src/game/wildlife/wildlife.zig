@@ -569,7 +569,7 @@ fn illness(s: *Simulation) void {
         if (d.has(sp.DEAD | sp.GONE) or bits & an.DF.DF_SICK != 0) continue;
         const w = &b.plans[i].wild;
         var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x7369636b);
-        if (rng.float() >= rate * (2 - w.genome) * (1.6 - w.comfort)) continue;
+        if (rng.float() >= rate * (2 - w.genome) * (1.6 - w.comfort) * @import("../dinosaurs/condition.zig").frailty(&b.plans[i])) continue;
         startIllness(s, p.registry.handle(.dinosaur, i) orelse continue);
     }
 }

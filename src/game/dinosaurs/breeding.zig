@@ -10,6 +10,7 @@ const Species = @import("../../integration/catalog.zig").Species;
 const eco = @import("ecology.zig");
 const memory = @import("memory.zig");
 const wildlife = @import("../wildlife/wildlife.zig");
+const condition = @import("condition.zig");
 const hatch = @import("hatch.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const stock = @import("../wildlife/stock_birth.zig");
@@ -412,8 +413,11 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     if (pen != null and !park.world.get().map.isExhibit(regionOf(b, i))) return .outside;
     if (d.age > d.life * 0.9) return .old;
     const hunter = d.has(sp.CARNIVORE);
-    const max_hunger: f64 = if (!hunter) 0.7 else if (def.mass < 1000) 0.65 else 0.85;
-    if (d.hunger > max_hunger or d.thirst > 0.7) return .hungry;
+    if (d.hunger >= 1 or d.thirst > 0.7) return .hungry;
+    // How she has fed for days decides when she lays and how many eggs. The
+    // stomach of the moment does not.
+    const vigor = condition.vigor(p);
+    if (vigor == 0) return .thin;
     if (d.health < 0.5) return .injured;
     if (pen != null and w.comfort < 0.35) return .comfort;
     if (profile.one_mother and band.eldest != i) return .subordinate;
@@ -421,21 +425,21 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
         // Rest is rest, with or without a male about. It stops just short
         // of her interval, so she lays soon after one comes near and a
         // played male can still court her (Matt, 2026-12-20).
-        w.breed_days = @max(w.breed_days, @min(profile.every * 0.999, w.breed_days + days));
+        w.breed_days = @max(w.breed_days, @min(profile.every * 0.999, w.breed_days + vigor * days));
         return unavailableMate(b, band);
     };
     if (k.env.reserve and hunter and @import("territory.zig").contested(b, i)) return .contested;
     if (counts.free == 0) return .capacity;
     const room = if (pen) |space| @min(counts.free, roomFor(space, def)) else counts.free;
     if (room == 0) return .crowded;
-    w.breed_days = @min(profile.every, w.breed_days + days);
+    w.breed_days = @min(profile.every, w.breed_days + vigor * days);
     if (w.breed_days + 1e-10 < profile.every) return .ready;
     const m = &park.world.get().map;
     const c = m.cellOf(d.x, d.z);
     if (w.airborne or w.foray >= 0 or d.state == DS.DS_SLEEP or m.isWater(c.x, c.z) or !m.isWalkable(c.x, c.z)) return .asleep;
     const site = @import("nest_site.zig").nearby(b, i) orelse return .crowded;
     var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x62726f6f64);
-    const eggs: u8 = @intCast(@min(room, profile.brood[0] + rng.below(profile.brood[1] - profile.brood[0] + 1)));
+    const eggs: u8 = @intCast(@min(room, condition.clutch(p, @intCast(profile.brood[0] + rng.below(profile.brood[1] - profile.brood[0] + 1)))));
     if (e.next_nest == std.math.maxInt(u32)) return error.AnimalLimit;
     const father_plan = &b.plans[father];
     try e.nests.append(alloc, .{

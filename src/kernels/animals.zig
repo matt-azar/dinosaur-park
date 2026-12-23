@@ -1105,6 +1105,9 @@ pub const Animals = struct {
     dino_wet: List(map_zig.Wet),
     /// Half the drawn width of each body, by row. Worked out anew each tick
     /// from its growth, not saved. 0: as wide as its `trunk_half`.
+    /// How fast an empty stomach takes each one's health in a reserve, beside
+    /// `Dino.starve`. The game sets it from the body's condition.
+    dino_drain: List(f64),
     dino_flank: List(f64),
     /// The share of the sight radius at which each hunter's bearing shows,
     /// set just before the livestock look round (`stalking.shows`).
@@ -1154,6 +1157,7 @@ pub const Animals = struct {
         self.dino_freed = .{};
         self.dino_region = .{};
         self.dino_wet = .{};
+        self.dino_drain = .{};
         self.dino_flank = .{};
         self.dino_shows = .{};
         self.index.init();
@@ -1195,6 +1199,7 @@ pub const Animals = struct {
         self.dino_freed.deinit();
         self.dino_region.deinit();
         self.dino_wet.deinit();
+        self.dino_drain.deinit();
         self.dino_flank.deinit();
         self.dino_shows.deinit();
         self.index.deinit();
@@ -1264,11 +1269,12 @@ pub const Animals = struct {
         self.dino_sent.grow(self.dinos.slots, .{ 0, 0, 0 });
         self.dino_region.grow(self.dinos.slots, -1);
         self.dino_wet.grow(self.dinos.slots, .{});
+        self.dino_drain.grow(self.dinos.slots, 1);
         self.dino_flank.grow(self.dinos.slots, 0);
         self.dino_shows.grow(self.dinos.slots, 1);
         self.watches.grow(self.dinos.slots, .{});
         self.footwork.grow(self.dinos.slots, .{});
-        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots or self.dino_wet.len < self.dinos.slots or self.dino_flank.len < self.dinos.slots or self.dino_shows.len < self.dinos.slots) {
+        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots or self.dino_wet.len < self.dinos.slots or self.dino_flank.len < self.dinos.slots or self.dino_drain.len < self.dinos.slots or self.dino_shows.len < self.dinos.slots) {
             self.dinos.remove(i);
             return -1;
         }
@@ -1277,6 +1283,7 @@ pub const Animals = struct {
         self.footwork.items[i] = .{};
         self.dino_region.items[i] = -1;
         self.dino_wet.items[i] = .{};
+        self.dino_drain.items[i] = 1;
         self.dino_flank.items[i] = 0;
         self.dino_shows.items[i] = 1;
         self.dinoRow(i).* = defaultDino();
@@ -1324,6 +1331,7 @@ pub const Animals = struct {
         self.dino_freed.clear();
         self.dino_region.clear();
         self.dino_wet.clear();
+        self.dino_drain.clear();
         self.dino_flank.clear();
         self.index.begin();
         self.index.build();
@@ -2609,7 +2617,7 @@ pub const Animals = struct {
                 const out = c.a.said.of(chunk);
                 for (from..to) |i| {
                     if (c.a.d_live[i] == 0) continue;
-                    const what = c.a.needsOne(c.a.dinoRow(i), c.dt);
+                    const what = c.a.needsOne(c.a.dinoRow(i), c.a.dino_drain.items[i], c.dt);
                     if (what != 0) {
                         out.push(@intCast(i));
                         out.push(what);
@@ -2622,7 +2630,7 @@ pub const Animals = struct {
         jobs.each(&ctx, self.dinos.slots, Ctx.body);
         self.said.merge(&self.d_events);
     }
-    pub fn needsOne(self: *Animals, d: *Dino, dt: f64) i32 {
+    pub fn needsOne(self: *Animals, d: *Dino, drain: f64, dt: f64) i32 {
         const t = &self.tune;
         const f = bits(d.flags);
         if (f & (sp.DEAD | sp.GONE) != 0) return 0;
@@ -2663,7 +2671,7 @@ pub const Animals = struct {
         if (d.hunger >= 1.0 or d.thirst >= 1.0) {
             if (!controlled) {
                 const starve = self.env.reserve and d.thirst < 1.0;
-                d.health -= dt / (if (starve) @max(1.0, d.starve) else 90.0);
+                d.health -= if (starve) drain * dt / @max(1.0, d.starve) else dt / 90.0;
             }
         } else if (bits(d.dflags) & DF.DF_SICK != 0) {
             // In a reserve `contagion.zig` decides who dies of it.
