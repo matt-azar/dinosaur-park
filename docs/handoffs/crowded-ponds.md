@@ -1,6 +1,6 @@
 # Large herds can't live off tiny ponds
 
-Status: open
+Status: done
 
 Matt (2026-12-23): "Large populations shouldn't be able to sustain themselves on tiny ponds." He said yes to three of the ideas offered: crowded ponds foul, drinking lowers each pond's own level, and there is limited room at the edge. Reserves and survival only. Parks and missions keep no lakes table and play as before.
 
@@ -31,7 +31,9 @@ None of these figures is confirmed by Matt: mud halves in 1.5 days, a storm flus
 
 - `tests/unit.py waterside: lake`
 - `tools/run.sh new 12345 256 --mode reserve`, 9,000 ticks on one thread against 4,500 + 4,500 on four with a restart: identical bytes, `verify` passes.
-- `tests/run_all.sh -q` and `tools/film.sh` at a fouled and a clean pond.
+- `tests/run_all.sh -q`: ENGINE PASS at 563661ae. Only the water shader and documents changed after it, checked with `tests/godot_shader_warm.sh` and `tools/film.sh` at a fouled and a clean pond.
+- Independent review of 88a9c16a (then f0261f6f): four findings, all fixed in 563661ae with tests for the two about waiting. The fixes had no second review.
+- `tests/godot_host.sh`: not passed in the cloud container. `--m3-only` finished its scene check, then failed on an `ERR_CANT_OPEN` from Godot's audio output (no sound card). `--g2b-only` needs SDL3 from a host the container can't reach. The key comparison was stopped after 7 minutes, and this work changes no keys. Run it on `dellpc`.
 
 ## Left
 
