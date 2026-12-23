@@ -51,6 +51,11 @@ test "condition: hungry days make an animal thin, and one meal does not mend it"
 }
 
 test "condition: an empty stomach kills only once the fat is gone, sooner when thin" {
+    try starving(true);
+    try starving(false);
+}
+
+fn starving(reserve: bool) !void {
     var days: [2]f64 = undefined;
     for ([_]f64{ 1, 0.3 }, &days) |start, *lived| {
         var p = try Scene.init(true);
@@ -59,6 +64,7 @@ test "condition: an empty stomach kills only once the fat is gone, sooner when t
         const i = (try p.founder("edmontosaurus", 40, 60, false)).index;
         const played = (try p.founder("edmontosaurus", 46, 60, false)).index;
         try p.census();
+        b.kernel.env.reserve = reserve;
         const d = b.kernel.dinoRow(i);
         const driven = b.kernel.dinoRow(played);
         driven.dflags = @floatFromInt(@as(u32, @intFromFloat(driven.dflags)) | an.DF.DF_CONTROLLED);

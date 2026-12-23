@@ -337,6 +337,7 @@ test "staff response: an unattended patient can die while sedated and a guarded 
     const canceled = s.ops.stats.canceled;
     const expired = s.ops.stats.expired;
     patient.hunger = 1;
+    s.population.?.herd.plans[h.index].flesh = 0; // no fat left to live off
     patient.health = 0.0001;
     for (0..3) |_| try s.step();
     try expect(patient.has(park.spatial.DEAD));

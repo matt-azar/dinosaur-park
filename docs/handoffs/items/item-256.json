@@ -7,7 +7,7 @@
   "needs": [],
   "handoff": "docs/handoffs/body-condition.md",
   "risk": "saves",
-  "next": "Matt's look and his word on the figures",
+  "next": "Matt's look at a thin animal and his word on the figures",
   "checkpoint": {
     "revision": "995728667afbf88869b45262db489cb09cbb497e",
     "checks": "run_all.sh -q passed at f1da69c3, rig tests at HEAD. 3,000 ticks of a 30-day reserve give the same bytes on one thread and on four with a restart halfway"

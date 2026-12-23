@@ -1103,7 +1103,7 @@ pub const Animals = struct {
     /// sets it every tick before the index (`DinoBatch.begin`); nothing is
     /// saved. None (the default) keeps it on dry ground as before.
     dino_wet: List(map_zig.Wet),
-    /// How fast an empty stomach takes each one's health in a reserve, beside
+    /// How fast an empty stomach takes each one's health, beside
     /// `Dino.starve`. The game sets it from the body's condition.
     dino_drain: List(f64),
     /// Half the drawn width of each body, by row. Worked out anew each tick
@@ -2670,7 +2670,7 @@ pub const Animals = struct {
         // Illness and aging still belong to the herd.
         if (d.hunger >= 1.0 or d.thirst >= 1.0) {
             if (!controlled) {
-                const starve = self.env.reserve and d.thirst < 1.0;
+                const starve = d.thirst < 1.0;
                 d.health -= if (starve) drain * dt / @max(1.0, d.starve) else dt / 90.0;
             }
         } else if (bits(d.dflags) & DF.DF_SICK != 0) {
