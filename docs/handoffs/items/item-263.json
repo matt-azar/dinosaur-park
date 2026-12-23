@@ -26,5 +26,10 @@
     "src/viewer/shaders/water.glsl",
     "docs/handoffs/crowded-ponds.md"
   ],
-  "risk": "saves"
+  "risk": "saves",
+  "review": {
+    "by": "review subagent",
+    "summary": "Reviewed the main change by reading (f0261f6f, now 88a9c16a). Four findings (waiting at a full pond near a free lake, walking up to one, terrain redraw after loading another save, saves after weather retuning) fixed in 563661ae. The fixes and the later water color had no second review.",
+    "revision": "e4479956386b915455922f7e4ca58aae361af07f"
+  }
 }
