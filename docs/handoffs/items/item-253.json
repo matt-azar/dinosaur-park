@@ -3,22 +3,18 @@
   "goal": "Trees seed open ground, grow, age and die, and herds keep plains open, without costing frame rate",
   "accept": "Woods visibly move over reserve seasons, no added mean frame time and no longer hitch than a lake step",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/living-forests.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-forest",
-  "paths": [
-    "docs/handoffs/living-forests.md",
-    "src/game/wildlife/woodland.zig",
-    "src/game/wildlife/wild_trees.zig",
-    "src/world/lakes.zig",
-    "src/presentation/lake_step.zig"
-  ],
   "risk": "simulation",
   "review": {
     "by": "Claude subagent, independent of the author",
-    "summary": "Two passes: 92ec547c and the fixes in 97e03e39. All five findings fixed. Two low ones left: a returning giant beside a camp, fixed in 69cdee02 by the author, and a dead sapling giving full wood, left as it is.",
-    "revision": "97e03e398b889b009c68ec80068c538c6f58c2c6"
-  }
+    "summary": "Three passes over 92ec547c, 97e03e39, 69cdee02 and 613919ac. All findings fixed, the last pass found no bugs. The claimed code at this revision is identical to 613919ac, only the handoff note changed.",
+    "revision": "852152917b36e74c75b578e29bd86a267b7ef858"
+  },
+  "checkpoint": {
+    "revision": "852152917b36e74c75b578e29bd86a267b7ef858",
+    "checks": "Full suite passed at 69cdee02, tests/changed.py at 613919ac (same claimed code), identical saves over 288,000 ticks, dellpc frame figures in the handoff"
+  },
+  "completed_by": "Claude@cloud-forest"
 }
