@@ -163,13 +163,26 @@ test "fast forward: typed days stay in range, every species is listed, Stop keep
     try labels.expectText(&scene.mesh, "-3");
     try labels.expectText(&scene.mesh, "Stop here");
     const at = s.time.tick;
-    var stopped = false;
-    for (scene.ui.hits[0..scene.ui.used]) |hit| {
-        try expect(hit.action == .reserve and hit.action.reserve == .stop);
-        try expect(try scene.activate(hit.action));
-        stopped = true;
+    // Any species, and the totals, can go on the graph while the days run.
+    // The choice is the Reserve window's own.
+    try labels.expectText(&scene.mesh, "The first figures appear");
+    const lines = s.catalog.?.data().species.len + 6;
+    try equal(lines + 1, scene.ui.used);
+    const ledger = &s.population.?.herd.ecology.records;
+    for (1..4) |day| try ledger.finish(day, &now);
+    try fast_forward.interface(scene);
+    try labels.expectText(&scene.mesh, "Day 3");
+    try expect(scene.ui.reserve.shown[0] and !scene.ui.reserve.shown[2]);
+    for ([_]u16{ 0, 1, 2 }) |line| {
+        try press(scene, .{ .toggle = line });
+        try expect(scene.skip != null);
+        try fast_forward.interface(scene);
+        if (line == 1) try labels.expectText(&scene.mesh, "Click a species to show it on the graph.");
     }
-    try expect(stopped and scene.skip == null);
+    var figure: [48]u8 = undefined;
+    try labels.expectText(&scene.mesh, try std.fmt.bufPrint(&figure, "{s} {d}", .{ reserve.name(s, 0), now.animals[0].living() }));
+    try press(scene, .stop);
+    try expect(scene.skip == null and scene.ui.reserve.shown[2]);
     try equal(at, s.time.tick);
 
     s.progress.mode = .survival;

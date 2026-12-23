@@ -10,6 +10,8 @@ const title = @import("../ui/management/title.zig");
 const typing = @import("../ui/typing.zig");
 const files = @import("../ui/management/filing.zig");
 const Simulation = @import("../game/simulation/simulation.zig").Simulation;
+const Canvas = @import("../ui/hud/hud.zig").Canvas;
+const Rect = @import("../ui/clay.zig").Rect;
 const sdl = @import("rendering/gpu.zig").sdl;
 const Text = []const u8;
 
@@ -159,61 +161,105 @@ const gold = 0xfac75c;
 const green = 0x8fd0a0;
 const red = 0xf08a72;
 
-/// The picture without the renderer, which tests read: the day, a bar and
-/// every species with its count now and since the run began.
+const window = @import("reserve.zig");
+const pick = "Click a species to show it on the graph.";
+const look = window.Look{
+    .size = 14,
+    .ground = null,
+    .ink = text_color,
+    .dim = dim,
+    .grid = 0x2b3330,
+    .bright = true,
+    .pick = pick,
+};
+
+/// The picture without the renderer, which tests read: the day, a bar, every
+/// species with its count now and since the run began, and the Reserve
+/// window's population graph. A click on a species puts it on the graph.
 pub fn interface(scene: anytype) !void {
     const s = scene.world;
     const run = &scene.skip.?;
     const c = try title.backdrop(scene);
     const em = @TypeOf(c).em;
-    const w = @min(1240, c.width - 80);
+    const w = @min(1480, c.width - 80);
     const x = (c.width - w) * 0.5;
     var buf: [128]u8 = undefined;
 
     const cycle = reserve.dayTicks(s);
     const total = (run.last - run.first) / cycle;
     const progress = run.progress(s);
-    try c.text(x, 70, try std.fmt.bufPrint(&buf, "Day {d} of {d}", .{ @min(total, 1 + (s.time.tick - run.first) / cycle), total }), em(40), text_color);
-    try c.right(x, 84, w, try std.fmt.bufPrint(&buf, "{d}%", .{@as(u8, @intFromFloat(@round(progress * 100)))}), em(24), dim);
-    try c.shade(x, 116, w, 12, 6, 0xffffff, 0.08);
-    try c.box(x, 116, @max(12, w * progress), 12, 6, gold);
+    try c.text(x, 50, try std.fmt.bufPrint(&buf, "Day {d} of {d}", .{ @min(total, 1 + (s.time.tick - run.first) / cycle), total }), em(40), text_color);
+    try c.right(x, 64, w, try std.fmt.bufPrint(&buf, "{d}%", .{@as(u8, @intFromFloat(@round(progress * 100)))}), em(24), dim);
+    try c.shade(x, 96, w, 12, 6, 0xffffff, 0.08);
+    try c.box(x, 96, @max(12, w * progress), 12, 6, gold);
 
     const now = reserve.census(s);
     const species = s.catalog.?.data().species.len;
     const rows = species + 2;
-    const half = (rows + 1) / 2;
-    const top: f32 = 166;
-    const pitch = @min(64, (c.height - 110 - top - 34) / @as(f32, @floatFromInt(half)));
-    const col_w = (w - 40) * 0.5;
-    for (0..2) |side| {
-        const left = x + @as(f32, @floatFromInt(side)) * (col_w + 40);
-        try c.text(left + 14, top, "Species", em(18), dim);
-        for ([_]Text{ "Living", "Change", "Eggs" }, 0..) |head, i| try c.right(left + numbers[i], top, 90, head, em(18), dim);
+    const top: f32 = 142;
+    const pitch = @min(44, (c.height - 120 - top - 34) / @as(f32, @floatFromInt(rows)));
+    const bottom = top + 34 + pitch * @as(f32, @floatFromInt(rows));
+    try c.text(x + 34, top, "Species", em(18), dim);
+    for ([_]Text{ "Living", "Change", "Eggs" }, 0..) |head, i| try c.right(x + numbers[i], top, 80, head, em(18), dim);
+
+    var chosen: [reserve.kinds + 4]usize = undefined;
+    var used: usize = 0;
+    // The totals sit over the graph, the species beside it.
+    const left = x + list_w + 40;
+    const graph_w = w - list_w - 40;
+    for ([_]usize{ 0, 1, window.last_pair, window.last_pair + 1 }, 0..) |i, n| {
+        const key_w = (graph_w - 3 * 8) / 4;
+        const r = Rect{ .x = left + @as(f32, @floatFromInt(n)) * (key_w + 8), .y = top - 8, .w = key_w, .h = 34 };
+        try toggle(c, r, i, 0.05);
+        try c.line(r.x + 30, r.y + (r.h - em(20)) * 0.5, r.w - 34, window.series(s, i), em(20), if (c.ui.reserve.shown[i]) text_color else dim);
+        if (!c.ui.reserve.shown[i]) continue;
+        chosen[used] = i;
+        used += 1;
     }
     for (0..rows) |row| {
-        const left = x + @as(f32, @floatFromInt(row / half)) * (col_w + 40);
-        const y = top + 34 + @as(f32, @floatFromInt(row % half)) * pitch;
-        if (row % half % 2 == 0) try c.shade(left, y, col_w, pitch, 6, 0xffffff, 0.05);
+        const y = top + 34 + @as(f32, @floatFromInt(row)) * pitch;
         const i = reserve.index(species, row);
+        const line = 2 + i;
+        try toggle(c, .{ .x = x, .y = y, .w = list_w, .h = pitch - 2 }, line, if (row % 2 == 0) 0.05 else 0);
+        if (c.ui.reserve.shown[line]) {
+            chosen[used] = line;
+            used += 1;
+        }
         const living: i32 = now.animals[i].living();
         const change = living - run.start.animals[i].living();
-        const line = y + (pitch - em(24)) * 0.5;
+        const at = y + (pitch - 2 - em(22)) * 0.5;
         const gone = living == 0;
-        try c.line(left + 14, line, numbers[0] - 14, reserve.name(s, i), em(24), if (gone) dim else text_color);
+        try c.line(x + 34, at, numbers[0] - 34, reserve.name(s, i), em(22), if (gone) dim else text_color);
         // A species that was never here has nothing to report.
         if (gone and change == 0 and now.animals[i].eggs == 0) {
-            try c.right(left + numbers[0], line, 90, "–", em(24), dim);
+            try c.right(x + numbers[0], at, 80, "–", em(22), dim);
             continue;
         }
-        try c.right(left + numbers[0], line, 90, try std.fmt.bufPrint(&buf, "{d}", .{living}), em(24), if (gone) red else text_color);
-        if (change != 0) try c.right(left + numbers[1], line, 90, try std.fmt.bufPrint(&buf, "{s}{d}", .{ if (change > 0) "+" else "", change }), em(24), if (change > 0) green else red);
-        if (now.animals[i].eggs != 0) try c.right(left + numbers[2], line, 90, try std.fmt.bufPrint(&buf, "{d}", .{now.animals[i].eggs}), em(24), dim);
+        try c.right(x + numbers[0], at, 80, try std.fmt.bufPrint(&buf, "{d}", .{living}), em(22), if (gone) red else text_color);
+        if (change != 0) try c.right(x + numbers[1], at, 80, try std.fmt.bufPrint(&buf, "{s}{d}", .{ if (change > 0) "+" else "", change }), em(22), if (change > 0) green else red);
+        if (now.animals[i].eggs != 0) try c.right(x + numbers[2], at, 80, try std.fmt.bufPrint(&buf, "{d}", .{now.animals[i].eggs}), em(22), dim);
     }
+    try c.line(x + 12, bottom + 8, list_w - 12, pick, em(20), dim);
+    const graph_top = top + 38;
+    const graph_h = bottom - graph_top - 30;
+    try c.shade(left, graph_top, graph_w, graph_h, 6, 0xffffff, 0.04);
+    try window.graph(.{ .c = c, .x = left, .w = graph_w, .hi = c.height }, graph_top, graph_h, s, chosen[0..used], look);
+
     // The usual button, with its label sized like this page's text.
-    const stop_y = top + 34 + pitch * @as(f32, @floatFromInt(half)) + 30;
+    const stop_y = bottom + 30;
     try c.button(c.width * 0.5 - 90, stop_y, 180, 48, "", .{ .reserve = .stop }, false);
-    try c.centered(c.width * 0.5 - 90, stop_y + 24 - em(22) * 0.5, 180, "Stop here", em(22), 0x1d4d47);
+    try c.centered(c.width * 0.5 - 90, stop_y + 24 - em(22) * 0.5, 180, "Stop here", em(22), 0x1e4a48);
 }
 
-/// Where the three number columns start in each half of the list.
-const numbers = [3]f32{ 270, 370, 470 };
+/// A row or key that puts a line on the graph: its color, bright while on.
+fn toggle(c: Canvas, r: Rect, line: usize, shade: f32) !void {
+    const on = c.ui.reserve.shown[line];
+    const hot = c.area(r.x, r.y, r.w, r.h, .{ .reserve = .{ .toggle = @intCast(line) } });
+    const alpha = shade + @as(f32, if (on) 0.08 else 0) + @as(f32, if (hot) 0.06 else 0);
+    if (alpha > 0) try c.shade(r.x, r.y, r.w, r.h, 6, 0xffffff, alpha);
+    try c.shade(r.x + 12, r.y + (r.h - 12) * 0.5, 12, 12, 3, look.color(line), if (on) 1 else 0.35);
+}
+
+const list_w: f32 = 520;
+/// Where the three number columns start in the list.
+const numbers = [3]f32{ 250, 340, 420 };

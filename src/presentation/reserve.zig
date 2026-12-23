@@ -150,10 +150,10 @@ const f = dev.f;
 const print = std.fmt.bufPrint;
 const dim = dev.dim;
 const green = 0x275f46;
-const last_pair = reserve.kinds + 2;
+pub const last_pair = reserve.kinds + 2;
 
-fn right(c: Canvas, x: f32, y: f32, text: Text, color: u32) !void {
-    try c.text(x - c.bodyWidth(text, 10), y, text, 10, color);
+fn right(c: Canvas, x: f32, y: f32, text: Text, size: f32, color: u32) !void {
+    try c.text(x - c.bodyWidth(text, size), y, text, size, color);
 }
 fn link(c: Canvas, x: f32, y: f32, width: f32, text: Text, action: ?Action) !void {
     const hot = if (action) |act| c.area(x, y, width, 30, .{ .reserve = act }) else false;
@@ -378,7 +378,7 @@ fn foodWeb(body: *Body, s: *const Simulation, title: Text, counts: *const [reser
 }
 
 const colors = [_]u32{ 0x8c572d, 0x592e80, 0x337e38, 0x803043, 0x2f6880, 0x74782b, 0x6a337e, 0x367a61, 0x804330, 0x4b4980, 0x477b30, 0x802a5f, 0x467372, 0x7a5b3c };
-fn colorOf(i: usize) u32 {
+pub fn colorOf(i: usize) u32 {
     return switch (i) {
         0 => dev.jade,
         1 => dev.red,
@@ -387,7 +387,7 @@ fn colorOf(i: usize) u32 {
         else => colors[(i - 2) % colors.len],
     };
 }
-fn series(s: *const Simulation, i: usize) Text {
+pub fn series(s: *const Simulation, i: usize) Text {
     return switch (i) {
         0 => "Herbivores",
         1 => "Carnivores",
@@ -413,7 +413,6 @@ fn segment(c: Canvas, x1: f32, y1: f32, x2: f32, y2: f32, weight: f32, rgb: u32)
 fn chart(body: *Body, s: *const Simulation) !void {
     const c = body.c.?;
     const data = s.catalog.?.data();
-    const history = s.population.?.herd.ecology.records.history.items;
     const ui = &c.ui.reserve;
     const count = data.species.len + 6;
     try dev.bodyText(body, "Population history", 12, 25, dim);
@@ -450,18 +449,51 @@ fn chart(body: *Body, s: *const Simulation) !void {
         start += used;
     }
     const top = body.y;
-    const bottom = top + 340;
-    body.y = bottom + 26;
+    body.y = top + 340 + 26;
+    try graph(body.*, top, 340, s, enabled[0..nline], .{});
+}
+
+/// How the population graph is drawn. The Reserve window's paper is the
+/// default. The fast forward screen draws it larger on a dark ground.
+pub const Look = struct {
+    size: f32 = 10,
+    ground: ?u32 = dev.tan,
+    ink: u32 = dev.ink,
+    dim: u32 = dim,
+    grid: u32 = dev.sand,
+    /// The same hues at full strength, for a ground the paper colors sink into.
+    bright: bool = false,
+    pick: Text = "Pick a line above to show it on the chart.",
+
+    pub fn color(look: Look, i: usize) u32 {
+        const rgb = colorOf(i);
+        if (!look.bright) return rgb;
+        const parts = [3]u32{ rgb >> 16, rgb >> 8 & 255, rgb & 255 };
+        const most = @max(parts[0], parts[1], parts[2]);
+        var out: u32 = 0;
+        for (parts) |part| out = out << 8 | (part * 235 / most);
+        return out;
+    }
+};
+
+/// The chosen lines over the days on record, with the figures of the last
+/// day or of the one under the pointer below them.
+pub fn graph(body: Body, top: f32, height: f32, s: *const Simulation, chosen: []const usize, look: Look) !void {
+    const c = body.c.?;
+    const history = s.population.?.herd.ecology.records.history.items;
+    const size = look.size;
+    const k = size / 10;
+    const bottom = top + height;
     if (bottom <= body.lo or top >= body.hi) return;
     const visible_bottom = @min(body.hi, bottom);
     const visible_top = @max(body.lo, top);
-    try c.box(body.x, visible_top, body.w, visible_bottom - visible_top, 4, dev.tan);
-    if (history.len == 0 or nline == 0) {
-        if (body.visible(top + 164, 18)) try dev.line(c, body.x + 10, top + 164, body.w - 20, if (history.len == 0) "The first figures appear at the end of day one." else "Pick a line above to show it on the chart.", 10, dev.ink);
-        if (history.len == 0 and body.visible(bottom + 8, 16)) try c.text(body.x, bottom + 8, "The chart fills in as the days end.", 10, dim);
+    if (look.ground) |ground| try c.box(body.x, visible_top, body.w, visible_bottom - visible_top, 4, ground);
+    if (history.len == 0 or chosen.len == 0) {
+        const middle = top + height * 0.5 - 6;
+        if (body.visible(middle, 18)) try dev.line(c, body.x + 10, middle, body.w - 20, if (history.len == 0) "The first figures appear at the end of day one." else look.pick, size, look.ink);
+        if (history.len == 0 and body.visible(bottom + 8, 16 * k)) try c.text(body.x, bottom + 8, "The chart fills in as the days end.", size, look.dim);
         return;
     }
-    const chosen = enabled[0..nline];
     var highest: u32 = 0;
     for (history) |*row| for (chosen) |i| {
         highest = @max(highest, row.count(i));
@@ -471,27 +503,27 @@ fn chart(body: *Body, s: *const Simulation) !void {
     if (highest <= stride * 2 and stride > 1) stride = @divTrunc(stride, 2);
     const step = @max(stride, ((highest + stride * 4 - 1) / (stride * 4)) * stride);
     const scale = step * 4;
-    const left = body.x + 46;
-    const end = body.x + body.w - 30;
-    const graph_h = bottom - top - 44;
-    const y0 = top + 17;
+    const left = body.x + 46 * k;
+    const end = body.x + body.w - 30 * k;
+    const graph_h = bottom - top - 44 * k;
+    const y0 = top + 17 * k;
     const gap = (end - left) / f(@max(1, history.len - 1));
     var buf: [128]u8 = undefined;
     for (0..5) |j| {
         const y = y0 + graph_h * (1.0 - f(j) / 4);
-        if (body.visible(y - 5, 14)) try right(c, left - 7, y - 5, try print(&buf, "{d}", .{j * step}), dim);
-        if (body.visible(y, 1)) try c.rect(left, y, end - left, 1, dev.sand);
+        if (body.visible(y - 5 * k, 14 * k)) try right(c, left - 7 * k, y - 5 * k, try print(&buf, "{d}", .{j * step}), size, look.dim);
+        if (body.visible(y, 1)) try c.rect(left, y, end - left, 1, look.grid);
     }
-    if (body.visible(bottom - 18, 14)) {
-        const label_count = @min(@max(2, @as(usize, @intFromFloat((end - left) / 70))), history.len);
+    if (body.visible(bottom - 18 * k, 14 * k)) {
+        const label_count = @min(@max(2, @as(usize, @intFromFloat((end - left) / (70 * k)))), history.len);
         for (0..label_count) |j| {
-            const k = j * (history.len - 1) / @max(1, label_count - 1);
-            const text = try print(&buf, "Day {d}", .{history[k].day});
-            try c.centered(left + gap * f(k) - 30, bottom - 18, 60, text, 10, dim);
+            const at = j * (history.len - 1) / @max(1, label_count - 1);
+            const text = try print(&buf, "Day {d}", .{history[at].day});
+            try c.centered(left + gap * f(at) - 30 * k, bottom - 18 * k, 60 * k, text, size, look.dim);
         }
     }
     for (chosen) |i| {
-        const color = colorOf(i);
+        const color = look.color(i);
         var prev_y: f32 = 0;
         for (history, 0..) |*row, n| {
             const y = y0 + graph_h * (1.0 - f(row.count(i)) / f(scale));
@@ -500,7 +532,7 @@ fn chart(body: *Body, s: *const Simulation) !void {
                 const a = std.math.clamp(prev_y, visible_top, visible_bottom);
                 const b = std.math.clamp(y, visible_top, visible_bottom);
                 const slope = if (y == prev_y) 0 else gap / (y - prev_y);
-                try segment(c, px - gap + (a - prev_y) * slope, a, px + (b - y) * slope, b, 2.1, color);
+                try segment(c, px - gap + (a - prev_y) * slope, a, px + (b - y) * slope, b, 2.1 * k, color);
             }
             if ((history.len < 30 or n == history.len - 1) and body.visible(y - 2.5, 5)) try c.box(px - 2.5, y - 2.5, 5, 5, 2.5, color);
             prev_y = y;
@@ -513,20 +545,20 @@ fn chart(body: *Body, s: *const Simulation) !void {
     const hover = mx >= left and mx <= end and my >= y_min and my <= y_max;
     const pos = if (hover) @min(history.len - 1, @as(usize, @intFromFloat(@round((mx - left) / gap)))) else history.len - 1;
     const sample = &history[pos];
-    if (hover) try c.rect(left + gap * f(pos), y_min, 1, y_max - y_min, dim);
+    if (hover) try c.rect(left + gap * f(pos), y_min, 1, y_max - y_min, look.dim);
     const baseline = bottom + 8;
-    if (!body.visible(baseline, 16)) return;
-    try c.text(body.x, baseline, try print(&buf, "Day {d}", .{sample.day}), 10, dim);
-    var tx: f32 = body.x + 76;
+    if (!body.visible(baseline, 16 * k)) return;
+    try c.text(body.x, baseline, try print(&buf, "Day {d}", .{sample.day}), size, look.dim);
+    var tx: f32 = body.x + 76 * k;
     for (chosen, 0..) |i, n| {
         const text = try print(&buf, "{s} {d}", .{ series(s, i), sample.count(i) });
-        const len = c.bodyWidth(text, 10);
+        const len = c.bodyWidth(text, size);
         if (tx + len > end) {
-            try c.text(tx, baseline, try print(&buf, "+{d}", .{chosen.len - n}), 10, dim);
+            try c.text(tx, baseline, try print(&buf, "+{d}", .{chosen.len - n}), size, look.dim);
             break;
         }
-        try c.text(tx, baseline, text, 10, colorOf(i));
-        tx += len + 16;
+        try c.text(tx, baseline, text, size, look.color(i));
+        tx += len + 16 * k;
     }
 }
 
