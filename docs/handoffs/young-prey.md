@@ -1,6 +1,6 @@
 # Carnivores favor hatchlings of every herbivore
 
-Status: open
+Status: done
 
 item-258. Matt (2026-12-23): "Are carnivores currently more likely to go after young herbivores and hatchlings like they should be? Are young and hatchlings of big and armored herbivores being hunted by all carnivores like they should be?"
 
