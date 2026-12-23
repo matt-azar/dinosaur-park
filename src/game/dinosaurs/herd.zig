@@ -148,10 +148,14 @@ fn runsInto(self: *const Routine, x: f64, z: f64) bool {
 }
 
 pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
+    return fleeAlong(self, x0, z0, flightHeading(self, x0, z0));
+}
+
+/// Runs from the danger at (x0, z0), more or less along `heading`.
+fn fleeAlong(self: *Routine, x0: f64, z0: f64, heading: f64) !bool {
     const d = self.d;
     const w = &self.plan.wild;
     if (self.region < 0) return false;
-    const heading = flightHeading(self, x0, z0);
     // One that can take off needs no way out over the ground.
     if (!flight.ready(self.turn.batch, self.id)) {
         if (openGround(self, heading)) |site| if (try self.routeTo(site, .flee)) {
@@ -160,7 +164,10 @@ pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
             return true;
         };
     }
-    if (self.turn.batch.kernel.env.reserve) {
+    const reserve = self.turn.batch.kernel.env.reserve;
+    if (reserve) {
+        // Already on a good way out, it keeps to that.
+        if (state(d) == .flee and !self.plan.route.empty() and !runsInto(self, x0, z0)) return true;
         const here = self.g.m.cellOf(d.x, d.z);
         // As in Dinosaur._flee_from, try the open line directly away
         // before looking for a sideways exit around the far bank.
@@ -199,6 +206,10 @@ pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
     }
     if (goal) |site| {
         if (!try self.routeTo(site, .flee)) return false;
+        if (reserve and !w.airborne and runsInto(self, x0, z0)) {
+            watchAt(self, x0, z0);
+            return false;
+        }
         self.plan.timer = 6;
         return true;
     }
@@ -712,10 +723,9 @@ fn watches(b: *const Batch, i: usize, x: f64, z: f64) bool {
 fn leapAside(turn: *ai.Turn, d: *const an.Dino, i: usize, slant: f64) !bool {
     const f = turn.batch.kernel.dinoRow(i);
     const away = std.math.atan2(f.x - d.x, f.z - d.z);
-    const from = away + std.math.copysign(slant, park.map.wrapPi(f.heading - away));
-    const gap = distance(d, f);
+    const side = away + std.math.copysign(slant, park.map.wrapPi(f.heading - away));
     var runner = Routine.init(turn, i, turn.batch.kernel.dino_region.items[i], park.world.get().tick);
-    if (!try fleeFrom(&runner, f.x - gap * @sin(from), f.z - gap * @cos(from))) return false;
+    if (!try fleeAlong(&runner, d.x, d.z, side)) return false;
     // It may be walking on from an earlier thought. The leap comes first.
     f.lease = 0;
     return true;
@@ -798,7 +808,9 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
         .flee => {
             // Near the end of its way with the hunter still behind it, it
             // runs on instead of stopping.
-            if (thinking and p.route.left() <= 3) if (pursuer(self)) |f| if (try flee(self, f)) return true;
+            if (thinking and p.route.left() <= 3) if (pursuer(self)) |f| {
+                if (try flee(self, f) or state(d) != .flee) return true;
+            };
             if (self.turn.batch.kernel.env.reserve) {
                 if (p.route.empty()) pause(p, d, .idle, 0);
             } else {

@@ -337,3 +337,36 @@ test "outsized: small prey jinks aside as the jaws come unless it is asleep or w
         }
     }
 }
+
+test "outsized: with nowhere to jink to, a Deinonychus on its way out keeps running" {
+    var w = try Pair.init("allosaurus", "deinonychus");
+    defer w.p.deinit();
+    const b = w.batch();
+    const d = b.kernel.dinoRow(w.small);
+    const m = &park.world.get().map;
+    try equal(.flee, try w.meet(12, .hunt));
+    const p = &b.plans[w.small];
+    const goal = p.goal;
+    const left = p.route.left();
+    // Water on three sides now. The only other way out is past the hunter.
+    const c = m.cellOf(d.x, d.z);
+    var z = c.z - 4;
+    while (z <= c.z + 8) : (z += 1) {
+        var x = c.x - 2;
+        while (x <= c.x + 2) : (x += 1) {
+            if (z == c.z - 4 or x == c.x - 2 or x == c.x + 2) _ = m.setCell(@intCast(z * 128 + x), park.map.WATER, 0, 0, 0, false);
+        }
+    }
+    m.settle();
+    b.kernel.dinoRow(w.big).z = d.z + 5;
+    b.kernel.dino_region.items[w.small] = an.Ground.now().regionOf(d.x, d.z);
+    var turn = ai.Turn{ .batch = b };
+    try herd.sidestep(&turn, w.big, w.small);
+    try equal(.flee, ai.state(d));
+    try equal(goal, p.goal);
+    try equal(left, p.route.left());
+    // Standing there with no way out, it faces the hunter.
+    ai.pause(p, d, .idle, 0);
+    try herd.sidestep(&turn, w.big, w.small);
+    try equal(.watch, ai.state(d));
+}
