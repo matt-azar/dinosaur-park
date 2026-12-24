@@ -2355,6 +2355,7 @@ pub const Scene = struct {
                 self.closeWindows();
                 ui.scroll = 0;
                 ui.dev.sale = null;
+                ui.dev.facts = false;
                 if (toggle) ui.panel = panel;
                 if (toggle and a == .advice) self.speakCard(.dave);
                 if (toggle and a == .advice and w.advisers.unseen(.dave) > 0) try w.submit(.{ .adviser = .{ .seen = .dave } });

@@ -19,6 +19,7 @@ const teal = dev.teal;
 const ink = dev.ink;
 const width = 669;
 const kit = @import("kit.zig");
+const fact_sheets = @import("fact_sheets.zig");
 
 /// Dinosaur.problems counts each living animal once. Use the same
 /// body clearance as drinking, even when someone else occupies a bank.
@@ -87,7 +88,46 @@ pub fn activity(d: anytype) Text {
 
 pub fn draw(c: Canvas, s: *Simulation) !void {
     if (try @import("../../presentation/animal.zig").nests(c, s)) return;
-    return roster(c, s);
+    if (c.ui.dev.facts) return facts(c, s);
+    try roster(c, s);
+    try factsButton(c, .{ .dev = .{ .facts = c.ui.dev.species } }, false);
+}
+
+/// In the title bar, beside the close button.
+fn factsButton(c: Canvas, action: hud.Action, on: bool) !void {
+    const w = Canvas.labelWidth("Facts", kit.body) + 18;
+    try c.button(16 + width - 8 - 34 - 8 - w, 72, w, 30, "Facts", action, on);
+}
+
+/// Every species to pick from, and the fact sheet of the one picked.
+fn facts(c: Canvas, s: *const Simulation) !void {
+    const all = s.catalog.?.data().species;
+    const id = @min(c.ui.dev.species, all.len - 1);
+    const columns = 6;
+    const rows = (all.len + columns - 1) / columns;
+    const tile_h = 76;
+    var sheet = try dev.Sheet.init(c, "Dinosaurs", width, 106, tile_h * f(rows) + fact_sheets.window.height);
+    for (0..rows) |line| {
+        const y = sheet.take(tile_h) orelse continue;
+        const first = line * columns;
+        const stride = (sheet.w + 4) / columns;
+        for (all[first..@min(first + columns, all.len)], first..) |sp, i| {
+            const x = 24 + stride * f(i % columns);
+            const w = stride - 4;
+            const hot = c.area(x, y, w, tile_h - 4, .{ .dev = .{ .facts = @intCast(i) } });
+            if (i == id) {
+                try c.shade(x, y, w, tile_h - 4, 6, kit.ochre, 0.18);
+                try c.rule(x, y, w, tile_h - 4, 6, teal);
+            } else try c.shade(x, y, w, tile_h - 4, 6, ink, if (hot) 0.11 else 0.05);
+            var icon: [48]u8 = undefined;
+            try c.picture(x + (w - 48) / 2, y + 3, 48, try print(&icon, "dino_{s}", .{sp.id}));
+            try c.centered(x, y + 65 - kit.tiny, w, sp.name, kit.tiny, ink);
+        }
+    }
+    if (sheet.take(fact_sheets.window.height)) |y| {
+        if (fact_sheets.find(all[id].id)) |found| _ = try fact_sheets.draw(c, found, 24, y, sheet.w, fact_sheets.window);
+    }
+    try factsButton(c, .{ .dev = .cancel }, true);
 }
 
 const Entry = struct {

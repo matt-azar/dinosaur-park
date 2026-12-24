@@ -1,10 +1,11 @@
-//! One short fact sheet per animal, shown on the loading screen. These are
-//! figures for the real animals. The game's own sizes can differ. Sources
+//! One short fact sheet per animal, shown on the loading screen and in the
+//! Dinosaurs window. These are figures for the real animals. The game's own sizes can differ. Sources
 //! and the differences are in docs/fact-sheets.md.
 const std = @import("std");
 const hud = @import("../hud/hud.zig");
 const font = @import("../font.zig");
 const prefs = @import("preferences.zig");
+const kit = @import("kit.zig");
 const Canvas = hud.Canvas;
 const Text = []const u8;
 
@@ -127,7 +128,7 @@ pub const sheets = [_]Sheet{
     .{
         .id = "quetzalcoatlus",
         .name = "Quetzalcoatlus northropi",
-        .meaning = "named for the Aztec feathered serpent god",
+        .meaning = "named for an Aztec serpent god",
         .period = "Late Cretaceous",
         .from = 67,
         .to = 66,
@@ -175,13 +176,41 @@ pub const sheets = [_]Sheet{
     },
 };
 
-const accent_color = 0xfac75c;
-const text_color = 0xebf0eb;
-const dim_color = 0x9eaba3;
+/// Sizes on the loading screen, where `Style.scale` is 1.
 const line_h: f32 = 24;
-const picture_side: f32 = 144;
-const text_x: f32 = 24 + picture_side + 24;
+/// The share of a row that "Lived" takes. "Size" has the rest.
+const split: f32 = 0.6;
 pub const height: f32 = 196;
+
+/// The same sheet in two places.
+pub const Style = struct {
+    scale: f32 = 1,
+    /// The picture's side, before scaling.
+    side: f32 = 144,
+    height: f32 = height,
+    /// The tint of the picture, for fading in and out.
+    picture: u32 = 0xffffff,
+    heading: u32,
+    text: u32,
+    dim: u32,
+    fact: u32,
+
+    /// Where the words start, before scaling.
+    fn textX(self: Style) f32 {
+        return 24 + self.side + 24;
+    }
+};
+
+/// The Dinosaurs window has narrower text, so its lines wrap once more.
+pub const window = Style{
+    .scale = 15.0 / 18.0,
+    .side = 112,
+    .height = 180,
+    .heading = kit.head,
+    .text = kit.text,
+    .dim = kit.dim,
+    .fact = kit.head,
+};
 
 /// "69 to 66 million years ago", or "About 66 million years ago".
 fn age(buf: []u8, sheet: Sheet) Text {
@@ -202,37 +231,45 @@ fn size(buf: []u8, sheet: Sheet, unit: prefs.Height) Text {
     return std.fmt.bufPrint(buf, "Up to {d} {s} {s}, {d} {s}", .{ span, label, how, mass, @as(Text, if (heavy) "t" else "kg") }) catch unreachable;
 }
 
-fn paragraph(c: Canvas, x: f32, top: f32, w: f32, body: Text, em: f32, color: u32) !f32 {
+fn paragraph(c: Canvas, x: f32, top: f32, w: f32, body: Text, em: f32, step: f32, color: u32) !f32 {
     var rest = body;
     var y = top;
-    while (rest.len > 0) : (y += line_h) try c.text(x, y, c.wrap(&rest, w, em), em, color);
+    while (rest.len > 0) : (y += step) try c.text(x, y, c.wrap(&rest, w, em), em, color);
     return y;
 }
 
-/// Draws the words and picture inside a panel. `ink` fades a color in and out.
-pub fn draw(c: Canvas, sheet: Sheet, x: f32, y: f32, w: f32, ink: anytype) !void {
-    const left = x + text_x;
-    const room = w - text_x - 24;
-    const body = Canvas.em(18);
-    const small = Canvas.em(14);
-    const title = Canvas.em(26);
+/// The sheet of a species in the park's catalog.
+pub fn find(id: Text) ?Sheet {
+    for (sheets) |sheet| if (std.mem.eql(u8, sheet.id, id)) return sheet;
+    return null;
+}
+
+/// Draws the words and picture inside a panel. Returns where the words end.
+pub fn draw(c: Canvas, sheet: Sheet, x: f32, y: f32, w: f32, style: Style) !f32 {
+    const k = style.scale;
+    const left = x + style.textX() * k;
+    const room = w - (style.textX() + 24) * k;
+    const body = Canvas.em(18) * k;
+    const small = Canvas.em(14) * k;
+    const title = Canvas.em(26) * k;
+    const side = style.side * k;
     var icon: [48]u8 = undefined;
     const id = std.fmt.bufPrint(&icon, "dino_{s}", .{sheet.id}) catch unreachable;
-    try font.symbol(c.mesh, c.width, c.height, x + 24 + c.inset, y + (height - picture_side) / 2, picture_side, id, ink.tint(0xffffff));
+    try font.symbol(c.mesh, c.width, c.height, x + 24 * k + c.inset, y + (style.height - side) / 2, side, id, style.picture);
 
-    try c.title(left, y + 42 - title, sheet.name, title, ink.over(accent_color));
-    const meaning_x = left + font.measure(sheet.name, title, .heading) + 16;
-    try c.line(meaning_x, y + 42 - body, left + room - meaning_x, sheet.meaning, body, ink.over(dim_color));
+    try c.title(left, y + 42 * k - title, sheet.name, title, style.heading);
+    const meaning_x = left + c.titleWidth(sheet.name, title) + 16 * k;
+    try c.line(meaning_x, y + 42 * k - body, left + room - meaning_x, sheet.meaning, body, style.dim);
 
     var buf: [96]u8 = undefined;
-    const half = room * 0.58;
-    try c.text(left, y + 68 - small, "LIVED", small, ink.over(dim_color));
-    try c.text(left, y + 91 - body, age(&buf, sheet), body, ink.over(text_color));
-    try c.text(left + half, y + 68 - small, "SIZE", small, ink.over(dim_color));
-    try c.text(left + half, y + 91 - body, size(&buf, sheet, c.ui.settings.height_unit), body, ink.over(text_color));
+    const half = room * split;
+    try c.text(left, y + 68 * k - small, "LIVED", small, style.dim);
+    try c.line(left, y + 91 * k - body, half - 8, age(&buf, sheet), body, style.text);
+    try c.text(left + half, y + 68 * k - small, "SIZE", small, style.dim);
+    try c.line(left + half, y + 91 * k - body, room - half, size(&buf, sheet, c.ui.settings.height_unit), body, style.text);
 
-    const next = try paragraph(c, left, y + 128 - body, room, sheet.looks, body, ink.over(text_color));
-    _ = try paragraph(c, left, next + 8, room, sheet.fact, body, ink.over(accent_color));
+    const next = try paragraph(c, left, y + 128 * k - body, room, sheet.looks, body, line_h * k, style.text);
+    return try paragraph(c, left, next + 8 * k, room, sheet.fact, body, line_h * k, style.fact) - line_h * k + body;
 }
 
 test "every species has one fact sheet that fits its panel" {
@@ -254,20 +291,18 @@ test "every species has one fact sheet that fits its panel" {
     defer mesh.deinit();
     // The loading screen's canvas is never smaller than 1600 by 900.
     const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = 1600, .height = 900 };
-    const body = Canvas.em(18);
-    const room = 1600.0 * 0.62 - text_x - 24;
     var buf: [96]u8 = undefined;
+    const loading = Style{ .heading = 0, .text = 0, .dim = 0, .fact = 0 };
     for (sheets) |sheet| {
-        var lines: usize = 0;
-        for ([_]Text{ sheet.looks, sheet.fact }) |words| {
-            try t.expect(std.mem.indexOfScalar(u8, words, ';') == null);
-            var rest = words;
-            while (rest.len > 0) : (lines += 1) _ = c.wrap(&rest, room, body);
+        try t.expect(std.mem.indexOfScalar(u8, sheet.looks, ';') == null and std.mem.indexOfScalar(u8, sheet.fact, ';') == null);
+        for ([_]Style{ loading, window }, [_]f32{ 1600.0 * 0.62, 653 }) |style, w| {
+            const body = Canvas.em(18) * style.scale;
+            const room = w - (style.textX() + 24) * style.scale;
+            try t.expect(try draw(c, sheet, 0, 0, w, style) <= style.height - 6);
+            try t.expect(c.titleWidth(sheet.name, Canvas.em(26) * style.scale) + 16 * style.scale + c.bodyWidth(sheet.meaning, body) <= room);
+            try t.expect(c.bodyWidth(age(&buf, sheet), body) < room * split - 8);
+            for (std.enums.values(prefs.Height)) |unit| try t.expect(c.bodyWidth(size(&buf, sheet, unit), body) < room * (1 - split));
         }
-        try t.expect(128 + 8 + @as(f32, @floatFromInt(lines - 1)) * line_h <= height - 8);
-        try t.expect(font.measure(sheet.name, Canvas.em(26), .heading) + 16 + font.measure(sheet.meaning, body, .body) <= room);
-        try t.expect(font.measure(age(&buf, sheet), body, .body) < room * 0.58);
-        for (std.enums.values(prefs.Height)) |unit| try t.expect(font.measure(size(&buf, sheet, unit), body, .body) < room * 0.42);
     }
     try t.expectEqualStrings("Up to 3.4 m long, 100 kg", size(&buf, sheets[1], .meters));
     try t.expectEqualStrings("Up to 36 ft wingspan, 250 kg", size(&buf, sheets[8], .feet));

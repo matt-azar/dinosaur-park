@@ -772,3 +772,6 @@ inspect.building	text:"Study the fair price"	extra	engine-changes.md item-278 fa
 inspect.building	button:park_control#5	extra	engine-changes.md item-278 fair prices need a study
 inspect.building	box:Button#4	rect	engine-changes.md item-278 fair prices need a study
 inspect.building	button:"Move  $#"	rect	engine-changes.md item-278 fair prices need a study
+window.dinosaurs	text:"Facts"	extra	engine-changes.md item-277 fact sheets in the Dinosaurs window
+window.dinosaurs	button:dev#12	extra	engine-changes.md item-277 fact sheets in the Dinosaurs window
+window.dinosaurs	box#6	extra	engine-changes.md item-277 fact sheets in the Dinosaurs window

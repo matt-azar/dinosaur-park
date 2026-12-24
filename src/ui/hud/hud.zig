@@ -547,6 +547,9 @@ pub const Canvas = struct {
     pub fn bodyWidth(c: Canvas, s: Text, size: f32) f32 {
         return font.measure(s, size, c.bodyFace());
     }
+    pub fn titleWidth(c: Canvas, s: Text, size: f32) f32 {
+        return font.measure(s, size, c.titleFace());
+    }
     pub fn text(c: Canvas, x: f32, y: f32, s: Text, size: f32, rgb: u32) !void {
         try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, c.bodyFace());
     }

@@ -145,6 +145,16 @@ test "interface text fits: every view, building and animal" {
         try views.act(&scene, .{ .animal = i });
         try check(&scene, data.species[herd.plans[i].wild.species].id, plain);
     }
+    for (data.species, 0..) |sp, i| {
+        try views.act(&scene, .{ .dev = .{ .facts = @intCast(i) } });
+        try t.expect(scene.ui.panel == .dinosaurs and scene.ui.dev.facts);
+        for ([_]@FieldType(@TypeOf(scene.ui.settings), "height_unit"){ .feet, .meters }) |unit| {
+            scene.ui.settings.height_unit = unit;
+            try check(&scene, sp.id, plain);
+        }
+    }
+    try views.act(&scene, .{ .dev = .cancel });
+    try t.expect(scene.ui.panel == .dinosaurs and !scene.ui.dev.facts);
     try views.act(&scene, .close);
     for (herd.kernel.s_live, 0..) |live, i| {
         if (live == 0) continue;

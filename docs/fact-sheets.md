@@ -2,7 +2,8 @@
 
 The loading screen shows a fact sheet and a tip in turn, 14 s and 7 s, and every other load opens with a sheet (Matt, 2026-12-24: "Better loading screen tips/facts ... Add a fact sheet for each dinosaur which shows its scientific name, time period, size, a physical description, and an interesting fact about it.").
 
-- Sheets: [fact_sheets.zig](../src/ui/management/fact_sheets.zig). A new species needs one, and a test says so. Lengths follow the player's height unit.
+- The **Facts** button in the title bar of the Dinosaurs window opens the same sheets, with all species to pick from, in parks, reserves and on the office computer (Matt, 2026-12-24: "yes" to "Would you like the dinosaur fact sheets in the Dinosaurs window too?"). `facts` in [hatchery.zig](../src/ui/management/hatchery.zig).
+- Sheets: [fact_sheets.zig](../src/ui/management/fact_sheets.zig). A new species needs one, and a test says so. One `draw` serves both places, with a `Style` each. Lengths follow the player's height unit.
 - Tips: [loading_tips.zig](../src/ui/management/loading_tips.zig). Tips can be added, removed and reordered freely. One that names a key gets a `controls` kind. The number of tips must not be a multiple of 7, and the compiler says so.
 
 ## Sources

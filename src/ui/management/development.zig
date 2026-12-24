@@ -36,6 +36,8 @@ pub const Action = union(enum) {
     cancel,
     spay: Handle,
     show: u8,
+    /// Open a species' fact sheet in the Dinosaurs window.
+    facts: u8,
 };
 
 pub const State = struct {
@@ -43,6 +45,8 @@ pub const State = struct {
     species: u8 = 1,
     egg: u8 = 0,
     sale: ?Sale = null,
+    /// The Dinosaurs window shows the fact sheet of `species`.
+    facts: bool = false,
 };
 
 pub fn f(i: anytype) f32 {
@@ -107,6 +111,7 @@ pub fn activate(scene: anytype, action: Action) !void {
     const state = &ui.dev;
     const pending = state.sale;
     state.sale = null;
+    state.facts = action == .facts;
     switch (action) {
         .tab => |tab| {
             ui.panel = .paleo;
@@ -164,6 +169,11 @@ pub fn activate(scene: anytype, action: Action) !void {
             }
         },
         .cancel => {},
+        .facts => |i| {
+            ui.panel = .dinosaurs;
+            ui.scroll = 0;
+            state.species = i;
+        },
         .spay => |h| {
             try s.submit(.{ .wildlife = .{ .spay = h } });
             ui.message("Ranger care requested.");

@@ -255,7 +255,16 @@ pub fn draw(c: Canvas, clock: Clock, now: u64, progress: f32, stage: Text) !void
     try c.ruleAlpha(px, py, pw, ph, 10, 0xffffff, 0.07);
     try c.rect(px, py + 14.0, 3.0, ph - 28.0, accent_color);
     const entry = switch (page.shows) {
-        .sheet => |i| return fact_sheets.draw(c, sheets[i], px, py, pw, fade),
+        .sheet => |i| {
+            _ = try fact_sheets.draw(c, sheets[i], px, py, pw, .{
+                .picture = fade.tint(0xffffff),
+                .heading = fade.over(accent_color),
+                .text = fade.over(text_color),
+                .dim = fade.over(dim_color),
+                .fact = fade.over(accent_color),
+            });
+            return;
+        },
         .tip => |i| entries[i],
     };
     const body = message(entry, &c.ui.settings, &buf);
