@@ -1,0 +1,28 @@
+{
+  "title": "Dinosaurs turn smoothly to drink, feed, watch and fight",
+  "goal": "No animal the game controls snaps round. It turns at the pace the played one does.",
+  "accept": "A unit test and film show each errand turning at the walker's rate, with the same result across threads and a restart",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/ai-turning.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-turning",
+  "paths": [
+    "src/kernels/animals.zig",
+    "src/game/dinosaurs/herd.zig",
+    "src/game/dinosaurs/companions.zig",
+    "src/game/dinosaurs/carcass_rank.zig",
+    "src/game/dinosaurs/rivalry.zig",
+    "src/game/dinosaurs/strike.zig",
+    "src/game/dinosaurs/animal_control.zig",
+    "src/game/dinosaurs/dinos.zig",
+    "src/game/dinosaurs/turning_test.zig",
+    "src/game/dinosaurs/routine_test.zig",
+    "src/game/wildlife/wild_flight.zig",
+    "src/game/wildlife/wild_fence.zig",
+    "src/game/wildlife/lurker.zig",
+    "docs/handoffs/ai-turning.md"
+  ],
+  "risk": "simulation"
+}
