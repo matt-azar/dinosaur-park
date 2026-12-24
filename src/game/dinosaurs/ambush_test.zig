@@ -199,7 +199,8 @@ test "herd habitat: an unreachable swimmer cannot hold an ordinary hunter on the
         }
     }
     try equal(1, p.s.owner.health);
-    try equal(45, r.d.hunt_rest);
+    // It stood on the bank and has its breath left.
+    try equal(@import("chase.zig").recovery(r.plan), r.d.hunt_rest);
     try equal(60, r.plan.wild.water.rest);
     try expect(r.plan.route.empty());
     r.d.hunt_rest = 0;

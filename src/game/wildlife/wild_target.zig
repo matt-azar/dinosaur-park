@@ -6,6 +6,7 @@ const sp = park.spatial;
 const Sim = @import("../simulation/simulation.zig").Simulation;
 const Event = @import("../simulation/events.zig").Event;
 const damage = @import("../dinosaurs/dino_damage.zig");
+const memory = @import("../dinosaurs/memory.zig");
 const Vec = @Vector(3, f64);
 
 fn times(v: Vec, n: f64) Vec {
@@ -209,6 +210,7 @@ pub fn apply(s: *Sim, p: Pick, tool: Tool, from: [3]f64, e: *Event) void {
         e.value = @intFromFloat(animal.kind);
         const reserve = @import("../survival/reserve.zig");
         noteKill(s, animal, if (animal.kind == sp.GOAT) reserve.goat else reserve.pig);
+        memory.attackedStock(b, animal, true);
         @import("../dinosaurs/hunting.zig").perish(b, i, animal, false);
         record.stock +|= 1;
         e.detail = "game_down";
@@ -236,7 +238,9 @@ pub fn apply(s: *Sim, p: Pick, tool: Tool, from: [3]f64, e: *Event) void {
         const fatal = tool == .rifle and (zone == .head or (small and factor >= 0.4));
         const share = if (fatal) 2 else strength * factor / std.math.pow(f64, @max(1, kg / 100), 0.4);
         e.subject = s.population.?.registry.handle(.dinosaur, i);
-        if (damage.wound(b, i, share)) {
+        const dead = damage.wound(b, i, share);
+        memory.attackedDino(b, i, dead);
+        if (dead) {
             noteKill(s, b.kernel.dinoRow(i), b.plans[i].wild.species);
             record.quarry +|= 1;
             e.detail = if (tool == .rifle and zone == .head) "game_head" else "game_down";

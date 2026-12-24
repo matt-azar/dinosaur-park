@@ -159,7 +159,9 @@ fn dinosaur(s: *Sim, i: usize) !bool {
         }
         if (d.has(carried)) return false;
     }
-    if (damage.mounted(b, i, tick_damage)) {
+    const dead = damage.mounted(b, i, tick_damage);
+    if (!d.has(carried)) @import("../dinosaurs/memory.zig").attackedDino(b, i, dead);
+    if (dead) {
         try dispatch.lostTargets(s);
         @import("../buildings/construction.zig").refreshStock(s);
         return true;
@@ -180,6 +182,7 @@ fn strike(s: *Sim, h: aim.Hit) !bool {
             const a = b.kernel.stockRow(h.row);
             const species = b.stock.kinds[@intFromFloat(a.kind)];
             a.health -= tick_damage / (species.hp * (0.4 + 0.6 * a.growth));
+            @import("../dinosaurs/memory.zig").attackedStock(b, a, a.health <= 0);
             if (a.health <= 0) {
                 @import("../dinosaurs/hunting.zig").perish(b, h.row, a, false);
                 b.kernel.scareNear(a.x, a.y, a.z, 30, 6);

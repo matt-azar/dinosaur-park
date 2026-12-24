@@ -72,17 +72,29 @@ pub const Shot = struct {
             const at = line.at(hit.distance);
             const map = &park.world.get().map;
             const cell = map.cellOf(at[0], at[2]);
-            if (!map.inBounds(cell.x, cell.z)) return true;
+            if (!map.inBounds(cell.x, cell.z)) {
+                b.pass(s, dart, at);
+                return true;
+            }
             if (hit.zone != null or hit.distance < length) {
                 b.impact(s, dart, at, hit);
                 return true;
             }
-            if (distance >= b.remaining) return true;
+            if (distance >= b.remaining) {
+                b.pass(s, dart, at);
+                return true;
+            }
             b.position = at;
             b.velocity = v + mul(gravity, dt);
             b.remaining -= distance;
         }
         return false;
+    }
+
+    /// The animals a round flew past remember being shot at. A dart is slow
+    /// and makes no crack.
+    fn pass(b: *const Shot, s: *Sim, dart: bool, at: Vec) void {
+        if (!dart) if (s.population) |*p| @import("../dinosaurs/memory.zig").shotAt(&p.herd, b.from, at);
     }
 
     fn impact(b: *const Shot, s: *Sim, dart: bool, at: Vec, hit: wild.Pick) void {
@@ -103,6 +115,7 @@ pub const Shot = struct {
                 wild.apply(s, hit, .rifle, b.from, &e);
             }
         }
+        b.pass(s, dart, at);
         if (!dart or hit.zone == .stock) @import("../dinosaurs/herd.zig").gunfire(s, at, 25, 25);
         s.events.emit(e);
     }

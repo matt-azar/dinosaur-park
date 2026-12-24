@@ -17,6 +17,7 @@ const DS = an.DS;
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Plan = @import("../dinosaurs/dinos.zig").Plan;
 const lurker = @import("lurker.zig");
+const chase = @import("../dinosaurs/chase.zig");
 
 pub fn size(p: *const Plan, d: *const an.Dino) f64 {
     return p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
@@ -555,12 +556,16 @@ pub fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrive
 /// Unlike a land bite, a lunge can cross water, including a narrow bank
 /// where the snout fits but the animal cannot bring its whole body ashore.
 pub fn clearStrike(d: *const an.Dino, x: f64, z: f64) bool {
+    return clearBetween(d.x, d.z, x, z);
+}
+
+pub fn clearBetween(from_x: f64, from_z: f64, x: f64, z: f64) bool {
     const m = &park.world.get().map;
-    const steps: usize = @intFromFloat(@ceil(an.hyp(x - d.x, z - d.z) * 2) + 1);
-    var prev = m.cellOf(d.x, d.z);
+    const steps: usize = @intFromFloat(@ceil(an.hyp(x - from_x, z - from_z) * 2) + 1);
+    var prev = m.cellOf(from_x, from_z);
     for (1..steps + 1) |i| {
         const t = @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(steps));
-        const at = m.cellOf(d.x + (x - d.x) * t, d.z + (z - d.z) * t);
+        const at = m.cellOf(from_x + (x - from_x) * t, from_z + (z - from_z) * t);
         if (at.x == prev.x and at.z == prev.z) continue;
         if (!m.inBounds(at.x, at.z) or m.fenced(prev.x, prev.z, at.x, at.z) or m.isBuilt(at.x, at.z) or m.isGiant(at.x, at.z) or m.isBridge(at.x, at.z)) return false;
         prev = at;
@@ -763,8 +768,9 @@ pub fn live(self: *Routine, dt: f64) !bool {
 }
 
 /// A swimming player is still a possible target. Use the same swept
-/// body as a regular crossing, with the bank kept for the return trip.
-pub fn pursue(self: *Routine, cell: i32, x: f64, z: f64, near: bool, dt: f64) !bool {
+/// body as a regular crossing, with the bank kept for the return trip. It
+/// swims to where the target will be, `to` its motion (`chase.zig`).
+pub fn pursue(self: *Routine, cell: i32, x: f64, z: f64, to: chase.Motion, near: bool, dt: f64) !bool {
     const m = self.g.m;
     const p = self.plan;
     const w = &p.wild.water;
@@ -796,8 +802,14 @@ pub fn pursue(self: *Routine, cell: i32, x: f64, z: f64, near: bool, dt: f64) !b
     d.state = DS.DS_SWIM;
     d.speed = 0;
     const sick: f64 = if (@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0) 0.6 else 1;
-    const pace = d.run * (0.6 + 0.4 * d.growth) * sick * self.turn.batch.kernel.vigorOf(d);
-    if (near) self.facePoint(x, z) else if (stride(self, x, z, pace * 0.75, dt) == .blocked) {
+    const pace = 0.75 * d.run * (0.6 + 0.4 * d.growth) * sick * self.turn.batch.kernel.vigorOf(d);
+    if (near) {
+        self.facePoint(x, z);
+        return true;
+    }
+    const gap = an.hyp(x - d.x, z - d.z) - 3.4 * size(p, d);
+    if (chase.aimAfloat(d, pace, x, z, gap, to)) |at| if (stride(self, at[0], at[1], pace, dt) != .blocked) return true;
+    if (stride(self, x, z, pace, dt) == .blocked) {
         if (wet) try leave(self) else stop(self);
         return false;
     }

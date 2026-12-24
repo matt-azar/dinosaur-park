@@ -18,6 +18,7 @@ const damage = @import("dino_damage.zig");
 const strike = @import("strike.zig");
 const rivalry = @import("rivalry.zig");
 const chase = @import("chase.zig");
+const people = @import("hunting_owner.zig");
 
 /// Between two bites, as a share of the snap itself.
 const breath = 0.5;
@@ -110,6 +111,12 @@ fn ahead(d: *const an.Dino, p: *const Plan, at: Spot) bool {
     return dx * @sin(d.heading) + dz * @cos(d.heading) >= turn * an.hyp(dx, dz);
 }
 
+/// The body of a person or a swimming animal (`hunting_owner.Traveler`),
+/// round and half a meter wide.
+pub fn person(d: *const an.Dino, p: *const Plan, x: f64, z: f64) Spot {
+    return measured(d, nearest(jaws(d, p), x, z, 0, 0, 0, 0.25));
+}
+
 /// Whether the jaws can get to `at` at all, its longest lunge away.
 pub fn holds(d: *const an.Dino, p: *const Plan, at: Spot) bool {
     return at.distance <= reach(d, p) + 1.25 * lunge(d, p) and ahead(d, p, at);
@@ -117,7 +124,10 @@ pub fn holds(d: *const an.Dino, p: *const Plan, at: Spot) bool {
 
 /// Whether a snap that starts now would close on the animal.
 pub fn inReach(b: *const Batch, d: *const an.Dino, p: *const Plan, row: usize, stock: bool) bool {
-    const at = spot(b, d, p, row, stock);
+    return touches(d, p, spot(b, d, p, row, stock));
+}
+
+pub fn touches(d: *const an.Dino, p: *const Plan, at: Spot) bool {
     return at.distance <= reach(d, p) + lunge(d, p) and ahead(d, p, at) and an.Ground.now().clear(d.x, d.z, at.x, at.z);
 }
 
@@ -141,7 +151,7 @@ pub fn land(t: *ai.Turn, row: usize) !bool {
     const d = b.kernel.dinoRow(row);
     const p = &b.plans[row];
     if (!d.has(sp.CARNIVORE)) return false;
-    if (@import("hunting_owner.zig").after(&b.ecology.traveler, d)) {
+    if (people.after(&b.ecology.traveler, d)) {
         // The owner, or a played animal in the water (`hunting_owner.contact`).
         b.ecology.traveler.bites.set(row);
         return true;
@@ -179,8 +189,8 @@ pub fn land(t: *ai.Turn, row: usize) !bool {
 }
 
 /// Living prey it runs at and leaves its route for: the nearest part of the
-/// body, and where to run to meet it.
-const Quarry = struct { at: Spot, prey: hunting.Target, to: [2]f64 };
+/// body, how that runs now, and where to run to meet it. `x, z` is its middle.
+const Quarry = struct { at: Spot, x: f64, z: f64, away: chase.Motion, to: [2]f64 };
 
 /// Prey that is near with a clear way there, or that runs over open ground
 /// it can cut across (`chase.aim`). Before that it follows its route.
@@ -188,15 +198,23 @@ pub fn quarry(b: *Batch, row: usize) ?Quarry {
     const d = b.kernel.dinoRow(row);
     const p = &b.plans[row];
     if (d.has(sp.STALKING)) return null;
+    const who = &b.ecology.traveler;
+    // The player on foot is run down like any other prey.
+    if (who.chasers.isSet(row)) return meet(b, row, person(d, p, who.x, who.z), who.x, who.z, who.motion);
     const prey = hunting.current(b, d, hunting.any) orelse return null;
     if (!prey.living()) return null;
-    const at = spot(b, d, p, prey.row, prey.kind == .alive);
+    return meet(b, row, spot(b, d, p, prey.row, prey.kind == .alive), prey.x, prey.z, chase.motion(b, prey));
+}
+
+fn meet(b: *const Batch, row: usize, at: Spot, x: f64, z: f64, away: chase.Motion) ?Quarry {
+    const d = b.kernel.dinoRow(row);
+    const p = &b.plans[row];
     const g = an.Ground.now();
     const gap = at.distance - reach(d, p);
     const region = b.kernel.dino_region.items[row];
-    if (chase.aim(d, region, at.x, at.z, gap, chase.motion(b, prey))) |to| return .{ .at = at, .prey = prey, .to = to };
+    if (chase.aim(d, region, at.x, at.z, gap, away)) |to| return .{ .at = at, .x = x, .z = z, .away = away, .to = to };
     if (gap > rush_m or g.regionOf(at.x, at.z) != region or !chase.open(d, at.x, at.z)) return null;
-    return .{ .at = at, .prey = prey, .to = .{ at.x, at.z } };
+    return .{ .at = at, .x = x, .z = z, .away = away, .to = .{ at.x, at.z } };
 }
 
 /// Close to its prey a hunter runs straight at the nearest part of the
@@ -208,12 +226,11 @@ pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
     const d = k.dinoRow(row);
     const p = &b.plans[row];
     const target = quarry(b, row) orelse return false;
-    const prey = target.prey;
     const at = target.at;
     const gap = at.distance - reach(d, p);
     const g = an.Ground.now();
     p.route.clear();
-    const away = chase.motion(b, prey);
+    const away = target.away;
     const yaw = std.math.atan2(at.x - d.x, at.z - d.z);
     const closing = d.speed - away.x * @sin(yaw) - away.z * @cos(yaw);
     // Near enough, or on top of it: stand and turn to it.
@@ -229,7 +246,7 @@ pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
     // runs ahead of it. Nearer the prey is headway enough, unless others
     // hold it up: then the walker has to count, to squeeze past them.
     const leads = target.to[0] != at.x or target.to[1] != at.z;
-    if (leads and d.shy_x == 0 and d.shy_z == 0 and chase.closing(d, prey, away) > chase.even) d.best = 0;
+    if (leads and d.shy_x == 0 and d.shy_z == 0 and chase.closing(d, target.x, target.z, away) > chase.even) d.best = 0;
     p.route.pts.push(.{ .x = @floatCast(target.to[0]), .z = @floatCast(target.to[1]) });
     b.go(row, go);
     return true;

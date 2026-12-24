@@ -1,5 +1,6 @@
-//! What a herd or pack remembers of places: where it was attacked, where it
-//! drank in peace and where it killed. Dinosaurs, goats and pigs, in parks
+//! What a herd or pack remembers of places: where a hunter or the player's
+//! weapons struck, where it drank in peace and where it killed. Dinosaurs,
+//! goats and pigs, in parks
 //! and reserves (Matt, 2026-12-23). In a dry season it also knows the ground
 //! it left and where it is walking to (`trek.zig`), and always the water it
 //! has found and the ground it has been over (`explore.zig`).
@@ -123,6 +124,9 @@ const most_all = total: {
 
 /// How far off a bandmate notices one of them being killed, in meters.
 const witness_m = 60.0;
+
+/// How near a bullet passes to be noticed, in meters.
+const crack_m = 8.0;
 
 pub const bitten = 0.4;
 pub const killed = 0.8;
@@ -275,17 +279,18 @@ pub fn drankAt(b: *Batch, who: ?Who, x: f64, z: f64) void {
     }
 }
 
-/// A carnivore's bite has landed on dinosaur `i`. Its herd learns of a death
-/// only if one of them was near enough to notice.
+/// A carnivore's bite or the player's weapon has hit dinosaur `i`. Its herd
+/// learns of a death only if one of them was near enough to notice. Reads the
+/// rows, because a player's blow falls between ticks, when the index can be old.
 pub fn attackedDino(b: *Batch, i: usize, dead: bool) void {
     const d = b.kernel.dinoRow(i);
     const who = dinosaur(b, i);
     if (dead) {
-        var near = b.kernel.index.near(d.x, d.z, witness_m);
-        const seen = while (near.next()) |e| {
-            if (e.kind() != sp.DINO or e.row() == i or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
-            const f = b.kernel.dinoRow(e.row());
-            if (std.meta.eql(dinosaur(b, e.row()), who) and an.hyp(f.x - d.x, f.z - d.z) < witness_m) break true;
+        const seen = for (b.kernel.d_live, 0..) |live, j| {
+            if (live == 0 or j == i) continue;
+            const f = b.kernel.dinoRow(j);
+            if (f.has(sp.DEAD | sp.CARRIED | sp.GONE)) continue;
+            if (std.meta.eql(dinosaur(b, j), who) and an.hyp(f.x - d.x, f.z - d.z) < witness_m) break true;
         } else false;
         if (!seen) return;
     }
@@ -296,6 +301,36 @@ pub fn attackedDino(b: *Batch, i: usize, dead: bool) void {
 pub fn attackedStock(b: *Batch, a: *const an.Stock, dead: bool) void {
     if (dead and a.herd <= 1) return;
     note(b, livestock(a), .attack, a.x, a.z, if (dead) killed else bitten);
+}
+
+/// A bullet that flew from `from` to `to` cracked past these animals. They
+/// remember the place as they do one where a hunter only chased them.
+pub fn shotAt(b: *Batch, from: [3]f64, to: [3]f64) void {
+    const k = b.kernel;
+    for (k.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const d = k.dinoRow(i);
+        if (d.has(sp.DEAD | sp.CARRIED | sp.GONE) or !grazed(from, to, d.x, d.y, d.z)) continue;
+        note(b, dinosaur(b, i), .attack, d.x, d.z, chased);
+    }
+    for (k.s_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const a = k.stockRow(i);
+        if (a.has(an.SF.SF_DEAD | an.SF.SF_GONE) or !grazed(from, to, a.x, a.y, a.z)) continue;
+        note(b, livestock(a), .attack, a.x, a.z, chased);
+    }
+}
+
+/// Whether a line passed within `crack_m` of a point.
+fn grazed(from: [3]f64, to: [3]f64, x: f64, y: f64, z: f64) bool {
+    const V = @Vector(3, f64);
+    const a: V = from;
+    const way = @as(V, to) - a;
+    const off = V{ x, y, z } - a;
+    const length = @reduce(.Add, way * way);
+    const part = if (length > 0) std.math.clamp(@reduce(.Add, off * way) / length, 0, 1) else 0;
+    const gap = off - way * @as(V, @splat(part));
+    return @reduce(.Add, gap * gap) < crack_m * crack_m;
 }
 
 /// Whether a band had members before the one that has just come over.

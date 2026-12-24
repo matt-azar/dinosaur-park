@@ -8,9 +8,9 @@ const Sim = @import("../simulation/simulation.zig").Simulation;
 const clock = @import("../../integration/clock.zig");
 const ai = @import("behavior.zig");
 const water = @import("../wildlife/wild_water.zig");
-const rules = @import("content").rules;
 const hunting = @import("hunting.zig");
 const bite = @import("bite.zig");
+const chase = @import("chase.zig");
 const Plan = @import("dinos.zig").Plan;
 const an = park.animals;
 const sp = park.spatial;
@@ -43,6 +43,8 @@ pub const Traveler = struct {
     z: f64 = 0,
     swimming: bool = false,
     moving: bool = false,
+    /// How it moves now, for a hunter that cuts the corner (`chase.zig`).
+    motion: chase.Motion = .{},
     stock: ?usize = null,
     // In The Tables Turn the hidden player steers the rex. The nearby
     // runner is evaluated only when this row's jaws actually close.
@@ -63,6 +65,8 @@ pub const Traveler = struct {
     strikes: std.StaticBitSet(@import("dinos.zig").max_slots) = .empty,
     /// Hunters whose jaws closed this tick (`bite.land`).
     bites: std.StaticBitSet(@import("dinos.zig").max_slots) = .empty,
+    /// Hunters running it down on land this tick (`bite.close`).
+    chasers: std.StaticBitSet(@import("dinos.zig").max_slots) = .empty,
 
     fn gap(t: *const Traveler, d: *const an.Dino) f64 {
         return an.hyp(d.x - t.x, d.z - t.z);
@@ -108,6 +112,15 @@ pub fn seenFrom(s: *const Sim) f64 {
     return 45 * visibility(s);
 }
 
+/// How the player on foot moves, also sideways or backward.
+fn stepOf(p: *const @import("../player/owner.zig").State) chase.Motion {
+    const x = p.x - p.px;
+    const z = p.z - p.pz;
+    const step = an.hyp(x, z);
+    if (step < 1e-6) return .{};
+    return .{ .x = p.speed * x / step, .z = p.speed * z / step, .speed = p.speed };
+}
+
 pub fn prepare(s: *Sim) void {
     if (s.population == null or s.catalog == null) return;
     const b = &s.population.?.herd;
@@ -129,6 +142,7 @@ pub fn prepare(s: *Sim) void {
         t.cell = @intCast(m.index(at.x, at.z));
         t.region = m.regionOf(at.x, at.z);
         t.moving = r.speed >= 0.05;
+        t.motion = .{ .x = r.speed * @sin(r.yaw), .z = r.speed * @cos(r.yaw), .speed = r.speed };
         t.eye = m.groundY(r.x, r.z) + 1.6;
         t.breeze = wind(s);
         return;
@@ -142,6 +156,7 @@ pub fn prepare(s: *Sim) void {
         if (!a.has(an.SF.SF_CONTROLLED) or a.has(an.SF.SF_DEAD | an.SF.SF_GONE) or !control.swimming(a)) return;
         const cell = m.cellOf(a.x, a.z);
         t.* = .{ .active = true, .cell = @intCast(m.index(cell.x, cell.z)), .swimming = true, .stock = i, .x = a.x, .z = a.z, .eye = a.y + 0.7 };
+        t.motion = .{ .x = a.speed * @sin(a.heading), .z = a.speed * @cos(a.heading), .speed = a.speed };
         return;
     }
     if (!p.exposed() or p.spared_until > s.time.tick) return;
@@ -153,6 +168,7 @@ pub fn prepare(s: *Sim) void {
         .cell = @intCast(m.index(at.x, at.z)),
         .region = m.regionOf(at.x, at.z),
         .moving = p.speed >= 0.05,
+        .motion = stepOf(p),
         .swimming = p.swimming or (m.isWater(at.x, at.z) and !m.isBridge(at.x, at.z)),
         .x = p.x,
         .z = p.z,
@@ -184,7 +200,15 @@ pub fn prepare(s: *Sim) void {
     }
 }
 
-fn inReach(d: *const an.Dino, p: *const Plan, t: *const Traveler) bool {
+/// Whether its jaws reach the traveler. On land that is the bite of any
+/// hunter (`bite.zig`), which has to turn to prey that slips past it. A
+/// snap that closes holds a little farther out than one that starts.
+fn inReach(d: *const an.Dino, p: *const Plan, t: *const Traveler, closed: bool) bool {
+    if (!t.swimming and an.Ground.now().regionOf(d.x, d.z) >= 0) {
+        const at = bite.person(d, p, t.x, t.z);
+        if (closed) return bite.holds(d, p, at) and an.Ground.now().clear(d.x, d.z, t.x, t.z);
+        return bite.touches(d, p, at);
+    }
     const r = t.gap(d);
     if (r >= 1.2 + 3.4 * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth)) return false;
     const m = &park.world.get().map;
@@ -220,15 +244,18 @@ fn interested(d: *const an.Dino, p: *const Plan, t: *const Traveler, dark: bool)
     return t.notices(d, p, reach);
 }
 
-/// Find a dry destination for a land animal tracking a swimmer.
+/// Find a dry destination for a land animal tracking a swimmer, near where
+/// it is swimming to.
 fn bank(self: *ai.Routine, t: *const Traveler) ?i32 {
+    const x = t.x + t.motion.x * chase.ahead_s;
+    const z = t.z + t.motion.z * chase.ahead_s;
     const m = self.g.m;
     const data = m.regionInfo(self.region) orelse return null;
     var closest: f64 = 36;
     var best: ?i32 = null;
     for (data.shore) |cell| {
         const q = self.center(cell);
-        const r = an.hyp(q.x - t.x, q.z - t.z);
+        const r = an.hyp(q.x - x, q.z - z);
         if (r < closest and !self.refuses(cell)) {
             best = cell;
             closest = r;
@@ -327,6 +354,13 @@ fn ambush(self: *ai.Routine, t: *Traveler, dt: f64) bool {
     return true;
 }
 
+/// Whether it could go straight at the traveler. One on the bank after a
+/// swimmer never can, so its patience does not depend on who is faster.
+fn straight(self: *const ai.Routine, t: *const Traveler) bool {
+    if (self.region < 0) return water.clearStrike(self.d, t.x, t.z);
+    return !t.swimming and self.g.clear(self.d.x, self.d.z, t.x, t.z);
+}
+
 pub fn live(self: *ai.Routine, dt: f64) !bool {
     const b = self.turn.batch;
     const t = &b.ecology.traveler;
@@ -334,7 +368,8 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
     const p = self.plan;
     const w = &p.wild;
     const previous = w.pursuit;
-    const prior = b.kernel.env.reserve and previous >= 0;
+    // A loose one's pursuit in a park is of a guest (`wild_incidents.loose`).
+    const prior = previous >= 0 and !w.loose;
     if (prior) w.pursuit = -1;
     if (!t.active or w.airborne or d.has(sp.DEAD | sp.CARRIED)) return false;
     const dark = b.kernel.env.dark;
@@ -362,32 +397,36 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
         if (self.region < 0 or t.swimming) return false;
         return circle(self, t, dt, previous);
     }
-    const near = inReach(d, p, t);
+    const near = inReach(d, p, t, false);
     if (swim and self.region < 0 and (!prior or ai.state(d) == .ambush) and ambush(self, t, dt)) {
-        if (b.kernel.env.reserve) w.pursuit = t.cell;
+        if (!w.loose) w.pursuit = t.cell;
         t.closer(d);
         return true;
     }
-    // Keep one chase clock even when each decision chooses a new shore.
-    const tracked = b.kernel.env.reserve and (t.swimming or self.region < 0);
-    const elapsed = if (tracked and prior and !near and (ai.state(d) == .swim or ai.state(d) == .hunt)) p.timer + dt else 0;
-    if (elapsed > rules.chase) {
-        d.hunt_rest = rules.hunt_rest;
-        try water.abandon(self);
+    // One clock for the whole chase, also when each decision chooses a new
+    // shore. It runs faster for a chase it is losing. A bite restarts it.
+    const running = ai.state(d) == .hunt and d.skip < 0 and d.target < 0;
+    const chasing = running or (prior and ai.state(d) == .swim);
+    const elapsed = if (chasing and !near) p.timer + dt * chase.wear(d, p, t.x, t.z, t.motion, straight(self, t)) else 0;
+    if (elapsed > chase.patience_s) {
+        d.hunt_rest = chase.recovery(p);
+        if (t.swimming or self.region < 0) try water.abandon(self) else ai.pause(p, d, .watch, 3);
         return true;
     }
     if (swim and (t.swimming or self.region < 0)) {
-        if (try water.pursue(self, t.cell, t.x, t.z, near, dt)) {
-            if (tracked) p.timer = elapsed;
-            if (b.kernel.env.reserve) w.pursuit = t.cell;
+        if (try water.pursue(self, t.cell, t.x, t.z, t.motion, near, dt)) {
+            if (!w.loose) {
+                p.timer = elapsed;
+                w.pursuit = t.cell;
+            }
             t.closer(d);
             return true;
         }
     }
     if (self.region < 0) return false;
     const goal = if (!t.swimming) t.cell else bank(self, t) orelse return false;
+    if (!w.loose) w.pursuit = goal;
     if (b.kernel.env.reserve) {
-        w.pursuit = goal;
         if (!prior and !near and t.gap(d) > 14) {
             w.called = park.world.get().tick;
             ai.pause(p, d, .watch, 1.5);
@@ -399,14 +438,26 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
             return true;
         }
     }
-    if (near) {
+    // Over open ground it runs it down as it does an animal (`bite.close`).
+    t.chasers.set(self.id);
+    if (bite.quarry(b, self.id) != null) {
+        if (!running) {
+            ai.pause(p, d, .hunt, 0);
+            if (!prior) self.turn.stats.hunts += 1;
+        }
         hunting.forget(d);
+        p.timer = elapsed;
+        t.closer(d);
+        return true;
+    }
+    t.chasers.unset(self.id);
+    if (near) {
         ai.pause(p, d, .hunt, 0);
         self.facePoint(t.x, t.z);
         t.closer(d);
         return true;
     }
-    if (tracked) p.timer = elapsed;
+    if (running) p.timer = elapsed;
     p.think = tm.sub(p.think, dt);
     if (ai.state(d) == .hunt and d.skip < 0 and d.target < 0 and !p.route.empty() and (p.goal == goal or p.think > 0)) {
         t.closer(d);
@@ -415,7 +466,7 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
     if (p.think > 0 and p.goal == goal) return false;
     p.think = 0.4;
     if (!try self.routeTo(goal, .hunt)) return false;
-    if (tracked) p.timer = elapsed;
+    p.timer = elapsed;
     hunting.forget(d);
     if (!prior) self.turn.stats.hunts += 1;
     t.closer(d);
@@ -428,8 +479,8 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
 const worst = 0.7;
 
 /// Whether a carnivore's snap is at the traveler: it has no animal of its
-/// own and is not defending itself. Parks keep no `pursuit`, so this reads
-/// what it is doing.
+/// own and is not defending itself. `pursuit` can be a loose one's guest, so
+/// this reads what it is doing.
 pub fn after(t: *const Traveler, d: *const an.Dino) bool {
     return t.active and d.has(sp.CARNIVORE) and d.target < 0 and d.skip < 0 and
         ai.state(d) != .defend and ai.state(d) != .fight;
@@ -455,7 +506,7 @@ pub fn contact(s: *Sim) void {
         const closed = t.bites.isSet(i);
         if (closed) t.bites.unset(i);
         if ((t.fire != null and d.hunger < 0.9) or !d.has(sp.CARNIVORE) or
-            (!strike and (ai.state(d) == .ambush or t.gap(d) > 12 or !inReach(d, p, t))) or
+            (!strike and (ai.state(d) == .ambush or t.gap(d) > 12 or !inReach(d, p, t, closed))) or
             !interested(d, p, t, b.kernel.env.dark)) continue;
         if (t.stock) |row| {
             const prey = b.kernel.stockRow(row);
@@ -555,4 +606,8 @@ test "field parity a 1.5 m/s approach measures the first sight or scent in every
             }
         }
     }
+}
+
+test {
+    _ = @import("owner_chase_test.zig");
 }

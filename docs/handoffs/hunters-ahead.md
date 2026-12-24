@@ -50,4 +50,4 @@ An independent review found that a fence beside the straight line could end a hu
 
 ## Left
 
-1. Hunters of the player on foot (`hunting_owner.zig`) and swimmers (`wild_water.pursue`) still head for where their prey is.
+Nothing. Hunters of the player on foot and swimmers followed in [player chase](player-chase.md).

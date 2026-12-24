@@ -351,7 +351,8 @@ fn crossing(bytes: []const u8, gated: bool) !void {
     if (!gated) {
         for (0..6 * HZ) |_| {
             try s.step();
-            if (predator.z >= 20) return;
+            // It stops as soon as its jaws reach him, a step short of the gap.
+            if (predator.z >= 20 or p.health < 1) return;
         }
         return error.DidNotCrossOpenGap;
     }

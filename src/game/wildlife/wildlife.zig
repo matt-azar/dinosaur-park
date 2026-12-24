@@ -604,8 +604,10 @@ pub fn advance(s: *Simulation) !void {
                 s.events.emit(.{ .kind = .animal_fled, .tick = s.time.tick, .subject = h, .detail = def.id });
                 @import("../economy/marketing.zig").headline(s, if (d.has(sp.CARNIVORE) or def.security == 1) .loose_carnivore else .loose, .{ .kind = .species, .index = w.species });
             }
+            const was = w.loose;
             w.loose = now;
-            if (now or w.pursuit >= 0) try @import("wild_incidents.zig").loose(s, i);
+            // `pursuit` of one that is not loose belongs to `hunting_owner`.
+            if (now or was) try @import("wild_incidents.zig").loose(s, i);
         }
     }
     try @import("../survival/survival.zig").advance(s);
@@ -1215,8 +1217,9 @@ test "survival nearby carnivores notice an exposed owner and leave a treatable w
     const where = park.world.get().map.cellCenter(64, 7);
     _ = try hatch.founder(&s.population.?, s.catalog.?.data(), .{ .species = "tyrannosaurus", .x = 64, .z = 8 }, true);
     try s.submit(.{ .owner = .{ .place = .{ .x = where.x, .z = where.z } } });
-    // The jaws take a moment to close.
-    for (0..15) |_| if (s.owner.health == 1) try s.step();
+    // It has to turn to them first, and the jaws take a moment to close.
+    var ticks: usize = 0;
+    while (s.owner.health == 1 and ticks < 60) : (ticks += 1) try s.step();
     try t.expect(s.owner.health < 1 and s.owner.maulings == 1 and s.survival.life.bleed > 0);
     try s.submit(.{ .survival = .bandage });
     try t.expectEqual(0, s.survival.life.bleed);
