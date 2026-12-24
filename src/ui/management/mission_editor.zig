@@ -91,7 +91,7 @@ pub fn draw(c: hud.Canvas, s: *const Simulation, orbit: Orbit) !void {
     try c.control(bar.exit, "Developer tools", .{ .editor = .exit }, false);
     if (!mission) return;
     const n = @import("../../game/wildlife/stock_birth.zig").census(&s.population.?.herd);
-    try c.centered(bar.tally.x, bar.tally.y + 10, bar.tally.w, try print(&b, "{d} dinosaurs, {d} goats and pigs", .{ n.dinosaurs, n.stock }), 12, dev.teal);
+    try c.centered(bar.tally.x, bar.tally.y + 10, bar.tally.w, try print(&b, "{d} dinosaurs, {d} goats and hogs", .{ n.dinosaurs, n.stock }), 12, dev.teal);
     try c.control(bar.stock, "Stock the island", .{ .editor = .stock }, false);
     try c.control(bar.remove, "Remove selected", .{ .editor = .remove }, false);
     try c.control(bar.clear, "Clear animals", .{ .editor = .clear }, false);

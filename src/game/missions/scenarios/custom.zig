@@ -86,7 +86,7 @@ pub const Rules = struct {
     // Generate text on request, keeping an author's own wording intact.
     pub fn goal(r: *const Rules, id: Id, buf: []u8) !Text {
         switch (id) {
-            .pig => if (r.survive != 0) return fmt(buf, "Survive {d} seconds as a feral pig.", .{r.survive}),
+            .pig => if (r.survive != 0) return fmt(buf, "Survive {d} seconds as a feral hog.", .{r.survive}),
             .summit => return fmt(buf, "Reach the mountaintop within {d} m of the flag without dying.", .{r.radius}),
             .stray => return fmt(buf, "Follow Jessica's collar, dart her and keep her alive until the rangers arrive in {d} {s}.", .{ r.pickup, if (r.pickup == 1) @as(Text, "second") else "seconds" }),
             .none => return error.UnknownScenario,
@@ -148,8 +148,13 @@ pub const Spec = struct {
 
     pub fn autoGoal(self: *const Spec, id: Id) bool {
         var buf: [200]u8 = undefined;
-        return std.mem.eql(u8, self.text(.goal), id.definition().goal) or
-            std.mem.eql(u8, self.text(.goal), self.summary(id, &buf) catch return false);
+        // Designs from before 2026-12-24 call the feral hog a feral pig.
+        var stored: [200]u8 = undefined;
+        const old = self.text(.goal);
+        const goal = stored[0..old.len];
+        _ = std.mem.replace(u8, old, "feral pig.", "feral hog.", goal);
+        return std.mem.eql(u8, goal, id.definition().goal) or
+            std.mem.eql(u8, goal, self.summary(id, &buf) catch return false);
     }
 
     pub fn validate(self: *const Spec, id: Id) !void {
@@ -172,6 +177,17 @@ pub const Spec = struct {
         return result;
     }
 };
+
+test "a mission saved as a feral pig's still rewrites its own goal" {
+    var spec = Spec.init(.pig);
+    try assign(&spec.goal, "Survive one full day as a feral pig.");
+    try std.testing.expect(spec.autoGoal(.pig));
+    spec.rules.survive = 90;
+    try assign(&spec.goal, "Survive 90 seconds as a feral pig.");
+    try std.testing.expect(spec.autoGoal(.pig));
+    try assign(&spec.goal, "Outlast my feral pig.");
+    try std.testing.expect(!spec.autoGoal(.pig));
+}
 
 test "custom definitions preserve the shipping defaults and validate only relevant controls" {
     const t = std.testing;

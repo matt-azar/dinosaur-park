@@ -94,7 +94,7 @@ test "herd reserve: the prompt holds the clock for both choices and the report s
         }
         if (choice == .empty) continue;
         try report(scene);
-        try labels.expectText(&scene.mesh, "75 herbivores, 19 carnivores, 36 goats and pigs");
+        try labels.expectText(&scene.mesh, "75 herbivores, 19 carnivores, 36 goats and hogs");
         try press(scene, .{ .next = .{ .dinosaur = 0 } });
         const first = scene.orbit.follow.?;
         try report(scene);

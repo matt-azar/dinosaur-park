@@ -355,7 +355,7 @@ fn livestock(me: Me, i: usize, c: *Card) void {
     if (!me.stock) {
         const hunter = k.dinoRow(me.row).has(sp.CARNIVORE);
         c.title = if (dead) "A carcass" else if (hunter) "Prey" else "Small and harmless";
-        if (dead) return meat(c, hunter, b.stock.extra[i].meat_kg, b.stock.kinds[@intFromFloat(a.kind)].meat_kg, b.stock.extra[i].dead_s / carrion.livestockLife(b));
+        if (dead) return meat(c, hunter, b.stock.extra[i].meat_kg, @import("../dinosaurs/dino_damage.zig").stockMeat(b, a), b.stock.extra[i].dead_s / carrion.livestockLife(b));
     } else {
         const m = k.stockRow(me.row);
         const male = a.has(SF.SF_MALE);

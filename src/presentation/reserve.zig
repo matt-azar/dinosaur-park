@@ -20,7 +20,7 @@ pub const Creature = union(enum) {
         return switch (self) {
             .dinosaur => |index| s.catalog.?.data().species[index].name,
             .goat => "Goat",
-            .pig => "Pig",
+            .pig => "Feral hog",
         };
     }
     pub fn release(self: Creature, s: *const Simulation, x: u16, z: u16) wildlife.Action {
@@ -246,7 +246,7 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
     const today = &ledger.today;
     const room = summary.room();
     var buf: [352]u8 = undefined;
-    try dev.bodyText(body, try print(&buf, "{d} herbivores, {d} carnivores, {d} goats and pigs", .{ summary.herbivores, summary.carnivores, summary.livestock }), 12, 25, dev.teal);
+    try dev.bodyText(body, try print(&buf, "{d} herbivores, {d} carnivores, {d} goats and hogs", .{ summary.herbivores, summary.carnivores, summary.livestock }), 12, 25, dev.teal);
     var out = std.Io.Writer.fixed(&buf);
     try out.print("Today: {d} born, {d} died", .{ today.born, today.died() });
     var first = true;
@@ -275,7 +275,7 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
     }
     const muddy = @import("../world/lakes.zig").tally(&park.world.get().map).foul;
     if (muddy > 0) try dev.bodyText(body, if (muddy == 1) "Crowds have fouled a pond. Animals that drink there can fall ill." else try print(&buf, "Crowds have fouled {d} ponds. Animals that drink there can fall ill.", .{muddy}), 12, 25, dev.red);
-    if (room == 0) try dev.bodyText(body, try print(&buf, "The island is full: {d} dinosaurs, eggs, goats and pigs. No more eggs are laid or young born until numbers fall.", .{@import("content").rules.ceiling}), 12, 25, dev.red);
+    if (room == 0) try dev.bodyText(body, try print(&buf, "The island is full: {d} dinosaurs, eggs, goats and hogs. No more eggs are laid or young born until numbers fall.", .{@import("content").rules.ceiling}), 12, 25, dev.red);
     if (!summary.fresh) try dev.bodyText(body, "No fresh water on the island. Animals cannot drink from the sea. Dig a pond.", 12, 25, dev.red);
 
     const headings = [_]Text{ "Males", "Females", "Eggs", "Herds" };

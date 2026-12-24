@@ -71,9 +71,9 @@ fn feeder(b: *Body, s: *const Sim, e: Entry) !void {
         if (b.visible(b.y, 25)) try dev.info(b.c.?, b.x + b.w - 12, b.y + 5, try print(&buf, "Pauses at {d} animals in this enclosure and restarts at {d} or fewer.", .{ station.high, station.low }));
         b.w -= 18;
     }
-    if (!e.feeding) try line(b, "Switched off. Livestock already released stay in the park.", rust) else if (!station.on) try line(b, "Walled in. Leave open ground beside this feeder.", rust) else if (full) try line(b, "The island has reached its animal limit.", rust) else if (station.paused) try line(b, "Paused. This enclosure has enough goats and pigs.", dim) else {
+    if (!e.feeding) try line(b, "Switched off. Livestock already released stay in the park.", rust) else if (!station.on) try line(b, "Walled in. Leave open ground beside this feeder.", rust) else if (full) try line(b, "The island has reached its animal limit.", rust) else if (station.paused) try line(b, "Paused. This enclosure has enough goats and hogs.", dim) else {
         const minutes = @max(1, @round(station.left_s * 960 / data.settings.day_length));
-        try line(b, try print(&buf, "Next goat or pig in about {d:.0} park minutes.", .{minutes}), dim);
+        try line(b, try print(&buf, "Next goat or hog in about {d:.0} park minutes.", .{minutes}), dim);
     }
     if (inspector.live(b) and e.feeding and station.high > 0) b.w += 18;
     if (@import("../../game/missions/plot_line.zig").offering(s, e.id))
@@ -83,13 +83,13 @@ fn feeder(b: *Body, s: *const Sim, e: Entry) !void {
         if (b.visible(b.y, 42)) {
             const c = b.c.?;
             const stride = (b.w + 4) / 3;
-            for ([_]Text{ "GOATS", "PIGS", "FROM HERE" }, [_]usize{ goats, pigs, released }, 0..) |label, count, i| {
+            for ([_]Text{ "GOATS", "HOGS", "FROM HERE" }, [_]usize{ goats, pigs, released }, 0..) |label, count, i| {
                 try dev.stat(c, b.x + stride * @as(f32, @floatFromInt(i)), b.y, stride - 4, label, try print(&buf, "{d}", .{count}));
             }
             if (c.area(b.x + 2 * stride, b.y, stride - 4, 42, .block)) dev.hint(c, "Living animals this feeder let out.");
         }
         b.y += 46;
-    } else try line(b, try print(&buf, "Goats    {d}      Pigs    {d}      From here    {d}", .{ goats, pigs, released }), teal);
+    } else try line(b, try print(&buf, "Goats    {d}      Hogs    {d}      From here    {d}", .{ goats, pigs, released }), teal);
     if (!inspector.live(b) and station.high > 0) try line(b, try print(&buf, "Pauses at {d} animals in this enclosure and restarts at {d} or fewer.", .{ station.high, station.low }), dim);
     if (feed.balance(world, herd, data, station.cell)) |meat| {
         const color: u32 = if (meat.supply >= meat.need) teal else rust;

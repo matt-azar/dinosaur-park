@@ -39,7 +39,7 @@ pub const Section = enum {
                 .summit => "Use summit or generated terrain. Empty cells choose a start or peak.",
                 .stray => "Choose a species, name, collar range, darts (0 to 32) and cells.",
                 .ridge => "Choose the start cell. Use [] for the slope below the peak.",
-                .pig => "Play as pig or goat. Hunger sets the predators' minimum, 0 to 1.",
+                .pig => "Play as pig (feral hog) or goat. Hunger sets the predators' minimum, 0 to 1.",
                 .cull => "Spare rounds (0 to 255) beyond the five loaded. Hunger is 0 to 1.",
                 else => "Set the animal species and start cell. Use [] for the landing.",
             },

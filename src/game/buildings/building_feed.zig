@@ -412,8 +412,8 @@ test "livestock gates keep clocks by building id, open on completion and respect
         d.growth = 1;
         _ = try herd.add(d, .{ .food_kg = 400 });
         refreshStock(m, herd, data, rows[1..], 30);
-        try t.expectEqual(12, f.high);
-        try t.expectEqual(4, f.low);
+        try t.expectEqual(15, f.high);
+        try t.expectEqual(5, f.low);
         f.left_s = 1;
         try t.expectEqual(1, try @import("../dinosaurs/hunting.zig").supply(herd, 45, 1));
         try t.expectEqual(1, f.released);

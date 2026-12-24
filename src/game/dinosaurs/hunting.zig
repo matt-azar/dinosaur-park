@@ -302,8 +302,7 @@ pub fn harm(batch: *Batch, row: usize, amount: f64, hunter: ?u8) bool {
 }
 
 pub fn perish(batch: *Batch, id: usize, a: *an.Stock, starved: bool) void {
-    const species = batch.stock.kinds[@intFromFloat(a.kind)];
-    const full = species.meat_kg * (0.2 + 0.8 * a.growth);
+    const full = @import("dino_damage.zig").stockMeat(batch, a);
     const extra = &batch.stock.extra[id];
     extra.meat_kg = if (starved) full * 0.6 else full;
     extra.dead_s = 0;

@@ -331,7 +331,7 @@ fn victimName(s: *const Sim, v: Victim) Text {
     if (v.stock) {
         const a = s.population.?.herd.kernel.stockRow(v.row);
         if (a.kind != @as(f64, @floatFromInt(sp.PIG))) return "Goat";
-        return if (s.isReserve()) "Feral pig" else "Pig";
+        return "Feral hog";
     }
     const w = &s.population.?.herd.plans[v.row].wild;
     if (w.name_len != 0) return w.label();

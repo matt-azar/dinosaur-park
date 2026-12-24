@@ -15,10 +15,13 @@ const dt = @import("../../integration/clock.zig").TICK;
 
 /// What a goat and a pig eat from hungry to full, in full patches of grass
 /// (`wild_plants.patch_kg`). They empty in 1.5 days, so this is 5.3 and 8 kg of
-/// fresh grass a day. That is 3% of a 55 kg goat's weight in dry grass and
-/// 2.5% of a 95 kg pig's, in line with what the dinosaurs eat for their size.
+/// fresh grass a day. That is 2.7% of a 60 kg goat's weight in dry grass and
+/// 3% of an 85 kg hog's, in line with what the dinosaurs eat for their size.
 const goat_eats = 8.0 / @as(comptime_float, patch_kg);
 const pig_eats = 12.0 / @as(comptime_float, patch_kg);
+const weight = @import("../dinosaurs/dino_damage.zig");
+const goat_meat = weight.goat_kg * weight.edible;
+const hog_meat = weight.hog_kg * weight.edible;
 const patch_kg = @import("../wildlife/wild_plants.zig").patch_kg;
 
 pub const Population = struct {
@@ -82,8 +85,8 @@ pub const Population = struct {
         // life, health and meat on the host side.
         k.kinds[sp.GOAT] = .{ .walk = 1, .run = 5, .mature = 3, .alarm = 18, .eat = goat_eats };
         k.kinds[sp.PIG] = .{ .walk = 0.8, .run = 4.3, .mature = 3, .alarm = 12, .eat = pig_eats, .tusks = 1 };
-        herd.stock.kinds[sp.GOAT] = .{ .meat_kg = 45, .hp = 40, .life_min = 48, .life_max = 72 };
-        herd.stock.kinds[sp.PIG] = .{ .meat_kg = 90, .hp = 70, .life_min = 30, .life_max = 40 };
+        herd.stock.kinds[sp.GOAT] = .{ .meat_kg = goat_meat, .hp = 40, .life_min = 48, .life_max = 72 };
+        herd.stock.kinds[sp.PIG] = .{ .meat_kg = hog_meat, .hp = 70, .life_min = 30, .life_max = 40 };
         return .{ .registry = Registry.init(alloc), .herd = herd };
     }
 
@@ -94,9 +97,12 @@ pub const Population = struct {
         errdefer herd.deinit();
         if (input.kind == .save) {
             const k = herd.kernel;
-            // A save carries the appetites it was made with. These are today's.
+            // A save carries the appetites and weights it was made with. These
+            // are today's.
             k.kinds[park.spatial.GOAT].eat = goat_eats;
             k.kinds[park.spatial.PIG].eat = pig_eats;
+            herd.stock.kinds[park.spatial.GOAT].meat_kg = goat_meat;
+            herd.stock.kinds[park.spatial.PIG].meat_kg = hog_meat;
             for (k.d_live, 0..) |live, id| {
                 if (live != 0) @import("../dinosaurs/hatch.zig").refit(&herd.plans[id].growth, k.dinoRow(id));
             }
@@ -384,6 +390,18 @@ test "empty island survives reload and accepts its first visitor and hatchling" 
         }
         try t.expectEqual(0, empty.herd.stock.slots);
         try t.expectEqual(0, guests.traffic.len());
+        // A save from before the weights of 2026-12-24 takes today's.
+        const kinds = empty.herd.stock.kinds;
+        empty.herd.stock.kinds[park.spatial.PIG].meat_kg = 90;
+        const old = try save.encode(t.allocator, start, start.time, &empty.registry, &guests, &empty.herd);
+        defer t.allocator.free(old);
+        const before = try format.Capture.parse(old);
+        var again = try GuestBatch.restore(before.guests);
+        defer again.deinit();
+        var updated = try Population.init(before, &again, t.allocator);
+        defer updated.deinit();
+        try t.expectEqual(hog_meat, updated.herd.stock.kinds[park.spatial.PIG].meat_kg);
+        empty.herd.stock.kinds = kinds;
         break :blk try save.encode(t.allocator, start, start.time, &empty.registry, &guests, &empty.herd);
     };
     defer t.allocator.free(bytes);
@@ -402,6 +420,7 @@ test "empty island survives reload and accepts its first visitor and hatchling" 
         try t.expectEqual(160, p.herd.kernel.tune.Stock_ROUTE_MOST);
         try t.expectEqual(0.55, p.herd.kernel.tune.Dinosaur_STALK_SEEN);
         try t.expectEqual(45, p.herd.stock.kinds[park.spatial.GOAT].meat_kg);
+        try t.expectEqual(hog_meat, p.herd.stock.kinds[park.spatial.PIG].meat_kg);
         try t.expectEqual(4.3, p.herd.kernel.kinds[park.spatial.PIG].run);
         const again = try save.encode(t.allocator, loaded, loaded.time, &p.registry, &guests, &p.herd);
         defer t.allocator.free(again);
@@ -423,4 +442,23 @@ test "empty island survives reload and accepts its first visitor and hatchling" 
     try t.expectEqual(1, p.registry.count(.guest));
     try t.expectEqual(1, p.registry.count(.dinosaur));
     try t.expectEqual(5, guests.kernel.getF(0, g.SX));
+}
+
+test "population: feral hogs weigh what real ones do, sows and piglets less" {
+    const t = std.testing;
+    var p = try Population.empty(t.allocator);
+    defer p.deinit();
+    const b = &p.herd;
+    var a = park.animals.defaultStock();
+    a.kind = park.spatial.PIG;
+    try t.expectApproxEqAbs(80, weight.stockMass(b, &a), 0.1);
+    a.put(park.animals.SF.SF_MALE, true);
+    try t.expectApproxEqAbs(91, weight.stockMass(b, &a), 0.1);
+    try t.expectApproxEqAbs(0.75 * 91, weight.stockMeat(b, &a), 0.1);
+    a.growth = 0;
+    const piglet = weight.stockMass(b, &a);
+    try t.expect(piglet > 5 and piglet < 10);
+    a.kind = park.spatial.GOAT;
+    a.growth = 1;
+    try t.expectApproxEqAbs(60, weight.stockMass(b, &a), 1e-9);
 }

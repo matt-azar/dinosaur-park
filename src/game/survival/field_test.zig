@@ -248,7 +248,7 @@ test "field parity two goats, pig and dinosaur remain listed through death and a
     const list = s.survival.trophies.list();
     try t.expectEqual(3, list.len);
     var buf: [80]u8 = undefined;
-    for (list, [_][]const u8{ "2 goats", "1 pig", "1 Allosaurus" }) |entry, expected| {
+    for (list, [_][]const u8{ "2 goats", "1 hog", "1 Allosaurus" }) |entry, expected| {
         try t.expectEqualStrings(expected, try entry.label(&s, &buf));
     }
     const best = s.survival.longest_shot;

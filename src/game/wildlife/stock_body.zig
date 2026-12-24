@@ -51,7 +51,7 @@ pub fn step(b: *Batch, i: usize, dt: f64) void {
     });
     a.health = @min(a.health, body.wound.limit());
     if (body.lame > 0) body.lame = @max(0, body.lame - dt * k.tune.Dinosaur_LAME_HEAL / day);
-    condition.settle(&body.flesh, a.hunger, @import("lurker.zig").stockMass(b, a), dt / day);
+    condition.settle(&body.flesh, a.hunger, @import("../dinosaurs/dino_damage.zig").stockMass(b, a), dt / day);
     fit(b, i);
 }
 

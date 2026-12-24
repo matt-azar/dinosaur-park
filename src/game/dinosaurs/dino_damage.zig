@@ -20,6 +20,31 @@ pub fn massOf(d: *const an.Dino, p: *const @import("dinos.zig").Plan) f64 {
     return p.mass_kg * size * size * size;
 }
 
+/// What an average grown goat and feral hog weigh alive, in kilograms. Grown
+/// hogs at the Savannah River Site, weighed from 1968 to 2020, averaged 91 kg
+/// for boars and 80 kg for sows (osti.gov/servlets/purl/1776687).
+pub const goat_kg = 60.0;
+pub const hog_kg = 85.5;
+/// How much heavier than that a boar is, and how much lighter a sow.
+const hog_sexes = 0.064;
+/// The share of a goat or hog a carnivore eats, small bones included.
+/// `Kind.meat_kg` is this much of the live weight.
+pub const edible = 0.75;
+
+/// What a goat or hog weighs alive, by the cube of its drawn size, as in
+/// `massOf`. Everything that asks about their weight asks here.
+pub fn stockMass(b: *const Batch, a: *const an.Stock) f64 {
+    const size = b.kernel.sizeOf(a);
+    const grown = b.stock.kinds[@intFromFloat(a.kind)].meat_kg / edible;
+    const sex: f64 = if (a.kind != sp.PIG) 1 else if (a.has(an.SF.SF_MALE)) 1 + hog_sexes else 1 - hog_sexes;
+    return grown * sex * size * size * size;
+}
+
+/// The meat on it when it dies.
+pub fn stockMeat(b: *const Batch, a: *const an.Stock) f64 {
+    return edible * stockMass(b, a);
+}
+
 /// How much of a grown one's health a body this grown has. By its length
 /// alone a hatchling had 40%, with 6% of the weight, so a baby Triceratops
 /// was too tough for a Deinonychus. By the cross-section of its body it has 16%.

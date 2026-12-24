@@ -10,7 +10,6 @@ const park = @import("park");
 const ai = @import("behavior.zig");
 const damage = @import("dino_damage.zig");
 const risk = @import("risk.zig");
-const drinking = @import("drinking.zig");
 const memory = @import("memory.zig");
 const Herd = @import("hunting.zig").Herd;
 const Patient = @import("../wildlife/contagion.zig").Patient;
@@ -55,7 +54,7 @@ fn place(b: *const Batch, who: Patient) Place {
 fn size(b: *const Batch, who: Patient) f64 {
     return switch (who) {
         .dinosaur => |i| damage.bodyMass(b, i) * (0.5 + 0.5 * b.kernel.dinoRow(i).health),
-        .stock => |i| drinking.stockMass(b.kernel.stockRow(i)) * (0.5 + 0.5 * b.kernel.stockRow(i).health),
+        .stock => |i| damage.stockMass(b, b.kernel.stockRow(i)) * (0.5 + 0.5 * b.kernel.stockRow(i).health),
     };
 }
 

@@ -109,7 +109,7 @@ pub const all = [_]Definition{
     .{
         .id = .pig,
         .title = "A Day in the Reeds",
-        .goal = "Survive one full day as a feral pig.",
+        .goal = "Survive one full day as a feral hog.",
         .brief = "Thirty-two carnivores share your island. " ++ pig_brief,
         .seed = 8,
         .size = 128,

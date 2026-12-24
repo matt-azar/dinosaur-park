@@ -274,7 +274,7 @@ fn report(s: *Simulation) void {
     for (b.kernel.s_live, 0..) |present, i| {
         if (present == 0) continue;
         const a = b.kernel.stockRow(i);
-        if (!a.has(park.animals.SF.SF_DEAD)) prey += b.stock.kinds[@intFromFloat(a.kind)].meat_kg;
+        if (!a.has(park.animals.SF.SF_DEAD)) prey += @import("src/game/dinosaurs/dino_damage.zig").stockMeat(b, a);
     }
     out("NEEDS", .{});
     for (thirsty, hungry, 0..) |a, hunger, i| {

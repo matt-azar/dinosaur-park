@@ -84,7 +84,7 @@ fn lines(c: Canvas, x: f32, top: f32, w: f32, text: Text, size: f32) !void {
 
 fn reserve(c: Canvas) !void {
     const intro = "No park, no guests and no money. The island belongs to the animals.";
-    const text = "Release dinosaurs, goats and pigs from the Herbivores and Carnivores tabs. They form herds and packs, graze, hunt, fight their rivals, breed, grow old and die. Terrain shapes the ground, the water and the forest.";
+    const text = "Release dinosaurs, goats and hogs from the Herbivores and Carnivores tabs. They form herds and packs, graze, hunt, fight their rivals, breed, grow old and die. Terrain shapes the ground, the water and the forest.";
     const end = "The Reserve window shows how the numbers go.";
     const measure = @min(560, c.bounds().w - 64);
     const heights = [_]f32{ 30, height(c, intro, measure, 13), height(c, text, measure, 13), height(c, end, measure, 13), 36 };

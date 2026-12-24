@@ -500,7 +500,7 @@ pub fn describe(scene: *Scene) []const u8 {
             out.writeAll(if (speciesOf(scene, h)) |kind| kind.name else "Dinosaur") catch {};
             if (wild.name_len > 0) out.print(" {s}", .{wild.label()}) catch {};
         },
-        .stock => |n| if (stockRow(scene, n)) |a| out.writeAll(if (a.kind == sp.GOAT) "Goat" else "Pig") catch {},
+        .stock => |n| if (stockRow(scene, n)) |a| out.writeAll(if (a.kind == sp.GOAT) "Goat" else "Feral hog") catch {},
         .body => |h| if (scene.world.population.?.registry.read(h)) |e| out.writeAll(if (e.role == .none) @tagName(h.kind) else @tagName(e.role)) catch {},
         .lot => |id| if (building(scene, id)) |i| out.writeAll(scene.world.buildings.rows.items[i].definition(scene.world.catalog.?.data()).name) catch {},
         .spot => out.writeAll("Spot") catch {},

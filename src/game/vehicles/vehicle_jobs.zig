@@ -89,7 +89,7 @@ pub fn pick(s: *const Sim, a: *const Actor) Job {
                     return .{ .text = if (flying) "Come down low over open ground to set the animal down" else "Stop on open ground to let the animal out" };
                 if (d.job.task == .collect) {
                     if (!@import("../wildlife/stock_rescue.zig").validDrop(s, drop.?)) return .{ .text = "Drive into a carnivore exhibit to release the livestock" };
-                    return .{ .text = "Let out", .name = if (a.passenger.kind == park.spatial.GOAT) "Goat" else "Pig", .action = .unload, .cell = drop.? };
+                    return .{ .text = "Let out", .name = if (a.passenger.kind == park.spatial.GOAT) "Goat" else "Feral hog", .action = .unload, .cell = drop.? };
                 }
                 return .{ .text = "Set down", .name = animalName(s, d.job.subject.?), .action = .unload, .cell = drop.? };
             }
@@ -295,7 +295,7 @@ fn animalJob(s: *const Sim, e: *const Entity, flying: bool, stopped: bool) Job {
         if (o.work.task != .care or o.work.subject != null) continue;
         const a = @import("../dinosaurs/animal_control.zig").stockAt(s, o.work.lot) orelse continue;
         if (!ranger.canTreatFrom(s, .of(o.work), from, gap(e, a.x, a.z) < 100)) continue;
-        return .{ .action = .complete, .text = "Treat", .name = if (a.kind == park.spatial.GOAT) "Goat" else "Pig", .number = o.work.lot, .cost = data.settings.treat_cost, .order = o.work };
+        return .{ .action = .complete, .text = "Treat", .name = if (a.kind == park.spatial.GOAT) "Goat" else "Feral hog", .number = o.work.lot, .cost = data.settings.treat_cost, .order = o.work };
     };
     return selected;
 }

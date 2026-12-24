@@ -113,7 +113,7 @@ pub fn heldName(s: *const Simulation) []const u8 {
         .guest => "the guest",
         .stock => blk: {
             const a = control.stockAt(s, gr.stock) orelse break :blk "it";
-            break :blk if (a.kind == @as(f64, @floatFromInt(sp.PIG))) "the pig" else "the goat";
+            break :blk if (a.kind == @as(f64, @floatFromInt(sp.PIG))) "the hog" else "the goat";
         },
     };
 }

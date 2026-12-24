@@ -32,7 +32,7 @@ pub const Trophies = struct {
         pub fn label(e: Entry, s: *const Sim, buf: []u8) ![]const u8 {
             const name: []const u8 = switch (e.kind) {
                 reserve.goat => if (e.count == 1) "goat" else "goats",
-                reserve.pig => if (e.count == 1) "pig" else "pigs",
+                reserve.pig => if (e.count == 1) "hog" else "hogs",
                 else => reserve.name(s, e.kind),
             };
             return std.fmt.bufPrint(buf, "{d} {s}", .{ e.count, name });

@@ -173,7 +173,7 @@ pub fn bodyOf(s: *const Simulation, t: Target) ?Body {
 /// The plate's title: a named animal by its name, otherwise its kind.
 pub fn title(s: *const Simulation, buf: []u8) []const u8 {
     if (mission(s)) return switch (s.scenario.id) {
-        .pig => "Feral pig",
+        .pig => "Feral hog",
         .ridge => "Quetzalcoatlus",
         else => "Tyrannosaurus",
     };
@@ -182,7 +182,7 @@ pub fn title(s: *const Simulation, buf: []u8) []const u8 {
         .stock => |n| {
             const a = control.stockAt(s, n) orelse return "";
             const pig = a.kind == @as(f64, @floatFromInt(sp.PIG));
-            return if (pig) (if (s.isReserve()) "Feral pig" else "Pig") else "Goat";
+            return if (pig) "Feral hog" else "Goat";
         },
         .dinosaur => |h| {
             const p = &s.population.?;

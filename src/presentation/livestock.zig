@@ -29,7 +29,7 @@ fn reason(err: anyerror) Text {
         error.NoRangers, error.RangerStationRequired => dev.reason(err),
         error.AlreadyDispatched => "Rangers have the request for this animal.",
         error.NoCarnivoreExhibit => "No enclosure has a carnivore to feed.",
-        error.NotWildStock => "Rangers catch wild goats and pigs outside exhibits.",
+        error.NotWildStock => "Rangers catch wild goats and hogs outside exhibits.",
         error.AnimalUnavailable => "This animal is no longer here.",
         error.NothingToTreat => "A ranger can do no more for it now.",
         error.DispatchLimit => "The crews already have a full day of work.",
@@ -181,7 +181,7 @@ fn placement(c: hud.Canvas) f32 {
 fn heading(c: hud.Canvas, n: u32, goat: bool, height: f32) !f32 {
     const px = placement(c);
     var buf: [64]u8 = undefined;
-    try inspector.inspectorFrame(c, px, width, height, try print(&buf, "{s} {d}", .{ if (goat) @as(Text, "Goat") else "Pig", n }));
+    try inspector.inspectorFrame(c, px, width, height, try print(&buf, "{s} {d}", .{ if (goat) @as(Text, "Goat") else "Feral hog", n }));
     return px + 8;
 }
 
@@ -246,7 +246,7 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     var herd_buf: [64]u8 = undefined;
     var meat_buf: [140]u8 = undefined;
     var family: [160]u8 = undefined;
-    const plural: Text = if (goat) "goats" else "pigs";
+    const plural: Text = if (goat) "goats" else "hogs";
     const days: u32 = @intFromFloat(@max(0, @floor(a.age)));
     const stay: Text = if (days == 0) "Less than a day" else try print(&days_buf, "{d} day{s}", .{ days, if (days == 1) @as(Text, "") else "s" });
     const size: Text = if (a.age > a.life - 1.5) "Old." else if (a.growth >= 1) "Full grown." else try print(&age_buf, "{d:.0}% grown.", .{@floor(100 * a.growth)});
@@ -256,7 +256,7 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
         try print(&herd_buf, "Alone: no other {s} nearby.", .{plural})
     else
         try print(&herd_buf, "In a herd of {s} {s}.", .{ if (a.herd > b.kernel.tune.Stock_HERD_SEEN) try print(&count_buf, "{d:.0} or more", .{a.herd}) else try print(&count_buf, "{d:.0}", .{a.herd}), plural });
-    const kg = b.stock.kinds[@intFromFloat(a.kind)].meat_kg * (0.2 + 0.8 * a.growth);
+    const kg = @import("../game/dinosaurs/dino_damage.zig").stockMeat(b, a);
     const meat_text = try print(&meat_buf, "A carnivore gets {d:.0} kg of meat from it. The park has {d} {s}.", .{ kg, kin.count, plural });
     const reproduction = if (kin.mother != null) "" else try breeding(s, i, kin, &family);
     const ill = b.stock.illness[i].left > 0;
@@ -316,7 +316,7 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     y += 26;
     if (kin.mother) |mother| {
         var mom_buf: [64]u8 = undefined;
-        try c.button(x, y, 320, 30, try print(&mom_buf, "Suckled by {s} {d}", .{ if (goat) @as(Text, "Goat") else "Pig", mother }), .{ .livestock = .{ .mother = mother } }, false);
+        try c.button(x, y, 320, 30, try print(&mom_buf, "Suckled by {s} {d}", .{ if (goat) @as(Text, "Goat") else "Feral hog", mother }), .{ .livestock = .{ .mother = mother } }, false);
         y += 34;
     } else {
         try bar(c, x, y, "Food", 1 - felt(a.hunger));

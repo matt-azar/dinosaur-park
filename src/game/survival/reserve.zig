@@ -145,7 +145,7 @@ pub fn census(s: *const Simulation) Census {
 pub fn name(s: *const Simulation, i: usize) Text {
     return switch (i) {
         goat => "Goats",
-        pig => "Pigs",
+        pig => "Feral hogs",
         else => s.catalog.?.data().species[i].name,
     };
 }

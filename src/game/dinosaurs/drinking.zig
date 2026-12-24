@@ -46,16 +46,11 @@ pub fn dinosaur(b: *Batch, i: usize, dt: f64) void {
     swallow(b, .{ .dinosaur = i }, &d.thirst, d.x, d.z, tank, dt);
 }
 
-/// What a goat or pig weighs, in kilograms.
-pub fn stockMass(a: *const an.Stock) f64 {
-    return @as(f64, if (a.kind == sp.GOAT) 60 else 90) * (0.2 + 0.8 * a.growth);
-}
-
 /// The same for goat or pig `i`.
 pub fn stock(b: *Batch, i: usize, dt: f64) void {
     const a = b.kernel.stockRow(i);
     const days = b.kernel.thirstDays(a) * b.kernel.tune.Game_DAY_LENGTH / day_s;
-    swallow(b, .{ .stock = i }, &a.thirst, a.x, a.z, daily(stockMass(a)) * days, dt);
+    swallow(b, .{ .stock = i }, &a.thirst, a.x, a.z, daily(damage.stockMass(b, a)) * days, dt);
 }
 
 fn swallow(b: *Batch, who: contagion.Patient, thirst: *f64, x: f64, z: f64, tank: f64, dt: f64) void {

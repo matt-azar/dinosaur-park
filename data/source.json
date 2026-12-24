@@ -367,7 +367,7 @@
       "shore": true,
       "fisher": true,
       "flies": true,
-      "desc": "A giant pterosaur as tall as a giraffe, with a wingspan of 10 m. It stalks small animals on foot, takes carcasses and catches fish from the shore. With no meat in its exhibit it flies out to hunt wild goats and pigs and carries the kill home. Raised by hand and fitted with a tracking collar, it flies home to its exhibit's water. Keep fish in that water. A hungry one, or one caught in a storm, can stray, and rangers bring it back."
+      "desc": "A giant pterosaur as tall as a giraffe, with a wingspan of 10 m. It stalks small animals on foot, takes carcasses and catches fish from the shore. With no meat in its exhibit it flies out to hunt wild goats and feral hogs and carries the kill home. Raised by hand and fitted with a tracking collar, it flies home to its exhibit's water. Keep fish in that water. A hungry one, or one caught in a storm, can stray, and rangers bring it back."
     },
     {
       "id": "brachiosaurus",
@@ -1217,7 +1217,7 @@
         0.3,
         0.25
       ],
-      "desc": "Switched on, a lift cage brings up a live goat or pig four times a day for hungry carnivores to hunt. A goat is 45 kg of meat, a pig 90. In an enclosure it pauses when there are enough. Uneaten animals form herds, graze, drink and breed, so switch it off when there are enough."
+      "desc": "Switched on, a lift cage brings up a live goat or feral hog four times a day for hungry carnivores to hunt. A goat is 45 kg of meat, a hog 64. In an enclosure it pauses when there are enough. Uneaten animals form herds, graze, drink and breed, so switch it off when there are enough."
     },
     {
       "id": "fossil_lab",

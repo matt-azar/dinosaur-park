@@ -72,7 +72,7 @@ const Entry = struct {
         if (item != .dinosaur) {
             const spatial = @import("park").spatial;
             const kind = s.population.?.herd.stock.kinds[if (item == .goat) spatial.GOAT else spatial.PIG];
-            return print(buf, "Right-click on dry ground to release a grown {s}. They are released male and female in turn. They graze, drink, form herds and breed, and carnivores hunt them. Lives about {d:.0} days.", .{ if (item == .goat) @as(Text, "goat") else "pig", @floor((kind.life_min + kind.life_max) / 2) });
+            return print(buf, "Right-click on dry ground to release a grown {s}. They are released male and female in turn. They graze, drink, form herds and breed, and carnivores hunt them. Lives about {d:.0} days.", .{ if (item == .goat) @as(Text, "goat") else "feral hog", @floor((kind.life_min + kind.life_max) / 2) });
         }
         const sp = s.catalog.?.data().species[item.dinosaur];
         const herd = @import("../../game/dinosaurs/ecology.zig").SpeciesId.of(sp.id).profile().herd;
@@ -127,7 +127,7 @@ fn items(rows: []Entry, shelf: Tool, data: *const Data) []Entry {
         n += 1;
     }
     if (herbivores) {
-        for ([_]reserve.Creature{ .goat, .pig }, [_]Text{ "Goat", "Pig" }, [_]Text{ "stock_goat", "stock_pig" }) |item, name, picture| {
+        for ([_]reserve.Creature{ .goat, .pig }, [_]Text{ "Goat", "Feral hog" }, [_]Text{ "stock_goat", "stock_pig" }) |item, name, picture| {
             rows[n] = .{ .name = name, .picture = picture, .tip = "", .action = .{ .reserve = .{ .place = item } } };
             n += 1;
         }
@@ -228,7 +228,7 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
     const note: Text = if (st.selected) |item|
         try print(&buf, "Release {s}: right-click on dry ground. {d} on the island.", .{ switch (item) {
             .goat => "a goat",
-            .pig => "a pig",
+            .pig => "a hog",
             .dinosaur => item.name(s),
         }, item.count(s) })
     else if (info.editing) |sel|

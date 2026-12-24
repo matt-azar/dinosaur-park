@@ -332,10 +332,6 @@ pub const Prey = struct {
     }
 };
 
-pub fn stockMass(b: *const Batch, a: *const an.Stock) f64 {
-    return b.stock.kinds[@intFromFloat(a.kind)].meat_kg * 2 * (0.2 + 0.8 * a.growth);
-}
-
 /// The living animal its row names, in the water or out of it.
 fn quarry(b: *const Batch, d: *const an.Dino) ?Prey {
     const k = b.kernel;
@@ -343,7 +339,7 @@ fn quarry(b: *const Batch, d: *const an.Dino) ?Prey {
         const i: usize = @intFromFloat(d.target);
         const a = k.stockAt(@intCast(i)) orelse return null;
         if (a.has(SF.SF_DEAD | SF.SF_GONE)) return null;
-        return .{ .row = i, .stock = true, .x = a.x, .z = a.z, .mass = stockMass(b, a) };
+        return .{ .row = i, .stock = true, .x = a.x, .z = a.z, .mass = damage.stockMass(b, a) };
     }
     if (d.skip < 0) return null;
     const i: usize = @intFromFloat(d.skip);

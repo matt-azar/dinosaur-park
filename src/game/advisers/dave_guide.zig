@@ -65,7 +65,7 @@ pub fn missionId(q: Text, a: *const Analysis) scenarios.Id {
     if (a.any("summit mountaintop") or (a.has("flag") and a.any("mountain mission"))) return .summit;
     if (a.any("jessica") or (a.has("stray") and a.any("find mission dart collar"))) return .stray;
     if (a.any("patrol cull") and a.any("mission carnivores")) return .cull;
-    if (a.has("reeds") or (a.has("pig") and a.any("as play playing mission"))) return .pig;
+    if (a.has("reeds") or (a.any("pig hog boar") and a.any("as play playing mission"))) return .pig;
     if ((a.has("turn") and a.has("tables")) or (a.any("rex tyrannosaurus") and a.any("as play playing mission"))) return .rex;
     return .none;
 }
@@ -98,7 +98,7 @@ fn missions(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) void
             e.add("Stand still beside a freshwater pond.", .{});
             if (q.labels) |k| e.add(" Press {s} to drink.", .{k.sip});
         } else {
-            e.add("Stand still by a carcass. A pig can also root in grass or eat from a fruit tree.", .{});
+            e.add("Stand still by a carcass. A hog can also root in grass or eat from a fruit tree.", .{});
             if (q.labels) |k| e.add(" Press {s} to eat.", .{k.eat});
         }
         return;
@@ -110,7 +110,7 @@ fn missions(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) void
         e.add("{s}", .{def.title});
         first = false;
     }
-    e.add(". You play a Tyrannosaurus in The Tables Turn and a feral pig in A Day in the Reeds. Watch health, food and water in both.", .{});
+    e.add(". You play a Tyrannosaurus in The Tables Turn and a feral hog in A Day in the Reeds. Watch health, food and water in both.", .{});
 }
 
 fn survival(q: advice.Ask, a: *const Analysis, e: *Exchange) void {
