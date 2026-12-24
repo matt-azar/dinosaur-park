@@ -1,0 +1,28 @@
+{
+  "title": "Deinonychus rides larger prey",
+  "goal": "A Deinonychus leaps onto prey larger than itself, rides it for several seconds while biting, and jumps off if the prey can still run",
+  "accept": "Wild and played Deinonychus ride larger prey in every mode, stay on prey too worn out or hurt to run, and saves keep a ride",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/riding-prey.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-ride",
+  "paths": [
+    "src/game/dinosaurs/riding.zig",
+    "src/game/dinosaurs/riding_test.zig",
+    "src/game/dinosaurs/strike.zig",
+    "src/game/dinosaurs/bite.zig",
+    "src/game/dinosaurs/dino_damage.zig",
+    "src/game/dinosaurs/ecology.zig",
+    "src/game/dinosaurs/behavior.zig",
+    "src/game/dinosaurs/animal_control.zig",
+    "src/game/dinosaurs/herd.zig",
+    "src/presentation/animal_play.zig",
+    "src/presentation/animation/dino_grapple.zig",
+    "src/presentation/animation/dino_rig.zig",
+    "src/presentation/animal.zig",
+    "docs/handoffs/riding-prey.md"
+  ],
+  "risk": "simulation"
+}
