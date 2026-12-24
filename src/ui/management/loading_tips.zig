@@ -15,7 +15,7 @@ const entries = [_]Entry{
     .{ .text = "A Bus Depot and bus stops allow guests to spread out in a big park to see more exhibits and use more amenities." },
     .{ .text = "Litter appears when guests outnumber what the cleaners can sweep." },
     .{ .controls = .walk, .text = "Press {s} to walk your own park. Say hello to the guests and employees to boost their satisfaction and productivity." },
-    .{ .text = "For more detailed quest feedback, build a Guest Services Office." },
+    .{ .text = "For more detailed guest feedback, build a Guest Services Office." },
     .{ .text = "Roads allow park rangers and maintenance staff to work faster." },
     .{ .text = "Male and female dinosaurs of the same species in an exhibit can breed during the wet season. Prevent overpopulation by selling or spaying/neutering." },
     .{ .text = "Make sure every exhibit has at least one gate for park rangers to access the dinosaurs." },
@@ -69,15 +69,22 @@ pub const Clock = struct {
     }
 };
 
+/// The tip that names these keys. Found by its kind, so tips can be added,
+/// removed and reordered freely.
+fn template(comptime controls: @FieldType(Entry, "controls")) Text {
+    for (entries) |entry| if (entry.controls == controls) return entry.text;
+    unreachable;
+}
+
 fn message(entry: Entry, settings: *const Preferences, buffer: *[256]u8) Text {
     const print = std.fmt.bufPrint;
     // Format the three control-specific tips using the bindings the player
     // has actually chosen. Other names and numbers in the text are literal.
     return switch (entry.controls) {
         .none => entry.text,
-        .walk => print(buffer, entries[7].text, .{settings.label(.walk_mode)}) catch unreachable,
-        .advice => print(buffer, entries[13].text, .{settings.label(.advice)}) catch unreachable,
-        .time => print(buffer, entries[16].text, .{ settings.label(.pause), settings.label(.speed_1), settings.label(.speed_2), settings.label(.speed_3) }) catch unreachable,
+        .walk => print(buffer, comptime template(.walk), .{settings.label(.walk_mode)}) catch unreachable,
+        .advice => print(buffer, comptime template(.advice), .{settings.label(.advice)}) catch unreachable,
+        .time => print(buffer, comptime template(.time), .{ settings.label(.pause), settings.label(.speed_1), settings.label(.speed_2), settings.label(.speed_3) }) catch unreachable,
     };
 }
 
@@ -227,7 +234,6 @@ test "loading tips show every original entry on a seven-second wall clock at the
     try t.expectEqualStrings("Preparing terrain", clock.slowest);
     try t.expectEqual(7, clock.index(interval_ns - 1));
     try t.expectEqual(14, clock.index(interval_ns));
-    try t.expectEqual(29, entries.len);
     try ui.settings.shortcuts.bind(.walk_mode, 'k');
     try ui.settings.shortcuts.bind(.advice, 'z');
     try ui.settings.shortcuts.bind(.speed_3, 'j');
