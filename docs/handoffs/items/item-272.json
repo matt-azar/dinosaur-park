@@ -1,0 +1,32 @@
+{
+  "title": "Goats and pigs: lasting wounds, thinness, slower when sick",
+  "goal": "Goats and pigs carry wounds for days with a limp, get thin over hungry days, and slow down when sick, by the dinosaurs' own rules",
+  "accept": "Shared rules in wounds.zig, condition.zig and contagion.zig cover goats and pigs, AI and played, with a save and a drawn limp and thin body",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/livestock-body.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-stockwounds",
+  "paths": [
+    "src/game/dinosaurs/wounds.zig",
+    "src/game/dinosaurs/wounds_test.zig",
+    "src/game/dinosaurs/condition.zig",
+    "src/game/dinosaurs/condition_test.zig",
+    "src/game/wildlife/contagion.zig",
+    "src/game/wildlife/contagion_test.zig",
+    "src/game/wildlife/stock_body.zig",
+    "src/game/wildlife/stock_body_test.zig",
+    "src/game/wildlife/stock_birth.zig",
+    "src/game/wildlife/stock_passenger.zig",
+    "src/game/wildlife/lurker.zig",
+    "src/game/missions/moby_gun.zig",
+    "src/game/staff/operation_records.zig",
+    "src/presentation/attack_bar.zig",
+    "src/presentation/models.zig",
+    "src/viewer/shaders/model.vert",
+    "godot/shaders/zig_model.gdshaderinc",
+    "docs/handoffs/livestock-body.md"
+  ],
+  "risk": "simulation"
+}
