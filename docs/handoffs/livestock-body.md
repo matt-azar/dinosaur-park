@@ -30,9 +30,10 @@ One reserve (`park new 31 256 --mode reserve --stock normal`), six days of 720 s
 
 ## Tests
 
-- `tests/unit.py "stock body"`: healing over days, the same for a played goat, how often a blow lames, the pace lame and sick, thinness, litters, starving, a save.
+- `tests/unit.py "stock body"`: healing over days, the same for a played goat, how often a blow lames, the pace lame and sick, thinness, litters, starving, a save, and a played sick or starving goat after a reload.
 - `tests/changed.py`: three tests that stated the old rules were corrected (starving meat, the blood trail, litters) and run again.
 - 3,000 ticks from day 4 with thin animals in the save: one thread, and four threads with a save halfway, gave the same bytes.
+- An independent review of the first commit found that a sick or starving goat the player drives fared differently for one tick after a reload. That is fixed, with a test that fails without the fix. The review found the rest sound.
 - `src/viewer/shaders/build.py` compiles all twelve stages.
 - On film, in software rendering: a thin goat and pig, and a lame goat walking. The new lines on the card were not looked at on screen, nor was a GPU used.
 

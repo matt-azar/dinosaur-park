@@ -913,6 +913,7 @@ pub fn needs(b: *Batch, dt: f64) !void {
         }
         a.hunger = @min(1, a.hunger + days / t.Stock_HUNGER_DAYS);
         a.thirst = @min(1, a.thirst + days / k.thirstDays(a));
+        @import("../wildlife/stock_body.zig").fit(b, i);
         k.sustain(i, a, days);
         if (a.health <= 0) {
             @import("../survival/reserve_records.zig").death(b, if (a.thirst >= 1) .thirst else .starved);

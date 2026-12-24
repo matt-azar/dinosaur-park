@@ -142,3 +142,24 @@ test "stock body: a save keeps it, and a goat without a mark needs no space" {
     try t.expectEqualDeep(marked, bodies[1]);
     try t.expectEqualDeep(stock_body.Body{}, bodies[0]);
 }
+
+test "stock body: a played goat, sick or starving, fares the same after a reload" {
+    var ends: [2][2]f64 = undefined;
+    for (&ends, 0..) |*end, again| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        for ([_]u16{ 40, 60 }, 0..) |x, i| {
+            _ = try birth.grown(&p.s.population.?.herd, sp.GOAT, x, 60);
+            p.s.population.?.herd.kernel.stockRow(i).put(SF.SF_CONTROLLED, true);
+            p.s.population.?.herd.kernel.stockRow(i).health = 0.5;
+        }
+        p.s.population.?.herd.stock.illness[0].left = 1;
+        p.s.population.?.herd.kernel.stockRow(1).hunger = 1;
+        for (0..5) |_| try p.s.step();
+        if (again == 1) try p.reload();
+        for (0..5) |_| try p.s.step();
+        for (end, 0..) |*health, i| health.* = p.s.population.?.herd.kernel.stockRow(i).health;
+    }
+    try t.expectEqual(ends[0], ends[1]);
+    try t.expectEqual([2]f64{ 0.5, 0.5 }, ends[0]);
+}

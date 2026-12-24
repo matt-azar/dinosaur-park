@@ -53,7 +53,15 @@ pub fn step(b: *Batch, i: usize, dt: f64) void {
     a.health = @min(a.health, body.wound.limit());
     if (body.lame > 0) body.lame = @max(0, body.lame - dt * k.tune.Dinosaur_LAME_HEAL / day);
     condition.settle(&body.flesh, a.hunger, @import("lurker.zig").stockMass(b, a), dt / day);
-    k.stock_fit.items[i] = .{ .lame = body.lame, .drain = condition.drain(body), .most = body.wound.limit(), .sick = ill };
+    fit(b, i);
+}
+
+/// What the kernel reads, from what is saved. A played animal's needs run
+/// before the tick begins, so they ask for it themselves. Left over from
+/// the last tick it would differ after a reload.
+pub fn fit(b: *Batch, i: usize) void {
+    const body = &b.stock.bodies[i];
+    b.kernel.stock_fit.items[i] = .{ .lame = body.lame, .drain = condition.drain(body), .most = body.wound.limit(), .sick = sick(b, i) };
 }
 
 test {
