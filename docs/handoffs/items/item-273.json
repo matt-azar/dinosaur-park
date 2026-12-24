@@ -3,33 +3,18 @@
   "goal": "Hunters cut corners toward the player and quit a losing chase, on land and in water, and animals remember where the player shot at or killed one of them",
   "accept": "Unit tests show the lead, the early end of a chase and the memory for dinosaurs, goats and pigs; thread and restart comparison match; full suite passes",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/player-chase.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-chase",
-  "paths": [
-    "src/game/dinosaurs/hunting_owner.zig",
-    "src/game/dinosaurs/chase.zig",
-    "src/game/dinosaurs/chase_test.zig",
-    "src/game/dinosaurs/owner_chase_test.zig",
-    "src/game/dinosaurs/bite.zig",
-    "src/game/dinosaurs/memory.zig",
-    "src/game/dinosaurs/memory_test.zig",
-    "src/game/dinosaurs/ambush_test.zig",
-    "src/game/wildlife/wild_water.zig",
-    "src/game/wildlife/wild_target.zig",
-    "src/game/wildlife/wild_shot.zig",
-    "src/game/wildlife/wildlife.zig",
-    "docs/handoffs/player-chase.md",
-    "src/game/survival/field_camp_test.zig",
-    "src/game/dinosaurs/behavior.zig",
-    "src/game/wildlife/wild_impact.zig"
-  ],
   "risk": "simulation",
   "review": {
     "by": "independent-reviewer",
     "summary": "Game code of a8aeffb1: all faults closed, no new fault, no save or determinism fault. Low: a big hunter wedged in by fences can bite almost behind itself. Not covered: a dense herd against a fence.",
     "revision": "77ae1f2e434370815d8d54c41116052ff269387d"
-  }
+  },
+  "checkpoint": {
+    "revision": "77ae1f2e434370815d8d54c41116052ff269387d",
+    "checks": "Full suite passed at a8aeffb1, only the handoff changed since in the claimed files; thread and restart comparison same; owner chase tests; fence corner probes"
+  },
+  "completed_by": "Claude@cloud-chase"
 }
