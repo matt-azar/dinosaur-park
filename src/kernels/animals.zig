@@ -1093,6 +1093,10 @@ pub fn hunterOf(d: *const Dino, seen: f64) senses.Hunter {
 /// of rows and the tuning it handed over are then void.
 pub var epoch: u64 = 0;
 
+/// `rider`: it is on another animal's back, out of the way of those that
+/// walk. `ridden`: one is on its back.
+pub const Mount = enum(u8) { none, rider, ridden };
+
 pub const Animals = struct {
     stock: rows.Table,
     dinos: rows.Table,
@@ -1134,6 +1138,9 @@ pub const Animals = struct {
     /// Half the drawn width of each body, by row. Worked out anew each tick
     /// from its growth, not saved. 0: as wide as its `trunk_half`.
     dino_flank: List(f64),
+    /// Which ones sit on another's back and which carry one there, by row
+    /// (`riding.mark`). Worked out anew each tick, not saved.
+    dino_mount: List(Mount),
     /// The share of the sight radius at which each hunter's bearing shows,
     /// set just before the livestock look round (`stalking.shows`).
     dino_shows: List(f64),
@@ -1186,6 +1193,7 @@ pub const Animals = struct {
         self.dino_wet = .{};
         self.dino_drain = .{};
         self.dino_flank = .{};
+        self.dino_mount = .{};
         self.dino_shows = .{};
         self.index.init();
         self.pasture = .{};
@@ -1230,6 +1238,7 @@ pub const Animals = struct {
         self.dino_wet.deinit();
         self.dino_drain.deinit();
         self.dino_flank.deinit();
+        self.dino_mount.deinit();
         self.dino_shows.deinit();
         self.index.deinit();
         self.pasture.deinit();
@@ -1304,10 +1313,11 @@ pub const Animals = struct {
         self.dino_wet.grow(self.dinos.slots, .{});
         self.dino_drain.grow(self.dinos.slots, 1);
         self.dino_flank.grow(self.dinos.slots, 0);
+        self.dino_mount.grow(self.dinos.slots, .none);
         self.dino_shows.grow(self.dinos.slots, 1);
         self.watches.grow(self.dinos.slots, .{});
         self.footwork.grow(self.dinos.slots, .{});
-        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots or self.dino_wet.len < self.dinos.slots or self.dino_flank.len < self.dinos.slots or self.dino_drain.len < self.dinos.slots or self.dino_shows.len < self.dinos.slots) {
+        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots or self.dino_wet.len < self.dinos.slots or self.dino_flank.len < self.dinos.slots or self.dino_mount.len < self.dinos.slots or self.dino_drain.len < self.dinos.slots or self.dino_shows.len < self.dinos.slots) {
             self.dinos.remove(i);
             return -1;
         }
@@ -1318,6 +1328,7 @@ pub const Animals = struct {
         self.dino_wet.items[i] = .{};
         self.dino_drain.items[i] = 1;
         self.dino_flank.items[i] = 0;
+        self.dino_mount.items[i] = .none;
         self.dino_shows.items[i] = 1;
         self.dinoRow(i).* = defaultDino();
         return @intCast(i);
@@ -1366,6 +1377,7 @@ pub const Animals = struct {
         self.dino_wet.clear();
         self.dino_drain.clear();
         self.dino_flank.clear();
+        self.dino_mount.clear();
         self.index.begin();
         self.index.build();
         self.pasture.wipe();
@@ -2586,6 +2598,7 @@ pub const Animals = struct {
             if (e.kind() != sp.DINO or e.row() == row or @as(i64, @intCast(e.row())) == skip) continue;
             if (e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
             const r = e.row();
+            if (self.dino_mount.items[r] == .rider) continue;
             var live: spacing.Snapshot = .{};
             if (!walking) {
                 const d = self.dinoRow(r);
@@ -2638,7 +2651,7 @@ pub const Animals = struct {
         var it = self.index.near(d.x, d.z, (d.girth + 6.0) * 1.1);
         while (it.next()) |e| {
             const r = e.row();
-            if (e.kind() != sp.DINO or r == row or @as(f64, @floatFromInt(r)) == d.skip or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+            if (e.kind() != sp.DINO or r == row or @as(f64, @floatFromInt(r)) == d.skip or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or self.dino_mount.items[r] == .rider) continue;
             const o = &self.d_was.items[r];
             const dx = d.x - o.x;
             const dz = d.z - o.z;
@@ -2658,7 +2671,7 @@ pub const Animals = struct {
         var it = self.index.near(x, z, (d.girth + 6.0) * 1.1);
         while (it.next()) |e| {
             const r = e.row();
-            if (e.kind() != sp.DINO or r == row or @as(f64, @floatFromInt(r)) == d.skip or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+            if (e.kind() != sp.DINO or r == row or @as(f64, @floatFromInt(r)) == d.skip or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or self.dino_mount.items[r] == .rider) continue;
             const o = &self.d_was.items[r];
             if (o.still and spacing.covers(o.trunk, half, x - o.x, z - o.z)) return true;
         }

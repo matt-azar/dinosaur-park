@@ -820,6 +820,7 @@ fn shorten(route: *an.Route, d: *const an.Dino, most: f64) void {
 
 /// Runs from `d`, `slant` radians to the side it already leans to.
 fn leapAside(turn: *ai.Turn, d: *const an.Dino, i: usize, slant: f64) !bool {
+    if (@import("riding.zig").off(turn.batch, i)) return true;
     const f = turn.batch.kernel.dinoRow(i);
     const away = std.math.atan2(f.x - d.x, f.z - d.z);
     const side = away + std.math.copysign(slant, park.map.wrapPi(f.heading - away));
@@ -843,6 +844,7 @@ fn yield(self: *Routine, i: usize, gap: f64) !void {
     if (gap > d.girth + f.girth + 2 + yield_m or !territory.trespasses(b, self.id, i)) return;
     const p = &b.plans[i];
     if (!rivalry.givesWay(f) or p.wild.manual.action == .held or p.impact.fall != .none) return;
+    if (@import("riding.zig").off(b, i)) return;
     var runner = Routine.init(self.turn, i, b.kernel.dino_region.items[i], park.world.get().tick);
     if (!try fleeFrom(&runner, d.x, d.z)) return;
     f.lease = 0;
@@ -861,6 +863,7 @@ pub fn repel(turn: *ai.Turn, i: usize, region: i32, x: f64, z: f64, power: f64, 
     if (!eggs and !outmatched and f.health >= threshold) return;
     f.hunt_rest = @max(f.hunt_rest, @as(f64, if (outmatched) 90 else 25));
     if (@as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0) return;
+    if (@import("riding.zig").off(b, i)) return;
     pause(&b.plans[i], f, .watch, 3);
     var defeated = Routine.init(turn, i, region, park.world.get().tick);
     _ = try fleeFrom(&defeated, x, z);
@@ -900,6 +903,7 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
     const d = self.d;
     const p = self.plan;
     turnTowards(self);
+    if (try @import("riding.zig").struggle(self, thinking)) return true;
     if (thinking and self.turn.searches > 0 and try alert(self)) return true;
     if (try @import("carcass_rank.zig").live(self, dt, thinking)) return true;
     switch (state(d)) {

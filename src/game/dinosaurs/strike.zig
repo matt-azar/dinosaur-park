@@ -19,6 +19,7 @@ const hunting = @import("hunting.zig");
 const damage = @import("dino_damage.zig");
 const bite = @import("bite.zig");
 const heft = @import("heft.zig");
+const riding = @import("riding.zig");
 const lurker = @import("../wildlife/lurker.zig");
 const stock_food = @import("../wildlife/stock_routine.zig");
 const an = park.animals;
@@ -95,7 +96,7 @@ pub fn strength(b: *const Batch, i: usize) f64 {
 }
 
 pub fn start(a: *Manual, dx: f64, dz: f64, heading: f64, length: f64) bool {
-    if (a.action == .strike or a.action == .lunge or a.action == .grip or a.action == .held) return false;
+    if (a.action == .strike or a.action == .lunge or a.action == .grip or a.action == .held or a.action == .ride) return false;
     const l = an.hyp(dx, dz);
     a.* = .{ .action = .strike, .remaining = length, .dx = if (l > 1e-7) dx / l else @sin(heading), .dz = if (l > 1e-7) dz / l else @cos(heading) };
     return true;
@@ -174,7 +175,7 @@ fn nearest(b: *const Batch, row: usize, stock: bool, fx: f64, fz: f64, x: f64, z
         if (dead) {
             if (!fallen(k, entry)) continue;
         } else if (entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or !fresh(k, entry)) continue;
-        if (dinosaur and b.plans[entry.row()].wild.airborne) continue;
+        if (dinosaur and (b.plans[entry.row()].wild.airborne or !stock and riding.on(b, entry.row(), row))) continue;
         const dx = entry.x - x;
         const dz = entry.z - z;
         const dist = an.hyp(dx, dz);
@@ -254,6 +255,8 @@ fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?sp.Entry {
         const i = entry.row();
         const dinosaur = entry.kind() == sp.DINO;
         if (dinosaur == !stock and i == row or !fresh(k, entry)) continue;
+        // No hoof or horn reaches its own back.
+        if (dinosaur and !stock and riding.on(b, i, row)) continue;
         if (!dinosaur) {
             if (!k.stockRow(i).has(SF.SF_CONTROLLED)) continue;
         } else if (entry.flags & sp.CARNIVORE == 0 and @as(u32, @intFromFloat(k.dinoRow(i).dflags)) & controlled == 0 or b.plans[i].wild.airborne) continue;
@@ -278,6 +281,8 @@ fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?sp.Entry {
 /// The played animal's blow, as AnimalControl resolved its bite.
 pub fn played(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, heading: f64) !void {
     const k = b.kernel;
+    // It bucks instead with one on its back.
+    if (!stock and riding.shake(b, row)) return;
     const f = aim(b, row, stock, manual.dx, manual.dz, heading);
     const hit = aimed(b, row, stock, f[0], f[1], x, z) orelse return;
     const i = hit.row();
@@ -343,6 +348,7 @@ pub fn answer(b: *Batch, i: usize, prey_stock: bool, attacker: usize, stock: boo
     const d = k.dinoRow(i);
     const p = &b.plans[i];
     if (@as(u32, @intFromFloat(d.dflags)) & controlled != 0 or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne) return;
+    if (@import("riding.zig").off(b, i)) return;
     const mass = damage.bodyMass(b, i);
     const human = stock or @as(u32, @intFromFloat(k.dinoRow(attacker).dflags)) & controlled != 0;
     const fights = human and d.health >= 0.4 and !afloat(d) and (stock or mass >= stand_up * damage.bodyMass(b, attacker));

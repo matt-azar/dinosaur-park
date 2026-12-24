@@ -801,6 +801,7 @@ pub const DinoBatch = struct {
             const p = &self.plans[id];
             if ((p.wild.airborne or p.impact.active()) and impact_data.advance(self, id, dt)) d.owed = 0;
         }
+        @import("riding.zig").mark(self);
         // The water each can cross this tick, before the index keeps a
         // crosser's region (`Animals.dino_wet`).
         if (self.ecology.species.len != 0) {

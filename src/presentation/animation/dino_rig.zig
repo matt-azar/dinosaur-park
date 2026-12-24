@@ -15,6 +15,7 @@ const geo = @import("../rendering/mesh.zig");
 const math = @import("dino_math.zig");
 const motion = @import("dino_motion.zig");
 const Lie = @import("dino_rest.zig").Lie;
+const riding = @import("../../game/dinosaurs/riding.zig");
 const grapple = @import("dino_grapple.zig");
 const hocks = @import("dino_hock.zig");
 const Vec = data.Vec;
@@ -91,7 +92,7 @@ pub fn sizeOf(d: *const Dino, growth: @import("../../game/dinosaurs/dinos.zig").
 
 // First six values in DinoModel.Hunt order, as required by pose.Input.
 // The last three are the herbivores' strikes (Weapon), drawn by pose.layer.
-pub const Action = enum(u8) { idle, stalk, rush, bite, kill, feed, eat, drink, watch, investigate, sleep, swim, dead, kick, gore, tail_swing, sniff, lunge, grip, held, snap, gulp };
+pub const Action = enum(u8) { idle, stalk, rush, bite, kill, feed, eat, drink, watch, investigate, sleep, swim, dead, kick, gore, tail_swing, sniff, lunge, grip, held, snap, gulp, ride };
 
 pub const Input = struct {
     dt: f64 = 0, // game seconds since the previous drawn pose
@@ -108,6 +109,8 @@ pub const Input = struct {
     afloat: bool = false,
     /// How far it lies hidden in the water, 0 to 1 (`lurker.sunk`).
     sunk: f64 = 0,
+    /// On the back of its prey, or on the way up or down (`riding.zig`).
+    ride: ?riding.Stance = null,
     swim_seconds: ?f64 = null, // interpolated frame or fixed-step end for the shot mesh
     focus: ?Vec = null, // world-space point of interest, never kept across frames
     /// The part of its prey a snap closes on, in the world (`wild_pose.bitten`).
@@ -728,7 +731,7 @@ pub const Rig = struct {
         const sleep = action == .sleep;
         const fishing = if (in.dino) |d| d.state == @backingInt(Behavior.fish) else false;
         const carried = if (in.dino) |d| d.has(park.spatial.CARRIED) else false;
-        const floor = in.near and action != .dead and !carried;
+        const floor = in.near and action != .dead and !carried and in.ride == null;
         const dt = if (action == .dead) 0 else in.dt;
         const speed = if (sleep or action == .dead) 0 else in.travel();
         const walk = if (in.dino) |d| d.walk else in.walk;
@@ -895,7 +898,7 @@ pub const Rig = struct {
         const held: f64 = if (stab != null) @max(0, thrust) else if (snap) |at| pose.hold(at) else if (in.dino != null) pose.tear(hunt == .kill, hunt == .feed, state.hunt_s / @max(style[0], 1e-6)) else 0;
         // It tips over its feet to bite low.
         if (held > 0 and in.bite != null and stab == null) p.body[0] += 0.3 * self.lowered(in) * held;
-        grapple.apply(state, in, action, &p, dt + settle);
+        grapple.apply(state, in, action, &p, self.hip, dt + settle);
         bend(state, in, &p, dt + settle);
 
         @memcpy(joints, self.local);
@@ -983,6 +986,11 @@ pub const Rig = struct {
             const amount = prowl * p.striding * p.awake * self.hip;
             goals[k][2] += @floatCast(by[0] * amount);
             goals[k][1] += @floatCast(by[1] * amount);
+        };
+        if (grapple.crouch(state)) |low| for (self.legs, goals[0..self.legs.len]) |leg, *goal| {
+            // The feet stay on the hide, apart, under the lowered body.
+            goal[1] += @floatCast(low * self.hip);
+            goal[0] += std.math.copysign(@as(f32, @floatCast(0.4 * low * self.hip)), leg.rest[0]);
         };
         for (0..self.legs.len) |k| {
             if (swim.weight > 0) self.paddle(swim, joints, k, &goals[k]);
@@ -1222,6 +1230,13 @@ pub const Rig = struct {
         state.jaw = geo.local(in.position, @floatCast(in.heading), geo.mul(jaw, @floatCast(in.size)));
         const angle: f32 = @floatCast(grapple.roll(state, in, self.hip));
         defer if (in.plan) |p| self.waste(state, @floatCast(condition.gaunt(p)), out);
+        if (in.ride) |r| if (r.up > 0) {
+            // Square to the back it stands on, about its feet.
+            const up = Vec{ @floatCast(@sin(r.lean * r.up)), 1, @floatCast(-@sin(r.pitch * r.up)) };
+            const whole = Joint{ .position = @splat(0), .rotation = math.fromTo(.{ 0, 1, 0 }, up) };
+            for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = whole.child(j).skin(bone.inverse_bind);
+            return;
+        };
         if (angle == 0) {
             for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = j.skin(bone.inverse_bind);
             return;

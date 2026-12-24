@@ -275,6 +275,12 @@ pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
         try c.text(box.x + 2, box.y - row, line, 12, warm);
         return;
     };
+    if (@import("../../presentation/animal_play.zig").current(s)) |view| if (view.input.action == .ride and !view.input.run) {
+        var off: [48]u8 = undefined;
+        const line = print(&off, "Click or {s}: jump off", .{c.ui.settings.label(.bite)}) catch "Click: jump off";
+        try c.text(box.x + 2, box.y - row, line, 12, warm);
+        return;
+    };
     if (!played.canFly(s) and !played.flying(s)) return;
     var keys: [64]u8 = undefined;
     const up = c.ui.settings.label(.climb);

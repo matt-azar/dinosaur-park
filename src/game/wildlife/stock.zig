@@ -38,7 +38,7 @@ pub const Social = struct {
     source_lot: u32 = 0,
     pub fn check(self: Social) !void {
         if (self.vulture < 0 or self.vulture > 1e12 or !self.manual.valid() or switch (self.manual.action) {
-            .lunge, .grip, .fish => true,
+            .lunge, .grip, .fish, .ride => true,
             else => false,
         } or !(self.breed_days >= 0 and self.breed_days <= @import("stock_birth.zig").litter_days + 0.001 and self.rest >= 0 and self.rest < 1e6 and
             self.tussle_cool >= 0 and self.tussle_cool < 1e6 and self.pastime_cool >= 0 and self.pastime_cool < 1e6 and

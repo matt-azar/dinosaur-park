@@ -98,6 +98,7 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
         return false;
     }
     const p = &b.plans[i];
+    @import("riding.zig").fall(b, i);
     p.wild.manual = .{};
     d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.DEAD);
     d.dflags = 0;

@@ -12,6 +12,7 @@
 const std = @import("std");
 const park = @import("park");
 const damage = @import("dino_damage.zig");
+const riding = @import("riding.zig");
 const Batch = @import("dinos.zig").DinoBatch;
 const an = park.animals;
 
@@ -51,9 +52,10 @@ pub fn hide(b: *const Batch, by: usize, on: usize) f64 {
 pub fn throw(b: *Batch, i: usize, by: usize) bool {
     if (of(b, by, i) <= 1) return false;
     const a = &b.plans[i].wild.manual;
+    if (a.action == .ride) riding.leave(b, i, thrown_s);
     const stops = switch (a.action) {
         .none, .strike, .eat, .drink, .fish => true,
-        .rest, .lunge, .grip, .held => false,
+        .rest, .lunge, .grip, .held, .ride => false,
     };
     if (stops) a.* = .{ .remaining = thrown_s, .dx = a.dx, .dz = a.dz, .run = a.run };
     const d = b.kernel.dinoRow(by);

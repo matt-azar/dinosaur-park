@@ -361,13 +361,14 @@ test "strike: a played raptor's bite lands within a lunge and off its aim, and t
     try expect(strike.marked(b, h.index, false, .{}, std.math.pi / 2.0) == null);
 }
 
-test "strike: a raptor bitten by a played T. rex runs, a Triceratops bitten by a played raptor fights back" {
+test "strike: a raptor bitten by a played T. rex runs, a Triceratops bitten by a played Allosaurus fights back" {
     var p = try Scene.init(true);
     defer p.deinit();
     const s = &p.s;
     const b = &s.population.?.herd;
     const rex = try p.founder("tyrannosaurus", 40, 40, false);
     const r = try p.founder("deinonychus", 60, 40, false);
+    const allo = try p.founder("allosaurus", 60, 60, false);
     const tri = try p.founder("triceratops", 80, 40, false);
     try p.census();
     const d = b.kernel.dinoRow(rex.index);
@@ -382,26 +383,24 @@ test "strike: a raptor bitten by a played T. rex runs, a Triceratops bitten by a
     try control.dinoTick(b, rex.index, strike.period(b, rex.index) * 0.7);
     try expect(raptor.health < 1 and !raptor.has(sp.DEAD));
     try equal(.flee, ai.state(raptor));
-    // The raptor, played now, bites the Triceratops: it turns on the raptor.
+    // An Allosaurus, played now, bites the Triceratops: it turns on it.
     control.releaseControl(s, rex);
-    const raptor_h = r;
-    raptor.health = 1;
-    ai.pause(&b.plans[r.index], raptor, .idle, 0);
-    horns.x = raptor.x + 2.5;
-    horns.z = raptor.z;
-    raptor.heading = std.math.pi / 2.0;
+    const hunter = b.kernel.dinoRow(allo.index);
+    horns.x = hunter.x + 4;
+    horns.z = hunter.z;
+    hunter.heading = std.math.pi / 2.0;
     b.kernel.buildIndex();
-    try expect(try control.strike(s, raptor_h, 1, 0));
-    try control.dinoTick(b, r.index, strike.period(b, r.index) * 0.7);
+    try expect(try control.strike(s, allo, 1, 0));
+    try control.dinoTick(b, allo.index, strike.period(b, allo.index) * 0.7);
     try expect(horns.health < 1);
     try equal(.defend, ai.state(horns));
-    try equal(@as(f64, @floatFromInt(r.index)), horns.skip);
-    // Its own blow finds the played raptor, a carnivore or not.
-    const before = raptor.health;
+    try equal(@as(f64, @floatFromInt(allo.index)), horns.skip);
+    // Its own blow finds the played hunter, a carnivore or not.
+    const before = hunter.health;
     var turn = ai.Turn{ .batch = b };
     _ = strike.start(&b.plans[tri.index].wild.manual, -1, 0, horns.heading, strike.period(b, tri.index));
     try strike.dinoTick(&turn, tri.index, strike.period(b, tri.index) * 0.7);
-    try expect(raptor.health < before);
+    try expect(hunter.health < before);
 }
 
 test "strike: a pig a played goat butts runs from it" {

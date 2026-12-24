@@ -131,6 +131,7 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
         if (needs[i + 1] != DE.DE_END) continue;
         const id: usize = @intCast(needs[i]);
         @import("../survival/reserve_records.zig").natural(batch, kernel.dinoRow(id));
+        @import("riding.zig").fall(batch, id);
         hunting.fallen(kernel.dinoRow(id), &batch.plans[id]);
         turn.stats.deaths += 1;
         turn.stats.last_dead = id + 1;
@@ -174,6 +175,11 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
                 try @import("../wildlife/lurker.zig").holdOn(&turn, id, due[i + 1]);
                 continue;
             },
+            // Prey carries the one on its back (`riding.step`).
+            .ride => {
+                d.lease = 0;
+                continue;
+            },
             else => {},
         }
         // A defending or bitten animal lands its blow beside its routine.
@@ -196,7 +202,8 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
         const all_out = animal.GO.GO_RUN | animal.GO.GO_SPRINT;
         const go: u32 = switch (state(d)) {
             .hunt => if (d.has(sp.STALKING)) animal.GO.GO_STALK else if (d.skip >= 0 or d.target >= 0) all_out else animal.GO.GO_RUN,
-            .flee => all_out,
+            // Under a rider it bucks as it runs (`riding.ride`).
+            .flee => if (kernel.dino_mount.items[id] == .ridden) animal.GO.GO_RUN else all_out,
             .defend, .fight, .play => animal.GO.GO_RUN,
             else => 0,
         };
@@ -229,6 +236,7 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
     kernel.env.player_z = owner.z;
     @import("../wildlife/stock_traffic.zig").snapshot(kernel, guests);
     try hunting.move(batch, tick, dt);
+    try @import("riding.zig").step(batch, dt);
     try @import("../wildlife/flyer_load.zig").step(batch, dt);
     turn.stats.kills += batch.ecology.kills;
     turn.stats.deaths += batch.ecology.deaths;
@@ -919,6 +927,7 @@ pub const Routine = struct {
                 return pause(p, d, .watch, 3);
             }
             prey.pursue(batch, d, p, dt);
+            if (prey.kind == .quarry and try @import("riding.zig").leap(batch, self.id, prey.row)) return;
             if (bite.inReach(batch, d, p, prey.row, prey.kind == .alive)) {
                 // `bite.land` does the damage when the jaws close. Until
                 // then and after it, it keeps up (`bite.close`).

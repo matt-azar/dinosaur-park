@@ -30,6 +30,8 @@ pub const Profile = struct {
     keen: park.senses.Keen = .{},
     /// Which way it runs from a hunter.
     flight: Bolt = .away,
+    /// It leaps onto the back of prey bigger than itself (`riding.zig`).
+    rides: bool = false,
     /// Any of them that bolts calls, and its whole herd takes notice.
     calls: bool = false,
 };
@@ -63,7 +65,7 @@ pub const SpeciesId = enum(u8) {
     pub fn profile(sp: SpeciesId) Profile {
         return switch (sp) {
             .edmontosaurus => .{ .browse = 0.25, .keen = .{ .ears = 1.4 }, .flight = .together, .calls = true },
-            .deinonychus => .{ .night = true, .grow = 4, .brood = .{ 2, 3 }, .every = 8, .herd = 6, .males = 3, .spread = 6, .territory = 22, .keen = .{ .sight = 1.3, .ears = 1.2 } },
+            .deinonychus => .{ .night = true, .grow = 4, .brood = .{ 2, 3 }, .every = 8, .herd = 6, .males = 3, .spread = 6, .territory = 22, .rides = true, .keen = .{ .sight = 1.3, .ears = 1.2 } },
             .thescelosaurus => .{ .grow = 4, .brood = .{ 2, 4 }, .every = 8, .herd = 12, .spread = 6, .browse = 0.3, .keen = .{ .sight = 1.15, .nose = 0.8, .ears = 1.3 }, .flight = .scatter },
             .triceratops => .{ .grow = 6, .brood = .{ 2, 3 }, .herd = 8, .fallback_browse = true, .keen = .{ .sight = 0.85, .nose = 1.4 } },
             .stegosaurus => .{ .grow = 6, .brood = .{ 1, 3 }, .every = 12, .herd = 6, .browse = 0.6, .keen = .{ .sight = 0.7, .nose = 1.3 } },
@@ -183,8 +185,9 @@ pub const StockWeapon = struct {
 pub const Manual = struct {
     /// `lunge`, `grip`, `held` and `fish`: the ambush from the water
     /// (`wildlife/lurker.zig`). A gripped animal of either kind is `held`.
+    /// `ride`: on the back of bigger prey (`riding.zig`).
     /// Saves store the index, so new actions go at the end.
-    action: enum(u8) { none, eat, drink, strike, rest, lunge, grip, held, fish } = .none,
+    action: enum(u8) { none, eat, drink, strike, rest, lunge, grip, held, fish, ride } = .none,
     remaining: f64 = 0,
     dx: f64 = 0,
     dz: f64 = 0,

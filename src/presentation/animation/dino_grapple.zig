@@ -1,11 +1,13 @@
 //! The Deinosuchus's lunge, grip and death roll, the struggle of what it
 //! holds, and its snap at a fish (`game/wildlife/lurker.zig`). Laid over the
 //! swimming or standing pose with the strike's own fade, phase and side
-//! (`State.strike*`), so an interrupted move eases out like any other.
+//! (`State.strike*`), so an interrupted move eases out like any other. A
+//! Deinonychus on its prey's back is posed here too (`riding.zig`).
 const std = @import("std");
 const park = @import("park");
 const pose = park.pose;
 const dino = @import("dino_rig.zig");
+const riding = @import("../../game/dinosaurs/riding.zig");
 const lurker = @import("../../game/wildlife/lurker.zig");
 const control = @import("../../game/dinosaurs/animal_control.zig");
 const clock = @import("../../integration/clock.zig");
@@ -14,7 +16,7 @@ const tau = 2 * std.math.pi;
 
 pub fn covers(action: Action) bool {
     return switch (action) {
-        .lunge, .grip, .held, .snap, .gulp => true,
+        .lunge, .grip, .held, .snap, .gulp, .ride => true,
         else => false,
     };
 }
@@ -36,6 +38,7 @@ pub fn of(p: *const @import("../../game/dinosaurs/dinos.zig").Plan, d: *const pa
         .grip => .grip,
         .held => .held,
         .fish => .snap,
+        .ride => .ride,
         .eat => if (afloat and d.has(park.spatial.CARNIVORE)) .gulp else null,
         else => null,
     };
@@ -53,7 +56,7 @@ fn hide(sunk: f64, p: *pose.Pose) void {
 }
 
 /// Adds the move to the pose.
-pub fn apply(state: *dino.State, in: dino.Input, action: Action, p: *pose.Pose, dt: f64) void {
+pub fn apply(state: *dino.State, in: dino.Input, action: Action, p: *pose.Pose, hip: f64, dt: f64) void {
     if (in.afloat and in.sunk > 0) hide(in.sunk * (1 - if (covers(state.strike)) state.strike_w else 0), p);
     if (covers(action)) {
         if (state.strike != action) {
@@ -129,8 +132,43 @@ pub fn apply(state: *dino.State, in: dino.Input, action: Action, p: *pose.Pose, 
             p.neck1[1] += w * 0.16 * @sin(t * 9) * (1 - toss);
             p.jaw_open = std.math.lerp(p.jaw_open, 0.05 + 0.3 * toss * (0.5 + 0.5 * @sin(t * 14)), w);
         },
+        .ride => {
+            // Low over its bent legs, arms out to grip, tail up for balance.
+            p.body_y -= w * low_ride * hip;
+            p.body[0] += w * 0.12;
+            p.body[2] += w * 0.06 * @sin(t * 7.3);
+            p.body[1] += w * 0.05 * @sin(t * 4.1);
+            for (&p.tail, 0..) |*bone, i| {
+                const k: f64 = @floatFromInt(i);
+                bone[0] -= w * 0.05;
+                bone[1] += w * 0.13 * @sin(t * 5.2 - 0.8 * k);
+            }
+            // The head goes down into the hide with each bite.
+            var down: f64 = 0;
+            var open: f64 = 0.1;
+            if (in.plan) |plan| if (plan.wild.manual.action == .ride and !plan.wild.manual.run) {
+                const at = riding.snapAt(plan.wild.kind, plan.timer - (1 - std.math.clamp(in.alpha, 0, 1)) * clock.TICK);
+                const hit = @import("../../game/dinosaurs/strike.zig").impact;
+                down = ease(0, hit, at) * ease(1.1, hit + 0.15, at);
+                open = 0.1 + 0.4 * ease(0, 0.6 * hit, at) * ease(hit, 0.8 * hit, at);
+            };
+            p.body[0] += w * 0.16 * down;
+            p.neck1[0] += w * 0.5 * down;
+            p.neck2[0] += w * 0.3 * down;
+            p.head[0] += w * 0.35 * down;
+            p.head[2] += w * 0.12 * down * @sin(t * 17);
+            p.jaw_open = std.math.lerp(p.jaw_open, open, w);
+        },
         else => {},
     }
+}
+
+/// How far a rider's body sinks between its legs, over its hip height.
+const low_ride = 0.3;
+/// Its feet stay up by the same. Null when it is not riding.
+pub fn crouch(state: *const dino.State) ?f64 {
+    if (state.strike != .ride or state.strike_w <= 0) return null;
+    return low_ride * state.strike_w;
 }
 
 /// The death roll: how far a hunter with prey under water is turned about

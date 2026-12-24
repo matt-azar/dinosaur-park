@@ -64,6 +64,7 @@ pub const View = struct {
             .grip => if (v.drags) "Dragging" else "Holding on",
             .held => "Caught",
             .fish => "Fishing",
+            .ride => if (v.input.run) "Jumping off" else "Riding",
             .none => if (v.calling) "Calling" else if (v.sunk) |deep| (if (v.hidden) "Hidden" else if (deep > 0.95) "Making waves" else if (v.low) (if (v.shallow) "Too shallow" else "Sinking") else "Swimming") else if (v.water) "Swimming" else if (v.blown) (if (v.aloft) "Tiring" else "Out of breath") else if (v.stalking) "Stalking" else if (v.weary) "Weary" else "",
         };
     }
@@ -91,7 +92,7 @@ pub const View = struct {
                 const t = smooth(0, 1, 1 - (v.input.remaining - alpha * clock.TICK) / controls.rise_s);
                 height *= if (v.asleep) 1 - 0.6 * t else 0.4 + 0.6 * t;
             },
-            .none, .lunge, .grip, .held, .fish => {},
+            .none, .lunge, .grip, .held, .fish, .ride => {},
         };
         return geo.local(base, @floatCast(yaw), .{ 0, @floatCast(height), @floatCast(advance) });
     }

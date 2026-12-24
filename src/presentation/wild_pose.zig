@@ -4,6 +4,7 @@
 const std = @import("std");
 const bite = @import("../game/dinosaurs/bite.zig");
 const strike = @import("../game/dinosaurs/strike.zig");
+const riding = @import("../game/dinosaurs/riding.zig");
 const lurker = @import("../game/wildlife/lurker.zig");
 const park = @import("park");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
@@ -325,6 +326,7 @@ pub fn inputs(s: *const Sim, i: usize, base: art.Vec, yaw: f32, elapsed: f64, ne
         .map = map,
         .afloat = afloat(d, p.wild.water.wading, map.waterY(base[0], base[2]) - base[1]),
         .sunk = lurker.sunk(b, i),
+        .ride = riding.stance(b, i),
         // The render path substitutes the fractional time between poses.
         .swim_seconds = (@as(f64, @floatFromInt(s.time.tick)) + 1) * dt,
         .near = near,

@@ -70,7 +70,7 @@ pub const Hunt = struct {
 test "bite: prey loses health only on the tick the jaws close, by whole bites, and dies of one" {
     for ([_][2][]const u8{
         .{ "allosaurus", "edmontosaurus" },
-        .{ "deinonychus", "thescelosaurus" },
+        .{ "allosaurus", "thescelosaurus" },
         .{ "tyrannosaurus", "triceratops" },
         .{ "spinosaurus", "edmontosaurus" },
     }) |pair| {

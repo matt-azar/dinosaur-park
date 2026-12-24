@@ -96,7 +96,7 @@ pub fn spot(b: *const Batch, d: *const an.Dino, p: *const Plan, row: usize, stoc
 }
 
 /// From the base of a hunter's neck to its snout.
-fn reach(d: *const an.Dino, p: *const Plan) f64 {
+pub fn reach(d: *const an.Dino, p: *const Plan) f64 {
     return if (d.head_front > d.neck_at) d.head_front - d.neck_at else 3.4 * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
 }
 

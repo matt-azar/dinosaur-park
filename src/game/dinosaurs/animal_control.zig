@@ -35,6 +35,7 @@ pub const nap_from = 0.25;
 pub const rise_s = tired.rise_s;
 pub const impact = strike_move.impact;
 const strike_move = @import("strike.zig");
+const riding = @import("riding.zig");
 const lurker = @import("../wildlife/lurker.zig");
 const stalking = @import("stalking.zig");
 const fishery = @import("../wildlife/fishery.zig");
@@ -90,6 +91,8 @@ fn take(s: *Sim, h: Handle) !*Batch {
     const d = b.kernel.dinoRow(h.index);
     if (bits(d) & controlled == 0) {
         d.dflags = @floatFromInt(bits(d) | controlled);
+        // On its prey's back it rides on.
+        if (b.plans[h.index].wild.manual.action == .ride) return b;
         d.state = DS.DS_IDLE;
         d.lease = 0;
         hunting.forget(d);
@@ -131,6 +134,12 @@ pub fn releaseControl(s: *Sim, h: Handle) void {
     const d = b.kernel.dinoRow(h.index);
     if (bits(d) & controlled == 0) return;
     const p = &b.plans[h.index];
+    if (p.wild.manual.action == .ride) {
+        // It rides on, and hunts on once it is off.
+        d.dflags = @floatFromInt(bits(d) & ~@as(u32, controlled | an.DF.DF_SPRINT));
+        p.think = 0;
+        return;
+    }
     // What it holds comes loose on the next step (`lurker.heldTick`).
     p.wild.manual = .{};
     p.wild.food = .none;
@@ -173,6 +182,8 @@ fn check(dx: f64, dz: f64) !void {
 }
 
 fn direction(action: *Manual, dx: f64, dz: f64, run: bool) void {
+    // Its prey runs where it likes.
+    if (action.action == .ride) return;
     const length = an.hyp(dx, dz);
     action.run = run;
     if (action.action == .strike or action.action == .lunge) return;
@@ -547,6 +558,11 @@ pub fn strike(s: *Sim, h: Handle, dx: f64, dz: f64) !bool {
     const d = b.kernel.dinoRow(h.index);
     const p = &b.plans[h.index];
     if (p.wild.manual.action == .rest or p.wild.manual.recovering()) return false;
+    // On the back of its prey it jumps off.
+    if (p.wild.manual.action == .ride) {
+        riding.leave(b, h.index, riding.breath_s);
+        return true;
+    }
     // From the water it lunges. A second press lets go of what it holds.
     if (p.wild.manual.action == .grip) {
         var turn = behavior.Turn{ .batch = b };
@@ -555,6 +571,7 @@ pub fn strike(s: *Sim, h: Handle, dx: f64, dz: f64) !bool {
         return true;
     }
     if (lurker.inWater(d) and lurker.ambusher(b, h.index)) return lurker.spring(b, h.index, dx, dz);
+    if (try riding.pounce(b, h.index, dx, dz)) return true;
     if (!strike_move.start(&p.wild.manual, dx, dz, d.heading, strike_move.period(b, h.index))) return false;
     p.route.clear();
     hunting.forget(d);
@@ -697,7 +714,7 @@ fn actionHeading(b: *Batch, i: usize, action: @FieldType(Manual, "action")) ?f64
             const meal = hunting.current(b, d, mealRegion(b, i)) orelse return null;
             return if (meal.distance(d) > 0.1) std.math.atan2(meal.x - d.x, meal.z - d.z) else null;
         },
-        .none, .strike, .rest, .lunge, .grip, .held, .fish => return null,
+        .none, .strike, .rest, .lunge, .grip, .held, .fish, .ride => return null,
     }
 }
 
@@ -739,6 +756,12 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
             d.go = 0;
             return if (a.action == .lunge) lurker.lunge(b, i, dt) else lurker.playedHold(b, i, dt);
         },
+        // Prey carries it (`riding.step`).
+        .ride => {
+            d.lease = 0;
+            d.go = 0;
+            return;
+        },
         else => {},
     }
     if (p.fatigue >= 1 and a.action == .none and tired.canLie(d, p)) lieDown(d, p);
@@ -775,7 +798,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
             } else if (!try plants.eat(b, d, p, dt)) a.remaining = 0;
         },
         .fish => if (a.remaining <= 1e-8) try landFish(b, i),
-        .lunge, .grip, .held => {},
+        .lunge, .grip, .held, .ride => {},
         .strike => {
             // It turns to its aim as it stands. A tail swings beside and
             // behind, so then the body stays as it is.
@@ -832,14 +855,14 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
     const before = manual.remaining;
     manual.remaining = tm.down(before, dt);
     const head: f64 = switch (manual.action) {
-        .none, .rest, .lunge, .grip, .held, .fish => 0,
+        .none, .rest, .lunge, .grip, .held, .fish, .ride => 0,
         .drink => 0.88 + 0.05 * @sin(manual.remaining * 14),
         .eat => 0.82 + 0.13 * @sin(manual.remaining * 11),
         .strike => if (a.kind == sp.PIG) @max(0, goreHead(manual.remaining)) else 0,
     };
     a.head += std.math.clamp(head - a.head, -3 * dt, 3 * dt);
     switch (manual.action) {
-        .none, .lunge, .grip, .held, .fish => {},
+        .none, .lunge, .grip, .held, .fish, .ride => {},
         .rest => if (stockAsleep(b, i)) {
             if (sleptEnough(b, k.stock_tired.items[i], false, a.hunger, a.thirst)) getUpStock(a, manual);
         } else if (manual.remaining <= 1e-8) {
