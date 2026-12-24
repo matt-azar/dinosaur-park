@@ -3256,7 +3256,7 @@ pub const Animals = struct {
                 if (d.route_n == 1 and !chase and aim < 3 and aim * turnCap(d, run, want) < 1.99 * want * @sin(bend))
                     want = @min(want, @max(0.06, 0.4 * turnCap(d, run, 0))); // below 0.05 it counts as stuck
             }
-        } else if (hyp(d.shy_x, d.shy_z) > 0.3 and (st == DS.DS_IDLE or st == DS.DS_WATCH or st == DS.DS_GREET)) {
+        } else if (!(turning and played) and hyp(d.shy_x, d.shy_z) > 0.3 and (st == DS.DS_IDLE or st == DS.DS_WATCH or st == DS.DS_GREET)) {
             // Standing on top of another: turn away and take a few steps clear.
             const diff = wrapPi(std.math.atan2(d.shy_x, d.shy_z) - d.heading);
             const rate = steerRate(d, diff, agility, dt);

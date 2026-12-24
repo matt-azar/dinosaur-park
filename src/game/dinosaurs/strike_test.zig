@@ -162,6 +162,50 @@ test "strike: a guard gores a hunter on the move's cadence and drives it off" {
     try expect(hits[1] - hits[0] >= @as(usize, @intFromFloat(@floor(length * 15))));
 }
 
+test "strike: a guard comes round to a foe before it strikes, and one with a tail swings at what is behind it" {
+    // How far off its heading the foe stands, and whether it strikes at once.
+    const Case = struct { species: []const u8, off: f64, now: bool };
+    for ([_]Case{
+        .{ .species = "triceratops", .off = 1, .now = true },
+        .{ .species = "triceratops", .off = 3, .now = false },
+        .{ .species = "edmontosaurus", .off = 3, .now = false },
+        .{ .species = "stegosaurus", .off = 3, .now = true },
+        .{ .species = "stegosaurus", .off = 0.1, .now = false },
+        .{ .species = "ankylosaurus", .off = 0.1, .now = false },
+    }) |case| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const b = &p.s.population.?.herd;
+        const g = (try p.founder(case.species, 40, 40, false)).index;
+        const r = try p.founder("deinonychus", 50, 40, false);
+        try p.census();
+        const d = b.kernel.dinoRow(g);
+        const raptor = b.kernel.dinoRow(r.index);
+        raptor.x = d.x + 3;
+        raptor.z = d.z;
+        d.heading = std.math.pi / 2.0 - case.off;
+        var ticks: usize = 0;
+        while (b.plans[g].wild.manual.action != .strike) : (ticks += 1) {
+            try expect(ticks < 10 * clock.HZ);
+            // The hunter stays where it is and keeps at it.
+            raptor.x = d.x + 3;
+            raptor.z = d.z;
+            raptor.state = an.DS.DS_HUNT;
+            raptor.skip = @floatFromInt(g);
+            ai.pause(&b.plans[g], d, .defend, 14);
+            d.skip = @floatFromInt(r.index);
+            b.kernel.buildIndex();
+            const now = park.world.get().tick;
+            b.begin(now, clock.TICK);
+            var turn = ai.Turn{ .batch = b };
+            var guard = ai.Routine.init(&turn, g, b.kernel.dino_region.items[g], now);
+            try expect(try herd.live(&guard, clock.TICK, false));
+            if (guard.look) |heading| _ = ai.turnTo(guard.g, d, heading, clock.TICK);
+        }
+        try equal(case.now, ticks == 1);
+    }
+}
+
 test "strike: a bitten Triceratops strikes back, across a save" {
     var p = try Scene.init(true);
     defer p.deinit();

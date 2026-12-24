@@ -695,13 +695,14 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
     }
     p.route.clear();
     const strike = @import("strike.zig");
-    // One that swings its tail keeps it toward the other. It strikes once
-    // that is beside or behind it.
-    if (strike.weapon(b, self.id).behind()) {
-        const angle = park.map.wrapPi(std.math.atan2(f.x - d.x, f.z - d.z) - d.heading);
-        tailTo(self, angle);
-        if (self.look != null and @abs(angle) < std.math.pi / 3.0 and !ai.jammed(self.g, d, self.look.?)) return;
-    } else if (!self.faces(f.x, f.z)) return;
+    // One that swings its tail keeps it toward the other and strikes once
+    // that is beside or behind it. The rest strike what is ahead, over the
+    // same arc as a played animal's blow.
+    const angle = park.map.wrapPi(std.math.atan2(f.x - d.x, f.z - d.z) - d.heading);
+    const tail = strike.weapon(b, self.id).behind();
+    if (tail) tailTo(self, angle) else self.facePoint(f.x, f.z);
+    const ready = if (tail) @cos(angle) < 0.5 else @cos(angle) >= strike.arc;
+    if (!ready) if (self.look) |heading| if (!ai.jammed(self.g, d, heading)) return;
     if (guard) {
         // The guard strikes with its own weapon on the move's cadence.
         // Strike.defend lands the blow and drives the hunter off.
