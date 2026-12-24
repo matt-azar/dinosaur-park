@@ -108,9 +108,8 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     try c.button(x + w - 192, top + 8, 143, 30, "Guest Feedback", .feedback, false);
     var rows: [5]clay.Rect = undefined;
     clay.column(.{ .x = x + 10, .y = top + 44, .w = w - 20, .h = h - 52 }, 5, &.{ 22, 34, 23, 0, 20 }, &rows);
-    const demand = @import("../../game/visitors/visitor_people.zig").report(s);
     const daily = all - staying;
-    const total = try print(&buf, "{d} in the park    •    {d} of {d} day guests    •    {d} staying", .{ all, daily, demand.cap, staying });
+    const total = try print(&buf, "{d} in the park    •    {d} day guests    •    {d} staying", .{ all, daily, staying });
     try label(c, rows[0].x, rows[0].y + 4, rows[0].w, total, 10.5, teal);
     try filters(c, rows[1]);
     const list = rows[3];

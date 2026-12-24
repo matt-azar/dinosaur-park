@@ -242,8 +242,8 @@ pub fn answer(s: *const Sim, a: *const Analysis, e: *Exchange) void {
         .guests => {
             const d = people.report(s);
             const mix = promotion.mix(s);
-            e.add("The park is {s}. {d} guests are here now, with room for about {d}. We have admitted {d} in total. {d} are children and {d} seniors. ", .{ if (s.buildings.open) @as(Text, "open") else "closed", v.count(), d.cap, v.stats.admissions, mix.kids, mix.seniors });
-            if (!s.buildings.open) e.add("Open the entrance after preparing an exhibit.", .{}) else if (d.displayed == 0) excite(s, e) else e.add("At current demand expect about {d:.1} arrivals per game minute before reaching capacity. Marketing multiplies arrivals by {d:.2} and the weather by {d:.2}.", .{ d.rate * 60, d.market_factor, d.storm_factor });
+            e.add("The park is {s}. {d} guests are here now. At a fair ticket the park draws about {d} at once. We have admitted {d} in total. {d} are children and {d} seniors. ", .{ if (s.buildings.open) @as(Text, "open") else "closed", v.count(), d.draw(), v.stats.admissions, mix.kids, mix.seniors });
+            if (!s.buildings.open) e.add("Open the entrance after preparing an exhibit.", .{}) else if (d.displayed == 0) excite(s, e) else e.add("That would bring about {d:.1} arrivals per game minute. Marketing multiplies arrivals by {d:.2} and the weather by {d:.2}.", .{ 60 * d.rate / d.price_factor, d.market_factor, d.storm_factor });
         },
         else => unreachable,
     }

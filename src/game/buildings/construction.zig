@@ -231,6 +231,7 @@ fn erase(s: *Simulation, id: u32, emergency: bool, submit: bool) !void {
     vacate(s, &next, e);
     if (e.ready <= s.time.tick) @import("../staff/staff_roster.zig").closed(s, e.id, b.kind);
     s.visits.eraseLot(e.id);
+    if (s.economy) |*book| book.studies.close(e.id);
 }
 
 pub fn setOpen(s: *Simulation, yes: bool) !void {

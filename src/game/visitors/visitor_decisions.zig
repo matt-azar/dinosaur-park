@@ -265,7 +265,9 @@ fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
             const plan: Plan = .{ .lot = e.id, .cell = load.door, .service = service };
             const offer = Offer.at(s, e.kind, service);
             // Someone the price put off doesn't go back until they would pay.
-            if (p.lodging != e.id and p.members[0].mood.balked(service) and !offer.accepted(s, p, e.kind, service)) continue;
+            // A room is only considered once.
+            const home = service == .room and p.lodging == e.id;
+            if (!home and p.members[0].mood.balked(service) and (service == .room or !offer.accepted(s, p, e.kind, service))) continue;
             const pull = offer.pulls();
             var weight = n.need(service, passing, pull) * 10;
             if (weight == 0) {

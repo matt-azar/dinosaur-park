@@ -105,11 +105,22 @@ pub const State = struct {
         return self;
     }
 
-    /// Every request must sit in a real office.
-    pub fn validate(self: *const State, data: *const Data, table: *const Table) !void {
-        for (self.jobs()) |row| {
-            const lot = table.get(row.lot) orelse return error.InvalidPriceStudy;
+    /// A request is lost with its office.
+    pub fn close(self: *State, lot: u32) void {
+        for (self.jobs(), 0..) |row, i| if (row.lot == lot) return self.drop(i);
+    }
+
+    /// Every request must sit in a real office. One whose office is gone
+    /// is dropped, as it would be in play.
+    pub fn validate(self: *State, data: *const Data, table: *const Table) !void {
+        var i: usize = 0;
+        while (i < self.len) {
+            const lot = table.get(self.rows[i].lot) orelse {
+                self.drop(i);
+                continue;
+            };
             if (lot.definition(data).kind != .guest_services) return error.InvalidPriceStudy;
+            i += 1;
         }
     }
 };
@@ -173,8 +184,7 @@ pub fn request(s: *Simulation, text: Text) !Text {
     return id(data, subject);
 }
 
-/// Once a second. A request waits while its office has nobody on duty and
-/// is lost with the office.
+/// Once a second. A request waits while its office has nobody on duty.
 pub fn advance(s: *Simulation) void {
     if (s.time.tick % HZ != 0) return;
     const book = if (s.economy) |*e| e else return;
@@ -183,10 +193,6 @@ pub fn advance(s: *Simulation) void {
     var i: usize = 0;
     while (i < state.len) {
         const row = &state.rows[i];
-        if (s.buildings.get(row.lot) == null) {
-            state.drop(i);
-            continue;
-        }
         row.done += surveyors(s, row.lot) * HZ;
         if (row.done < effort(data)) {
             i += 1;

@@ -147,7 +147,7 @@ fn accounts(s: *const Sim, a: *const Analysis, e: *Exchange) void {
         },
         .how_money => {
             const d = @import("../visitors/visitor_people.zig").report(s);
-            e.add("Collect admission and sell meals, souvenirs and tours. Our ticket is ${d}. A cheaper one brings more guests, a dearer one fewer. We have {d} guests against a capacity of {d}. Daily wages, upkeep and transport total ${d}.", .{ ledger.prices.fee, s.visits.count(), d.cap, bill.salaries + bill.transport + bill.upkeep });
+            e.add("Collect admission and sell meals, souvenirs and tours. Our ticket is ${d}. A cheaper one brings more guests, a dearer one fewer. We have {d} guests and at a fair ticket could draw about {d} at once. Daily wages, upkeep and transport total ${d}.", .{ ledger.prices.fee, s.visits.count(), d.draw(), bill.salaries + bill.transport + bill.upkeep });
         },
         else => e.add("{s} income was ${d} and operating profit was ${d}. Cash changed by ${d} after borrowing and one-time purchases. We have ${d} now and owe ${d}.", .{ period, totals.income(), totals.profit(), totals.net(), ledger.cash, ledger.debt }),
     }

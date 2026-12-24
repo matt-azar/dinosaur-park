@@ -383,6 +383,12 @@ pub const Demand = struct {
     plain: f64 = 0,
     ease: f64 = 1,
     storm_factor: f64 = 1,
+
+    /// Day guests at a fair ticket. The windows show this one, so that
+    /// stepping the price doesn't reveal what guests think is fair.
+    pub fn draw(self: *const Demand) u32 {
+        return @intFromFloat(@round(@as(f64, @floatFromInt(self.cap)) / self.price_factor));
+    }
 };
 
 const Animal = struct {

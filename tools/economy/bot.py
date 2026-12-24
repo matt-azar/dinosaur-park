@@ -3,8 +3,8 @@ ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__),'..','..'))
 WORK=os.environ.get('ECON_WORK','/tmp/economy')
 """Day-by-day scripted player for economy measurements."""
 import json,subprocess,os,re,sys
-R=os.path.join(ROOT,'tools/run.sh')
-ENV=dict(os.environ,PATH=os.environ['HOME']+'/.local/bin:'+os.environ['PATH'])
+R=os.environ.get('PARK_BIN') or os.path.join(ROOT,'tools/run.sh')
+ENV=dict(os.environ,PARK_STAFF=os.path.join(ROOT,'assets/staff'),PARK_ADVICE=os.path.join(ROOT,'assets/dave'),PATH=os.environ['HOME']+'/.local/bin:'+os.environ['PATH'])
 DAY=7200
 def sh(*a): return subprocess.run([R,*a],capture_output=True,text=True,env=ENV).stdout
 def kv(line): return {k:v for k,v in (p.split('=',1) for p in line.split()[1:] if '=' in p)}

@@ -99,11 +99,11 @@ pub fn show(b: *Body, s: *const Sim, forecast: *const Forecast) !void {
     var buf: [320]u8 = undefined;
     try note(b, "Attendance", teal);
     try note(b, try print(&buf, "Here now {d}    •    Peak today {d}    •    All admissions {d}", .{ count, @max(count, ledger.peak), s.visits.stats.admissions }), ink);
-    try note(b, try print(&buf, "{d} of about {d} day guests    •    {d} at a resort", .{ forecast.day, d.cap, forecast.staying }), dim);
+    try note(b, try print(&buf, "{d} day guests    •    {d} at a resort    •    About {d} day guests at a fair ticket", .{ forecast.day, forecast.staying, d.draw() }), dim);
     if (r.entrances == 0) {
         try note(b, if (s.buildings.count(data, .entrance, s.time.tick) == 0) "No entrance yet." else "The park is closed.", ochre);
     } else {
-        try note(b, try print(&buf, "About {d:.0} arrivals a day    •    Adult ${d}    Child ${d}    Senior ${d}", .{ forecast.arrivals, prices.fee, prices.ticket(.child), prices.ticket(.senior) }), ink);
+        try note(b, try print(&buf, "Adult ${d}    Child ${d}    Senior ${d}    •    About {d:.0} arrivals a day at a fair ticket", .{ prices.fee, prices.ticket(.child), prices.ticket(.senior), forecast.arrivals / d.price_factor }), ink);
     }
     b.y += 6;
     try note(b, try print(&buf, "Attraction {d:.1}   =   wow {d:.1}   ×   variety {d:.2} ({d} species)", .{ d.attraction, r.base, r.variety, d.species }), teal);
@@ -159,7 +159,7 @@ pub fn tip(c: Canvas, s: *const Sim) !void {
         try c.line(left, y + 35, inner, if (s.buildings.count(s.catalog.?.data(), .entrance, s.time.tick) == 0) "Build an entrance before opening." else "Closed to new arrivals.", 10, paper);
         return;
     }
-    try c.line(left, y + 35, inner, try print(&buf, "Room for about {d} day guests    •    {d:.0} arrivals a day", .{ d.cap, forecast.arrivals }), 10, paper);
+    try c.line(left, y + 35, inner, try print(&buf, "At a fair ticket: {d} day guests    •    {d:.0} arrivals a day", .{ d.draw(), forecast.arrivals / d.price_factor }), 10, paper);
     try c.line(left, y + 55, inner, try print(&buf, "Reviews ×{d:.2}{s}", .{ d.review_factor, if (s.visits.rating() == null) @as(Text, " (no rating yet)") else "" }), 10, paper);
     try c.line(left, y + 75, inner, try print(&buf, "Weather ×{d:.2}    •    Marketing ×{d:.2}    •    {d} open {s}", .{ d.storm_factor, d.market_factor, forecast.rows.entrances, if (forecast.rows.entrances == 1) @as(Text, "entrance") else "entrances" }), 10, paper);
     for (full[0..n], 0..) |entry, i| {

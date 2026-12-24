@@ -140,7 +140,7 @@ fn demand(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     const stats = s.visits.feedback.summary();
     @import("adviser_business.zig").admission(s, l, &stats, draw.cap);
     if (!@import("adviser_market.zig").survey(s, l) and draw.displayed > 0 and totals.admissions >= 10 and s.visits.count() < draw.cap and book.cash >= 4500 and s.visits.market.cost(s.time.tick, 1) == 0)
-        l.add(.demand, 0, 0, .{}, .{ .panel = .marketing }, 0, "We have {d} guests with room for about {d}. Consider a campaign once the exhibits are ready.", .{ s.visits.count(), draw.cap });
+        l.add(.demand, 0, 0, .{}, .{ .panel = .marketing }, 0, "We have {d} guests and room for more. Consider a campaign once the exhibits are ready.", .{s.visits.count()});
     const bill = economy.projected(s);
     @import("adviser_services.zig").transit(s, l, &stats, &bill);
     for (std.enums.values(payroll.Role)) |role| {

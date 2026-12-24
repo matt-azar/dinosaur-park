@@ -211,6 +211,11 @@ pub fn interest(debt: u32) u32 {
     return (debt + 99) / 100;
 }
 
+/// Days closed before 2026-12-24 paid 0.1%. Their parks still open.
+fn oldInterest(debt: u32) u32 {
+    return (debt + 999) / 1000;
+}
+
 pub const History = struct {
     len: usize = 0,
     entries: [history_days]Day = undefined,
@@ -264,7 +269,7 @@ pub const History = struct {
             const row = &self.entries[i];
             if (row.day != day - (self.len - i) or row.fee > 1_000_000 or row.debt > credit_limit or
                 row.cash != @as(i64, start) + prior.net() or row.debt != prior.principal() or
-                row.totals.get(.interest) != interest(row.debt)) return error.UnbalancedLedger;
+                (row.totals.get(.interest) != interest(row.debt) and row.totals.get(.interest) != oldInterest(row.debt))) return error.UnbalancedLedger;
             try prior.deduct(&row.totals);
         }
         if (prior.principal() < 0 or prior.principal() > credit_limit or
@@ -290,6 +295,21 @@ test "operating income excludes construction, borrowing, sales and refunds" {
     try t.expectEqual(1, interest(1));
     try t.expectEqual(1, interest(100));
     try t.expectEqual(2, interest(101));
+}
+
+test "days closed at the old loan rate still balance beside new ones" {
+    var hist: History = .{};
+    var all: Totals = .{};
+    for ([_]u64{ 10, 100 }, 1..) |rate, day| {
+        var totals: Totals = .{};
+        if (day == 1) totals.record(.{ .category = .borrowed, .amount = 10_000 });
+        totals.record(.{ .category = .interest, .amount = rate });
+        inline for (.{.borrowed}) |c| if (totals.get(c) != 0) all.record(.{ .category = c, .amount = totals.get(c) });
+        all.record(.{ .category = .interest, .amount = rate });
+        hist.append(.{ .day = day, .cash = 500 + all.net(), .debt = 10_000, .fee = 300, .peak = 0, .totals = totals });
+    }
+    const today: Totals = .{};
+    try hist.validate(500, 1, 3, &today, &all);
 }
 
 test "a rolling history reconciles all 60 days with the current and lifetime books" {

@@ -43,7 +43,8 @@ test "price study: one request per office, paid in surveyor time, and saved half
     try t.expectEqualDeep(state.jobs(), again.studies.jobs());
     try again.studies.validate(data, &s.buildings);
     again.studies.rows[0].lot = 9999;
-    try t.expectError(error.InvalidPriceStudy, again.studies.validate(data, &s.buildings));
+    try again.studies.validate(data, &s.buildings);
+    try t.expectEqual(0, again.studies.jobs().len);
 
     wait(s, study.effort(data) / HZ - 6);
     try t.expect(!state.knows(food));
@@ -62,7 +63,6 @@ test "price study: one request per office, paid in surveyor time, and saved half
     try t.expectEqual(state.admission, again.studies.admission);
     try s.submit(.{ .price_study = "entrance" });
     try s.submit(.{ .demolish = job.lot });
-    wait(s, 1);
     try t.expectEqual(0, state.jobs().len);
     try t.expectError(error.NoGuestOffice, s.submit(.{ .price_study = "drinks_stand" }));
 }

@@ -77,7 +77,7 @@ pub fn admission(s: *const Sim, list: *advice.List, stats: *const feedback.Summa
         best += 5;
         projected = next;
     }
-    if (best > current) list.scored(.fee, 0, 1, 2, .{}, .{ .price = .{ .value = best } }, 0, "There are {d} day visitors against a capacity of {d}. Raise the ticket from ${d} to ${d} to ease crowding. About {d:.0}% would still find it poor value.", .{ day_guests, capacity, current, best, projected.dear * 100 });
+    if (best > current) list.scored(.fee, 0, 1, 2, .{}, .{ .price = .{ .value = best } }, 0, "The park is full with {d} day visitors. Raise the ticket from ${d} to ${d} to ease crowding. About {d:.0}% would still find it poor value.", .{ day_guests, current, best, projected.dear * 100 });
 }
 
 fn complaints(stats: *const feedback.Summary, def: *const catalog.Building) f64 {
@@ -138,7 +138,7 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
     // the counters see.
     if (!s.economy.?.studies.knows(kind)) {
         const put_off = sites.refused / @max(1, sites.refused + sites.customers);
-        if (share < 0.05 and (sites.refused < 10 or put_off < 0.2)) return;
+        if (sites.refused < 10 or put_off < 0.2) return;
         l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + 10 * @max(share, put_off / 2), target, .{ .panel = .report }, 0, "The {s} put off {d:.0} guests with its prices yesterday. {d:.0} bought. Try charging less, or have guest services study what is fair.", .{ def.name, sites.refused, sites.customers });
         return;
     }
