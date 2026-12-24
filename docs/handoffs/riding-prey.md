@@ -35,7 +35,7 @@ These rows are from before the review fixes, which don't touch an ordinary ride.
 
 ## Tests
 
-- `tests/unit.py riding:`, `tests/changed.py`.
+- `tests/unit.py riding:`, `tests/changed.py`. The full suite passed at `d1f20b53`.
 - One reserve of 256 cells for 24,000 ticks: one thread, and two threads with a restart halfway, gave the same bytes. So did 6,000 ticks from eight rides in progress, restarted in the middle of them.
 - Stills of all eight larger species with a rider, on a software renderer.
 - Independent review: four faults, all reproduced and fixed with tests. A rider followed prey that was airlifted, could come ashore across a fence, hung in the air when it starved, and jumped onto a played animal that struck it.

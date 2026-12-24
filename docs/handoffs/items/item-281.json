@@ -3,46 +3,13 @@
   "goal": "A Deinonychus leaps onto prey larger than itself, rides it for several seconds while biting, and jumps off if the prey can still run",
   "accept": "Wild and played Deinonychus ride larger prey in every mode, stay on prey too worn out or hurt to run, and saves keep a ride",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/riding-prey.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-ride",
-  "paths": [
-    "src/game/dinosaurs/riding.zig",
-    "src/game/dinosaurs/riding_test.zig",
-    "src/game/dinosaurs/strike.zig",
-    "src/game/dinosaurs/bite.zig",
-    "src/game/dinosaurs/dino_damage.zig",
-    "src/game/dinosaurs/ecology.zig",
-    "src/game/dinosaurs/behavior.zig",
-    "src/game/dinosaurs/animal_control.zig",
-    "src/game/dinosaurs/herd.zig",
-    "src/presentation/animal_play.zig",
-    "src/presentation/animation/dino_grapple.zig",
-    "src/presentation/animation/dino_rig.zig",
-    "src/presentation/animal.zig",
-    "docs/handoffs/riding-prey.md",
-    "src/kernels/animals.zig",
-    "src/game/dinosaurs/heft.zig",
-    "src/game/dinosaurs/dinos.zig",
-    "src/game/dinosaurs/bite_test.zig",
-    "src/game/dinosaurs/strike_test.zig",
-    "src/game/wildlife/stock.zig",
-    "src/ui/hud/mission_hud.zig",
-    "src/presentation/wild_pose.zig",
-    "tools/film.sh",
-    "docs/concepts/animals.md"
-  ],
   "risk": "simulation",
-  "next": "Full suite",
+  "next": "Matt looks at a ride in the game",
   "checkpoint": {
     "revision": "c0c7ec6044704308d41a641e24acbd4935dd2d13",
     "checks": "tests/unit.py riding: and neighbors, tests/changed.py, thread and restart comparison"
-  },
-  "review": {
-    "by": "Independent subagent",
-    "summary": "Four faults reproduced and fixed with tests: airlifted prey, landing across a fence, starving rider, rider struck by a played animal",
-    "revision": "c0c7ec6044704308d41a641e24acbd4935dd2d13"
   }
 }
