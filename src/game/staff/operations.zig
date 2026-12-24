@@ -116,7 +116,9 @@ pub fn requestAs(s: *Simulation, req: Dispatch, cause: medical.Cause) !u32 {
             tile = site.workAccess(&park.world.get().map, b, e.site);
             if (tile < 0) return error.InaccessibleBuilding;
         },
-        .medical, .care, .spay, .rescue, .settle => {
+        .medical, .care, .spay, .rescue, .settle => if (req.task == .care and req.subject == null) {
+            tile = try @import("dispatch_ranger.zig").requestStock(s, req.lot);
+        } else {
             if (req.lot != 0) return error.InvalidDispatch;
             const subject = req.subject orelse return error.InvalidDispatch;
             const entity = s.population.?.registry.get(subject) orelse return error.StaleHandle;

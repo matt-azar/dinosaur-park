@@ -10,7 +10,7 @@ Matt (2026-12-23) said "Do all 5" to a list of realism ideas. This is the first:
 - `wounds.heal` runs once a tick after the herd's needs, for the AI and the played animal alike, in every mode.
 - `wounds.lame` can lame an animal hit hard by another. The old `Dino.lame` slows it and shows in its walk. The limp in [pose.zig](../../src/kernels/pose.zig) (`hitch`) is about four times as strong as before, because on film the old one could not be told from a healthy walk. The walking feet still land where they did. A stalking hunter does not lurch (`dino_rig`): low as it is, its head went into the ground.
 - A hunter follows blood only while the wound is fresh (`Target.bleeds`). Otherwise it would trail an animal bitten days ago.
-- A ranger's visit closes half of the wound and the limp, and settles the "needs care" card until the animal is hurt again. The Health bar on an animal's card says why health stays down and for how long.
+- A ranger's visit (goats and pigs too, when asked) closes half of the wound and the limp, and settles the "needs care" card until the animal is hurt again. The Health bar on an animal's card says why health stays down and for how long.
 - Saves carry the wounds in an optional part of the dinosaur section (`has_wounds`). Older saves open unchanged.
 
 ## Measured

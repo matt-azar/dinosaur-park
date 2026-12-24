@@ -12,6 +12,7 @@ Matt (2026-12-24): "You need to apply common sense on this sort of thing. Is the
 - **Sickness**: a sick goat or pig keeps 0.6 of its pace, as a dinosaur does, and doesn't mend.
 - `Animals.stockVigor` is the pace that age, health, a limp and illness leave. It now slows the played goat or pig too, which nothing did before. `Animals.sustain` is the one rule for starving and mending, for the AI and the played animal.
 - **Look** (`poseLivestock` in both shaders): a narrow trunk and a drawn-up belly, and a limp that drops the shoulders and nods. `stockBuild` in `models.zig` packs both beside the swimming.
+- **Rangers** (`dispatch_ranger.Patient`): a ranger treats a goat or pig as it does a dinosaur, for the same price, once the player presses Treat on its card. It cures an illness, closes half of the wound and the limp and gives back some health. The order holds the animal's number as its lot, as a catch does, so open orders of older saves read as before.
 - The card says how long a wound takes, that it limps, and "Thin", "Very thin" or "Starved". `park wildlife` prints a line for each goat and pig. `tools/film.sh --need` knows `thin` for them and `lame` for any animal.
 - Saves carry it in an optional part of the dinosaur section (`has_bodies`, 32768), and for one on a ranger's jeep in an optional `HURT` part of the staff section. Older saves open with every goat and pig sound.
 
@@ -19,7 +20,8 @@ Matt (2026-12-24): "You need to apply common sense on this sort of thing. Is the
 
 - The dinosaurs' figures throughout. A goat goes thin in about a day and a half of hunger, because a small body has less to live off.
 - Any hard blow can lame, a shot or a fall included, because hits on goats and pigs have no body part.
-- A ranger does not treat goats and pigs.
+- Rangers treat goats and pigs only when asked. They go to a sick dinosaur by themselves, but most goats and pigs are feed, and a visit costs $200 and takes a crew.
+- Goats and pigs do not fall ill by themselves in a park, only in a reserve. In a park every sick one would be a $200 bill or a dead animal among the feed.
 
 ## Measured
 
@@ -37,7 +39,9 @@ One reserve (`park new 31 256 --mode reserve --stock normal`), six days of 720 s
 - `tests/run_all.sh -q` passed on the joined game (042e7dc7). `tests/godot_host.sh` was not run.
 - An independent review of the first commit found that a sick or starving goat the player drives fared differently for one tick after a reload. That is fixed, with a test that fails without the fix. The review found the rest sound.
 - `src/viewer/shaders/build.py` compiles all twelve stages.
-- On film, in software rendering: a thin goat and pig, and a lame goat walking. The new lines on the card were not looked at on screen, nor was a GPU used.
+- On film, in software rendering: a thin goat and pig, and a lame goat walking. No GPU was used.
+- The card of a wounded, limping, very thin wild goat in the Showcase at 1280x600 and 1440x900, in software rendering. It covered the toolbar at 600 high, so the wound takes one line and Treat and Have rangers catch it share a row. It fits now.
+- `tests/unit.py "wounded goat"`: a visit in the open and in a pen, with a save on the way, and one charge.
 
 ## Left
 

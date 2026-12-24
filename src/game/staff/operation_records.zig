@@ -295,7 +295,7 @@ pub const Office = struct {
         for (self.orders.items) |work| {
             if (work.work.lot != lot) continue;
             switch (work.work.task) {
-                .mend, .collect => continue, // These tasks store a fence edge or body ID.
+                .mend, .collect, .care => continue, // These tasks store a fence edge or an animal's number.
                 .repair, .inspect, .security => if (moving) continue,
                 else => {},
             }
@@ -317,6 +317,11 @@ pub const Office = struct {
     }
     pub fn collecting(self: *const Office, number: u32) bool {
         for (self.orders.items) |o| if (o.work.task == .collect and o.work.lot == number) return true;
+        return false;
+    }
+    /// Whether rangers have been asked to treat this goat or pig.
+    pub fn treating(self: *const Office, number: u32) bool {
+        for (self.orders.items) |o| if (o.work.task == .care and o.work.subject == null and o.work.lot == number) return true;
         return false;
     }
     pub fn repairing(self: *const Office, lot: u32) bool {
@@ -482,7 +487,7 @@ pub const Office = struct {
         for (0..n) |_| {
             const o = try codec.take(Order, &r);
             if (o.id <= last or o.id >= stats.next_order or o.opened > tick or o.deadline < o.opened or o.work.order != o.id or
-                !location(m, o.work.cell) or (o.work.task != .mend and o.work.task != .collect and o.work.lot >= table.next_id)) return error.InvalidDispatch;
+                !location(m, o.work.cell) or (o.work.task != .mend and o.work.task != .collect and o.work.task != .care and o.work.lot >= table.next_id)) return error.InvalidDispatch;
             if (o.worker) |h| {
                 const actor = self.find(h) orelse return error.InvalidDispatch;
                 if (actor.duty.job.order != o.id) return error.InvalidDispatch;

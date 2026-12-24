@@ -132,6 +132,11 @@ fn order(s: *Simulation, o: *const records.Order) !void {
         if (@import("../wildlife/stock_passenger.zig").aboard(s, o.work.lot)) |a| {
             if (a.duty.job.order != o.id or a.duty.job.cell != o.work.cell) return error.InvalidDispatch;
         } else if (@import("../dinosaurs/animal_control.zig").stockAt(s, o.work.lot) == null) return error.InvalidDispatch;
+    } else if (o.work.task == .care and o.work.subject == null) {
+        // A goat or pig (`dispatch_ranger.Patient`).
+        if (o.party != 0 or o.work.lot == 0 or @import("../dinosaurs/animal_control.zig").stockAt(s, o.work.lot) == null) return error.InvalidDispatch;
+        for (s.ops.orders.items) |other| if (other.id != o.id and other.work.subject == null and other.work.lot == o.work.lot and
+            (other.work.task == .care or other.work.task == .collect)) return error.InvalidDispatch;
     } else if (@import("dispatch_ranger.zig").animal(o.work.task)) {
         const h = o.work.subject orelse return error.InvalidDispatch;
         if (h.kind != .dinosaur or !s.population.?.registry.contains(h) or o.party != 0 or o.work.lot != 0) return error.InvalidDispatch;

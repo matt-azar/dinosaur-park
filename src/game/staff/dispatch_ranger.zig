@@ -10,7 +10,20 @@ const walk = @import("staff_walk.zig");
 const Handle = records.Handle;
 const Actor = records.Actor;
 const Simulation = @import("../simulation/simulation.zig").Simulation;
+const control = @import("../dinosaurs/animal_control.zig");
+const stock_body = @import("../wildlife/stock_body.zig");
 const HZ = @import("../../integration/clock.zig").HZ;
+
+/// Whom a treatment is for. A goat or pig has no entity, so its order holds
+/// its permanent number as the lot, as a catch does.
+pub const Patient = union(enum) {
+    dinosaur: Handle,
+    stock: u32,
+
+    pub fn of(work: records.Assignment) Patient {
+        return if (work.subject) |h| .{ .dinosaur = h } else .{ .stock = work.lot };
+    }
+};
 
 /// A crew already in the field can take the next order. Do not infer
 /// staffing from a parked jeep or from the presence of the station alone.
@@ -39,8 +52,12 @@ pub fn reachable(from: i32, to: i32) bool {
     return zone >= 0 and zone == park.route.zoneOf(m, to);
 }
 
-fn careSite(s: *const Simulation, h: Handle) i32 {
+fn careSite(s: *const Simulation, who: Patient) i32 {
     const p = &s.population.?;
+    const h = switch (who) {
+        .dinosaur => |h| h,
+        .stock => |number| return stockSite(s, number) orelse -1,
+    };
     const d = p.herd.kernel.dinoRow(h.index);
     const m = &park.world.get().map;
     const c = m.cellOf(d.x, d.z);
@@ -55,6 +72,18 @@ fn careSite(s: *const Simulation, h: Handle) i32 {
         -1;
 }
 
+/// Where it stands, or the bank beside one that wades or swims.
+fn stockSite(s: *const Simulation, number: u32) ?i32 {
+    const a = control.stockAt(s, number) orelse return null;
+    if (a.has(park.animals.SF.SF_DEAD | park.animals.SF.SF_GONE)) return null;
+    const m = &park.world.get().map;
+    const c = m.cellOf(a.x, a.z);
+    if (!m.inBounds(c.x, c.z)) return null;
+    if (!m.isWater(c.x, c.z)) return @intCast(m.index(c.x, c.z));
+    const bank = m.nearestWalkable(c.x, c.z, 12);
+    return if (m.isWalkable(bank.x, bank.z)) @intCast(m.index(bank.x, bank.z)) else null;
+}
+
 /// A crew can finish treatment on foot inside the patient's enclosure.
 /// Public land still requires the jeep to approach the patient directly.
 pub fn exhibit(tile: i32) ?i32 {
@@ -66,15 +95,43 @@ pub fn exhibit(tile: i32) ?i32 {
 
 // A flyer can land briefly to hunt in a different exhibit. Its home
 // is a prediction for staffing, never a place to administer a dose.
-pub fn careReady(s: *const Simulation, h: Handle) bool {
-    return ready(s, h) and s.population.?.herd.plans[h.index].wild.foray < 0;
+pub fn careReady(s: *const Simulation, who: Patient) bool {
+    return switch (who) {
+        .dinosaur => |h| ready(s, h) and s.population.?.herd.plans[h.index].wild.foray < 0,
+        .stock => |number| stockSite(s, number) != null,
+    };
+}
+
+/// Cure it, dress its wounds and set it on its way to health.
+pub fn treat(s: *Simulation, who: Patient) void {
+    const b = &s.population.?.herd;
+    switch (who) {
+        .dinosaur => |h| {
+            const d = b.kernel.dinoRow(h.index);
+            d.dflags = @floatFromInt(@as(u32, @intFromFloat(d.dflags)) & ~@as(u32, park.animals.DF.DF_SICK));
+            @import("../dinosaurs/wounds.zig").dress(&d.health, &b.plans[h.index].wound, &d.lame);
+        },
+        .stock => |number| stock_body.treat(b, control.stockRow(s, number).?),
+    }
+}
+
+/// Goats and pigs are mostly feed, so a ranger comes to one only when the
+/// player asks and pays for it.
+pub fn requestStock(s: *const Simulation, number: u32) !i32 {
+    if (s.isReserve() or s.population == null) return error.InvalidDispatch;
+    if (s.ops.collecting(number) or s.ops.treating(number)) return error.AlreadyDispatched;
+    const i = control.stockRow(s, number) orelse return error.AnimalUnavailable;
+    if (!stock_body.treatable(&s.population.?.herd, i)) return error.NothingToTreat;
+    const tile = stockSite(s, number) orelse return error.AnimalUnavailable;
+    try requireCrew(s);
+    return tile;
 }
 
 /// The driver and the automatic crew can finish on foot in the same
 /// exhibit. On open ground retain the short treatment radius.
-pub fn canTreatFrom(s: *const Simulation, h: Handle, from: i32, nearby: bool) bool {
-    if (from < 0 or !careReady(s, h)) return false;
-    const tile = careSite(s, h);
+pub fn canTreatFrom(s: *const Simulation, who: Patient, from: i32, nearby: bool) bool {
+    if (from < 0 or !careReady(s, who)) return false;
+    const tile = careSite(s, who);
     if (exhibit(tile)) |region| return exhibit(from) == region;
     return nearby and exhibit(from) == null and reachable(from, tile);
 }
@@ -93,7 +150,7 @@ pub fn careCovered(s: *const Simulation, h: Handle) bool {
         if (o.worker != null) return true;
         delayed = s.time.tick -| o.opened >= 10 * HZ;
     }
-    const tile = careSite(s, h);
+    const tile = careSite(s, .{ .dinosaur = h });
     for (s.ops.actors.items) |*a| {
         const duty = &a.duty;
         if (duty.post.role != .ranger or duty.base < 0 or @import("../vehicles/vehicle_manual.zig").active(s, duty.person)) continue;
@@ -136,7 +193,7 @@ fn priority(s: *const Simulation, h: Handle) ?Priority {
         if (d.state == park.animals.DS.DS_SLEEP and b.plans[h.index].home < 0) return null;
         return if (d.has(park.spatial.CARNIVORE)) .danger else .loose;
     }
-    if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0) return if (careReady(s, h)) .sick else null;
+    if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0) return if (careReady(s, .{ .dinosaur = h })) .sick else null;
     if (wildlife.canSpay(s, h)) return .requested;
     return null;
 }
@@ -160,7 +217,7 @@ pub fn next(s: *Simulation, a: *Actor) !?u32 {
         const d = b.kernel.dinoRow(i);
         const cell = m.cellOf(d.x, d.z);
         if (!m.inBounds(cell.x, cell.z)) continue;
-        const tile: i32 = if (rank == .sick) careSite(s, h) else @intCast(m.index(cell.x, cell.z));
+        const tile: i32 = if (rank == .sick) careSite(s, .{ .dinosaur = h }) else @intCast(m.index(cell.x, cell.z));
         if (!air and !reachable(from, tile)) continue;
         const dx = d.x - e.x;
         const dz = d.z - e.z;
@@ -200,13 +257,18 @@ pub fn nextStock(s: *Simulation, from: i32) !?u32 {
 
 pub fn targetCell(s: *Simulation, work: records.Assignment) ?i32 {
     if (work.task == .collect) return wildlife.catchCell(s, work.lot, work.cell);
+    if (work.task == .care) {
+        const who = Patient.of(work);
+        if (!careReady(s, who)) return null;
+        const at = careSite(s, who);
+        return if (at >= 0) at else null;
+    }
     const h = work.subject orelse return null;
     if (!ready(s, h)) return null;
-    if (work.task == .care and !careReady(s, h)) return null;
     if (work.task == .settle and s.population.?.herd.kernel.dinoRow(h.index).state == park.animals.DS.DS_SLEEP) return null;
     if (work.task == .spay and !wildlife.canSpay(s, h)) return null;
     if (work.task == .rescue and !wildlife.escaped(s, h)) return null;
-    const at = if (work.task == .care) careSite(s, h) else walk.cell(&park.world.get().map, s.population.?.registry.get(h).?);
+    const at = walk.cell(&park.world.get().map, s.population.?.registry.get(h).?);
     return if (at >= 0) at else null;
 }
 

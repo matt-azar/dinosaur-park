@@ -469,6 +469,52 @@ test "staff response: stock collection carries one wild goat through a checkpoin
     try @import("operations.zig").validate(s);
 }
 
+test "staff response: a ranger treats a wounded goat when asked, in the open or in a pen, for one charge" {
+    const ops = @import("operations.zig");
+    const control = @import("../dinosaurs/animal_control.zig");
+    const birth = @import("../wildlife/stock_birth.zig");
+    const rescue = @import("../wildlife/stock_rescue.zig");
+    for ([_]bool{ false, true }) |penned| {
+        var p = try fixture.Park.init();
+        defer p.deinit();
+        const s = &p.s;
+        const wild: ?Pickup = if (penned) null else try requestStock(s);
+        const number = if (wild) |w| w.number else try birth.grown(&s.population.?.herd, park.spatial.GOAT, 65, 37);
+        try equal(penned, rescue.wild(control.stockAt(s, number).?) == null);
+        const ask = ops.Dispatch{ .task = .care, .lot = number };
+        if (wild) |w| {
+            try t.expectError(error.AlreadyDispatched, ops.request(s, ask));
+            try @import("dispatch.zig").conclude(s, w.id, false);
+        }
+        try t.expectError(error.NothingToTreat, ops.request(s, ask));
+        const row = control.stockRow(s, number).?;
+        const b = &s.population.?.herd;
+        b.stock.bodies[row] = .{ .wound = .{ .depth = 0.6 }, .lame = 0.8 };
+        b.stock.illness[row] = .{ .left = 1 };
+        b.kernel.stockRow(row).health = 0.3;
+        const paid = s.ops.stats.work_cost;
+        try s.submit(.{ .dispatch = ask });
+        try expect(s.ops.treating(number));
+        try t.expectError(error.AlreadyDispatched, ops.request(s, ask));
+        const id = s.ops.orders.items[s.ops.orders.items.len - 1].id;
+        while (s.time.tick < 3000 and s.ops.request(id).?.worker == null) try s.step();
+        const bytes = try s.checkpoint(t.allocator);
+        defer t.allocator.free(bytes);
+        try fixture.resumePark(s, bytes);
+        try expect(s.ops.request(id).?.worker != null);
+        while (s.time.tick < 6000 and s.ops.request(id) != null) try s.step();
+        try equal(1, s.ops.stats.care);
+        try equal(paid + s.catalog.?.data().settings.treat_cost, s.ops.stats.work_cost);
+        const after = control.stockRow(s, number) orelse return error.LostGoat;
+        const herd = &s.population.?.herd;
+        const body = herd.stock.bodies[after];
+        try expect(body.wound.dressed == 1 and body.wound.depth <= 0.3 and body.lame <= 0.4);
+        try expect(herd.stock.illness[after].left == 0 and herd.kernel.stockRow(after).health > 0.3);
+        try t.expectError(error.NothingToTreat, ops.request(s, ask));
+        try ops.validate(s);
+    }
+}
+
 test "staff response: losing a predator pen during collection releases living stock and drops the invalid job" {
     const stock = @import("../wildlife/stock_rescue.zig");
     const control = @import("../dinosaurs/animal_control.zig");
@@ -625,21 +671,21 @@ test "staff response: swimmer coverage follows the bank and a passenger or hunti
     try equal(bank, ranger.targetCell(s, .{ .task = .care, .subject = h }).?);
     try expect(ranger.careCovered(s, h));
     try expect(!ranger.needsAttention(s, h));
-    try expect(ranger.canTreatFrom(s, h, gate, false));
-    try expect(!ranger.canTreatFrom(s, h, outside, true));
+    try expect(ranger.canTreatFrom(s, .{ .dinosaur = h }, gate, false));
+    try expect(!ranger.canTreatFrom(s, .{ .dinosaur = h }, outside, true));
     const bits: u32 = @intFromFloat(d.flags);
     d.flags = @floatFromInt(bits | park.spatial.CARRIED);
-    try expect(!ranger.careReady(s, h) and ranger.careCovered(s, h));
-    try expect(!ranger.canTreatFrom(s, h, gate, true));
+    try expect(!ranger.careReady(s, .{ .dinosaur = h }) and ranger.careCovered(s, h));
+    try expect(!ranger.canTreatFrom(s, .{ .dinosaur = h }, gate, true));
     d.flags = @floatFromInt(bits);
     plan.wild.airborne = true;
-    try expect(!ranger.careReady(s, h) and ranger.careCovered(s, h));
+    try expect(!ranger.careReady(s, .{ .dinosaur = h }) and ranger.careCovered(s, h));
     plan.wild.airborne = false;
     plan.wild.foray = outside;
-    try expect(!ranger.careReady(s, h) and ranger.careCovered(s, h));
-    try expect(!ranger.canTreatFrom(s, h, gate, true));
+    try expect(!ranger.careReady(s, .{ .dinosaur = h }) and ranger.careCovered(s, h));
+    try expect(!ranger.canTreatFrom(s, .{ .dinosaur = h }, gate, true));
     plan.wild.foray = -1;
-    try expect(ranger.canTreatFrom(s, h, gate, false));
+    try expect(ranger.canTreatFrom(s, .{ .dinosaur = h }, gate, false));
     try s.submit(.{ .edit = &.{.{ .tool = .ungate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
     try expect(ranger.needsAttention(s, h));
     try s.submit(.{ .edit = &.{.{ .tool = .gate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });

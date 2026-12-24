@@ -200,7 +200,7 @@ fn destination(s: *const Sim, id: u64) ?Destination {
             if (s.ops.request(order)) |job| {
                 if (job.work.subject) |h| if (subject(s, h)) |show| return show;
                 if (job.work.task == .mend) return fence(job.work.lot);
-                if (job.work.task != .collect and job.work.lot != 0) if (building(s, job.work.lot)) |show| return show;
+                if (job.work.task != .collect and job.work.task != .care and job.work.lot != 0) if (building(s, job.work.lot)) |show| return show;
                 if (job.work.cell >= 0) return go("Show incident", .{ .counsel = .{ .show = .{ .kind = .cell, .id = @intCast(job.work.cell) } } });
             }
         },
@@ -318,7 +318,7 @@ fn task(id: Text) Text {
         .security => "security incident",
         .shield => "guest protection",
         .collect => "livestock recovery",
-        .care => "sick dinosaur",
+        .care => "animal care",
         .assist => "guest assistance",
         .inspect => "inspection",
         .patrol => "patrol",
@@ -1047,9 +1047,9 @@ test "rangers enter a wooded exhibit and handle illness without a page or a seco
     const animal = s.population.?.registry.get(h).?;
     const exhibit = ranger.exhibit(walk.cell(m, animal)) orelse return error.MissingExhibit;
     const plan = &s.population.?.herd.plans[h.index];
-    try t.expect(!ranger.canTreatFrom(&s, h, @intCast(m.index(79, 44)), false));
+    try t.expect(!ranger.canTreatFrom(&s, .{ .dinosaur = h }, @intCast(m.index(79, 44)), false));
     plan.wild.foray = plan.home;
-    try t.expect(!ranger.careReady(&s, h));
+    try t.expect(!ranger.careReady(&s, .{ .dinosaur = h }));
     try t.expect(ranger.targetCell(&s, .{ .task = .care, .subject = h }) == null);
     plan.wild.foray = -1;
     var entered = false;
@@ -1061,7 +1061,7 @@ test "rangers enter a wooded exhibit and handle illness without a page or a seco
             try t.expectEqual(exhibit, ranger.exhibit(walk.cell(m, jeep)).?);
             if (@abs(jeep.x - s.population.?.registry.get(h).?.x) > 9) {
                 entered = true;
-                try t.expect(ranger.canTreatFrom(&s, h, walk.cell(m, jeep), false));
+                try t.expect(ranger.canTreatFrom(&s, .{ .dinosaur = h }, walk.cell(m, jeep), false));
                 const job = @import("../../game/vehicles/vehicle_jobs.zig").pick(&s, a);
                 try t.expectEqual(.care, job.order.task);
                 try t.expect(job.order.subject.?.eql(h));

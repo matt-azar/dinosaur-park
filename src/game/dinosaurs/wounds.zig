@@ -115,9 +115,10 @@ pub fn hold(d: *an.Dino, p: *const Plan) void {
 
 /// A ranger cleans and closes what can be closed: half of the wound and of
 /// the limp are left.
-pub fn dress(d: *an.Dino, p: *Plan) void {
-    p.wound = .{ .depth = 0.5 * p.wound.depth, .dressed = if (p.wound.depth > 0) 1 else 0 };
-    d.lame *= 0.5;
+pub fn dress(health: *f64, w: *Wound, limp: *f64) void {
+    w.* = .{ .depth = 0.5 * w.depth, .dressed = if (w.depth > 0) 1 else 0 };
+    limp.* *= 0.5;
+    health.* = @min(w.limit(), health.* + 0.15);
 }
 
 test {

@@ -22,15 +22,16 @@ const inspector = @import("../ui/management/inspection.zig");
 const dim = kit.dim;
 const width = 336;
 
-pub const Action = union(enum) { follow, collect: u32, mother: u32, play: u32 };
+pub const Action = union(enum) { follow, collect: u32, treat: u32, mother: u32, play: u32 };
 
 fn reason(err: anyerror) Text {
     return switch (err) {
-        error.NoRangers => "Employ rangers to catch wild livestock.",
+        error.NoRangers, error.RangerStationRequired => dev.reason(err),
         error.AlreadyDispatched => "Rangers have the request for this animal.",
         error.NoCarnivoreExhibit => "No enclosure has a carnivore to feed.",
         error.NotWildStock => "Rangers catch wild goats and pigs outside exhibits.",
         error.AnimalUnavailable => "This animal is no longer here.",
+        error.NothingToTreat => "A ranger can do no more for it now.",
         error.DispatchLimit => "The crews already have a full day of work.",
         else => @errorName(err),
     };
@@ -43,6 +44,12 @@ pub fn click(ui: *hud.Ui, s: *Sim, a: Action, orbit: anytype) void {
         .collect => |number| {
             if (number != current) return;
             s.submit(.{ .dispatch = .{ .task = .collect, .lot = number } }) catch |err| return ui.message(reason(err));
+            ui.message("Ranger request queued.");
+            return;
+        },
+        .treat => |number| {
+            if (number != current) return;
+            s.submit(.{ .dispatch = .{ .task = .care, .lot = number } }) catch |err| return ui.message(reason(err));
             ui.message("Ranger request queued.");
             return;
         },
@@ -259,7 +266,8 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     var thin_buf: [96]u8 = undefined;
     const thin: Text = if (condition.word(body)) |word| try print(&thin_buf, "{s} from days of poor feeding.", .{word}) else "";
     const warning = if (kin.mother != null and !ill) null else need(s, a, ill);
-    const outside = !s.isReserve() and rescue.wild(a) != null;
+    const treating = s.ops.treating(n);
+    const outside = !s.isReserve() and !treating and rescue.wild(a) != null;
     var outside_msg: Text = "";
     var outside_color: u32 = dim;
     var offer: ?Text = null;
@@ -291,7 +299,10 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     if (reproduction.len > 0) body_h += wrappedHeight(c, reproduction);
     body_h += wrappedHeight(c, meat_text);
     if (outside) body_h += wrappedHeight(c, outside_msg);
-    if (offer != null) body_h += 34;
+    const care = !s.isReserve() and s.catalog != null and !treating and !s.ops.collecting(n) and @import("../game/wildlife/stock_body.zig").treatable(b, i);
+    var care_buf: [48]u8 = undefined;
+    if (treating) body_h += 26;
+    if (care or offer != null) body_h += 34;
     body_h += 30;
     const x = try heading(c, n, goat, 50 + body_h);
     var y: f32 = 106;
@@ -324,10 +335,18 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     }
     try wrapped(c, x, &y, meat_text, dim);
     if (outside) try wrapped(c, x, &y, outside_msg, outside_color);
-    if (offer) |label| {
-        try c.control(.{ .x = x, .y = y, .w = 320, .h = 30 }, label, .{ .livestock = .{ .collect = n } }, false);
-        y += 34;
+    if (treating) {
+        try line(c, x, y, "A ranger will come to treat it.", kit.good);
+        y += 26;
     }
+    // Side by side when there are both.
+    const half: f32 = if (care and offer != null) 158 else 320;
+    if (care) {
+        const label = try dev.costLabel(&care_buf, if (half < 320) "Treat " else "Have a ranger treat it ", s.catalog.?.data().settings.treat_cost);
+        try c.control(.{ .x = x, .y = y, .w = half, .h = 30 }, label, .{ .livestock = .{ .treat = n } }, false);
+    }
+    if (offer) |label| try c.control(.{ .x = x + 320 - half, .y = y, .w = half, .h = 30 }, label, .{ .livestock = .{ .collect = n } }, false);
+    if (care or offer != null) y += 34;
     try trace(c, s, x, y, if (a.has(SF.SF_DEAD)) null else n);
 }
 

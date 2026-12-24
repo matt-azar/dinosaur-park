@@ -55,6 +55,21 @@ pub fn step(b: *Batch, i: usize, dt: f64) void {
     fit(b, i);
 }
 
+/// Whether a ranger's visit would help. Time does the rest once a wound is
+/// dressed.
+pub fn treatable(b: *const Batch, i: usize) bool {
+    const body = &b.stock.bodies[i];
+    return sick(b, i) or (body.wound.dressed == 0 and (body.wound.depth >= 0.03 or body.lame >= 0.1));
+}
+
+/// A ranger cures it and sees to its wounds, as for a dinosaur.
+pub fn treat(b: *Batch, i: usize) void {
+    const body = &b.stock.bodies[i];
+    b.stock.illness[i] = .{};
+    wounds.dress(&b.kernel.stockRow(i).health, &body.wound, &body.lame);
+    fit(b, i);
+}
+
 /// What the kernel reads, from what is saved. A played animal's needs run
 /// before the tick begins, so they ask for it themselves. Left over from
 /// the last tick it would differ after a reload.

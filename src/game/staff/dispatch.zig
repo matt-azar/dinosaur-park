@@ -352,14 +352,7 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
                     s.ops.services.totals.sterilized += 1;
                 },
                 .care => {
-                    const herd = &s.population.?.herd;
-                    const row = o.work.subject.?.index;
-                    const d = herd.kernel.dinoRow(row);
-                    // Dinosaur.cure and Jobs.treat.
-                    d.dflags = @floatFromInt(@as(u32, @intFromFloat(d.dflags)) & ~@as(u32, park.animals.DF.DF_SICK));
-                    const plan = &herd.plans[row];
-                    @import("../dinosaurs/wounds.zig").dress(d, plan);
-                    d.health = @min(plan.wound.limit(), d.health + 0.15);
+                    ranger.treat(s, .of(o.work));
                     s.ops.billed.treatments += 1;
                     stats.care += 1;
                 },
@@ -381,7 +374,7 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
         }
         // A flight or pickup can cancel a visit. The ranger checks again
         // after landing. A missed deadline with a patient still matters.
-        const lost_patient = !success and o.work.task == .care and !ranger.careReady(s, o.work.subject.?);
+        const lost_patient = !success and o.work.task == .care and !ranger.careReady(s, .of(o.work));
         s.events.emit(.{ .kind = if (success) .work_done else .expired, .tick = s.time.tick, .subject = guard orelse o.worker, .value = o.id, .detail = @tagName(o.work.task), .history_only = lost_patient });
         return releaseOrder(s, i, success, guard);
     }
@@ -643,7 +636,7 @@ fn arrive(s: *Simulation, a: *Actor) !void {
         // standing goat for good, with an empty route to it.
         const distance = separation(e.x, e.z, live.x, live.z);
         const here = switch (o.work.task) {
-            .care => ranger.canTreatFrom(s, o.work.subject.?, at, distance <= 9.01),
+            .care => ranger.canTreatFrom(s, .of(o.work), at, distance <= 9.01),
             .rescue => distance <= 14,
             // Never through a fence the goat has rounded meanwhile.
             .collect => distance <= 9.01 and @import("../vehicles/vehicle_route.zig").serves(&park.world.get().map, at, tile),
@@ -746,10 +739,9 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
                 // during treatment. Recheck before curing and billing.
                 const m = &park.world.get().map;
                 const jeep = s.population.?.registry.get(d.person).?;
-                const h = d.job.subject.?;
                 const site = ranger.targetCell(s, d.job) orelse return conclude(s, d.job.order, false);
                 const point = walk.center(m, site);
-                if (!ranger.canTreatFrom(s, h, walk.cell(m, jeep), separation(jeep.x, jeep.z, point.x, point.z) <= 9.01))
+                if (!ranger.canTreatFrom(s, .of(d.job), walk.cell(m, jeep), separation(jeep.x, jeep.z, point.x, point.z) <= 9.01))
                     return retry(s, a);
             }
             if (d.job.task == .medical) return transportPatient(s, a);
@@ -1017,7 +1009,7 @@ fn retireTarget(s: *Simulation, i: usize) !void {
     if (o.work.task == .mend or (o.work.task == .collect and o.worker == null)) return cancel(s, i);
     if (o.work.task == .rescue) {
         const h = o.work.subject.?;
-        if (o.helped and ranger.careReady(s, h) and ranger.exhibit(walk.cell(&park.world.get().map, s.population.?.registry.get(h).?)) != null)
+        if (o.helped and ranger.careReady(s, .{ .dinosaur = h }) and ranger.exhibit(walk.cell(&park.world.get().map, s.population.?.registry.get(h).?)) != null)
             return conclude(s, o.id, true);
         return cancel(s, i);
     }

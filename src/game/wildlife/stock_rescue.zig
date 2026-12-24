@@ -139,7 +139,7 @@ fn target(s: *const Simulation, from: i32, manual: bool) ?i32 {
 
 pub fn request(s: *const Simulation, number: u32) !Job {
     if (s.isReserve() or s.catalog == null or s.population == null or number == 0) return error.InvalidDispatch;
-    if (s.ops.collecting(number)) return error.AlreadyDispatched;
+    if (s.ops.collecting(number) or s.ops.treating(number)) return error.AlreadyDispatched;
     const animal = @import("../dinosaurs/animal_control.zig").stockAt(s, number) orelse return error.AnimalUnavailable;
     const pickup = wild(animal) orelse return error.NotWildStock;
     for (s.ops.actors.items) |a| {
@@ -174,7 +174,7 @@ pub fn catchJob(s: *const Simulation, from_cell: i32) ?Job {
         const pickup = wild(a) orelse continue;
         if (!@import("../staff/dispatch_ranger.zig").reachable(from_cell, pickup)) continue;
         const number: u32 = @intFromFloat(a.number);
-        if (s.ops.collecting(number)) continue;
+        if (s.ops.collecting(number) or s.ops.treating(number)) continue;
         const dist = (pt.x - a.x) * (pt.x - a.x) + (pt.z - a.z) * (pt.z - a.z) + @as(f64, if (a.growth < 1) 1e6 else 0);
         if (dist < best) {
             best = dist;

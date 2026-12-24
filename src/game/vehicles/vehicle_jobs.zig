@@ -253,7 +253,7 @@ fn animalJob(s: *const Sim, e: *const Entity, flying: bool, stopped: bool) Job {
         const dist = gap(e, d.x, d.z);
         const asleep = d.state == park.animals.DS.DS_SLEEP;
         const sick = @as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0;
-        const care = !flying and sick and ranger.canTreatFrom(s, h, from, dist < 100);
+        const care = !flying and sick and ranger.canTreatFrom(s, .{ .dinosaur = h }, from, dist < 100);
         if (!care and dist > @as(f64, if (flying) 32 * 32 else 18 * 18)) continue;
         const spay = !sick and wildlife.canSpay(s, h);
         if (flying and (if (asleep) dist > 49 else e.y - d.y >= 45)) continue;

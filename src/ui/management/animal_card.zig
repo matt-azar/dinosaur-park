@@ -28,11 +28,12 @@ const teal = dev.teal;
 const exhibits = @import("../../game/visitors/exhibits.zig");
 /// Why its health stays down, and for how long. Goats and pigs use it too.
 pub fn wounded(lame: f64, wound: @import("../../game/dinosaurs/wounds.zig").Wound, buf: []u8) !Text {
-    const limp: Text = if (lame >= 0.1) " It limps." else "";
-    if (wound.depth < 0.03) return if (limp.len > 0) limp[1..] else "";
+    const limps = lame >= 0.1;
+    if (wound.depth < 0.03) return if (limps) "It limps." else "";
+    const state: Text = if (limps) "Wounded, limping" else "Wounded";
     const days = wound.days();
-    if (days < 1) return print(buf, "Wounded. Heals within a day if it eats, drinks and rests.{s}", .{limp});
-    return print(buf, "Wounded. Heals in about {d:.0} day{s} if it eats, drinks and rests.{s}", .{ days, if (@round(days) == 1) @as(Text, "") else "s", limp });
+    if (days < 1) return print(buf, "{s}. Heals within a day if fed.", .{state});
+    return print(buf, "{s}. Heals in about {d:.0} day{s} if fed.", .{ state, days, if (@round(days) == 1) @as(Text, "") else "s" });
 }
 
 const warn = 0x6b5139;

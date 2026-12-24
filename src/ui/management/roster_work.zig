@@ -27,7 +27,7 @@ fn target(buf: []u8, s: *const Sim, job: rec.Assignment) !Text {
         const edge = @import("../../world/edit_fence.zig").Edge.decode(job.lot);
         return print(buf, "Fence at {d}, {d}", .{ edge.x, edge.z });
     }
-    if (job.task == .collect) return print(buf, "Livestock #{d}", .{job.lot});
+    if (job.task == .collect or job.task == .care) return print(buf, "Livestock #{d}", .{job.lot});
     return print(buf, "{s} #{d}", .{ people.site(s, job.lot), job.lot });
 }
 
