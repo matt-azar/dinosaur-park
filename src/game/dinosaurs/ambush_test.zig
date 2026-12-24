@@ -150,8 +150,9 @@ test "herd habitat: owner on the shore gets one surge bite, a fence prevents con
             target.x = 95;
             target.z = 87;
             target.cell = 43 * side + 47;
+            // Out of the water within its reach, the player is surged at again.
             try expect(try owner.live(&r, clock.TICK));
-            try equal(.swim, ai.state(r.d));
+            try equal(.ambush, ai.state(r.d));
             try expect(!target.strikes.isSet(croc.index));
             continue;
         }

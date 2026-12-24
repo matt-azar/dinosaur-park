@@ -117,9 +117,31 @@ pub fn person(d: *const an.Dino, p: *const Plan, x: f64, z: f64) Spot {
     return measured(d, nearest(jaws(d, p), x, z, 0, 0, 0, 0.25));
 }
 
+/// A fence keeps the body from turning any farther to `at`. It bites past
+/// its shoulder then, or prey would be safe beside it.
+fn cornered(d: *const an.Dino, at: Spot) bool {
+    const diff = park.map.wrapPi(std.math.atan2(at.x - d.x, at.z - d.z) - d.heading);
+    const step = std.math.clamp(diff, -0.1, 0.1);
+    if (@abs(step) < 1e-3) return false;
+    var body = d.*;
+    ai.orient(an.Ground.now(), &body, d.heading + step);
+    return @abs(park.map.wrapPi(body.heading - d.heading)) < 0.1 * @abs(step);
+}
+
 /// Whether the jaws can get to `at` at all, its longest lunge away.
 pub fn holds(d: *const an.Dino, p: *const Plan, at: Spot) bool {
-    return at.distance <= reach(d, p) + 1.25 * lunge(d, p) and ahead(d, p, at);
+    return can(d, p, at, 1.25 * lunge(d, p));
+}
+
+fn can(d: *const an.Dino, p: *const Plan, at: Spot, far: f64) bool {
+    if (at.distance <= reach(d, p) + far and ahead(d, p, at)) return true;
+    // Bent round, its neck reaches as far from the body to the side as in front.
+    return an.hyp(at.x - d.x, at.z - d.z) <= d.neck_at + reach(d, p) + far and cornered(d, at);
+}
+
+/// Near enough that it only has to turn.
+pub fn within(d: *const an.Dino, p: *const Plan, at: Spot) bool {
+    return at.distance <= reach(d, p);
 }
 
 /// Whether a snap that starts now would close on the animal.
@@ -128,7 +150,7 @@ pub fn inReach(b: *const Batch, d: *const an.Dino, p: *const Plan, row: usize, s
 }
 
 pub fn touches(d: *const an.Dino, p: *const Plan, at: Spot) bool {
-    return at.distance <= reach(d, p) + lunge(d, p) and ahead(d, p, at) and an.Ground.now().clear(d.x, d.z, at.x, at.z);
+    return an.Ground.now().clear(d.x, d.z, at.x, at.z) and can(d, p, at, lunge(d, p));
 }
 
 /// The hunter snaps at `x, z` if it has got its breath back. True if it did.

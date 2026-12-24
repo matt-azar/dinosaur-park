@@ -22,7 +22,9 @@
     "src/game/wildlife/wild_shot.zig",
     "src/game/wildlife/wildlife.zig",
     "docs/handoffs/player-chase.md",
-    "src/game/survival/field_camp_test.zig"
+    "src/game/survival/field_camp_test.zig",
+    "src/game/dinosaurs/behavior.zig",
+    "src/game/wildlife/wild_impact.zig"
   ],
   "risk": "simulation"
 }

@@ -209,7 +209,9 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
         turn.stats.blocked += 1;
         const d = kernel.dinoRow(id);
         refuse(p, d);
-        pause(p, d, .idle, 0);
+        // The clock of a chase of the player runs on (`hunting_owner.live`).
+        const patience = if (state(d) == .hunt and d.skip < 0 and d.target < 0) p.timer else 0;
+        pause(p, d, .idle, patience);
     }
     const conditions = kernel.env;
     defer kernel.env = conditions;

@@ -171,3 +171,58 @@ test "owner chase: a herd remembers where the player shot, killed or barely miss
     try p.reload();
     try t.expectEqual(memory.chased, attacks(&p.s.population.?.herd, pigs));
 }
+
+/// Steps until it has bitten the player or gives up. True if it bit.
+fn bitten(p: *Scene, seconds: usize) !bool {
+    for (0..seconds * clock.HZ) |_| {
+        try p.s.step();
+        if (p.s.owner.health < 1) return true;
+    }
+    return false;
+}
+
+test "owner chase: fences beside the player are no safe place from a hunter that has no room to turn" {
+    // Layouts in which it once stood beside the player until it gave up.
+    for ([_][]const u8{ "tyrannosaurus", "deinonychus", "deinonychus" }, [_]u64{ 7, 1, 4 }) |name, layout| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        var rng = park.rng.at(77, layout, 0, 1);
+        for (0..10) |_| {
+            const x: i64 = 43 + @as(i64, @intCast(rng.below(9)));
+            const z: i64 = 36 + @as(i64, @intCast(rng.below(9)));
+            _ = park.world.get().map.setEdge(@intCast(rng.below(2)), z * 129 + x, park.map.FENCE_HIGH);
+        }
+        _ = try hunt(&p, name, 47, 40, 0);
+        try expect(try bitten(&p, 30));
+    }
+}
+
+test "owner chase: running in circles round a Deinonychus does not keep the player safe" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const d = p.s.population.?.herd.kernel.dinoRow(try hunt(&p, "deinonychus", 45, 40, 0));
+    const o = &p.s.owner;
+    for (0..8 * clock.HZ) |_| {
+        const away = an.hyp(o.x - d.x, o.z - d.z) - 2.6;
+        const yaw = std.math.atan2(o.x - d.x, o.z - d.z) + 0.5 * std.math.pi + std.math.clamp(0.8 * away, -1, 1);
+        try owner.steer(&p.s, .{ .forward = 1, .running = true, .yaw = yaw, .ticks = 2 });
+        try p.s.step();
+        if (o.health < 1) return;
+    }
+    return error.NeverBitten;
+}
+
+test "owner chase: a hunter that rests after a lost chase still turns on a player who shoots it or walks up to it" {
+    for ([_]bool{ true, false }) |shot| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const i = try hunt(&p, "allosaurus", if (shot) 50 else 42, 40, 0);
+        const b = &p.s.population.?.herd;
+        const d = b.kernel.dinoRow(i);
+        const o = &p.s.owner;
+        ai.pause(&b.plans[i], d, .idle, 0);
+        d.hunt_rest = 40;
+        if (shot) @import("../wildlife/wild_impact.zig").hit(&p.s, i, 0.05, .{ o.x, o.y, o.z }, false);
+        try expect(try bitten(&p, 10));
+    }
+}

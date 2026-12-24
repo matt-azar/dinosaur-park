@@ -154,6 +154,8 @@ fn charge(s: *Sim, i: usize, from: Point) bool {
     if (!(routine.routeTo(goal, .hunt) catch false)) return false;
     @import("../dinosaurs/hunting.zig").forget(d);
     d.lease = 0;
+    // However tired it is of the last chase.
+    d.hunt_rest = 0;
     routine.plan.impact.charge = 6;
     routine.plan.wild.pursuit = goal;
     routine.plan.think = 0.4;

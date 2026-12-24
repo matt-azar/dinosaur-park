@@ -224,9 +224,12 @@ fn inReach(d: *const an.Dino, p: *const Plan, t: *const Traveler, closed: bool) 
     return true;
 }
 
+/// One that rests after a hunt still snaps at someone this near its jaws.
+const elbow_m = 1.0;
+
 fn interested(d: *const an.Dino, p: *const Plan, t: *const Traveler, dark: bool) bool {
     if (!t.active or !d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne or
-        d.growth < 0.4 or d.hunt_rest > 0 or ai.state(d) == .sleep or d.thirst >= 0.85 or
+        d.growth < 0.4 or (d.hunt_rest > 0 and (t.swimming or t.gap(d) > d.head_front + elbow_m)) or ai.state(d) == .sleep or d.thirst >= 0.85 or
         @as(u32, @intFromFloat(d.dflags)) & (an.DF.DF_CONTROLLED | an.DF.DF_WINDED) != 0) return false;
     if (t.swimming and p.wild.water.rest > 0) return false;
     const pack = dark and p.wild.kind == .deinonychus;
@@ -398,7 +401,7 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
         return circle(self, t, dt, previous);
     }
     const near = inReach(d, p, t, false);
-    if (swim and self.region < 0 and (!prior or ai.state(d) == .ambush) and ambush(self, t, dt)) {
+    if (swim and self.region < 0 and ambush(self, t, dt)) {
         if (!w.loose) w.pursuit = t.cell;
         t.closer(d);
         return true;
@@ -406,7 +409,8 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
     // One clock for the whole chase, also when each decision chooses a new
     // shore. It runs faster for a chase it is losing. A bite restarts it.
     const running = ai.state(d) == .hunt and d.skip < 0 and d.target < 0;
-    const chasing = running or (prior and ai.state(d) == .swim);
+    // A step that is blocked leaves it idle for a moment.
+    const chasing = running or (prior and (ai.state(d) == .swim or ai.state(d) == .idle));
     const elapsed = if (chasing and !near) p.timer + dt * chase.wear(d, p, t.x, t.z, t.motion, straight(self, t)) else 0;
     if (elapsed > chase.patience_s) {
         d.hunt_rest = chase.recovery(p);
@@ -439,13 +443,17 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
         }
     }
     // Over open ground it runs it down as it does an animal (`bite.close`).
-    t.chasers.set(self.id);
-    if (bite.quarry(b, self.id) != null) {
+    // Where its body could not pass (`refuse` keeps the cell) it takes a route.
+    const at = self.g.m.cellOf(d.x, d.z);
+    const here: i32 = @intCast(self.g.m.index(at.x, at.z));
+    if (!self.refuses(here) or bite.within(d, p, bite.person(d, p, t.x, t.z))) t.chasers.set(self.id);
+    if (t.chasers.isSet(self.id) and bite.quarry(b, self.id) != null) {
         if (!running) {
             ai.pause(p, d, .hunt, 0);
             if (!prior) self.turn.stats.hunts += 1;
         }
         hunting.forget(d);
+        p.goal = here;
         p.timer = elapsed;
         t.closer(d);
         return true;
@@ -457,7 +465,7 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
         t.closer(d);
         return true;
     }
-    if (running) p.timer = elapsed;
+    if (chasing) p.timer = elapsed;
     p.think = tm.sub(p.think, dt);
     if (ai.state(d) == .hunt and d.skip < 0 and d.target < 0 and !p.route.empty() and (p.goal == goal or p.think > 0)) {
         t.closer(d);

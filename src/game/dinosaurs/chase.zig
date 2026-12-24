@@ -38,6 +38,10 @@ pub const ahead_s = 4.0;
 const share = 0.75;
 const jaws_m = 3.0;
 const fade_m = 10.0;
+/// Prey this far to the side of its heading, in radians, that circles it is
+/// cut off by this many seconds.
+const wide = 0.5;
+const inside_s = 0.4;
 /// A run takes this much room beside the body past a fence, in meters.
 const berth_m = 0.7;
 /// Its last strides, which go straight at the prey.
@@ -87,7 +91,8 @@ pub fn aimAfloat(d: *const an.Dino, pace: f64, x: f64, z: f64, gap: f64, to: Mot
 
 /// How far ahead of prey a hunter this fast aims.
 fn ahead(d: *const an.Dino, pace: f64, x: f64, z: f64, gap: f64, to: Motion) ?[2]f64 {
-    if (to.speed < moving or gap <= jaws_m or gap > far_m) return null;
+    if (to.speed < moving or gap > far_m) return null;
+    if (gap <= jaws_m) return if (circled(d, x, z, to)) .{ to.x * inside_s, to.z * inside_s } else null;
     var time: f64 = 0;
     for (0..4) |_| time = @min(ahead_s, an.hyp(x + to.x * time - d.x, z + to.z * time - d.z) / pace);
     time *= share * @min(1, (gap - jaws_m) / (fade_m - jaws_m));
@@ -122,6 +127,16 @@ fn walled(m: *const park.map.Map, x: f64, z: f64, dx: f64, dz: f64, way: f64) bo
     return false;
 }
 
+/// Whether prey beside it runs on round it, out of the way it faces. Heading
+/// for the animal itself it would only follow it round and round.
+fn circled(d: *const an.Dino, x: f64, z: f64, to: Motion) bool {
+    const off = park.map.wrapPi(std.math.atan2(x - d.x, z - d.z) - d.heading);
+    if (@abs(off) < wide) return false;
+    // Its motion to the hunter's left or right.
+    const across = to.x * @cos(d.heading) - to.z * @sin(d.heading);
+    return across * off > 0;
+}
+
 /// How fast the gap to prey at (x, z) shrinks, in m/s. Less than 0 as it grows.
 pub fn closing(d: *const an.Dino, x: f64, z: f64, to: Motion) f64 {
     const dx = x - d.x;
@@ -140,6 +155,8 @@ pub fn toll(b: *const Batch, d: *const an.Dino, p: *const Plan, prey: Target) f6
 pub fn wear(d: *const an.Dino, p: *const Plan, x: f64, z: f64, to: Motion, straight: bool) f64 {
     // The way round a wood or a pond says nothing about who is faster.
     if (to.speed < moving or !straight) return 1;
+    // Nor does prey that dodges round its jaws.
+    if (an.hyp(x - d.x, z - d.z) < d.head_front + jaws_m) return 1;
     const gain = closing(d, x, z, to);
     if (gain < -even) return losing;
     if (gain <= even) return holding;
