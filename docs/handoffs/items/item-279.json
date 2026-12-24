@@ -3,41 +3,13 @@
   "goal": "Quetzalcoatlus swoop on small living prey in every mode, kill it by a drop or on the ground, and carry carcasses to a nest or safe crag",
   "accept": "Wild flyers in a reserve swoop, lift, kill and carry small prey home, a played one can too, saves keep a catch in flight",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/flyer-carry.md",
   "risk": "simulation",
-  "next": "x",
+  "next": "Matt looks at the grab and the stab",
   "checkpoint": {
-    "revision": "a5128c7727bf0b1b46d23607f33fb6b30ee1064d",
-    "checks": "tests/run_all.sh -q and tests/changed.py (1155 units) passed before the last rebase, 96 focused units after it"
-  },
-  "mode": "manual",
-  "owner": "Claude@cloud-swoop",
-  "paths": [
-    "docs/concepts/animals.md",
-    "docs/handoffs/flyer-carry.md",
-    "docs/handoffs/geonomos/boundary.md",
-    "docs/handoffs/items/item-277.json",
-    "docs/handoffs/items/item-281.json",
-    "src/game/dinosaurs/ecology.zig",
-    "src/game/dinosaurs/habitat_test.zig",
-    "src/game/dinosaurs/strike.zig",
-    "src/game/player/played_animal.zig",
-    "src/game/player/played_swoop.zig",
-    "src/game/player/played_swoop_test.zig",
-    "src/game/survival/fall_damage.zig",
-    "src/game/wildlife/flyer_hunt.zig",
-    "src/game/wildlife/flyer_hunt_test.zig",
-    "src/game/wildlife/flyer_load.zig",
-    "src/game/wildlife/stock_passenger.zig",
-    "src/game/wildlife/stock_rescue.zig",
-    "src/game/wildlife/wildlife.zig",
-    "src/godot/film.zig",
-    "src/kernels/pose.zig",
-    "src/presentation/animation/dino_bite_test.zig",
-    "src/presentation/animation/dino_rig.zig",
-    "src/ui/management/animal_card.zig",
-    "tools/film.sh"
-  ]
+    "revision": "493bbb34fb2e6d915d0454a0dd3dd885cb64d28b",
+    "checks": "tests/run_all.sh -q before the last rebase, 94 focused units after it"
+  }
 }
