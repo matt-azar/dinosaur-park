@@ -1,10 +1,12 @@
 # Hunters chase the player as they chase animals
 
-Status: open
+Status: done
 
 Item-273. Matt (2026-12-24): "You need to apply common sense on this sort of thing. Is there anything else you skipped and needs to be fixed because you interpreted it too literally?" This closes two gaps left by [hunters ahead](hunters-ahead.md) and [animal memory](animal-memory.md), both about the player on foot.
 
 ## Done
+
+Commits `d0f085b5`, `1e40cde2`, `0f9fe541`, `57112dc5` and `a8aeffb1`.
 
 **Hunters after the player** (`hunting_owner.zig`, in parks, reserves and missions) now use the code that hunts animals.
 
@@ -33,7 +35,7 @@ tests/unit.py "owner chase" chase "herd habitat" "opening camp" "nearby carnivor
 tests/changed.py
 ```
 
-A save halfway through a chase of the player gives the same bytes. So does a reserve of 256 cells over 9,000 ticks on one thread, and on two threads with a restart halfway.
+A save halfway through a chase of the player gives the same bytes. So does a reserve of 256 cells over 6,000 ticks on one thread, and on two threads with a restart halfway. The full suite passed at `a8aeffb1`. Nothing was watched on screen.
 
 Four existing tests changed with the rules: a player who climbs out within a Deinosuchus's reach is surged at again, the rest after a chase from the bank is now by breath left, a hunter that bites through the open camp gate counts as having come through, and the Tyrannosaurus above gets 4 s to turn and bite.
 
