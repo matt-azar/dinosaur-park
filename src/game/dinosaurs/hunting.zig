@@ -288,7 +288,12 @@ pub fn harm(batch: *Batch, row: usize, amount: f64, hunter: ?u8) bool {
     const species = batch.stock.kinds[@intFromFloat(a.kind)];
     a.health -= amount / (species.hp * (0.4 + 0.6 * a.growth));
     if (hunter != null) memory.attackedStock(batch, a, a.health <= 0);
-    if (a.health > 0) return false;
+    if (a.health > 0) {
+        // A wound wakes a sleeping played animal.
+        const manual = &batch.stock.social[row].manual;
+        if (amount > 0 and manual.action == .rest) manual.* = .{};
+        return false;
+    }
     const records = @import("../survival/reserve_records.zig");
     if (hunter) |by| records.prey(batch, by, if (a.kind == sp.GOAT) records.goat else records.pig) else records.death(batch, .killed);
     perish(batch, row, a, false);
@@ -488,6 +493,12 @@ pub const Herd = struct {
             if (if (flags & RF.RF_CALM != 0) try daily.giveWay(self, id, a, x, z) else daily.uneasy(self.batch, id, a, x, z)) return;
         }
         if (sim and a.state == ST.ST_BUTT) return;
+        if (sim and @import("../wildlife/stock_rest.zig").first(self, id, a)) {
+            // Even so it gets up for what is about to tread on it.
+            if (flags & RF.RF_DINO_NEAR != 0 and try self.keepOff(id, a)) return;
+            _ = try @import("../wildlife/stock_traffic.zig").avoid(self, id, a, flags, dt, tick);
+            return;
+        }
         if (sim and try routines.follow(self, id, a)) return;
         const dry = if (sim) needs.stockThirst(self.batch, a) else @max(0, a.thirst - 0.55);
         if ((dry > 0 or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {

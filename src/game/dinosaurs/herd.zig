@@ -740,14 +740,14 @@ const small_share = 0.25;
 /// How far to the side it leaps, radians off the straight way out.
 const jink = 1.2;
 
-/// A goat or pig jinks as `sidestep` does, unless it is out of breath, lies
-/// asleep or stands to fight.
+/// A goat or pig jinks as `sidestep` does, unless it is out of breath, too
+/// tired to run, lies asleep or stands to fight.
 pub fn sidestepStock(b: *Batch, hunter: usize, i: usize) void {
     const d = b.kernel.dinoRow(hunter);
     const a = b.kernel.stockRow(i);
     const kind = b.stock.kinds[@intFromFloat(a.kind)];
     const manual = &b.stock.social[i].manual;
-    if (kind.meat_kg > small_share * damage.bodyMass(b, hunter) or a.has(an.SF.SF_CONTROLLED | an.SF.SF_DEAD | an.SF.SF_BLOWN) or manual.action == .held) return;
+    if (kind.meat_kg > small_share * damage.bodyMass(b, hunter) or a.has(an.SF.SF_CONTROLLED | an.SF.SF_DEAD | an.SF.SF_BLOWN | an.SF.SF_WINDED) or manual.action == .held) return;
     const way = std.math.atan2(a.x - d.x, a.z - d.z);
     const doing: u32 = @intFromFloat(a.state);
     const sees = @abs(park.map.wrapPi(way + std.math.pi - a.heading)) < dodge_view;

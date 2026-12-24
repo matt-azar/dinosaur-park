@@ -80,13 +80,14 @@ Item-167. Every animal has an attack, herbivores included (Matt, 2026-12-20). [s
 
 ## Rest and stamina
 
-Items 215, 225 and 230. [rest.zig](../../src/game/dinosaurs/rest.zig) holds two figures that never change each other (Matt, 2026-12-22).
+Items 215, 225, 230 and 271. [rest.zig](../../src/game/dinosaurs/rest.zig) holds two figures that never change each other (Matt, 2026-12-22).
 
 - **Rest** (`Plan.fatigue`) is the need for sleep. At 85% tired an animal cannot run or take off and looks for its bed. Fear and fights carry an AI animal at a run until it is fully spent, or tired herds are run down far too easily. Fully spent, it lies down where it stands.
 - **Stamina** (`Plan.spent`) is short effort. A sprint lasts 12.5 s from full. At zero an animal still runs but cannot sprint or take off until 30% is back. Standing refills it in 30 s, walking in 60 s, running in 2 minutes.
 - **Sprint** is 1.4 times the run (`animals.SPRINT`). The player holds Shift. The AI sprints when fleeing for its life and in the final chase of an animal. A goat sprints at 1.7 times its run and a pig at 2.4 (`animals.nature`), which makes 8.5 and 10.3 m/s.
 - A played animal tires at a third of the normal rate, the AI's at three quarters. B sleeps from 25% tired, and time then runs at 4x. Moving wakes it unless it is still over 85% tired. A wound always does.
-- Goats and pigs sprint on the same stamina ([breath.zig](../../src/kernels/breath.zig)) but never need more rest. A mission's animal needs no sleep, and a mission's flyer flaps without using stamina. Ridge Lift has its own limit.
+- Goats and pigs follow the same two figures, with the shared rates in [breath.zig](../../src/kernels/breath.zig) and [tiredness.zig](../../src/kernels/tiredness.zig) (item-271). They lie down among their herd ([stock_rest.zig](../../src/game/wildlife/stock_rest.zig)) once 85% tired, or at midday from 50%, and then sleep until rested. They put off a sleep only from 90% hunger, not 70%, because they graze for much of the day. The card and the played animal's plate show their rest.
+- A mission's animal needs no sleep, and a mission's flyer flaps without using stamina. Ridge Lift has its own limit.
 
 A 30-day test when rest first landed (256-cell reserves, 6 seeds, cloud, `d4b08847` against that change) left 31% fewer dinosaurs, Triceratops 43% fewer. Doubling the stamina drain cost another 14%. Single species swing widely between seeds.
 

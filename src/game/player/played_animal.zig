@@ -125,7 +125,7 @@ fn row(s: *const Simulation, h: Handle) ?*park.animals.Dino {
 }
 
 /// Stamina is for sprinting and flying. Rest is what sleep gives back, null
-/// in a mission, which has no time for it, and for goats and pigs.
+/// in a mission, which has no time for it.
 pub const Vigor = struct { stamina: f64, rest: ?f64 };
 pub const Body = struct {
     x: f64,
@@ -153,7 +153,7 @@ pub fn bodyOf(s: *const Simulation, t: Target) ?Body {
     switch (t) {
         .stock => |n| {
             var out = rowBody(control.stockAt(s, n) orelse return null, 0.7);
-            out.vigor = .{ .stamina = control.stockStamina(s, n), .rest = null };
+            out.vigor = .{ .stamina = control.stockStamina(s, n), .rest = if (mission(s)) null else control.stockRest(s, n) };
             return out;
         },
         .egg => |n| return egg.body(s, n),
@@ -344,7 +344,11 @@ fn mate(s: *Simulation) !void {
             if (b.plans[t.dinosaur.index].wild.manual.action == .rest) return error.AnimalBusy;
             try breeding.court(b, t.dinosaur.index, f);
         },
-        .stock => |f| try stock_birth.court(b, control.stockRow(s, t.stock).?, f),
+        .stock => |f| {
+            const i = control.stockRow(s, t.stock).?;
+            if (b.stock.social[i].manual.action == .rest) return error.AnimalBusy;
+            try stock_birth.court(b, i, f);
+        },
     }
 }
 
@@ -370,12 +374,13 @@ pub fn act(s: *Simulation, what: Act) !void {
             if (!ok) return error.NoFoodOrWater;
         },
         .mate => try mate(s),
-        .rest => switch (t) {
-            .dinosaur => |h| {
-                if (mission(s)) return error.MissionRestricted;
-                try control.rest(s, h);
-            },
-            else => return error.NotTired,
+        .rest => {
+            if (mission(s)) return error.MissionRestricted;
+            switch (t) {
+                .dinosaur => |h| try control.rest(s, h),
+                .stock => |n| try control.restStock(s, n),
+                .egg => return error.NotTired,
+            }
         },
         .call => unreachable,
         .interact => {
@@ -394,6 +399,7 @@ pub fn act(s: *Simulation, what: Act) !void {
 /// does while the owner sleeps.
 pub fn resting(s: *const Simulation) bool {
     const t = target(s) orelse return false;
+    if (t == .stock) return control.stockAsleep(&s.population.?.herd, control.stockRow(s, t.stock) orelse return false);
     if (t != .dinosaur or row(s, t.dinosaur) == null) return false;
     const b = &s.population.?.herd;
     return b.plans[t.dinosaur.index].wild.manual.action == .rest and b.kernel.dinoRow(t.dinosaur.index).state == park.animals.DS.DS_DOZE;
@@ -409,6 +415,9 @@ pub fn hold(s: *Simulation) !void {
         // Nor has it days of fat to live off once its stomach is empty.
         plan.flesh = 1;
         if (d.hunger >= 1) d.health = @max(0, d.health - @import("../../integration/clock.zig").TICK / d.starve);
+    };
+    if (mission(s)) if (target(s)) |t| if (t == .stock) if (control.stockRow(s, t.stock)) |n| {
+        s.population.?.herd.kernel.stock_tired.items[n] = 0;
     };
     const i = inputOf(s);
     if (i.ticks == 0) return;

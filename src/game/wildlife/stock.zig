@@ -37,7 +37,7 @@ pub const Social = struct {
     source_lot: u32 = 0,
     pub fn check(self: Social) !void {
         if (self.vulture < 0 or self.vulture > 1e12 or !self.manual.valid() or switch (self.manual.action) {
-            .rest, .lunge, .grip, .fish => true,
+            .lunge, .grip, .fish => true,
             else => false,
         } or !(self.breed_days >= 0 and self.breed_days <= @import("stock_birth.zig").litter_days + 0.001 and self.rest >= 0 and self.rest < 1e6 and
             self.tussle_cool >= 0 and self.tussle_cool < 1e6 and self.pastime_cool >= 0 and self.pastime_cool < 1e6 and
@@ -154,7 +154,7 @@ fn integer(v: f64, low: f64, high: f64) bool {
 fn checkRow(a: *const an.Stock, extra: Extra) !void {
     const fields: *const [an.STOCK_W]f64 = @ptrCast(a);
     for (fields) |v| if (!(@abs(v) <= 1 << 53)) return error.InvalidStockField;
-    if (!integer(a.kind, sp.GOAT, sp.PIG) or !integer(a.flags, 0, 32767) or a.has(an.SF.SF_GONE) or
+    if (!integer(a.kind, sp.GOAT, sp.PIG) or !integer(a.flags, 0, 65535) or a.has(an.SF.SF_GONE) or
         !integer(a.state, 0, an.ST.ST_TRAFFIC) or !integer(a.number, 0, std.math.maxInt(i32)) or
         !integer(a.region, -2, std.math.maxInt(i32)) or !integer(a.mother, -1, max_slots - 1) or
         a.age < 0 or a.life <= 0 or @abs(a.side) != 1 or a.speed < 0 or a.speed > 128 or
@@ -400,4 +400,5 @@ test {
     _ = @import("cropping.zig");
     _ = @import("cropping_test.zig");
     _ = @import("contagion.zig");
+    _ = @import("stock_rest_test.zig");
 }

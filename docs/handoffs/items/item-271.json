@@ -33,7 +33,9 @@
     "docs/handoffs/livestock-rest.md",
     "src/kernels/tiredness.zig",
     "docs/concepts/animals.md",
-    "docs/game-guide.md"
+    "docs/game-guide.md",
+    "src/game/dinosaurs/herd.zig",
+    "src/game/wildlife/stock_traffic.zig"
   ],
   "risk": "simulation"
 }

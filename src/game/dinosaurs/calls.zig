@@ -158,7 +158,8 @@ pub fn start(s: *Sim, t: Target) !void {
     switch (t) {
         .egg => return error.AnimalBusy,
         .stock => |n| {
-            if (b.stock.social[control.stockRow(s, n) orelse return error.AnimalUnavailable].manual.action == .strike) return error.AnimalBusy;
+            const row = control.stockRow(s, n) orelse return error.AnimalUnavailable;
+            if (b.stock.social[row].manual.action == .strike or control.stockAsleep(b, row)) return error.AnimalBusy;
             c.* = .{ .tick = s.time.tick + 1, .stock = true, .number = n };
         },
         .dinosaur => |h| {

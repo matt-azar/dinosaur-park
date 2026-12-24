@@ -53,7 +53,7 @@ pub const Controls = struct {
         const slept = played.resting(s);
         submit(s, action) catch |err| switch (err) {
             error.NotTired, error.FindDryGround, error.TooTiredToWake => {
-                if (action == .rest and (s.scenario.mission() or played.target(s).? != .dinosaur)) return;
+                if (action == .rest and (s.scenario.mission() or played.target(s).? == .egg)) return;
                 ui.message(switch (err) {
                     error.NotTired => "Not tired enough to sleep",
                     error.FindDryGround => "Find dry ground to sleep",

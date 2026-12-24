@@ -67,6 +67,15 @@ pub fn stockStamina(s: *const Sim, number: u32) f64 {
     const i = stockRow(s, number) orelse return 0;
     return 1 - s.population.?.herd.kernel.stock_spent.items[i];
 }
+/// How rested a goat or pig is, 0 to 1.
+pub fn stockRest(s: *const Sim, number: u32) f64 {
+    const i = stockRow(s, number) orelse return 0;
+    return 1 - s.population.?.herd.kernel.stock_tired.items[i];
+}
+/// A played goat or pig lies asleep, not getting up.
+pub fn stockAsleep(b: *const Batch, i: usize) bool {
+    return b.stock.social[i].manual.action == .rest and b.kernel.stockRow(i).state == ST.ST_REST;
+}
 pub fn stockControllable(s: *const Sim, number: u32) bool {
     const a = stockAt(s, number) orelse return false;
     return !a.has(SF.SF_DEAD | SF.SF_GONE);
@@ -226,12 +235,7 @@ pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, pace: bool, sprint: bool) !vo
     // Moving wakes it, but not while it is too tired to get up.
     if (a.action == .rest) {
         if (dx == 0 and dz == 0 and d.state == DS.DS_DOZE or tired.dropped(d, p)) return;
-        // Hold the heading until it is on its feet.
-        var next: Manual = .{};
-        direction(&next, dx, dz, run);
-        a.dx = next.dx;
-        a.dz = next.dz;
-        a.run = run;
+        afterwards(a, dx, dz, run);
         return getUp(d, a);
     }
     direction(a, dx, dz, run);
@@ -242,6 +246,15 @@ pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, pace: bool, sprint: bool) !vo
         p.wild.food_cell = -1;
     }
     p.route.clear();
+}
+
+/// Holds the heading for when it is on its feet.
+fn afterwards(a: *Manual, dx: f64, dz: f64, run: bool) void {
+    var next: Manual = .{};
+    direction(&next, dx, dz, run);
+    a.dx = next.dx;
+    a.dz = next.dz;
+    a.run = run;
 }
 
 /// Stalking is a flag of the row, as in the AI's hunts, so prey and the
@@ -271,8 +284,15 @@ pub fn steerStock(s: *Sim, n: u32, dx: f64, dz: f64, pace: bool, sprint: bool) !
     const k = b.kernel;
     const a = k.stockRow(i);
     const manual = &b.stock.social[i].manual;
-    direction(manual, dx, dz, pace or sprint);
     a.put(SF.SF_SPRINT, sprint);
+    if (manual.action == .rest) {
+        const asleep = stockAsleep(b, i);
+        if (asleep and (dx == 0 and dz == 0 or k.stock_tired.items[i] >= tired.winded)) return;
+        afterwards(manual, dx, dz, pace or sprint);
+        if (asleep) getUpStock(a, manual);
+        return;
+    }
+    direction(manual, dx, dz, pace or sprint);
     k.giveUp(i, a);
     if (manual.action == .none) a.put(SF.SF_HEAD_DOWN, false);
 }
@@ -314,7 +334,7 @@ pub fn moveStock(s: *Sim, dt: f64) void {
             continue;
         }
         const kind = k.kinds[@intFromFloat(a.kind)];
-        const speed = if (!input.run) kind.walk else if (a.has(SF.SF_SPRINT)) kind.run * k.dash(a) else kind.run;
+        const speed = if (!input.run or a.has(SF.SF_WINDED)) kind.walk else if (a.has(SF.SF_SPRINT)) kind.run * k.dash(a) else kind.run;
         const pace = if (swimming(a)) @min(speed, 2.0) else speed;
         const canStep = @import("../player/owner.zig").canStep;
         const x = a.x;
@@ -558,6 +578,7 @@ pub fn strikeStock(s: *Sim, n: u32, dx: f64, dz: f64) !bool {
     const i = try takeStock(s, n);
     const b = &s.population.?.herd;
     const a = b.kernel.stockRow(i);
+    if (b.stock.social[i].manual.action == .rest) return false;
     if (!strike_move.start(&b.stock.social[i].manual, dx, dz, a.heading, strike_move.stockPeriod(a))) return false;
     b.kernel.giveUp(i, a);
     a.put(SF.SF_HEAD_DOWN, false);
@@ -595,6 +616,43 @@ fn lieDown(d: *an.Dino, p: *@import("dinos.zig").Plan) void {
     p.wild.food_cell = -1;
     p.wild.manual = .{ .action = .rest, .remaining = tired.rise_s };
     d.state = DS.DS_DOZE;
+}
+
+/// The same for a goat or pig.
+pub fn restStock(s: *Sim, n: u32) !void {
+    const i = try takeStock(s, n);
+    const b = &s.population.?.herd;
+    const a = b.kernel.stockRow(i);
+    const manual = &b.stock.social[i].manual;
+    const fatigue = b.kernel.stock_tired.items[i];
+    if (manual.action == .rest) {
+        if (!stockAsleep(b, i)) return;
+        if (fatigue >= tired.winded) return error.TooTiredToWake;
+        return getUpStock(a, manual);
+    }
+    if (swimming(a)) return error.FindDryGround;
+    if (manual.recovering() or (manual.action != .none and manual.action != .drink)) return error.AnimalBusy;
+    if (fatigue < nap_from) return error.NotTired;
+    lieDownStock(b, i);
+}
+fn getUpStock(a: *an.Stock, manual: *Manual) void {
+    a.state = ST.ST_WATCH;
+    manual.remaining = tired.rise_s;
+}
+fn lieDownStock(b: *Batch, i: usize) void {
+    const a = b.kernel.stockRow(i);
+    b.kernel.giveUp(i, a);
+    a.put(SF.SF_HEAD_DOWN, false);
+    a.state = ST.ST_REST;
+    b.stock.social[i].manual = .{ .action = .rest, .remaining = tired.rise_s };
+}
+
+/// Like the owner a played animal sleeps until rested, and on until morning.
+/// It does not sleep through starving or parching, unless it is too tired
+/// to be roused.
+fn sleptEnough(b: *const Batch, fatigue: f64, by_night: bool, hunger: f64, thirst: f64) bool {
+    const night = b.kernel.env.reserve and b.kernel.env.dark and !by_night;
+    return (fatigue == 0 and !night) or ((hunger >= 1 or thirst >= 1) and fatigue < tired.winded);
 }
 
 fn inReach(g: an.Ground, x: f64, z: f64, reach: f64, dx: f64, dz: f64, target_x: f64, target_z: f64) bool {
@@ -712,13 +770,9 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     const before = a.remaining;
     a.remaining = tm.down(before, dt);
     switch (a.action) {
-        // Like the owner it sleeps until rested, and on until morning.
-        // It does not sleep through starving or parching.
         .rest => {
-            const env = b.kernel.env;
-            const night = env.reserve and env.dark and !p.wild.kind.profile().night;
             if (d.state == DS.DS_DOZE) {
-                if ((p.fatigue == 0 and !night) or ((d.hunger >= 1 or d.thirst >= 1) and !tired.dropped(d, p))) getUp(d, a);
+                if (sleptEnough(b, p.fatigue, p.wild.kind.profile().night, d.hunger, d.thirst)) getUp(d, a);
             } else if (a.remaining <= 1e-8) a.* = .{ .dx = a.dx, .dz = a.dz, .run = a.run };
         },
         .none => try walk(d, p, a, if (i < b.kernel.dino_wet.len) b.kernel.dino_wet.items[i] else .{}),
@@ -791,19 +845,23 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
         a.state = if (faced) ST.ST_DRINK else ST.ST_WATCH;
         if (!faced) return;
     };
+    if (k.stock_tired.items[i] >= 1 and manual.action == .none and !swimming(a)) lieDownStock(b, i);
     const before = manual.remaining;
     manual.remaining = tm.down(before, dt);
     const head: f64 = switch (manual.action) {
-        .none, .lunge, .grip, .held, .fish => 0,
+        .none, .rest, .lunge, .grip, .held, .fish => 0,
         .drink => 0.88 + 0.05 * @sin(manual.remaining * 14),
         .eat => 0.82 + 0.13 * @sin(manual.remaining * 11),
         .strike => if (a.kind == sp.PIG) @max(0, goreHead(manual.remaining)) else 0,
-        .rest => unreachable, // dinosaurs only
     };
     a.head += std.math.clamp(head - a.head, -3 * dt, 3 * dt);
     switch (manual.action) {
         .none, .lunge, .grip, .held, .fish => {},
-        .rest => unreachable,
+        .rest => if (stockAsleep(b, i)) {
+            if (sleptEnough(b, k.stock_tired.items[i], false, a.hunger, a.thirst)) getUpStock(a, manual);
+        } else if (manual.remaining <= 1e-8) {
+            manual.* = .{ .dx = manual.dx, .dz = manual.dz, .run = manual.run };
+        },
         .drink => manual.remaining = swallow(b, .{ .stock = i }, manual.remaining, before - manual.remaining),
         .eat => {
             a.put(SF.SF_HEAD_DOWN, true);
@@ -821,7 +879,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
             if (strike_move.atImpact(before, manual.remaining, strike_move.stockPeriod(a))) try contact(b, i, true, manual.*, a.x, a.z, a.heading);
         },
     }
-    if (manual.action != .none and manual.remaining <= 1e-8) {
+    if (manual.action != .none and manual.action != .rest and manual.remaining <= 1e-8) {
         manual.* = .{};
         a.put(SF.SF_HEAD_DOWN, false);
         a.state = ST.ST_WATCH;

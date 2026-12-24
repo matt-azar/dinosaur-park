@@ -303,7 +303,7 @@ A Deinosuchus hunts from the water. **C** sinks it until only its eyes and snout
 
 As an Allosaurus, Tyrannosaurus, Deinonychus, Spinosaurus or Quetzalcoatlus on the ground, press **C** to stalk and again to stand up. It creeps low and slowly, and prey notices it much later, above all when it holds still or keeps among trees. Prey that does notice runs. Sprinting ends the stalk at once.
 
-As a dinosaur, hold **Shift** to sprint. It is faster than the run and lasts about 12 seconds. The Stamina meter refills in half a minute of standing still. Rest is separate and only sleep (**B**) restores it.
+As a dinosaur, goat or pig, hold **Shift** to sprint. It is faster than the run and lasts about 12 seconds. The Stamina meter refills in half a minute of standing still. Rest is separate and only sleep (**B**) restores it.
 
 Whenever you play as an animal, in a mission, a park or a reserve, **F** makes it call or roar:
 

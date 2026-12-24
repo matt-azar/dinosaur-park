@@ -66,7 +66,7 @@ fn one(comptime id: bindings.Id, comptime text: Text) Row {
 }
 pub const move: []const bindings.Id = &.{ .forward, .left, .back, .right };
 
-const stock_rows = [_]Row{
+const base_rows = [_]Row{
     // Matt (2026-12-20): left click is the attack, the key the second way.
     .{ .keys = &.{.bite}, .text = "Attack", .click = true },
     one(.inspect, "Inspect"),
@@ -77,17 +77,17 @@ const stock_rows = [_]Row{
     one(.view, "Change view"),
     one(.walk_mode, "Return to overview"),
 };
-// Livestock does not tire or sprint, and a mission leaves no time to sleep.
-const mission_rows = stock_rows[0..6].* ++ [_]Row{one(.sprint, "Sprint (hold)")} ++ stock_rows[6 .. stock_rows.len - 1].*;
-const dinosaur_rows = stock_rows[0..4].* ++ [_]Row{one(.sleep, "Sleep")} ++ stock_rows[4..6].* ++ [_]Row{one(.sprint, "Sprint (hold)")} ++ stock_rows[6..].*;
+// A mission leaves no time to sleep.
+const mission_rows = base_rows[0..6].* ++ [_]Row{one(.sprint, "Sprint (hold)")} ++ base_rows[6 .. base_rows.len - 1].*;
+const animal_rows = base_rows[0..4].* ++ [_]Row{one(.sleep, "Sleep")} ++ base_rows[4..6].* ++ [_]Row{one(.sprint, "Sprint (hold)")} ++ base_rows[6..].*;
 // One that flies, with the helicopter's keys (`player/played_flight.zig`).
 const air = [_]Row{ one(.climb, "Take off or climb"), one(.descend, "Descend") };
 // A hunter that creeps up on its prey (`dinosaurs/stalking.zig`).
 const stalk = [_]Row{one(.sink, "Stalk or stand up")};
-const stalker_rows = stalk ++ dinosaur_rows;
+const stalker_rows = stalk ++ animal_rows;
 const stalker_mission_rows = stalk ++ mission_rows;
 const flyer_stalk = [_]Row{one(.sink, "Stalk (on the ground)")};
-const flyer_rows = air ++ flyer_stalk ++ dinosaur_rows;
+const flyer_rows = air ++ flyer_stalk ++ animal_rows;
 const flyer_mission_rows = air ++ flyer_stalk ++ mission_rows;
 // One that hunts from the water (`wildlife/lurker.zig`).
 const lurker_rows = [_]Row{
@@ -158,10 +158,10 @@ const fly_rows = [_]Row{
 pub fn rows(r: Role, mission: bool) []const Row {
     return switch (r) {
         .none => &.{},
-        .animal => if (mission) &mission_rows else &dinosaur_rows,
+        .animal => if (mission) &mission_rows else &animal_rows,
         .stalker => if (mission) &stalker_mission_rows else &stalker_rows,
         .flyer => if (mission) &flyer_mission_rows else &flyer_rows,
-        .livestock => if (mission) stock_rows[0 .. stock_rows.len - 1] else &stock_rows,
+        .livestock => if (mission) &mission_rows else &animal_rows,
         .lurker => if (mission) lurker_rows[0 .. lurker_rows.len - 1] else &lurker_rows,
         .egg => &egg_rows,
         .walk => &walk_rows,
@@ -328,7 +328,7 @@ test "the card slides in at the right edge and stays clear of the left plates" {
 
 test "key hints: every key on a played animal's card works while playing it" {
     const keys = bindings.Set{};
-    for ([_][]const Row{ &dinosaur_rows, &mission_rows, &stalker_rows, &stock_rows, &lurker_rows, &.{again} }) |list| for (list) |row| for (row.keys) |id| {
+    for ([_][]const Row{ &animal_rows, &mission_rows, &stalker_rows, &lurker_rows, &.{again} }) |list| for (list) |row| for (row.keys) |id| {
         const code = keys.entries[@backingInt(id)][0];
         try std.testing.expectEqual(code, keys.codeFor(.animal, code, false));
     };

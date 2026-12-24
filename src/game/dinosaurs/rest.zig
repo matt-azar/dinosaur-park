@@ -24,20 +24,12 @@ const dinos = @import("dinos.zig");
 const winded_bit = an.DF.DF_WINDED;
 const blown_bit = an.DF.DF_BLOWN;
 
-/// The owner cannot run below 15% energy either (`survival.canRun`).
-pub const winded = 0.85;
-/// A nap ends here, or at the end of its usual time if that is later.
-pub const rested = 0.24;
-/// Below this, ordinary hunger and thirst can wake a sleeper.
-const light = 0.5;
-/// Game seconds asleep from spent to fully rested.
-pub const recovery_s = 85.0;
-/// A played animal is steered at a run most of the time, so it tires at a
-/// third of the AI's rate: about 5 minutes of running, 10 of walking.
-const played_share = 1.0 / 3.0;
-/// 0.3.1's tiring rate had no consequences. Now that rest is compulsory it
-/// builds a little slower, so big grazers keep the hours they need to eat.
-const wild_share = 0.75;
+/// Shared with goats and pigs, which tire and sleep by the same figures.
+const tiredness = park.tiredness;
+pub const winded = tiredness.winded;
+pub const rested = tiredness.rested;
+pub const recovery_s = tiredness.recovery_s;
+const light = tiredness.light;
 
 /// Shared with goats and pigs, which sprint on the same stamina.
 const breath = park.breath;
@@ -122,26 +114,23 @@ pub fn dropped(d: *const an.Dino, p: *const dinos.Plan) bool {
 /// One step of tiring or recovering. The walker reads the winded flag.
 pub fn tire(d: *an.Dino, p: *dinos.Plan, dt: f64, day_s: f64) void {
     switch (ai.state(d)) {
-        .sleep, .doze, .bask => p.fatigue = @max(0, p.fatigue - dt / recovery_s),
+        .sleep, .doze, .bask => tiredness.sleep(&p.fatigue, dt),
         else => {
             const played = bits(d) & an.DF.DF_CONTROLLED != 0;
             // A glide costs what a walk does, however fast it is.
-            const effort = (1 + if (p.wild.airborne) 1 else d.speed / d.walk) * @as(f64, if (played) played_share else wild_share);
-            p.fatigue = @min(1, p.fatigue + dt * effort / day_s);
+            tiredness.tire(&p.fatigue, if (p.wild.airborne) 1 else d.speed / d.walk, played, dt, day_s);
         },
     }
     breathe(d, p, dt);
     mark(d, p);
 }
-/// Fear and a fight carry the AI's animal at a run until it is spent.
-/// Without that a tired herd is run down far too easily in a reserve.
 fn mark(d: *an.Dino, p: *const dinos.Plan) void {
-    const limit: f64 = switch (ai.state(d)) {
-        .flee, .fight, .defend => 1,
-        else => winded,
+    const desperate = switch (ai.state(d)) {
+        .flee, .fight, .defend => true,
+        else => false,
     };
     var next = bits(d) & ~@as(u32, winded_bit | blown_bit);
-    if (p.fatigue >= limit) next |= winded_bit;
+    if (tiredness.isWinded(p.fatigue, desperate)) next |= winded_bit;
     if (breath.isOut(p.spent, isBlown(d))) next |= blown_bit;
     d.dflags = @floatFromInt(next);
 }
@@ -214,7 +203,7 @@ pub fn rise(d: *an.Dino, p: *dinos.Plan) void {
 
 /// How long a nap must last to leave the animal rested.
 pub fn nap(p: *const dinos.Plan) f64 {
-    return @max(0, p.fatigue - rested) * recovery_s;
+    return tiredness.nap(p.fatigue);
 }
 
 test {

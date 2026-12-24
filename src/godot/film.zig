@@ -304,6 +304,7 @@ pub fn need(scene: *Scene, what: []const u8) bool {
             const a = stockRow(scene, n) orelse return false;
             if (std.mem.eql(u8, what, "hungry")) a.hunger = 0.95 //
             else if (std.mem.eql(u8, what, "thirsty")) a.thirst = 0.95 //
+            else if (std.mem.eql(u8, what, "tired")) scene.world.population.?.herd.kernel.stock_tired.items[@import("../game/dinosaurs/animal_control.zig").stockRow(scene.world, n).?] = 0.95 //
             else return false;
         },
         else => return false,

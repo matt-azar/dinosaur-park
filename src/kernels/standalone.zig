@@ -18,6 +18,7 @@ pub const rng = @import("rng.zig");
 pub const trace = @import("trace.zig");
 pub const timers = @import("timers.zig");
 pub const breath = @import("breath.zig");
+pub const tiredness = @import("tiredness.zig");
 pub const erosion = @import("erosion.zig");
 
 test "a park and a guest batch can be created and released twice with owned storage" {

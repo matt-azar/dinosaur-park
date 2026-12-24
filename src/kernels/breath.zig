@@ -1,7 +1,7 @@
 //! Stamina, the same for every animal that sprints: dinosaurs
 //! (`Plan.spent`, `game/dinosaurs/rest.zig`) and goats and pigs
 //! (`Animals.stock_spent`). It runs from 0, fresh, to 1, spent. A sprint
-//! uses it up and it comes back without sleep.
+//! uses it up and it comes back without sleep, whose need is `tiredness.zig`.
 const std = @import("std");
 
 /// Game seconds of sprinting from fresh to spent, for every animal.

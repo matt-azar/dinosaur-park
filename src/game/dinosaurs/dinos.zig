@@ -28,6 +28,7 @@ const has_wounds = 1024; // `Plan.wound` of each live dinosaur
 const has_flesh = 2048; // `Plan.flesh` of each live dinosaur
 const has_places = 4096; // `ecology.places`, what each band remembers
 const has_lessons = 8192; // `ecology.lessons`, what each hunter has learned
+const has_tired = 16384; // need for sleep, one figure for each live goat and pig
 const memory = @import("memory.zig");
 const lessons = @import("lessons.zig");
 const Crop = @import("../wildlife/cropping.zig").Crop;
@@ -230,7 +231,7 @@ const Header = extern struct {
     fn check(h: Header, steps: u32) !void {
         if (!std.mem.eql(u8, &h.magic, "DPDINOS1") or h.width != an.DINO_W or h.tuning != an.TUNE_N or
             h.slots > max_slots or h.rows > h.slots or h.points > max_points or h.feeders > max_feeders or
-            h.steps != steps or h.env > 16383 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
+            h.steps != steps or h.env > 32767 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
             return error.InvalidDinoHeader;
     }
 
@@ -581,6 +582,12 @@ pub const DinoBatch = struct {
         };
         if (h.env & has_places != 0) try memory.read(&batch, in);
         if (h.env & has_lessons != 0) try lessons.read(&batch, in);
+        if (h.env & has_tired != 0) for (k.s_live, 0..) |live, id| {
+            if (live == 0) continue;
+            const tired: f64 = @bitCast(try in.takeInt(u64, .little));
+            if (!(tired >= 0 and tired <= 1)) return error.InvalidStockField;
+            k.stock_tired.items[id] = tired;
+        };
         if (steps == 0 and in.bufferedLen() != 0) return error.InvalidDinoLength;
         // Early captures stored a hunter's target row but omitted the
         // livestock table. Preserve those fields for the oracle only.
@@ -668,6 +675,9 @@ pub const DinoBatch = struct {
         const breaths = for (k.s_live, 0..) |live, id| {
             if (live != 0 and k.stock_spent.items[id] != 0) break true;
         } else false;
+        const tired = for (k.s_live, 0..) |live, id| {
+            if (live != 0 and k.stock_tired.items[id] != 0) break true;
+        } else false;
         const ill = self.ailing();
         const hurt = for (k.d_live, 0..) |live, id| {
             if (live != 0 and !std.meta.eql(self.plans[id].wound, wounds.Wound{})) break true;
@@ -686,7 +696,7 @@ pub const DinoBatch = struct {
                 @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock | wild | (if (impacts > 0) @as(u32, has_impact) else 0) | (if (spent) @as(u32, has_spent) else 0) |
                 (if (crops) @as(u32, has_crop) else 0) | (if (breaths) @as(u32, has_breath) else 0) | (if (ill) @as(u32, has_illness) else 0) |
                 (if (hurt) @as(u32, has_wounds) else 0) | (if (fed) 0 else @as(u32, has_flesh)) | (if (remembered) @as(u32, has_places) else 0) |
-                (if (learned) @as(u32, has_lessons) else 0),
+                (if (learned) @as(u32, has_lessons) else 0) | (if (tired) @as(u32, has_tired) else 0),
             .player_x = k.env.player_x,
             .player_z = k.env.player_z,
         };
@@ -739,6 +749,9 @@ pub const DinoBatch = struct {
         };
         if (remembered) try memory.write(self, out);
         if (learned) try lessons.write(self, out);
+        if (tired) for (k.s_live, 0..) |live, id| {
+            if (live != 0) try out.writeInt(u64, @bitCast(k.stock_tired.items[id]), .little);
+        };
     }
 
     /// Herd tick through the point where the script normally chooses actions.

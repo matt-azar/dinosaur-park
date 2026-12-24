@@ -521,3 +521,19 @@ build.terrain	icon:log	extra	engine-changes.md item-259 Low Plants and Log brush
 build.terrain	text:"Low Plants"	extra	engine-changes.md item-259 Low Plants and Log brushes (Matt, 2026-12-23)
 build.terrain	text:"Rocks (G)"	pos	engine-changes.md item-259 Low Plants and Log brushes (Matt, 2026-12-23)
 build.terrain	text:"Log"	extra	engine-changes.md item-259 Low Plants and Log brushes (Matt, 2026-12-23)
+inspect.stock	plate:PanelContainer#2	rect	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	window	rect	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	text:"Food"	pos	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	text:"Rested"	extra	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	text:"Water"	pos	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	text:"# days in the park. Full grown."	pos	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	text:"Alone: no other goats nearby."	pos	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	text:"Will not breed: no grown male in her her"	pos	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	text:"A carnivore gets # kg of meat from it. T"	pos	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	text:"has # goats."	pos	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	box:Button	missing	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	button:"Follow"	missing	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	button:livestock#2	extra	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	box#8	extra	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	box#9	extra	engine-changes.md item-271 goats and pigs need rest
+inspect.stock	box#10	extra	engine-changes.md item-271 goats and pigs need rest

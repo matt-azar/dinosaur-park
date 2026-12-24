@@ -76,7 +76,7 @@ pub fn avoid(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, tick
         const dx = a.x - owner.x;
         const dz = a.z - owner.z;
         const gap = an.hyp(dx, dz);
-        if (a.kind == sp.GOAT and @mod(a.number, 3) == 0 and !owner.moving and data.pastime_cool == 0 and
+        if (a.kind == sp.GOAT and @mod(a.number, 3) == 0 and a.state != ST.ST_REST and !owner.moving and data.pastime_cool == 0 and
             gap > 3.5 and gap < k.tune.Stock_CURIOUS_LOOK and
             try self.go(i, a, owner.x + dx * 2.5 / gap, owner.z + dz * 2.5 / gap, false, ST.ST_CURIOUS))
         {

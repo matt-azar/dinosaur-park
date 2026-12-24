@@ -131,6 +131,8 @@ pub fn current(s: *const Sim) ?View {
             .fruit = a.state == park.animals.ST.ST_FORAGE,
             .scavenging = a.state == park.animals.ST.ST_SCAVENGE,
             .calling = calling(s),
+            .asleep = controls.stockAsleep(b, i),
+            .weary = a.has(park.animals.SF.SF_WINDED),
             .blown = a.has(park.animals.SF.SF_BLOWN),
         };
     }

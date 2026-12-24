@@ -70,10 +70,10 @@ pub fn position(s: *const Sim, n: u32) ?[3]f32 {
     return .{ @floatCast(e.x), @floatCast(e.y + 1), @floatCast(e.z) };
 }
 
-fn activity(a: *const an.Stock) Text {
+fn activity(a: *const an.Stock, tired: f64) Text {
     if (a.has(SF.SF_CONTROLLED)) return "Under your control";
     return switch (@as(u8, @intFromFloat(a.state))) {
-        ST.ST_REST => if (a.herd > 1) "Resting with the herd" else "Resting",
+        ST.ST_REST => if (tired >= park.tiredness.winded) "Sleeping off exhaustion" else if (a.herd > 1) "Resting with the herd" else "Resting",
         ST.ST_FOLLOW => "Keeping close to its mother",
         ST.ST_REJOIN => if (a.herd > 1) "Catching up with the herd" else "Looking for others of its kind",
         ST.ST_FLEE => "Running for its life",
@@ -275,7 +275,7 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
             };
         }
     }
-    var body_h: f32 = 26 + 26 + 26;
+    var body_h: f32 = 26 + 26 + 26 + 26;
     if (kin.mother != null) body_h += 34 else body_h += 26 + 26;
     if (warning) |text| body_h += wrappedHeight(c, text);
     body_h += wrappedHeight(c, age_text);
@@ -289,9 +289,11 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     var y: f32 = 106;
     try line(c, x, y, try print(&sub_buf, "{s}. {s}.", .{ title, origin }), dim);
     y += 26;
-    try line(c, x, y, activity(a), kit.text);
+    try line(c, x, y, activity(a, b.kernel.stock_tired.items[i]), kit.text);
     y += 26;
     try bar(c, x, y, "Health", a.health);
+    y += 26;
+    try bar(c, x, y, "Rested", 1 - b.kernel.stock_tired.items[i]);
     y += 26;
     if (kin.mother) |mother| {
         var mom_buf: [64]u8 = undefined;

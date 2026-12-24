@@ -349,6 +349,8 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
         a.put(SF.SF_HEAD_DOWN, true);
         return;
     }
+    // A tired one naps through the middle of the day.
+    if (noon and a.hunger < 0.4 and k.stock_tired.items[i] > park.tiredness.light) return @import("stock_rest.zig").lieDown(self, i, a);
     if (a.mother < 0) {
         if (noon and a.kind == sp.GOAT and a.hunger < 0.35 and a.thirst < 0.5 and rng.float() < 0.3) {
             const shade = k.shadeNear(a, 6);

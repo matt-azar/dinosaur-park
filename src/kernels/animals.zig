@@ -9,6 +9,7 @@ const rows = @import("rows.zig");
 const rng = @import("rng.zig");
 const tm = @import("timers.zig");
 const breath = @import("breath.zig");
+const tiredness = @import("tiredness.zig");
 const sp = @import("spatial.zig");
 const senses = @import("senses.zig");
 const world = @import("world.zig");
@@ -421,6 +422,8 @@ pub const SF = struct {
     pub const SF_BLOWN = 8192;
     /// The player asks it to sprint.
     pub const SF_SPRINT = 16384;
+    /// Too tired to run until it has slept (`tiredness.zig`).
+    pub const SF_WINDED = 32768;
 };
 
 /// What a goat or a pig is doing (`Stock.state`, by name in the script).
@@ -1101,6 +1104,7 @@ pub const Animals = struct {
     /// taken as the tick begins (`stockTurned`).
     stock_turn: List(f64),
     stock_spent: List(f64), // stamina used up, 0 to 1 (`breath.zig`)
+    stock_tired: List(f64), // need for sleep, 0 to 1 (`tiredness.zig`)
     /// Rows let go since the index was built: freed (and their numbers given
     /// out again) only when it is built next, so nothing met this tick is
     /// mistaken for a newcomer.
@@ -1159,6 +1163,7 @@ pub const Animals = struct {
         self.routes = .{};
         self.stock_turn = .{};
         self.stock_spent = .{};
+        self.stock_tired = .{};
         self.watches = .{};
         self.footwork = .{};
         self.stock_freed = .{};
@@ -1201,6 +1206,7 @@ pub const Animals = struct {
         self.routes.deinit();
         self.stock_turn.deinit();
         self.stock_spent.deinit();
+        self.stock_tired.deinit();
         self.watches.deinit();
         self.footwork.deinit();
         self.stock_freed.deinit();
@@ -1258,7 +1264,8 @@ pub const Animals = struct {
         self.routes.grow(self.stock.slots, .{});
         self.stock_turn.grow(self.stock.slots, 0);
         self.stock_spent.grow(self.stock.slots, 0);
-        if (self.stock_ids.len < self.stock.slots or self.stock_sent.len < self.stock.slots or self.routes.len < self.stock.slots or self.stock_turn.len < self.stock.slots or self.stock_spent.len < self.stock.slots) {
+        self.stock_tired.grow(self.stock.slots, 0);
+        if (self.stock_ids.len < self.stock.slots or self.stock_sent.len < self.stock.slots or self.routes.len < self.stock.slots or self.stock_turn.len < self.stock.slots or self.stock_spent.len < self.stock.slots or self.stock_tired.len < self.stock.slots) {
             self.stock.remove(i);
             return -1;
         }
@@ -1266,6 +1273,7 @@ pub const Animals = struct {
         self.routes.items[i].clear();
         self.stock_turn.items[i] = 0;
         self.stock_spent.items[i] = 0;
+        self.stock_tired.items[i] = 0;
         self.stockRow(i).* = defaultStock();
         return @intCast(i);
     }
@@ -1937,8 +1945,13 @@ pub const Animals = struct {
         return if (a.has(SF.SF_BLOWN)) 1 else nature[@intFromFloat(a.kind)].sprint;
     }
 
-    /// A step of a goat or pig's stamina, the same as a dinosaur's. It
-    /// sprints for its life, or at the player's word.
+    /// Lying down: the drawing folds its legs, and it sleeps off its tiredness.
+    pub fn stockLies(a: *const Stock) bool {
+        return (a.state == ST.ST_REST or a.state == ST.ST_WALLOW or a.state == ST.ST_SHADE) and a.speed < 0.05;
+    }
+
+    /// A step of a goat or pig's stamina and need for sleep, the same as a
+    /// dinosaur's. It sprints for its life, or at the player's word.
     pub fn breathe(self: *Animals, row: usize, a: *Stock, dt: f64) void {
         const spent = &self.stock_spent.items[row];
         const pace = a.speed / self.kindOf(a).walk;
@@ -1949,6 +1962,9 @@ pub const Animals = struct {
         const keen = !swims and if (a.has(SF.SF_CONTROLLED)) a.has(SF.SF_SPRINT) else a.state == ST.ST_FLEE;
         if (keen and pace > 1.05 and !a.has(SF.SF_BLOWN)) breath.exert(spent, dt / breath.sprint_s) else breath.ease(spent, pace, dt);
         a.put(SF.SF_BLOWN, breath.isOut(spent.*, a.has(SF.SF_BLOWN)));
+        const tired = &self.stock_tired.items[row];
+        if (stockLies(a)) tiredness.sleep(tired, dt) else tiredness.tire(tired, pace, a.has(SF.SF_CONTROLLED), dt, self.tune.Game_DAY_LENGTH);
+        a.put(SF.SF_WINDED, tiredness.isWinded(tired.*, a.state == ST.ST_FLEE or a.state == ST.ST_DEFEND));
     }
 
     /// Bolting, it bears toward rough ground if some lies ahead of it: a
@@ -2019,7 +2035,7 @@ pub const Animals = struct {
                 }
             }
             if (!chased) self.takeCover(a, &dir_x, &dir_z);
-            want = kd.run * lerp(0.7, 1.0, a.growth) * self.dash(a);
+            want = if (a.has(SF.SF_WINDED)) kd.walk else kd.run * lerp(0.7, 1.0, a.growth) * self.dash(a);
         } else if (a.has(SF.SF_GOAL)) {
             const charge = a.state == ST.ST_DEFEND or (a.state == ST.ST_BUTT and a.has(SF.SF_RUSHING));
             var to_x: f64 = 0.0;
@@ -2043,7 +2059,7 @@ pub const Animals = struct {
             if (a.has(SF.SF_GOAL)) {
                 dir_x = to_x / tl;
                 dir_z = to_z / tl;
-                want = if (charge) kd.run else kd.walk * @as(f64, if (a.has(SF.SF_TROT)) 2.6 else 1.0);
+                want = if (a.has(SF.SF_WINDED)) kd.walk else if (charge) kd.run else kd.walk * @as(f64, if (a.has(SF.SF_TROT)) 2.6 else 1.0);
                 // Eases up as it arrives (a charge does not).
                 if (rt.empty() and !charge) want *= clamp(tl / 1.2, 0.45, 1.0);
             }
@@ -3413,7 +3429,7 @@ pub const Animals = struct {
         const controlled = a.has(SF.SF_CONTROLLED) and !dead;
         if (!controlled) a.head = moveToward(a.head, if (lowered) 1.0 else 0.0, step * @as(f64, if (butting) 5.0 else 2.2));
         // Lying down (resting, wallowing) folds the legs under it over a second or two.
-        const lying = !dead and (a.state == ST.ST_REST or a.state == ST.ST_WALLOW or a.state == ST.ST_SHADE) and a.speed < 0.05;
+        const lying = !dead and stockLies(a);
         a.lie = moveToward(a.lie, if (lying) 1.0 else 0.0, step * 1.2);
         var ph = @rem(a.phase * 0.5, 1.0);
         if (ph < 0.0) ph += 1.0;
