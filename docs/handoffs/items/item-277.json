@@ -13,7 +13,6 @@
     "src/ui/management/loading_tips.zig",
     "src/ui/management/fact_sheets.zig",
     "docs/fact-sheets.md",
-    "src/ui/management/hatchery.zig",
-    "src/integration/ui_fit_test.zig"
+    "src/ui/management/hatchery.zig"
   ]
 }

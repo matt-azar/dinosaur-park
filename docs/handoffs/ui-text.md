@@ -35,3 +35,5 @@ Words drawn in the 47 recorded interface views: 3,622 before, 3,235 after, with 
 
 - Matt's look at the result.
 - The office computer still has its own Guests, Finances, Staff and building pages. Merging them with the park windows would remove the last duplicates.
+
+Note from item-277: the Facts button landed small edits in files item-280 claims. `ui.dev.facts` is cleared in `view.zig` where a window opens, `Canvas.titleWidth` is new in `hud.zig`, and `ui_fit_test.zig` and `accepted.tsv` have rows for the button and the sheets. Keep them when merging.
