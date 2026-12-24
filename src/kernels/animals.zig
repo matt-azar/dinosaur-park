@@ -2447,13 +2447,6 @@ pub const Animals = struct {
         return best;
     }
 
-    /// The bank a goat or pig drinks at (`bank`): within `reach`,
-    /// not the very same cell as the rest of its herd,
-    /// not within two cells of the one it gave up on.
-    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32, reach: f64, danger: []const Danger, known: []const Danger, aware: ?[]const Danger, foul: f64) i64 {
-        return self.bank(.{ .danger = danger, .known = known, .aware = aware, .foul = foul, .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = reach, .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
-    }
-
     /// Stock._bank_near: the nearest bank of fresh water in its region within
     /// `reach` meters where it can stand. The cell's index, or -1.
     pub fn bankNear(self: *Animals, a: *const Stock, reach: f64) i64 {

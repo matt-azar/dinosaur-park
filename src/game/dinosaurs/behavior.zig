@@ -663,7 +663,7 @@ pub const Routine = struct {
             const at = self.center(companion);
             aware.add(at.x, at.z, 10);
         }
-        var ask: animal.Animals.BankAsk = .{
+        const ask: animal.Animals.BankAsk = .{
             .danger = dangers.slice(),
             .known = known.slice(),
             .aware = aware.slice(),
@@ -678,25 +678,14 @@ pub const Routine = struct {
             .room = 2 * self.plan.growth.flank(d) + 1,
             .near = companion,
         };
-        const drinkers = waterside.held(self.turn.batch, self.id);
-        ask.held = drinkers.slice();
-        var bank = kernel.bank(ask);
-        if (patient and drinkers.n > 0) {
-            ask.held = &.{};
-            const best = kernel.bank(ask);
-            if (bank < 0 and best >= 0) {
-                // A free bank somewhat farther than it would go for a drink
-                // is still better than a wait.
-                ask.held = drinkers.slice();
-                ask.reach = reach + waterside.wait_m;
-                bank = kernel.bank(ask);
-            }
-            if (waterside.prefers(self, bank, best)) {
-                if (waterside.waits(self, best)) return true;
-                bank = best;
-            }
+        const drinkers = waterside.held(self.turn.batch, .{ .dinosaur = self.id });
+        const found = waterside.choose(kernel, ask, &drinkers, if (patient) waterside.manners(self) else .pass);
+        if (found.wait) {
+            const at = self.center(@intCast(found.bank));
+            waterside.stand(self, at.x, at.z);
+            return true;
         }
-        return bank >= 0 and try self.routeTo(@intCast(bank), .to_water);
+        return found.bank >= 0 and try self.routeTo(@intCast(found.bank), .to_water);
     }
 
     fn open(self: *Routine, feeder: dinos.Feeder) bool {

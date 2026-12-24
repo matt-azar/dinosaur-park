@@ -226,8 +226,10 @@ const scout_herd = 0.02;
 const scout_hunter = 0.04;
 
 /// One with nothing to do goes for a look at ground its band has not seen,
-/// and comes back. A band that knows no second water sends more, and
-/// one whose water is failing more still. The curious go most. So a herd held by a clutch learns the land too.
+/// and comes back. A band that knows no second water sends more, and one
+/// whose water is failing more still. The curious go most. So a herd held by a
+/// clutch learns the land too. Goats and pigs go only as a herd, because one
+/// alone is easy prey (`trek.outing`).
 pub fn scout(r: *Routine) !bool {
     const b = r.turn.batch;
     const d = r.d;
@@ -251,7 +253,7 @@ pub fn scout(r: *Routine) !bool {
 }
 
 /// How many waters a band knows, those on one shore as one.
-fn sources(b: *const Batch, who: ?memory.Who) usize {
+pub fn sources(b: *const Batch, who: ?memory.Who) usize {
     const all = memory.of(b, who);
     var n: usize = 0;
     for (all, 0..) |*p, i| {

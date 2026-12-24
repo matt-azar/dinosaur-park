@@ -39,4 +39,4 @@ None of these figures is confirmed by Matt: mud halves in 1.5 days, a storm flus
 
 - The standalone SDL3 viewer doesn't draw fouling.
 - Not run on `dellpc`.
-- Goats and pigs drink from and foul the lakes but don't wait for room. The player's canteen ignores fouling.
+- Goats and pigs wait for room too since [item-274](livestock-roam.md). The player's canteen ignores fouling.

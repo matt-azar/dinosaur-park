@@ -490,7 +490,7 @@ test "risk: a goat herd drinks elsewhere after an attack, and a parched goat doe
     for ([_]f64{ 0.5, 0.92 }) |thirst| {
         var dangers: risk.Dangers = .{};
         dangers.recall(b, who, an.care(thirst, 0));
-        const bank = k.findWater(a, -1000, -1000, std.math.inf(f64), dangers.slice(), &.{}, null, 0);
+        const bank = k.bank(.{ .danger = dangers.slice(), .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .spread = @intFromFloat(a.number) });
         const x = an.Ground.now().center(@intCast(@rem(bank, side)));
         try equal(thirst > 0.9, x > a.x);
     }

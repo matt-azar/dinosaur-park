@@ -11,10 +11,10 @@ const memory = @import("../dinosaurs/memory.zig");
 const alloc = park.storage.host.allocator;
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Key = struct { kind: u32, region: u32, band: u32 };
-const Group = struct { first: u16, last: u16, count: u16 };
+pub const Group = struct { first: u16, last: u16, count: u16 };
 const Point = struct { x: f64, z: f64 };
 
-fn key(a: *const an.Stock) Key {
+pub fn key(a: *const an.Stock) Key {
     return .{ .kind = @intFromFloat(a.kind), .region = @intFromFloat(a.region), .band = @intFromFloat(a.band) };
 }
 
@@ -30,6 +30,29 @@ pub fn spread(a: *const an.Stock) f64 {
     return if (a.kind == sp.GOAT) 9 else 5.5;
 }
 
+/// Whether two belong to one herd.
+pub fn together(a: *const an.Stock, o: *const an.Stock) bool {
+    return a.kind == o.kind and a.band == o.band and a.region == o.region and !a.has(SF.SF_DEAD | SF.SF_GONE);
+}
+
+/// What other herds of its kind that graze within 20 m of (x, z) count
+/// against the place, 3 each as for the dinosaurs (`territory.spacing`).
+pub fn room(b: *const Batch, a: *const an.Stock, x: f64, z: f64) f64 {
+    var seen: [8]f64 = undefined;
+    var count: usize = 0;
+    var nearby = b.kernel.index.near(x, z, 40);
+    while (nearby.next()) |e| {
+        if (e.kind() != @as(u32, @intFromFloat(a.kind)) or e.flags & sp.DEAD != 0) continue;
+        const o = b.kernel.stockRow(e.row());
+        if (o.band == a.band or o.band == 0 or an.hyp(o.anchor_x - x, o.anchor_z - z) >= 20 or
+            std.mem.findScalar(f64, seen[0..count], o.band) != null) continue;
+        seen[count] = o.band;
+        count += 1;
+        if (count == seen.len) break;
+    }
+    return -3 * @as(f64, @floatFromInt(count));
+}
+
 fn newBand(next: *u32) !f64 {
     const n = @max(next.*, 1);
     next.* = try std.math.add(u32, n, 1);
@@ -37,8 +60,9 @@ fn newBand(next: *u32) !f64 {
 }
 
 fn join(b: *Batch, a: *an.Stock, other: *const an.Stock) void {
-    memory.share(b, memory.livestock(a), memory.livestock(other));
+    const before = memory.livestock(a);
     a.band = other.band;
+    memory.share(b, before, memory.livestock(other));
     a.anchor_x = other.anchor_x;
     a.anchor_z = other.anchor_z;
     a.put(SF.SF_ANCHOR, true);
@@ -213,8 +237,9 @@ pub const Bands = struct {
         std.mem.sort(u16, rows, axis, Axis.left);
         const band = try newBand(next);
         const before = memory.livestock(k.stockRow(g.first));
-        for (rows[0 .. rows.len / 2]) |row| k.stockRow(row).band = band;
+        // First, so that the half that leaves keeps the old home too.
         memory.share(b, before, if (before) |w| .{ .species = w.species, .band = @intFromFloat(band) } else null);
+        for (rows[0 .. rows.len / 2]) |row| k.stockRow(row).band = band;
         var lead: ?*an.Stock = null;
         for (rows) |row| {
             const a = k.stockRow(row);

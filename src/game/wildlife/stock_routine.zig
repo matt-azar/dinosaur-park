@@ -15,6 +15,7 @@ const herd = @import("../dinosaurs/herd.zig");
 const daily = @import("stock_day.zig");
 const lessons = @import("../dinosaurs/lessons.zig");
 const needs = @import("../dinosaurs/needs.zig");
+const trek = @import("../dinosaurs/trek.zig");
 
 // Stock.gore counts as a defender's blow: a pig's tusks or a goat's front
 // hooves (Strike.stockStrength). The same retreat threshold applies
@@ -226,6 +227,12 @@ pub fn forages(a: *const an.Stock) bool {
     return a.hunger > @as(f64, if (a.state == ST.ST_REST) 0.4 else 0.2);
 }
 
+/// Whether there is enough to eat where it stands to stop on a journey.
+fn grazes(b: *const Batch, a: *const an.Stock) bool {
+    const g = an.Ground.now();
+    return daily.foodAt(b, a, g.cellOf(a.x), g.cellOf(a.z)) >= 0.25;
+}
+
 /// Whether its grazing ground hardly has more to eat than where it stands.
 fn grazedOut(b: *const Batch, a: *const an.Stock) bool {
     const g = an.Ground.now();
@@ -237,8 +244,10 @@ pub fn rejoin(self: *Herd, i: usize, a: *an.Stock, flags: u32, dt: f64) !bool {
     const k = self.batch.kernel;
     if (a.kind == sp.PIG and a.mother < 0 and (needs.felt(a.hunger) > 0 or a.state == ST.ST_SCAVENGE) and
         (try scavenge(self, i, a, dt) or try raid(self, i, a, dt))) return true;
-    if (a.has(SF.SF_GOAL) or a.hunger > 0.75 or a.thirst > 0.55) return false;
-    if (a.herd <= 1 and a.band != 0 and a.state != ST.ST_REJOIN) {
+    const journey = trek.travels(self.batch, a);
+    const starving = a.hunger > 0.75;
+    if (a.has(SF.SF_GOAL) or (starving and !journey) or a.thirst > 0.55) return false;
+    if (!starving and a.herd <= 1 and a.band != 0 and a.state != ST.ST_REJOIN) {
         const act = k.rejoin(i, a, 80);
         if (act & ACT.ACT_PLAN != 0) try self.plan(i, a);
         if (act & ACT.ACT_MASK == ACT.ACT_MOVED) return true;
@@ -247,13 +256,15 @@ pub fn rejoin(self: *Herd, i: usize, a: *an.Stock, flags: u32, dt: f64) !bool {
     if (self.batch.ecology.storm) spread *= 0.6;
     if (flags & RF.RF_KIN_FULL != 0) spread *= 2.2;
     const gap = an.hyp(a.x - a.center_x, a.z - a.center_z);
-    if (a.herd > 1 and gap > spread * 1.3 and flags & RF.RF_KIN_FULL == 0 and
+    if (!starving and a.herd > 1 and gap > spread * 1.3 and flags & RF.RF_KIN_FULL == 0 and
         try self.go(i, a, a.center_x, a.center_z, gap > spread * 2.2, ST.ST_REJOIN)) return true;
     // A hungry one that found better grass past the edge of the ground stays
     // on it. Called back each time, it would starve beside a good meadow.
-    if (a.has(SF.SF_ANCHOR) and an.hyp(a.x - a.anchor_x, a.z - a.anchor_z) > spread * 1.6 and
-        !(forages(a) and grazedOut(self.batch, a)))
-    {
+    // On a journey the hungry stop to eat only where there is something left,
+    // and then eat well. At night the herd sleeps where it is.
+    const enough: f64 = if (a.state == ST.ST_GRAZE) 0.35 else 0.6;
+    const stays = if (journey) k.env.dark or (a.hunger > enough and grazes(self.batch, a)) else forages(a) and grazedOut(self.batch, a);
+    if (a.has(SF.SF_ANCHOR) and an.hyp(a.x - a.anchor_x, a.z - a.anchor_z) > spread * 1.6 and !stays) {
         // Each member has its own place on the grazing ground. If the pen
         // changed underfoot, give up the old ground and graze where we are.
         const angle = a.number * 2.4;

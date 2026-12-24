@@ -53,5 +53,5 @@ The whole suite passes at `f0b8298e`. 6,000 ticks of a reserve give the same byt
 ## Left
 
 1. Matt's look. Nothing here was watched on screen.
-2. Goats and pigs search for water but do not go out exploring.
+2. Goats and pigs explore too since [item-274](livestock-roam.md), as a herd and never alone.
 3. Herds that share one small pond could leave it sooner (island 3).

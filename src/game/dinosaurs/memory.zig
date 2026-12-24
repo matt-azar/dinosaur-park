@@ -341,6 +341,11 @@ fn settled(b: *const Batch, who: Who) bool {
         const w = dinosaur(b, i) orelse continue;
         count += @intFromBool(w.species == who.species and w.band == who.band);
     }
+    for (b.kernel.s_live, 0..) |live, i| {
+        if (live == 0 or b.kernel.stockRow(i).has(an.SF.SF_DEAD)) continue;
+        const w = livestock(b.kernel.stockRow(i)) orelse continue;
+        count += @intFromBool(w.species == who.species and w.band == who.band);
+    }
     return count > 1;
 }
 

@@ -47,4 +47,4 @@ tests/changed.py
 ## Left
 
 1. Matt's look.
-2. Goats and pigs do not migrate.
+2. Goats and pigs migrate too since [item-274](livestock-roam.md).

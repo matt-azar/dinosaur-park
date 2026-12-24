@@ -224,3 +224,60 @@ test "waterside: fouled water is not remembered as a good place" {
         try equal(mud == 0, memory.of(b, memory.dinosaur(b, i)).len > 0);
     }
 }
+
+test "waterside: goats wait for a dinosaur at a full pond, give way to it, and hold off one no stronger" {
+    var w = try Field.init();
+    defer w.p.deinit();
+    const b = w.batch();
+    const birth = @import("../wildlife/stock_birth.zig");
+    var ring: [4]usize = undefined;
+    for (&ring, [_][2]f64{ .{ 99, 82 }, .{ 105, 82 }, .{ 102, 79 }, .{ 102, 85 } }) |*id, at| {
+        id.* = try w.add("triceratops", at[0], at[1], 0.6);
+        w.drinks(id.*);
+    }
+    _ = try birth.grown(b, sp.GOAT, 48, 41);
+    const id = b.kernel.stock.used - 1;
+    const a = b.kernel.stockRow(id);
+    a.x, a.z = .{ 97, 82 };
+    a.band = 3;
+    a.region = @floatFromInt(an.Ground.now().regionOf(a.x, a.z));
+    a.hunger, a.thirst = .{ 0.1, 0.6 };
+    a.state = an.ST.ST_GRAZE;
+    b.kernel.buildIndex();
+    var herd = @import("hunting.zig").Herd{ .batch = b };
+    const daily = @import("../wildlife/stock_day.zig");
+    try expect(!try waterside.arriveStock(&herd, id));
+    try expect(try daily.water(&herd, id, a, an.RF.RF_LEAD, 0.5, 0.4));
+    try equal(@as(f64, an.ST.ST_WATCH), a.state);
+    // Near death it squeezes in.
+    a.thirst = 0.95;
+    try expect(try waterside.arriveStock(&herd, id));
+
+    // It drinks, and a Triceratops that comes sends it off.
+    a.thirst = 0.6;
+    a.state = an.ST.ST_DRINK;
+    var turn: ai.Turn = undefined;
+    ai.pause(&b.plans[ring[0]], b.kernel.dinoRow(ring[0]), .idle, 0);
+    var big = w.actor(&turn, ring[0]);
+    try expect(try waterside.arrive(&big));
+    try expect(a.state != an.ST.ST_DRINK);
+
+    // One dying of thirst holds its place, and the Triceratops sees it there.
+    a.thirst = 0.95;
+    a.state = an.ST.ST_DRINK;
+    b.kernel.giveUp(id, a);
+    try expect(waterside.held(b, .{ .dinosaur = ring[0] }).n > 0);
+    try expect(!try waterside.arrive(&big));
+    // Two of one herd take turns.
+    _ = try birth.grown(b, sp.GOAT, 48, 41);
+    const mate = b.kernel.stockRow(id + 1);
+    mate.x, mate.z, mate.band, mate.thirst = .{ 97.5, 82, 3, 0.6 };
+    for (ring) |i| ai.pause(&b.plans[i], b.kernel.dinoRow(i), .idle, 0);
+    a.thirst = 0.5;
+    b.kernel.buildIndex();
+    try expect(!try waterside.arriveStock(&herd, id + 1));
+    mate.x = 96;
+    mate.z = 84;
+    b.kernel.buildIndex();
+    try expect(try waterside.arriveStock(&herd, id + 1));
+}

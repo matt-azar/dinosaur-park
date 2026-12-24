@@ -155,6 +155,14 @@ pub fn choose(b: *Batch, g: an.Ground, band: *const Band, from: i32, hunter: boo
     return best;
 }
 
+/// How many seconds ago a band last thought about its ground, and how often
+/// it does. Each band has its own moment.
+pub fn turn(band: u32, tick: u64, hunter: bool) struct { u64, u64 } {
+    var schedule = park.rng.at(park.world.get().seed, band, 0, 0x6d6f7665);
+    const period: u64 = if (hunter) 120 else 90 + schedule.below(61);
+    return .{ (tick / hz + schedule.below(period)) % period, period };
+}
+
 // Called only for the first member in the completed, stable census.
 // Stagger the shifts by group rather than storing a second migration
 // countdown. No scratch band table is needed between censuses.
@@ -184,9 +192,7 @@ pub fn refresh(b: *Batch, band: *const Band, tick: u64) !void {
     } else if (try trek.follow(b, g, band, anchor)) |next| {
         anchor = next;
     } else {
-        var schedule = park.rng.at(park.world.get().seed, p.wild.band, 0, 0x6d6f7665);
-        const period: u64 = if (territory == 0) 90 + schedule.below(61) else 120;
-        const phase = (tick / hz + schedule.below(period)) % period;
+        const phase, const period = turn(p.wild.band, tick, territory != 0);
         const suited = if (phase == 0) suits(b, g, lead, @rem(anchor, g.n()), @divTrunc(anchor, g.n())) else 1;
         if (territory != 0) {
             const meal = if (hunger > 0.8 and phase == 0)

@@ -1,8 +1,10 @@
 //! Herds follow the seasons in a reserve (Matt, 2026-12-23). In the dry
 //! season ponds dry up and grass eaten off stays bare. A herd whose ground
 //! fails it walks together to a better place, by a lake that lasts if the
-//! lakes are low. Hunters left without prey go and wait at such lakes too. When the rains have brought back the grass and water at home, the
-//! herd returns, or it stays if the new ground is as good.
+//! lakes are low. Hunters left without prey go and wait at such lakes too.
+//! When the rains have brought back the grass and water at home, the herd
+//! returns, or it stays if the new ground is as good. Goats and pigs do all
+//! this as herds of dinosaurs do. `wildlife/stock_trek.zig` moves them.
 //!
 //! A band weighs only places it knows (`explore.zig`). If none of them will
 //! do, it walks on to ground it has not seen. Bands also go and look round on
@@ -30,6 +32,8 @@ const memory = @import("memory.zig");
 const risk = @import("risk.zig");
 const explore = @import("explore.zig");
 const territory = @import("territory.zig");
+const herds = @import("../wildlife/stock_bands.zig");
+const daily = @import("../wildlife/stock_day.zig");
 const habits = @import("habits.zig");
 const hz = @import("../../integration/clock.zig").HZ;
 
@@ -59,6 +63,22 @@ const keep_up_hunter = 0.35;
 /// Nearer than this is no journey, in cells.
 const near = 25;
 
+/// Whose memory a band goes by.
+fn whose(b: *const Batch, band: *const Band) ?memory.Who {
+    const lead = band.lead.?;
+    return if (band.livestock) memory.livestock(b.kernel.stockRow(lead)) else memory.dinosaur(b, lead);
+}
+
+/// How far apart hunters of its kind live, in cells. 0 for a herd.
+fn holds(b: *const Batch, band: *const Band) i32 {
+    return if (band.livestock) 0 else b.plans[band.lead.?].wild.kind.profile().territory;
+}
+
+/// Goats and pigs sleep through the dark.
+fn sleeps(b: *const Batch, band: *const Band) bool {
+    return if (band.livestock) b.kernel.env.dark else habits.sleepsNow(b, &b.plans[band.lead.?]);
+}
+
 /// What a place offers a herd, 0 to 1 each.
 pub const Worth = struct {
     food: f64,
@@ -69,24 +89,30 @@ pub const Worth = struct {
     }
 };
 
-pub fn worth(b: *Batch, g: an.Ground, lead: usize, region: i32, x: i32, z: i32) Worth {
-    const browse = b.plans[lead].wild.kind.profile().browse;
+pub fn worth(b: *Batch, g: an.Ground, band: *const Band, x: i32, z: i32) Worth {
+    const region = band.region;
     var food: f64 = 0;
-    if (browse < 1) food += (1 - browse) * grass(b, g, region, x, z);
-    if (browse > 0) food += browse * leaves(b, g, region, x, z);
+    if (band.livestock) {
+        food = pasture(b, g, region, x, z, b.kernel.stockRow(band.lead.?));
+    } else {
+        const browse = b.plans[band.lead.?].wild.kind.profile().browse;
+        if (browse < 1) food += (1 - browse) * pasture(b, g, region, x, z, null);
+        if (browse > 0) food += browse * leaves(b, g, region, x, z);
+    }
     // Out of reach of water a place is only as good as the water the herd
     // knows elsewhere. With none, or a last pond that is failing, it has to
     // look for more.
-    return .{ .food = food, .water = shore(g.m, region, x, z) orelse farOut(g.m) * supply(b, memory.dinosaur(b, lead)) };
+    return .{ .food = food, .water = shore(g.m, region, x, z) orelse farOut(g.m) * supply(b, whose(b, band)) };
 }
 
-/// The grass round a place, where the herd would graze.
-fn grass(b: *Batch, g: an.Ground, region: i32, x: i32, z: i32) f64 {
+/// The grass round a place, where the herd would graze. Goats and pigs
+/// (`eater`) also feed at the trees.
+fn pasture(b: *Batch, g: an.Ground, region: i32, x: i32, z: i32, eater: ?*const an.Stock) f64 {
     var sum: f64 = 0;
     var count: f64 = 0;
     for ([_]i32{ -14, -7, 0, 7, 14 }) |dz| for ([_]i32{ -14, -7, 0, 7, 14 }) |dx| {
         if (g.regionAt(x + dx, z + dz) != region) continue;
-        sum += b.kernel.grass().at(g, x + dx, z + dz);
+        sum += if (eater) |a| daily.foodAt(b, a, x + dx, z + dz) else b.kernel.grass().at(g, x + dx, z + dz);
         count += 1;
     };
     return if (count == 0) 0 else sum / count;
@@ -184,10 +210,15 @@ fn cells(g: an.Ground, a: i32, b: i32) f64 {
     return @sqrt(dx * dx + dz * dz);
 }
 
+/// Whether a goat or pig is on a journey with its herd.
+pub fn travels(b: *const Batch, a: *const an.Stock) bool {
+    return b.kernel.env.reserve and memory.single(b, memory.livestock(a), .bound) != null;
+}
+
 /// Whether this band is on a journey. Its ground then stays where the next
 /// leg ends.
 pub fn follow(b: *Batch, g: an.Ground, band: *const Band, anchor: i32) !?i32 {
-    const who = memory.dinosaur(b, band.lead.?) orelse return null;
+    const who = whose(b, band) orelse return null;
     const bound = memory.single(b, who, .bound) orelse return null;
     const goal = cellAt(g, bound);
     // A clutch keeps the band where it is.
@@ -196,7 +227,7 @@ pub fn follow(b: *Batch, g: an.Ground, band: *const Band, anchor: i32) !?i32 {
         return null;
     }
     const tick = park.world.get().tick;
-    if (habits.sleepsNow(b, &b.plans[band.lead.?])) {
+    if (sleeps(b, band)) {
         bound.tick = @max(bound.tick, tick -| wait_s * hz / 2);
         return anchor;
     }
@@ -206,7 +237,8 @@ pub fn follow(b: *Batch, g: an.Ground, band: *const Band, anchor: i32) !?i32 {
         if (memory.single(b, who, .home)) |home| if (cells(g, cellAt(g, home), goal) < near) memory.forget(b, who, .home);
         return anchor;
     }
-    const path = try b.search.findWet(g.m, .dinosaur, anchor, goal, 1, .{});
+    // Goats and pigs keep to dry land.
+    const path = if (band.livestock) try b.search.find(g.m, .dinosaur, anchor, goal, 1) else try b.search.findWet(g.m, .dinosaur, anchor, goal, 1, .{});
     if (path.len == 0) {
         memory.forget(b, who, .bound);
         return null;
@@ -217,6 +249,7 @@ pub fn follow(b: *Batch, g: an.Ground, band: *const Band, anchor: i32) !?i32 {
 
 /// Whether a clutch keeps the band where it is.
 fn nesting(b: *Batch, g: an.Ground, band: *const Band) bool {
+    if (band.livestock) return false;
     const w = &b.plans[band.lead.?].wild;
     for (b.ecology.nests.items) |n| {
         if (n.band == w.band and n.species == w.species and !forsaken(b, g, band, @intCast(n.cell))) return true;
@@ -227,16 +260,26 @@ fn nesting(b: *Batch, g: an.Ground, band: *const Band) bool {
 /// With hardly any water or food left round a clutch the band gives it up.
 /// The eggs are lost anyway if the herd dies beside them.
 pub fn forsaken(b: *Batch, g: an.Ground, band: *const Band, cell: i32) bool {
-    const at = worth(b, g, band.lead.?, band.region, @rem(cell, g.n()), @divTrunc(cell, g.n()));
-    return at.water < gone or (b.plans[band.lead.?].wild.kind.profile().territory == 0 and at.food < gone);
+    const at = worth(b, g, band, @rem(cell, g.n()), @divTrunc(cell, g.n()));
+    return at.water < gone or (holds(b, band) == 0 and at.food < gone);
 }
 /// Below this nothing is left worth staying for.
 const gone = 0.12;
 
 fn gathered(b: *Batch, g: an.Ground, band: *const Band, anchor: i32) bool {
     const at = g.m.cellCenter(@rem(anchor, g.n()), @divTrunc(anchor, g.n()));
-    const reach = @as(f64, @floatFromInt(territory.roams(b.plans[band.lead.?].wild.kind.profile()) + 5)) * g.cell();
     var there: f64 = 0;
+    if (band.livestock) {
+        const lead = b.kernel.stockRow(band.lead.?);
+        const reach = herds.spread(lead) + 5 * g.cell();
+        for (b.kernel.s_live, 0..) |live, i| {
+            if (live == 0) continue;
+            const a = b.kernel.stockRow(i);
+            if (herds.together(a, lead) and an.hyp(a.x - at.x, a.z - at.z) <= reach) there += 1;
+        }
+        return there >= together * @as(f64, @floatFromInt(band.size));
+    }
+    const reach = @as(f64, @floatFromInt(territory.roams(b.plans[band.lead.?].wild.kind.profile()) + 5)) * g.cell();
     var i = band.first;
     while (i) |id| : (i = b.ecology.next.items[id]) {
         const d = b.kernel.dinoRow(id);
@@ -247,8 +290,9 @@ fn gathered(b: *Batch, g: an.Ground, band: *const Band, anchor: i32) bool {
 
 /// Swimmers keep to their water (`wild_water.zig`) and flyers cross the
 /// island anyway.
-fn walks(b: *const Batch, i: usize) bool {
-    const species = b.plans[i].wild.species;
+fn walks(b: *const Batch, band: *const Band) bool {
+    if (band.livestock) return true;
+    const species = b.plans[band.lead.?].wild.species;
     if (species >= b.ecology.species.len) return false;
     const def = &b.ecology.species[species];
     return !def.aquatic and !def.flies;
@@ -257,16 +301,15 @@ fn walks(b: *const Batch, i: usize) bool {
 /// A herd whose ground no longer feeds or waters it sets out for the best
 /// place it can find on the island, or back home when that has recovered.
 pub fn migrate(b: *Batch, g: an.Ground, band: *const Band, anchor: i32, rng: *Rng) bool {
-    const lead = band.lead.?;
-    const who = memory.dinosaur(b, lead) orelse return false;
-    if (!walks(b, lead) or nesting(b, g, band)) return false;
+    const who = whose(b, band) orelse return false;
+    if (!walks(b, band) or nesting(b, g, band)) return false;
     const n = g.n();
-    const here = worth(b, g, lead, band.region, @rem(anchor, n), @divTrunc(anchor, n));
+    const here = worth(b, g, band, @rem(anchor, n), @divTrunc(anchor, n));
     var left: i32 = -1;
     if (memory.single(b, who, .home)) |home| {
         left = cellAt(g, home);
         if (territory.valid(g, left, band.region) and cells(g, left, anchor) >= near) {
-            const there = worth(b, g, lead, band.region, @rem(left, n), @divTrunc(left, n));
+            const there = worth(b, g, band, @rem(left, n), @divTrunc(left, n));
             if (there.food >= recovered and there.water >= refilled and
                 (there.food > here.food + 0.1 or there.water > here.water + 0.1)) return depart(b, g, who, left);
         } else {
@@ -301,9 +344,8 @@ pub fn game(b: *Batch, g: an.Ground, anchor: i32) bool {
 /// drink, away from others of their kind. Once there they stay, unless some
 /// other water is clearly better.
 pub fn ambush(b: *Batch, g: an.Ground, band: *const Band, anchor: i32, rng: *Rng) bool {
-    const lead = band.lead.?;
-    const who = memory.dinosaur(b, lead) orelse return false;
-    if (!walks(b, lead) or nesting(b, g, band)) return false;
+    const who = whose(b, band) orelse return false;
+    if (!walks(b, band) or nesting(b, g, band)) return false;
     const goal = search(b, g, band, anchor, score(b, g, band, anchor, anchor, true) + margin, true, rng) orelse return false;
     // It lives there now.
     memory.forget(b, who, .home);
@@ -312,16 +354,15 @@ pub fn ambush(b: *Batch, g: an.Ground, band: *const Band, anchor: i32, rng: *Rng
 
 /// Unseen ground round a band's own, clear of rivals of its kind.
 fn beyond(b: *Batch, g: an.Ground, band: *const Band, anchor: i32, quest: explore.Quest, rng: *Rng) ?i32 {
-    const lead = band.lead.?;
     const at = g.m.cellCenter(@rem(anchor, g.n()), @divTrunc(anchor, g.n()));
-    const cell = explore.pick(b, g, memory.dinosaur(b, lead), band.region, at.x, at.z, quest, rng) orelse return null;
-    return if (held(b, g, lead, cell)) null else cell;
+    const cell = explore.pick(b, g, whose(b, band), band.region, at.x, at.z, quest, rng) orelse return null;
+    return if (held(b, g, band, cell)) null else cell;
 }
 
 /// Whether other hunters of its kind live there.
-fn held(b: *Batch, g: an.Ground, lead: usize, cell: i32) bool {
-    const own: f64 = @floatFromInt(b.plans[lead].wild.kind.profile().territory);
-    return own > 0 and territory.spacing(b, g, lead, @rem(cell, g.n()), @divTrunc(cell, g.n()), true) < own;
+fn held(b: *Batch, g: an.Ground, band: *const Band, cell: i32) bool {
+    const own: f64 = @floatFromInt(holds(b, band));
+    return own > 0 and territory.spacing(b, g, band.lead.?, @rem(cell, g.n()), @divTrunc(cell, g.n()), true) < own;
 }
 
 /// How often a band goes to see what lies beyond its ground, as the chance
@@ -333,13 +374,19 @@ const roam_herd = 0.05;
 /// A band with no pressing need goes to look at ground it has not seen.
 /// `now` for one with a reason to.
 pub fn outing(b: *Batch, g: an.Ground, band: *const Band, anchor: i32, now: bool, rng: *Rng) bool {
-    const lead = band.lead.?;
-    const who = memory.dinosaur(b, lead) orelse return false;
-    const hunts = b.plans[lead].wild.kind.profile().territory > 0;
+    const who = whose(b, band) orelse return false;
+    const hunts = holds(b, band) > 0;
     // A herd that has fled a drought stays by its lake.
     if (!hunts and memory.single(b, who, .home) != null) return false;
-    if (!now and rng.float() >= @as(f64, if (hunts) roam_hunter else roam_herd)) return false;
-    if (!walks(b, lead) or nesting(b, g, band) or habits.sleepsNow(b, &b.plans[lead]) or b.kernel.dinoRow(lead).thirst > 0.5) return false;
+    var chance: f64 = if (hunts) roam_hunter else roam_herd;
+    // No goat or pig scouts alone, so a herd that knows no second water goes
+    // together (`explore.scout`).
+    if (band.livestock and explore.sources(b, who) < 2) chance *= 3;
+    if (!now and rng.float() >= chance) return false;
+    // Goats and pigs run empty within a day, so a hungry herd stays and eats.
+    if (band.livestock and b.kernel.stockRow(band.lead.?).hunger > keep_up) return false;
+    const thirst = if (band.livestock) b.kernel.stockRow(band.lead.?).thirst else b.kernel.dinoRow(band.lead.?).thirst;
+    if (!walks(b, band) or nesting(b, g, band) or sleeps(b, band) or thirst > 0.5) return false;
     const goal = beyond(b, g, band, anchor, if (hunts) .{ .least = 40, .most = 90 } else .{ .least = near, .most = 45 }, rng) orelse return false;
     // A herd stays wherever it likes it. Hunters come back to their own
     // ground, unless there was nothing left to eat.
@@ -353,15 +400,14 @@ pub fn outing(b: *Batch, g: an.Ground, band: *const Band, anchor: i32, now: bool
 /// Hunters that have seen what there was to see go home, unless others have
 /// taken their ground.
 pub fn homeward(b: *Batch, g: an.Ground, band: *const Band, anchor: i32) bool {
-    const lead = band.lead.?;
-    const who = memory.dinosaur(b, lead) orelse return false;
+    const who = whose(b, band) orelse return false;
     const home = cellAt(g, memory.single(b, who, .home) orelse return false);
-    if (!territory.valid(g, home, band.region) or cells(g, home, anchor) < near or held(b, g, lead, home)) {
+    if (!territory.valid(g, home, band.region) or cells(g, home, anchor) < near or held(b, g, band, home)) {
         memory.forget(b, who, .home);
         return false;
     }
     // Hungry, they leave prey only for prey.
-    if (b.kernel.dinoRow(lead).hunger > keep_up_hunter and game(b, g, anchor) and !game(b, g, home)) return false;
+    if (b.kernel.dinoRow(band.lead.?).hunger > keep_up_hunter and game(b, g, anchor) and !game(b, g, home)) return false;
     return depart(b, g, who, home);
 }
 
@@ -377,22 +423,22 @@ fn score(b: *Batch, g: an.Ground, band: *const Band, from: i32, cell: i32, hunte
     const lead = band.lead.?;
     const x = @rem(cell, g.n());
     const z = @divTrunc(cell, g.n());
-    const suited = niche.suit(g.m, .{ .dinosaur = b.plans[lead].wild.kind }, x, z);
-    const room = territory.spacing(b, g, lead, x, z, hunter);
+    const suited = niche.suit(g.m, if (!band.livestock) .{ .dinosaur = b.plans[lead].wild.kind } else if (b.kernel.stockRow(lead).kind == sp.GOAT) .goat else .pig, x, z);
+    const room = if (band.livestock) herds.room(b, b.kernel.stockRow(lead), g.center(x), g.center(z)) else territory.spacing(b, g, lead, x, z, hunter);
     if (hunter) return 10 * water(g.m, band.region, x, z) + 8 * suited + 0.3 * room - cells(g, from, cell) / 20;
-    const w = worth(b, g, lead, band.region, x, z);
+    const w = worth(b, g, band, x, z);
     const at = g.m.cellCenter(x, z);
     // Grass above `plenty` is no reason to walk, and a herd rather walks to
     // a distant drink than starves on a bare shore.
     return 10 * @min(1, w.food / plenty) + 6 * w.water + 4 * suited + room - cells(g, from, cell) / 30 -
-        12 * risk.dread(b, memory.dinosaur(b, lead), at.x, at.z);
+        12 * risk.dread(b, whose(b, band), at.x, at.z);
 }
 
 /// The best of some places the band knows: by the waters it remembers and,
 /// for a herd, on ground it has been over.
 fn search(b: *Batch, g: an.Ground, band: *const Band, from: i32, least: f64, hunter: bool, rng: *Rng) ?i32 {
     const n = g.n();
-    const places = memory.of(b, memory.dinosaur(b, band.lead.?));
+    const places = memory.of(b, whose(b, band));
     var waters: [memory.waters]i32 = undefined;
     var wet: usize = 0;
     var grounds: [memory.grounds]i32 = undefined;
@@ -436,11 +482,15 @@ const graze_ahead = 14;
 /// A played one eats where the player takes it.
 pub fn ahead(b: *const Batch, d: *const an.Dino, p: *const @import("dinos.zig").Plan) ?[2]i32 {
     if (!b.kernel.env.reserve or p.patrol_post < 0 or @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0 or memory.single(b, memory.hunter(b, p), .bound) == null) return null;
-    const g = an.Ground.now();
-    const x = g.cellOf(d.x);
-    const z = g.cellOf(d.z);
-    const at = [2]i32{ @rem(p.patrol_post, g.n()), @divTrunc(p.patrol_post, g.n()) };
-    const gap = cells(g, @intCast(g.m.index(x, z)), p.patrol_post);
+    return onward(an.Ground.now(), d.x, d.z, p.patrol_post);
+}
+
+/// The place `graze_ahead` cells on from (x, z) toward cell `post`.
+pub fn onward(g: an.Ground, from_x: f64, from_z: f64, post: i32) [2]i32 {
+    const x = g.cellOf(from_x);
+    const z = g.cellOf(from_z);
+    const at = [2]i32{ @rem(post, g.n()), @divTrunc(post, g.n()) };
+    const gap = cells(g, @intCast(g.m.index(x, z)), post);
     if (gap <= graze_ahead) return at;
     const part = graze_ahead / gap;
     return .{ x + @as(i32, @intFromFloat(part * @as(f64, @floatFromInt(at[0] - x)))), z + @as(i32, @intFromFloat(part * @as(f64, @floatFromInt(at[1] - z)))) };

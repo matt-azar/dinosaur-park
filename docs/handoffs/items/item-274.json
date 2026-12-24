@@ -22,7 +22,13 @@
     "src/game/wildlife/stock_routine.zig",
     "src/game/wildlife/stock_trek.zig",
     "src/game/wildlife/stock_trek_test.zig",
-    "docs/handoffs/livestock-roam.md"
+    "docs/handoffs/livestock-roam.md",
+    "src/game/dinosaurs/hunting.zig",
+    "src/game/dinosaurs/risk_test.zig",
+    "src/game/wildlife/stock_day.zig",
+    "src/game/wildlife/stock_birth.zig",
+    "docs/concepts/animals.md",
+    "docs/engine-changes.md"
   ],
   "risk": "simulation"
 }

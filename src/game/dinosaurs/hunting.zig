@@ -501,7 +501,9 @@ pub const Herd = struct {
         }
         if (sim and try routines.follow(self, id, a)) return;
         const dry = if (sim) needs.stockThirst(self.batch, a) else @max(0, a.thirst - 0.55);
-        if ((dry > 0 or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {
+        if ((dry > 0 or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0 and
+            (a.state == ST.ST_DRINK or !sim or try @import("waterside.zig").arriveStock(self, id)))
+        {
             k.giveUp(id, a);
             a.put(SF.SF_HEAD_DOWN, true);
             if (sim) self.batch.stock.social[id].rest = 0;

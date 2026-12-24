@@ -121,7 +121,7 @@ Item-234. In a new reserve Deinosuchus and Spinosaurus start beside a pool of at
 
 Item-248. How many fish a pond holds follows from how much water is in it: 2.5 kg for each meter of depth in a cell, up to 10 kg at 4 m (`capacity` in [fishery.zig](../../src/game/wildlife/fishery.zig)). Until then every water cell held 10 kg, even one a few centimeters deep, so a small pond fed carnivores forever (Matt, 2026-12-22: "make fish run out faster in ponds"). A drought that draws a lake down leaves fewer fish. A stock still regrows by up to 35% a day, so an overfished pond recovers in a week or two once it is left alone. Fishers pass over water that holds hardly any (`prospect`). The rule is the same in parks, where a small pool no longer feeds a swimmer by itself.
 
-**Herds follow the seasons** in a reserve ([trek.zig](../../src/game/dinosaurs/trek.zig)). A herd whose ground has no grass left, or no water that will last, walks together to a better place and returns when its home has recovered. Hunters left without prey wait at lakes that last. See the [handoff](../handoffs/seasonal-herds.md).
+**Herds follow the seasons** in a reserve ([trek.zig](../../src/game/dinosaurs/trek.zig)). A herd whose ground has no grass left, or no water that will last, walks together to a better place and returns when its home has recovered. Hunters left without prey wait at lakes that last. See the [handoff](../handoffs/seasonal-herds.md). Goats and pigs do the same, go exploring as a herd and take turns at a crowded bank, by the same code ([stock_trek.zig](../../src/game/wildlife/stock_trek.zig), item-274, [handoff](../handoffs/livestock-roam.md)). None of them scouts alone, and a hungry herd stays and eats.
 
 ## Illness
 

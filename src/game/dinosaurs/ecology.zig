@@ -386,6 +386,8 @@ pub const Nest = struct {
     genes: [2]Gene,
 };
 pub const Band = struct {
+    /// A herd of goats or pigs. `first` and `lead` are then stock rows.
+    livestock: bool = false,
     region: i32 = -1,
     changed: bool = false,
     first: ?usize = null,

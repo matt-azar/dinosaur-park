@@ -14,6 +14,8 @@ const niche = @import("niche.zig");
 const memory = @import("../dinosaurs/memory.zig");
 const risk = @import("../dinosaurs/risk.zig");
 const explore = @import("../dinosaurs/explore.zig");
+const trek = @import("../dinosaurs/trek.zig");
+const waterside = @import("../dinosaurs/waterside.zig");
 const cropping = @import("cropping.zig");
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const Hz = @import("../../integration/clock.zig").HZ;
@@ -38,6 +40,11 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need
     const k = self.batch.kernel;
     const g = an.Ground.now();
     const data = &self.batch.stock.social[i];
+    // One that waits its turn or keeps watch finishes its look first.
+    if (a.state == ST.ST_WATCH and data.rest > elapsed and an.care(a.thirst, 0) > 0) {
+        data.rest -= elapsed;
+        return true;
+    }
     var bad_x: i32 = -1000;
     var bad_z: i32 = -1000;
     if (a.state == ST.ST_WATER) {
@@ -67,8 +74,27 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need
     const aware = explore.Aware.of(self.batch, who, a.x, a.z);
     const range = risk.range(self.batch, who, a, k.tune.Stock_WATER_REACH);
     const foul = @import("../dinosaurs/drinking.zig").avoid_m * an.care(a.thirst, 0);
-    var bank = k.findWater(a, bad_x, bad_z, @min(reach, range), dangers.slice(), known.slice(), aware.slice(), foul);
-    if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000, @min(reach, range), dangers.slice(), known.slice(), aware.slice(), foul);
+    const drinkers = waterside.held(self.batch, .{ .stock = i });
+    var ask: an.Animals.BankAsk = .{
+        .danger = dangers.slice(),
+        .known = known.slice(),
+        .aware = aware.slice(),
+        .foul = foul,
+        .x = a.x,
+        .z = a.z,
+        .region = @intFromFloat(a.region),
+        .reach = @min(reach, range),
+        .bad_x = bad_x,
+        .bad_z = bad_z,
+        // Not the very same cell as the rest of its herd.
+        .spread = @intFromFloat(a.number),
+    };
+    var found = waterside.choose(k, ask, &drinkers, .wait);
+    if (found.bank < 0 and bad_x >= 0) {
+        ask.bad_x, ask.bad_z = .{ -1000, -1000 };
+        found = waterside.choose(k, ask, &drinkers, .wait);
+    }
+    const bank = found.bank;
     if (bank < 0) {
         // The herd knows of no water, or what it knew has gone and it is
         // badly off, so it goes and looks for some.
@@ -80,8 +106,14 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need
         return true;
     }
     const q = site(g, bank);
+    if (found.wait) {
+        waterside.standBy(self.batch, i, q.x, q.z);
+        return true;
+    }
     if (!try self.go(i, a, q.x, q.z, a.thirst > 0.8, ST.ST_WATER)) return false;
-    if (flags & RF.RF_LEAD != 0) anchor(a, q.x, q.z);
+    // A herd on a journey waits at the end of the leg, or each drink would
+    // take it back.
+    if (flags & RF.RF_LEAD != 0 and !trek.travels(self.batch, a)) anchor(a, q.x, q.z);
     return true;
 }
 
@@ -130,6 +162,16 @@ pub fn fresh(b: *const Batch, a: *const an.Stock, cx: f64, cz: f64, reach: i32, 
     return at;
 }
 
+/// Where it looks for food: round it, or on a journey some way on, so that
+/// the herd grazes as it goes.
+fn ahead(b: *const Batch, a: *const an.Stock) park.map.Point {
+    const g = an.Ground.now();
+    const c = g.m.cellOf(a.anchor_x, a.anchor_z);
+    if (!trek.travels(b, a) or !g.m.inBounds(c.x, c.z)) return .{ .x = a.x, .y = a.y, .z = a.z };
+    const to = trek.onward(g, a.x, a.z, @intCast(g.m.index(c.x, c.z)));
+    return g.m.cellCenter(to[0], to[1]);
+}
+
 fn due(tick: u64, elapsed: f64, seconds: u64) bool {
     const interval = seconds * Hz;
     const steps: u64 = @intFromFloat(@max(1, @round(elapsed * Hz)));
@@ -154,6 +196,8 @@ pub fn lead(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, tick:
         return false;
     }
     if (flags & RF.RF_LEAD == 0 or k.env.dark or t < 0.02 or t > 0.93) return false;
+    // On a journey its ground is where the leg ends, and it sleeps on the way.
+    if (trek.travels(b, a)) return false;
     const number: u64 = @intFromFloat(a.number);
     if (t > 0.86) {
         // Avoid sending a group on another long daytime grazing trip
@@ -271,12 +315,24 @@ const Mover = struct {
     }
 };
 
+/// Off to better grass some way off, or farther on along a journey.
+fn forage(self: *Herd, i: usize, a: *an.Stock, rng: *park.rng.Rng) !bool {
+    const from = ahead(self.batch, a);
+    const at = fresh(self.batch, a, from.x, from.z, 10, rng, false) orelse return false;
+    const g = an.Ground.now();
+    return foodAt(self.batch, a, g.cellOf(at.x), g.cellOf(at.z)) >= 0.08 and
+        an.hyp(at.x - a.x, at.z - a.z) > cropping.stock_reach + 0.5 and
+        try self.go(i, a, at.x, at.z, false, ST.ST_FORAGE);
+}
+
 /// Head up and a few steps on, within its herd. A hungry one with no grass
 /// that near looks farther off. With nowhere to go it looks up until the
 /// grass here is worth it again.
 fn moveOn(self: *Herd, i: usize, a: *an.Stock, rng: *park.rng.Rng) !void {
     const k = self.batch.kernel;
     const mother = if (a.mother < 0) null else k.stockAt(@intFromFloat(a.mother));
+    // On a journey each step leads a little farther on.
+    const onward = mother == null and trek.travels(self.batch, a);
     const q = cropping.next(.{
         .x = a.x,
         .z = a.z,
@@ -287,15 +343,11 @@ fn moveOn(self: *Herd, i: usize, a: *an.Stock, rng: *park.rng.Rng) !void {
         .spot = self.batch.stock.crops[i],
         // The walker may stop half a meter short.
         .clear = cropping.stock_reach + 0.5,
-        .center = if (a.herd > 1) .{ .x = a.center_x, .y = 0, .z = a.center_z } else null,
-        .spread = @import("stock_bands.zig").spread(a),
+        .center = if (onward) ahead(self.batch, a) else if (a.herd > 1) .{ .x = a.center_x, .y = 0, .z = a.center_z } else null,
+        .spread = if (onward) 0 else @import("stock_bands.zig").spread(a),
     }, rng, Mover{ .b = self.batch, .a = a, .mother = mother });
     if (q) |at| if (try self.go(i, a, at.x, at.z, false, ST.ST_GRAZE)) return;
-    if (mother == null and a.hunger > 0.4) if (fresh(self.batch, a, a.x, a.z, 10, rng, false)) |at| {
-        if (foodAt(self.batch, a, an.Ground.now().cellOf(at.x), an.Ground.now().cellOf(at.z)) >= 0.08 and
-            an.hyp(at.x - a.x, at.z - a.z) > cropping.stock_reach + 0.5 and
-            try self.go(i, a, at.x, at.z, false, ST.ST_FORAGE)) return;
-    };
+    if (mother == null and a.hunger > 0.4 and try forage(self, i, a, rng)) return;
     a.put(SF.SF_HEAD_DOWN, self.batch.stock.crops[i].fresh(a.x, a.z, cropping.stock_reach, cropping.stock_s));
     self.batch.stock.social[i].rest = rng.range(2, 5);
 }
@@ -333,9 +385,10 @@ pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng
     const seek = a.hunger > 0.4;
     const bare = seek and foodAt(b, a, g.cellOf(a.x), g.cellOf(a.z)) < 0.08;
     if (bare) {
-        if (fresh(b, a, a.x, a.z, 10, rng, false)) |q| {
+        const from = ahead(b, a);
+        if (fresh(b, a, from.x, from.z, 10, rng, false)) |q| {
             if (try self.go(i, a, q.x, q.z, false, ST.ST_FORAGE)) {
-                if (flags & RF.RF_LEAD != 0) anchor(a, q.x, q.z);
+                if (flags & RF.RF_LEAD != 0 and !trek.travels(b, a)) anchor(a, q.x, q.z);
                 return;
             }
         }
