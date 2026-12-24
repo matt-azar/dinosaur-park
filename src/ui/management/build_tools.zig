@@ -9,6 +9,7 @@ const venue = @import("../../game/buildings/venue_design.zig");
 const sites = @import("../../game/buildings/building_site.zig");
 const dimensions = sites.dimensions;
 const geo = @import("../../presentation/rendering/mesh.zig");
+const marks = @import("../../presentation/rendering/marks.zig");
 const Data = catalog.Data;
 const Site = records.Site;
 const Table = records.Table;
@@ -59,9 +60,9 @@ pub const Preview = struct {
 
     pub fn draw(p: Preview, mesh: *geo.Mesh, map: *const Map, rejected: bool) !void {
         const color: u32 = if (rejected or p.mode == .demolish or p.site.x + p.size[0] > map.n or
-            p.site.z + p.size[1] > map.n) 0xb14632 else 0xfff0d0;
-        if (p.door) |site| try outline(mesh, map, site, p.door_size, 0x439f97, .front);
-        if (p.existing) |deck| try outline(mesh, map, deck, p.door_size, if (rejected) 0xb14632 else 0x439f97, .none);
+            p.site.z + p.size[1] > map.n) marks.rejected else marks.ready;
+        if (p.door) |site| try outline(mesh, map, site, p.door_size, marks.hint, .front);
+        if (p.existing) |deck| try outline(mesh, map, deck, p.door_size, if (rejected) marks.rejected else marks.hint, .none);
         try outline(mesh, map, p.site, p.size, color, if (p.mode == .hatch) .egg else .front);
     }
 };
@@ -73,10 +74,9 @@ fn point(map: *const Map, x: u16, z: u16, cell: f32) geo.Vec {
 
 /// Trace the perimeter at terrain height. The gold edge and chevron mark
 /// the side that needs to face a path or road, even on a square building.
-pub fn outline(mesh: *geo.Mesh, map: *const Map, site: Site, size: [2]u16, color: u32, mark: enum { front, egg, none }) !void {
+pub fn outline(mesh: *geo.Mesh, map: *const Map, site: Site, size: [2]u16, color: u32, mark: enum { front, egg, plant, none }) !void {
     const cell: f32 = @floatCast(map.cellSize());
     const r = cell * 0.04;
-    const gold = 0xffb936;
     for (0..4) |side| {
         const horizontal = side % 2 == 0;
         const x = site.x + if (side == 1) size[0] else 0;
@@ -86,11 +86,17 @@ pub fn outline(mesh: *geo.Mesh, map: *const Map, site: Site, size: [2]u16, color
         for (1..count + 1) |j| {
             const offset: u16 = @intCast(j);
             const right = point(map, if (horizontal) x + offset else x, if (horizontal) z else z + offset, cell);
-            try mesh.tube(left, right, r, r, 5, if (mark == .front and side == site.rotation) gold else color);
+            try mesh.marks.append(mesh.allocator, .{
+                .a = left,
+                .b = right,
+                .radius = r,
+                .rgb = if (mark == .front and side == site.rotation) marks.gold else color,
+                .light = mark == .plant,
+            });
             left = right;
         }
     }
-    if (mark == .none) return;
+    if (mark == .none or mark == .plant) return;
     const x = (@as(f32, @floatFromInt(site.x)) + 0.5 * @as(f32, @floatFromInt(size[0]))) * cell;
     const z = (@as(f32, @floatFromInt(site.z)) + 0.5 * @as(f32, @floatFromInt(size[1]))) * cell;
     if (mark == .egg) {
@@ -103,7 +109,7 @@ pub fn outline(mesh: *geo.Mesh, map: *const Map, site: Site, size: [2]u16, color
     var mid = geo.local(.{ x, 0, z }, yaw, .{ 0, 0, cell * 0.5 * depth });
     mid[1] = @as(f32, @floatCast(@max(map.waterY(mid[0], mid[2]), map.heightAt(mid[0], mid[2])))) + cell * 0.25;
     for ([_]f32{ -0.35, 0.35 }) |offset| {
-        try mesh.tube(geo.local(mid, yaw, .{ cell * offset, 0, 0 }), geo.local(mid, yaw, .{ 0, 0, cell * 0.48 }), r * 1.5, r * 1.5, 6, gold);
+        try mesh.mark(geo.local(mid, yaw, .{ cell * offset, 0, 0 }), geo.local(mid, yaw, .{ 0, 0, cell * 0.48 }), r * 1.5, marks.gold);
     }
 }
 
@@ -399,9 +405,9 @@ test "construction cursor outlines rotated fronts, both dome sites and the hatch
             mesh.clear();
             const p = tools.preview(data, 127, 127, &.{});
             try p.draw(&mesh, &map, false);
-            try t.expect(mesh.vertices.items.len > 0);
-            for (mesh.vertices.items) |v| {
-                for (v.pos) |coord| try t.expect(std.math.isFinite(coord));
+            try t.expect(mesh.marks.items.len > 0);
+            for (mesh.marks.items) |line| {
+                for (line.a ++ line.b) |coord| try t.expect(std.math.isFinite(coord));
             }
             if (p.mode == .door) {
                 dome = true;
@@ -411,10 +417,10 @@ test "construction cursor outlines rotated fronts, both dome sites and the hatch
                 try t.expectEqual(p.site, second.door.?);
                 try t.expectEqual(p.size, second.door_size);
                 try t.expectEqual(p.cost, second.cost);
-                const door_vertices = mesh.vertices.items.len;
+                const door_marks = mesh.marks.items.len;
                 mesh.clear();
                 try second.draw(&mesh, &map, false);
-                try t.expect(mesh.vertices.items.len > door_vertices);
+                try t.expect(mesh.marks.items.len > door_marks);
                 tools.door = null;
             }
             tools.rotate();
@@ -425,7 +431,7 @@ test "construction cursor outlines rotated fronts, both dome sites and the hatch
     tools.toggleHatch();
     mesh.clear();
     try tools.preview(data, 0, 0, &.{}).draw(&mesh, &map, true);
-    try t.expect(mesh.vertices.items.len > 0);
+    try t.expect(mesh.marks.items.len > 0);
 }
 
 test "construction cursor submits the selected site once and refuses a stale demolition" {

@@ -50,7 +50,7 @@ pub const Target = union(enum) {
     }
 
     pub fn draw(self: Target, mesh: *geo.Mesh, map: *const park.map.Map) !void {
-        const red = 0xc8462d;
+        const red = @import("../../presentation/rendering/marks.zig").rejected;
         switch (self) {
             .building => |b| {
                 try tools.outline(mesh, map, b.site, b.size, red, .none);
@@ -62,8 +62,8 @@ pub const Target = union(enum) {
                 const depth = @as(f32, @floatFromInt(b.size[1]));
                 const cell: f32 = @floatCast(map.cellSize());
                 const y: f32 = @floatCast(map.cellHeight(b.site.x, b.site.z) + b.height + 0.1);
-                try mesh.tube(.{ x * cell, y, z * cell }, .{ (x + width) * cell, y, (z + depth) * cell }, 0.1, 0.1, 5, red);
-                try mesh.tube(.{ x * cell, y, (z + depth) * cell }, .{ (x + width) * cell, y, z * cell }, 0.1, 0.1, 5, red);
+                try mesh.mark(.{ x * cell, y, z * cell }, .{ (x + width) * cell, y, (z + depth) * cell }, 0.1, red);
+                try mesh.mark(.{ x * cell, y, (z + depth) * cell }, .{ (x + width) * cell, y, z * cell }, 0.1, red);
             },
             .fence => |e| {
                 const x: i64 = @intCast(e.x);
@@ -78,11 +78,11 @@ pub const Target = union(enum) {
                 const up = geo.Vec{ 0, 4, 0 };
                 const a = geo.add(first, up);
                 const b = geo.add(last, up);
-                try mesh.tube(first, a, 0.09, 0.09, 5, red);
-                try mesh.tube(last, b, 0.09, 0.09, 5, red);
-                try mesh.tube(a, b, 0.09, 0.09, 5, red);
-                try mesh.tube(first, b, 0.08, 0.08, 5, red);
-                try mesh.tube(last, a, 0.08, 0.08, 5, red);
+                try mesh.mark(first, a, 0.09, red);
+                try mesh.mark(last, b, 0.09, red);
+                try mesh.mark(a, b, 0.09, red);
+                try mesh.mark(first, b, 0.08, red);
+                try mesh.mark(last, a, 0.08, red);
             },
         }
     }

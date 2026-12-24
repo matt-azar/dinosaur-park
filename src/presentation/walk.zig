@@ -13,6 +13,7 @@ const owner = @import("../game/player/owner.zig");
 const Simulation = @import("../game/simulation/simulation.zig").Simulation;
 const Orbit = @import("rendering/camera.zig").Orbit;
 const geo = @import("rendering/mesh.zig");
+const marks = @import("rendering/marks.zig");
 const clay = @import("../ui/clay.zig");
 const Rect = clay.Rect;
 const hud = @import("../ui/hud/hud.zig");
@@ -184,18 +185,18 @@ pub fn marker(ui: *hud.Ui, mesh: *geo.Mesh, models: ?*Library, w: *const Simulat
     const at = if (chosen) |v| point(v) else pos;
     const axis: f32 = @floatCast(facing(orbit));
     const center = geo.add(at, .{ 0, 0.14, 0 });
-    const tint: u32 = if (chosen != null) 0xffca57 else 0xea5740;
-    const k = std.math.clamp(orbit.distance * 0.026, 0.95, 4);
+    const tint: u32 = if (chosen != null) marks.gold else marks.rejected;
+    const k = std.math.clamp(orbit.distance * 0.026, 0.95, 10);
     var prev = geo.local(center, 0, .{ 0, 0, k });
     for (1..33) |i| {
         const next = geo.local(center, @as(f32, @floatFromInt(i)) * pi / 16, .{ 0, 0, k });
-        try mesh.tube(prev, next, 0.05 * k, 0.05 * k, 5, tint);
+        try mesh.mark(prev, next, 0.05 * k, tint);
         prev = next;
     }
     const tip = geo.local(center, axis, .{ 0, 0, k * 2.05 });
     const mid = geo.local(center, axis, .{ 0, 0, k });
-    try mesh.tube(mid, tip, 0.07 * k, 0.07 * k, 5, tint);
-    for ([_]f32{ -1, 1 }) |side| try mesh.tube(geo.local(center, axis, .{ k * 0.36 * side, 0, k * 1.6 }), tip, 0.06 * k, 0.06 * k, 5, tint);
+    try mesh.mark(mid, tip, 0.07 * k, tint);
+    for ([_]f32{ -1, 1 }) |side| try mesh.mark(geo.local(center, axis, .{ k * 0.36 * side, 0, k * 1.6 }), tip, 0.06 * k, tint);
     if (chosen != null) {
         ui.walk_valid = true;
         try figure(mesh, models, w, at, axis, &.{});

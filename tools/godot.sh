@@ -37,7 +37,7 @@ Options:
   --morning                             Fix light at 7:17 AM (0.08)
   --noon                                Fix light at 10:48 AM (0.30)
   --evening                             Fix light at 8:43 PM (0.92)
-  --light-time T                        Fix light at day fraction T (0..1)
+  --light-time T                        Fix light at day fraction T (0..1, 1.25 midnight)
   --size WxH                            Window resolution (default: 1280x720)
   --fixed-size                          Lock the window to --size
   --fixed-fps N                         Godot steps every frame by 1/N s, however long

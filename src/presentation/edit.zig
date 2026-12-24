@@ -3,6 +3,7 @@
 const std = @import("std");
 const park = @import("park");
 const geo = @import("rendering/mesh.zig");
+const marks = @import("rendering/marks.zig");
 const Orbit = @import("rendering/camera.zig").Orbit;
 const Action = @import("../world/edit.zig").Action;
 const Route = @import("../world/edit.zig").Line;
@@ -388,16 +389,16 @@ pub const Selection = struct {
         if (self.removal) |target| return target.draw(mesh, map);
         const a = self.action();
         const color: u32 = switch (self.feedback) {
-            .ready => 0xf3e7cb,
-            .applied => 0x3f7f6d,
-            .rejected => |reason| if (self.transportHint(reason) != null) 0x579388 else 0xa8432f,
+            .ready => marks.ready,
+            .applied => marks.applied,
+            .rejected => |reason| if (self.transportHint(reason) != null) marks.hint else marks.rejected,
         };
         if (self.plants) |*p| {
             const body = @import("../ui/management/build_tools.zig");
             const x = @as(f64, @floatFromInt(a.x)) + 0.5;
             const z = @as(f64, @floatFromInt(a.z)) + 0.5;
-            try ring(mesh, map, x, z, tree_brush.outlineRadius(self.settings.paint), if (p.count == 0) 0xa8432f else 0xffbf56);
-            for (p.trees[0..p.count]) |c| try body.outline(mesh, map, .{ .x = c.x, .z = c.z }, .{ 1, 1 }, color, .none);
+            try ring(mesh, map, x, z, tree_brush.outlineRadius(self.settings.paint), if (p.count == 0) marks.rejected else marks.gold);
+            for (p.trees[0..p.count]) |c| try body.outline(mesh, map, .{ .x = c.x, .z = c.z }, .{ 1, 1 }, color, .plant);
             return;
         }
         if (self.round) |st| return ring(mesh, map, st.x, st.z, st.radius(), color);
@@ -424,9 +425,9 @@ pub const Selection = struct {
             const p: geo.Vec = .{ @as(f32, @floatFromInt(x)) * cell, @as(f32, @floatCast(y)) + radius * 2, @as(f32, @floatFromInt(z)) * cell };
             if (i != 0) {
                 const blocked = self.fences != null and self.fences.?.gaps.isSet(i - 1);
-                try mesh.tube(previous, p, radius, radius, 6, if (blocked) 0xa8432f else color);
+                try mesh.mark(previous, p, radius, if (blocked) marks.rejected else color);
             }
-            if (i == 0 or i == a.length) try mesh.box(geo.add(p, .{ 0, cell * 0.2, 0 }), .{ radius * 2, cell * 0.4, radius * 2 }, 0, 0xc68a2e);
+            if (i == 0 or i == a.length) try mesh.mark(p, geo.add(p, .{ 0, cell * 0.4, 0 }), radius * 1.5, marks.gold);
             previous = p;
         }
     }
@@ -446,7 +447,7 @@ fn ring(mesh: *geo.Mesh, map: *const Map, cx: f64, cz: f64, radius: f64, color: 
         const z = std.math.clamp((cz + @sin(angle) * radius) * cell, 0, edge);
         const y = @max(map.groundY(x, z), map.waterY(x, z));
         const at: geo.Vec = .{ @floatCast(x), @as(f32, @floatCast(y)) + stroke * 2, @floatCast(z) };
-        if (i != 0 and !std.meta.eql(at, last)) try mesh.tube(last, at, stroke, stroke, 5, color);
+        if (i != 0 and !std.meta.eql(at, last)) try mesh.mark(last, at, stroke, color);
         last = at;
     }
 }
@@ -480,7 +481,7 @@ fn deckOutline(mesh: *geo.Mesh, map: *const Map, x: u16, z: u16, color: u32) !vo
                 const pz = (mz + 0.499 * @as(f32, @floatFromInt(dz + dx * side))) * cell;
                 p.* = .{ px, @as(f32, @floatCast(map.groundY(px, pz))) + 3 * radius, pz };
             }
-            try mesh.tube(edge[0], edge[1], radius, radius, 5, color);
+            try mesh.mark(edge[0], edge[1], radius, color);
         }
     }
 }
@@ -675,19 +676,19 @@ test "a tree brush surrounds the selected squares and keeps the ring on an empty
         var sel: Selection = .{ .x = 7, .z = 7, .brush = brush, .feedback = .ready, .vertical = false, .plants = .{}, .settings = .{ .paint = 1 } };
         mesh.clear();
         try sel.draw(&mesh, &map);
-        const circle = mesh.vertices.items.len;
+        const circle = mesh.marks.items.len;
         try t.expect(circle > 0);
-        for (mesh.vertices.items) |v| {
-            const dx = v.pos[0] - 15;
-            const dz = v.pos[2] - 15;
+        for (mesh.marks.items) |line| {
+            const dx = line.a[0] - 15;
+            const dz = line.a[2] - 15;
             try t.expect(@sqrt(dx * dx + dz * dz) > @sqrt(18.0));
-            try t.expect(v.pos[1] > 2.5);
+            try t.expect(line.a[1] > 2.5);
         }
         sel.plants.?.trees[0] = .{ .x = 8, .z = 8 };
         sel.plants.?.count = 1;
         mesh.clear();
         try sel.draw(&mesh, &map);
-        try t.expect(mesh.vertices.items.len > circle);
+        try t.expect(mesh.marks.items.len > circle);
     }
 }
 
@@ -742,9 +743,9 @@ test "jump to the landing stops following and puts the cursor above the selected
             mesh.clear();
             const current = editor.selection(&map, orbit.target);
             try current.draw(&mesh, &map);
-            try t.expect(mesh.vertices.items.len > 0);
-            for (mesh.vertices.items) |v| {
-                try t.expect(v.pos[1] > 2.5);
+            try t.expect(mesh.marks.items.len > 0);
+            for (mesh.marks.items) |mark| for ([_]geo.Vec{ mark.a, mark.b }) |at| {
+                try t.expect(at[1] > 2.5);
                 if (current.brush.edge) {
                     // BuildTool rounds half cells toward the next vertex for
                     // new panels. Gate and removal tools use the near edge.
@@ -754,10 +755,10 @@ test "jump to the landing stops following and puts the cursor above the selected
                     const line = orbit.target[across] + @as(f32, if (snapped) 1 else -1);
                     const start = orbit.target[along] - 1;
                     const end = start + 2 * @as(f32, @floatFromInt(current.action().length));
-                    try t.expect(@abs(v.pos[across] - line) < 0.1);
-                    try t.expect(v.pos[along] > start - 0.1 and v.pos[along] < end + 0.1);
+                    try t.expect(@abs(at[across] - line) < 0.1);
+                    try t.expect(at[along] > start - 0.1 and at[along] < end + 0.1);
                 }
-            }
+            };
         }
         editor.cycle(false);
     }
@@ -774,7 +775,7 @@ test "jump to the landing stops following and puts the cursor above the selected
     mesh.clear();
     try editor.selection(&map, orbit.target).draw(&mesh, &map);
     var farthest: f32 = 0;
-    for (mesh.vertices.items) |v| farthest = @max(farthest, v.pos[0]);
+    for (mesh.marks.items) |line| farthest = @max(farthest, line.a[0], line.b[0]);
     try t.expectApproxEqAbs(@as(f32, 22), farthest, 0.2);
 }
 

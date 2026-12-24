@@ -4,6 +4,7 @@ const std = @import("std");
 const park = @import("park");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 const geo = @import("rendering/mesh.zig");
+const marks = @import("rendering/marks.zig");
 const hud = @import("../ui/hud/hud.zig");
 const camp = @import("../game/survival/camp.zig");
 const wildlife = @import("../game/wildlife/wildlife.zig");
@@ -94,7 +95,7 @@ fn fruit(mesh: *Mesh, models: ?*Library, s: *const Sim) !void {
 fn preview(mesh: *Mesh, ui: *const hud.Ui, s: *const Sim) !void {
     const kind = ui.survival.build;
     const site = camp.preview(s, kind) orelse return;
-    const color: u32 = if (camp.check(s, kind, site)) |_| 0xffc65b else |_| 0xe45142;
+    const color: u32 = if (camp.check(s, kind, site)) |_| marks.gold else |_| marks.rejected;
     const scale = park.world.get().map.cellSize();
     const x = @as(f64, @floatFromInt(site.x)) * scale;
     const z = @as(f64, @floatFromInt(site.z)) * scale;
@@ -108,10 +109,10 @@ fn preview(mesh: *Mesh, ui: *const hud.Ui, s: *const Sim) !void {
         const h: f32 = if (fence) 1.05 else if (kind == .tower) 1.9 else if (kind == .cabin) 1.3 else 0.23;
         const low: Vec = .{ 0, 0.082, 0 };
         const high: Vec = .{ 0, h, 0 };
-        try mesh.tube(geo.add(a, low), geo.add(b, low), 0.041, 0.041, 5, color);
-        try mesh.tube(a, geo.add(a, high), 0.033, 0.033, 5, color);
-        if (fence) try mesh.tube(b, geo.add(b, high), 0.033, 0.033, 5, color);
-        if (h > 0.5) try mesh.tube(geo.add(a, high), geo.add(b, high), 0.028, 0.028, 5, color);
+        try mesh.mark(geo.add(a, low), geo.add(b, low), 0.041, color);
+        try mesh.mark(a, geo.add(a, high), 0.033, color);
+        if (fence) try mesh.mark(b, geo.add(b, high), 0.033, color);
+        if (h > 0.5) try mesh.mark(geo.add(a, high), geo.add(b, high), 0.028, color);
     }
 }
 

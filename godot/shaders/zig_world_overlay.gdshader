@@ -80,6 +80,14 @@ void fragment() {
 		ALBEDO = vec3(0.0);
 		EMISSION = to_output(vec3(0.77, 0.87, 0.94));
 		ALPHA = clamp(raw_color.r, 0.0, 1.0);
+	} else if (marker == -15.0) {
+		// Tool outline (src/presentation/rendering/marks.zig): unlit, so night,
+		// shade and haze never dim it.
+		ALBEDO = vec3(0.0);
+		EMISSION = to_output(raw_color.rgb);
+		SPECULAR = 0.0;
+		ALPHA = 1.0;
+		FOG = vec4(0.0);
 	} else if (marker == -10.0) {
 		// Footprint or blood trail decal (park.vert:156-162, park.frag:112-115).
 		float opacity = printOpacity(wnrm) * raw_color.r;

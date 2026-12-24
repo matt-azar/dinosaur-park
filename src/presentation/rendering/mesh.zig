@@ -2,6 +2,7 @@
 //! Right handed. +Y is up, positive yaw turns +Z toward +X.
 const std = @import("std");
 const Vertex = @import("types.zig").Vertex;
+const marks = @import("marks.zig");
 pub const Vec = [3]f32;
 const pi: f32 = std.math.pi;
 
@@ -105,6 +106,8 @@ pub const Mesh = struct {
     bridge_models: bool = false,
     vertices: std.ArrayList(Vertex) = .empty,
     dust: std.ArrayList(Puff) = .empty,
+    /// Tool outlines, drawn by `marks.draw` once the camera is final.
+    marks: std.ArrayList(marks.Mark) = .empty,
     allocator: std.mem.Allocator,
 
     pub fn init(allocator: std.mem.Allocator) Mesh {
@@ -113,13 +116,20 @@ pub const Mesh = struct {
     pub fn deinit(self: *Mesh) void {
         self.vertices.deinit(self.allocator);
         self.dust.deinit(self.allocator);
+        self.marks.deinit(self.allocator);
     }
     pub fn clear(self: *Mesh) void {
         self.vertices.clearRetainingCapacity();
         self.dust.clearRetainingCapacity();
+        self.marks.clearRetainingCapacity();
     }
     pub fn reserve(self: *Mesh, triangles: usize) !void {
         try self.vertices.ensureTotalCapacityPrecise(self.allocator, triangles * 3);
+    }
+
+    /// Queue one straight piece of a tool's outline.
+    pub fn mark(self: *Mesh, a: Vec, b: Vec, radius: f32, rgb: u32) !void {
+        try self.marks.append(self.allocator, .{ .a = a, .b = b, .radius = radius, .rgb = rgb });
     }
 
     pub fn tri(self: *Mesh, a: Vec, b: Vec, c: Vec, rgb: u32) !void {

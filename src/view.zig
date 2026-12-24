@@ -1014,7 +1014,8 @@ pub const Scene = struct {
         // visitors or changing the weather in the saved simulation.
         const fixed_sun = if (self.capture) |shot| shot.light_time else null;
         if (fixed_sun) |phase| {
-            @import("presentation/sun.zig").illuminate(&camera, phase);
+            const sun = @import("presentation/sun.zig");
+            if (phase > 1) sun.night(&camera, (phase - 1) * 2) else sun.illuminate(&camera, phase);
             if (self.capture.?.weather) |pose| pose.pose(&camera);
         } else if (self.world.catalog) |*cat| {
             const day = @import("game/economy/economy.zig").dayTicks(cat.data());
@@ -1096,13 +1097,15 @@ pub const Scene = struct {
             if (self.ui.from) |a| {
                 if (self.ui.to orelse self.ui.hover_point) |b| {
                     const geo = @import("presentation/rendering/mesh.zig");
+                    const marks = @import("presentation/rendering/marks.zig");
                     const lift: geo.Vec = .{ 0, 0.24, 0 };
                     const r = self.orbit.distance * 0.0016;
-                    try self.mesh.tube(geo.add(a, lift), geo.add(b, lift), r, r, 5, 0xffedaa);
-                    for ([_]geo.Vec{ a, b }) |p| try self.mesh.tube(p, geo.add(p, geo.mul(lift, 4)), 2 * r, 2 * r, 6, 0xe8a235);
+                    try self.mesh.mark(geo.add(a, lift), geo.add(b, lift), r, marks.ready);
+                    for ([_]geo.Vec{ a, b }) |p| try self.mesh.mark(p, geo.add(p, geo.mul(lift, 4)), 2 * r, marks.gold);
                 }
             }
         }
+        try @import("presentation/rendering/marks.zig").draw(&self.mesh, &camera);
         actors_zone.end();
         self.ui.has_cursor = self.cursor != null;
         try @import("presentation/wild_splash.zig").drawDust(&self.mesh, &camera);
