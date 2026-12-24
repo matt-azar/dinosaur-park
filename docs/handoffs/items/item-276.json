@@ -1,0 +1,26 @@
+{
+  "title": "Less interface text, nothing cut off",
+  "goal": "Panels, prompts and windows say less, and no interface text is cut off",
+  "accept": "The egg nest popup and the played Deinosuchus status show in full, a check covers cut-off text in every recorded view, and the wordiest views have clearly fewer words",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/ui-text.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-uitext",
+  "paths": [
+    "src/ui/hud/",
+    "src/presentation/animal.zig",
+    "src/presentation/animal_play.zig",
+    "src/presentation/livestock.zig",
+    "src/ui/management/animal_card.zig",
+    "src/ui/management/hatchery.zig",
+    "src/ui/management/inspection.zig",
+    "src/ui/management/inspection_detail.zig",
+    "src/ui/management/roster.zig",
+    "src/integration/ui_diff_test.zig",
+    "src/integration/uidiff/",
+    "tests/fixtures/uidiff/",
+    "docs/handoffs/ui-text.md"
+  ]
+}
