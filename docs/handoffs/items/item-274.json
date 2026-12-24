@@ -3,32 +3,13 @@
   "goal": "Goats and pigs go and look at new ground, move to lasting water and food with the seasons, and take their turn at a crowded pond, by the dinosaurs' own rules",
   "accept": "trek.zig, explore.zig and waterside.zig serve both; unit tests for each; thread and restart comparison match; full suite passes",
   "rank": 20,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/livestock-roam.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-stockroam",
-  "paths": [
-    "src/game/dinosaurs/trek.zig",
-    "src/game/dinosaurs/trek_test.zig",
-    "src/game/dinosaurs/explore.zig",
-    "src/game/dinosaurs/explore_test.zig",
-    "src/game/dinosaurs/waterside.zig",
-    "src/game/dinosaurs/waterside_test.zig",
-    "src/game/dinosaurs/territory.zig",
-    "src/game/dinosaurs/ecology.zig",
-    "src/game/dinosaurs/drinking.zig",
-    "src/game/wildlife/stock_bands.zig",
-    "src/game/wildlife/stock_routine.zig",
-    "src/game/wildlife/stock_trek.zig",
-    "src/game/wildlife/stock_trek_test.zig",
-    "docs/handoffs/livestock-roam.md",
-    "src/game/dinosaurs/hunting.zig",
-    "src/game/dinosaurs/risk_test.zig",
-    "src/game/wildlife/stock_day.zig",
-    "src/game/wildlife/stock_birth.zig",
-    "docs/concepts/animals.md",
-    "docs/engine-changes.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Matt's look at goats and pigs on journeys and at a crowded pond",
+  "checkpoint": {
+    "revision": "4aa5976073a55929fa7a179e4349aba3b4f1709c",
+    "checks": "tests/run_all.sh -q, thread and restart comparison on three reserves, related unit tests after the rebase"
+  }
 }
