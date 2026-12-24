@@ -1,0 +1,24 @@
+{
+  "title": "Prices are a strategic choice",
+  "goal": "Lower and higher ticket and amenity prices change how many guests buy, the fair price is hidden until a Guest Services Office studies it, and loans cost 1% a day",
+  "accept": "Half and 1.5 times prices visibly move sales, no window gives an unstudied fair price away, each office studies one price at a time",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/prices.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-prices",
+  "paths": [
+    "src/game/economy/",
+    "src/game/visitors/visitor_sales.zig",
+    "src/game/visitors/visitor_decisions.zig",
+    "src/game/visitors/visitor_arrivals.zig",
+    "src/ui/management/report_prices.zig",
+    "src/ui/management/finance.zig",
+    "src/game/advisers/adviser_business.zig",
+    "src/game/advisers/dave_park.zig",
+    "tools/economy/",
+    "docs/handoffs/prices.md"
+  ],
+  "risk": "saves"
+}
