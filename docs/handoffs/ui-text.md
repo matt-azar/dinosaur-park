@@ -32,7 +32,7 @@ Words drawn in the 47 recorded interface views: 3,622 before, 3,235 after, with 
 - `tests/unit.py "text fits"` opens every view, building, animal and player state at three sizes and fails on any cut label. "management windows" opens each window and Staff page in the park and at the desk, and every building at the desk.
 - `zig build test-uidiff`: the changed rows are in `accepted.tsv` under item-276.
 
-`tests/run_all.sh -q` passed on 1797e87a. The desk windows, nest window and changed park windows were checked in raster shots. The played Deinosuchus was seen in `tools/film.sh` with no status showing. Its status words are covered by the fit test only. Not checked on Windows or Mac.
+`tests/run_all.sh -q` passed on 1797e87a and, with item-280, on 8f2fb5ae. The desk windows, nest window and changed park windows were checked in raster shots. The played Deinosuchus was seen in `tools/film.sh` with no status showing. Its status words are covered by the fit test only. Not checked on Windows or Mac.
 
 ## Left
 
