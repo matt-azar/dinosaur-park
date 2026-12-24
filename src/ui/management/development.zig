@@ -224,11 +224,6 @@ pub fn scroll(c: Canvas, total: usize, visible: usize, y: f32, w: f32) !usize {
     return ui.scroll;
 }
 
-pub fn tipFor(c: Canvas, data: *const Data, id: Text, x: f32, y: f32, w: f32, caption: Text) !void {
-    const i = nameOf(data.buildings, id) orelse return;
-    try c.button(x, y, w, 28, caption, .{ .dev = .{ .show = i } }, false);
-}
-
 pub fn costLabel(buf: []u8, verb: Text, cost: u64) !Text {
     var money: [28]u8 = undefined;
     return print(buf, "{s} {s}", .{ verb, hud.dollars(&money, @intCast(cost)) });
@@ -248,79 +243,6 @@ pub fn order(c: Canvas, s: *const Simulation, kind: research.Action, i: usize, i
     };
     try c.button(x, y, w, if (c.window == null) 30 else 28, label, .{ .dev = .{ .order = .{ .kind = kind, .index = @intCast(i) } } }, c.window != null);
     return null;
-}
-
-pub fn jobs(c: Canvas, s: *const Simulation, comptime kind: research.Action) !void {
-    const data = s.catalog.?.data();
-    if (kind == .project and c.window == null) return engineering(c, s);
-    const rows = if (kind == .project) data.tech else data.paleo;
-    const top: f32 = if (kind == .project) 108 else 144;
-    if (kind == .project) try frame(c, "Engineering", 576, 448);
-    const r = if (s.research) |*r| &r.r else {
-        try c.text(29, top + 4, if (kind == .project) "All park development is available in Sandbox." else "All studies are complete in Sandbox.", 14, teal);
-        return;
-    };
-    var buf: [256]u8 = undefined;
-    const labs = research.labs(s);
-    const workshop = research.workshop(s);
-    const rate = if (kind == .project) 1 else @max(1, research.studyRate(labs));
-    const summary = if (kind == .project) (if (workshop) "Two teams   •   Park HQ and R&D Workshop" else "One team   •   Add an R&D Workshop for a second.") else if (labs == 0) "A Fossil Lab is required for studies." else try print(&buf, "One study at a time   •   {d} {s}   •   {d}% speed", .{ labs, if (labs == 1) @as(Text, "lab") else "labs", @as(usize, @intFromFloat(@round(100 * rate))) });
-    try c.text(28, top + 5, summary, 13, ink);
-    if (kind == .project and !workshop) try tipFor(c, data, "rd_workshop", 439, top - 2, 138, "R&D Workshop");
-    if (kind == .study and labs == 0) try tipFor(c, data, "fossil_lab", 439, top - 2, 138, "Build Fossil Lab");
-    const count = 4;
-    const start = try scroll(c, rows.len, count, 476, 576);
-    const gap: f32 = if (kind == .project) 83 else 74;
-    const done = if (kind == .project) r.unlocked else r.studied;
-    for (rows[start..@min(rows.len, start + count)], start..) |row, i| {
-        const y = top + 32 + f(i - start) * gap;
-        try c.box(27, y, 554, gap - 4, 5, if (i % 2 == 0) tan else paper);
-        try c.rect(27, y + 5, 3, gap - 14, if (done[i]) jade else teal);
-        try c.text(37, y + 8, row.name, 14, teal);
-        const hours = row.days * 16 / rate;
-        try c.text(352, y + 10, try print(&buf, "{d:.1} h", .{hours}), 12, ink);
-        var pending: ?f64 = null;
-        var paused = false;
-        if (kind == .project) {
-            for (r.projects, 0..) |job, n| if (job != null and job.?.index == i) {
-                pending = job.?.left;
-                paused = n == 1 and !workshop;
-            };
-        } else if (r.study) |job| {
-            if (job.index == i) {
-                pending = job.left;
-                paused = labs == 0;
-            }
-        }
-        var why: ?anyerror = null;
-        if (done[i]) {
-            try c.centered(430, y + 9, 141, "Completed", 13, teal);
-        } else if (pending) |remaining| {
-            try progress(c, 425, y + 21, 143, 6, 1 - remaining / (data.settings.day_length * row.days), teal);
-            try c.centered(425, y + 4, 143, if (paused) "Paused" else try print(&buf, "{d:.0} s remaining", .{@ceil(remaining / rate)}), 11, teal);
-        } else why = try order(c, s, kind, i, row.id, if (kind == .project) "Develop" else "Study", row.cost, 425, y + 3, 144);
-        var text: Text = row.desc;
-        var color: u32 = ink;
-        if (why) |err| {
-            color = red;
-            text = reason(err);
-            if (err == error.ResearchPrerequisite) {
-                for (row.needs) |need| {
-                    const at = nameOf(rows, need) orelse continue;
-                    if (!done[at]) {
-                        text = try print(&buf, "Complete {s} first.", .{rows[at].name});
-                        break;
-                    }
-                }
-            }
-            if (kind == .study and err == error.InsufficientGenome) {
-                const species = nameOf(data.species, row.species.?) orelse continue;
-                text = try print(&buf, "{s} genome {d:.0}%   •   Need {d:.0}% to begin", .{ data.species[species].name, 100 * r.species[species].genome, 100 * data.settings.hatch_genome });
-                try c.button(432, y + 35, 135, 26, "Find fossils", .{ .dev = .{ .select = species } }, false);
-            }
-        }
-        if (color == ink) try c.paragraph(37, y + 33, 528, text, 2) else try c.text(37, y + 38, text, 13, color);
-    }
 }
 
 pub fn goals(c: Canvas, s: *const Simulation) !void {
@@ -422,7 +344,7 @@ pub fn unlockNames(out: *std.Io.Writer, data: *const Data, keys: []const Text) !
     }
 }
 
-fn engineering(c: Canvas, s: *const Simulation) !void {
+pub fn engineering(c: Canvas, s: *const Simulation) !void {
     const data = s.catalog.?.data();
     const r = if (s.research) |*state| &state.r else null;
     const two = research.workshop(s);

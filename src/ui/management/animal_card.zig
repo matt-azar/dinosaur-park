@@ -521,7 +521,8 @@ const Inspector = struct {
             if (n.mother != number and n.sire != number) continue;
             const y = self.sheet.take(row) orelse break;
             const eggs: Text = if (n.count == 1) "egg" else "eggs";
-            const text = if (n.days < 1) try print(&buf, "Nest of {d} {s} hatches in under a day.", .{ n.count, eggs }) else try print(&buf, "Nest of {d} {s} hatches in {d:.1} days.", .{ n.count, eggs, n.days });
+            var when: [40]u8 = undefined;
+            const text = try print(&buf, "{d} {s} in the nest. {s}.", .{ n.count, eggs, animal.hatching(&when, n.days) });
             const hot = self.c.area(self.x, y, self.sheet.w, row, .{ .animal_action = .{ .open_nests = n.id } });
             try dev.line(self.c, self.x, kit.capTop(y, 15), self.sheet.w, text, kit.body, if (hot) ink else good);
             self.hover(self.x, y, self.sheet.w, row, "Click to inspect this nest.");

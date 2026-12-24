@@ -557,14 +557,24 @@ pub const Canvas = struct {
         try font.picture(c.mesh, c.width, c.height, x + c.inset, y, side, id);
     }
 
-    // Width affects line breaks and elision only. The caller chooses the
-    // text style for the entire row, column or set of controls.
-    fn bounded(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32, face: font.Face, alignment: enum { left, center, right }) !void {
+    // The caller chooses the text style for the entire row, column or set of
+    // controls. A label slightly too long for its slot is set a little
+    // smaller, on the same baseline, before it is cut short. Buttons keep one
+    // size.
+    fn bounded(c: Canvas, x: f32, top: f32, w: f32, s: Text, full: f32, rgb: u32, face: font.Face, alignment: enum { left, center, right, button }) !void {
         if (s.len == 0 or w <= 0) return;
+        var size = full;
         var shown = font.prefix(s, w, size, face);
+        for ([_]f32{ 0.94, 0.88, 0.83 }) |scale| {
+            if (shown.text.len == s.len or alignment == .button) break;
+            size = full * scale;
+            shown = font.prefix(s, w, size, face);
+        }
+        const y = top + (full - size) * 0.8;
         const cut = shown.text.len < s.len;
         var suffix: f32 = 0;
         if (cut) {
+            if (record.cut) |note| note(s, w, size);
             const slot = Rect{ .x = x + c.inset, .y = y - 3, .w = w, .h = size + 7 };
             if (c.ui.tip_len == 0 and slot.contains(c.ui.mouse[0], c.ui.mouse[1]))
                 @import("../management/development.zig").hint(c, s);
@@ -575,7 +585,7 @@ pub const Canvas = struct {
         const gap = w - shown.width - suffix;
         const left = x + c.inset + switch (alignment) {
             .left => @as(f32, 0),
-            .center => gap / 2,
+            .center, .button => gap / 2,
             .right => gap,
         };
         try font.draw(c.mesh, c.width, c.height, left, y, shown.text, rgb, size, face);
@@ -651,7 +661,7 @@ pub const Canvas = struct {
                 return c.centered(x, y0 + 8, w, rest, button_size, rgb);
             }
         }
-        try c.centered(x, y0, w, s, button_size, rgb);
+        try c.bounded(x + 2, y0, w - 4, s, button_size, rgb, c.bodyFace(), .button);
     }
 
     pub fn control(c: Canvas, rect_: Rect, s: Text, action: Action, on: bool) !void {
@@ -1390,7 +1400,7 @@ fn panels(c: Canvas, w: *Simulation) !void {
         .report => try @import("../management/report.zig").draw(c, w),
         .inspection => try @import("../management/inspection.zig").draw(c, w),
         .paleo => try @import("../management/paleo.zig").draw(c.besideDock(), w),
-        .engineering => try @import("../management/development.zig").jobs(c.besideDock(), w, .project),
+        .engineering => try @import("../management/development.zig").engineering(c.besideDock(), w),
         .goals => if (w.progress.mode == .park) try @import("../../presentation/story.zig").goals(c.besideDock(), w) else try @import("../management/development.zig").goals(c.besideDock(), w),
         .advice, .marketing => try @import("../management/counsel.zig").draw(c.besideDock(), w),
         .journal => if (w.progress.mode == .park or w.isReserve()) try @import("../../presentation/story.zig").journal(c.besideDock(), w) else try @import("../management/advice.zig").draw(c.besideDock(), w),

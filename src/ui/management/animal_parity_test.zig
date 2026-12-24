@@ -124,7 +124,7 @@ test "herd UI: name, follow and revisit both parents before and after a death th
     try expect(button(scene, .{ .open_nests = nest.id }) != null);
     try expect(nest.days >= 2 and nest.days <= 3);
     var when: [32]u8 = undefined;
-    try labels.expectText(&scene.mesh, try std.fmt.bufPrint(&when, "hatches in {d:.1} days.", .{nest.days}));
+    try labels.expectText(&scene.mesh, @import("../../presentation/animal.zig").hatching(&when, nest.days));
     nest.days = 1 / s.catalog.?.data().settings.day_length;
     try checkpoint(scene);
     try select(scene, father);

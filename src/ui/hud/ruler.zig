@@ -155,7 +155,7 @@ pub fn draw(c: Canvas, orbit: Orbit) !void {
     const cam = orbit.camera(c.width / c.height);
     const w = @min(c.width - 32, 460);
     try c.plate((c.width - w) / 2, c.height - 108, w, 36);
-    try c.centered((c.width - w) / 2, c.height - 96, w, if (start == null) "Right-click to start    •    ▲ Elevation above sea level    •    Esc to leave" else if (ui.to == null) "Right-click to set the end    •    Esc to clear" else "Right-click to start a new line    •    Esc to clear", 12, ink);
+    try c.centered((c.width - w) / 2, c.height - 96, w, if (start == null) "Right-click to start    •    Esc to leave" else if (ui.to == null) "Right-click to set the end    •    Esc to clear" else "Right-click to start a new line    •    Esc to clear", 12, ink);
     const a = start orelse ui.hover_point orelse return;
     try ring(c, cam, a);
     try elevation(c, cam, a);

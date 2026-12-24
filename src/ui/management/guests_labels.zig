@@ -138,7 +138,7 @@ pub fn state(s: *const Sim, p: *const records.Party, buf: []u8) !Text {
             .walking => "Walking to",
             .queuing => "Waiting at",
             .riding => "Riding at",
-            .transit => "Taking the bus to",
+            .transit => "Bus to",
             else => "Visiting",
         };
         return std.fmt.bufPrint(buf, "{s} {s}", .{ prefix, b });

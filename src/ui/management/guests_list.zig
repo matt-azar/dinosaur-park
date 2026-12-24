@@ -67,7 +67,7 @@ fn item(b: *Body, s: *Sim, p: *const records.Party, m: *const records.Person, od
     try label(c, name.x, y + 6, name.w, try labels.name(s, p, m).full(&who), 11, fg);
     try label(c, name.x, y + 25, name.w, try print(&buf, "{s}, {s}", .{ labels.age(m), labels.taste(m.taste) }), 9.5, sub);
     try label(c, activity.x, y + 6, activity.w, try labels.state(s, p, &state), 10.75, fg);
-    try label(c, activity.x, y + 25, activity.w, try print(&buf, "{s}   •   Party {d}", .{ labels.party(p), p.id }), 9.5, sub);
+    try label(c, activity.x, y + 25, activity.w, labels.party(p), 9.5, sub);
     if (spent.w > 0) {
         var dollars: [28]u8 = undefined;
         const amount = hud.dollars(&dollars, @as(i64, m.ticket) + m.spent);

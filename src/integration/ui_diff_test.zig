@@ -128,7 +128,7 @@ pub const World = struct {
     }
 };
 
-fn newScene(world: *World) Scene {
+pub fn newScene(world: *World) Scene {
     return .{
         .world = &world.session.world,
         .session = &world.session,
@@ -145,11 +145,11 @@ fn newScene(world: *World) Scene {
 
 /// A throwaway profile folder, so title views take the same path as a player
 /// whose saves folder opened (Load lists it instead of reporting an error).
-const TempProfile = struct {
+pub const TempProfile = struct {
     name: [64]u8 = undefined,
     len: usize = 0,
 
-    fn attach(self: *TempProfile, scene: *Scene) !void {
+    pub fn attach(self: *TempProfile, scene: *Scene) !void {
         const unique = try std.fmt.bufPrint(&self.name, ".uidiff-profile-{x}", .{std.Io.Timestamp.now(t.io, .real).toNanoseconds()});
         self.len = unique.len;
         const cwd = std.Io.Dir.cwd();
@@ -157,7 +157,7 @@ const TempProfile = struct {
         scene.profile = try cwd.openDir(t.io, unique, .{ .iterate = true });
     }
 
-    fn detach(self: *TempProfile, scene: *Scene) void {
+    pub fn detach(self: *TempProfile, scene: *Scene) void {
         if (scene.profile) |*dir| dir.close(t.io);
         scene.profile = null;
         if (self.len > 0) std.Io.Dir.cwd().deleteTree(t.io, self.name[0..self.len]) catch {};
@@ -171,7 +171,7 @@ fn frame(scene: *Scene) !void {
     scene.observe();
 }
 
-fn frames(scene: *Scene, n: usize) !void {
+pub fn frames(scene: *Scene, n: usize) !void {
     for (0..n) |_| try frame(scene);
 }
 
@@ -190,7 +190,7 @@ fn isTitleView(name: Text) bool {
     return eq(u8, name, "title") or std.mem.startsWith(u8, name, "title.");
 }
 
-fn drawView(scene: *Scene, name: Text) !void {
+pub fn drawView(scene: *Scene, name: Text) !void {
     const title_mod = @import("../ui/management/title.zig");
     if (eq(u8, name, "loading")) {
         if (comptime @hasDecl(title_mod, "loadingInterface")) {
@@ -210,7 +210,7 @@ fn drawView(scene: *Scene, name: Text) !void {
     try drawInterface(scene);
 }
 
-fn act(scene: *Scene, a: hud.Action) !void {
+pub fn act(scene: *Scene, a: hud.Action) !void {
     _ = try scene.activate(a);
     try frames(scene, 2);
 }

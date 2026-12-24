@@ -32,6 +32,11 @@ pub const Sink = struct {
 
 pub var sink: ?*Sink = null;
 
+/// Called with each text that did not fit its room and was drawn cut, with
+/// that room and its size. Null except in the text-fit check
+/// (`src/integration/ui_fit_test.zig`).
+pub var cut: ?*const fn ([]const u8, f32, f32) void = null;
+
 /// Record `e` unless an enclosing call is already recorded, then nest.
 pub inline fn begin(e: Element) void {
     if (sink) |s| {

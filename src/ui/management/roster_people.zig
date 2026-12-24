@@ -153,7 +153,6 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
     const y = ro.row(b, 132) orelse return;
     const c = b.c.?;
     var text: [224]u8 = undefined;
-    var distance: [32]u8 = undefined;
     const x: f32 = 114;
     try c.box(b.x, y, b.w, 129, 6, ro.stripe);
     try @import("roster_map.zig").draw(c, b.x + 8, y + 7, s, a, h);
@@ -176,7 +175,7 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
     else if (driving and d.post.role == .tour)
         try print(&text, "{s}    •    {d} / 6 aboard    •    {d} tours", .{ phase, d.seats, d.trips })
     else if (r.commuter == null)
-        try print(&text, "{s} • {d} task{s} done • {s}", .{ phase, d.finished, if (d.finished == 1) "" else "s", @import("preferences.zig").length(&distance, d.distance, c.ui.settings.dist_unit) })
+        try print(&text, "{s}    •    {d} task{s} done", .{ phase, d.finished, if (d.finished == 1) "" else "s" })
     else if (a.outing.venue != 0)
         try print(&text, "{s}    •    {s} #{d}", .{ phase, site(s, a.outing.venue), a.outing.venue })
     else

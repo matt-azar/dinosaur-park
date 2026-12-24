@@ -215,6 +215,11 @@ fn paint(c: hud.Canvas, item: *const Card, box: Rect, open: bool) !void {
     _ = c.area(box.x, box.y, box.w, 52, if (dave) .advice else .paleo);
     const who: Text = if (dave) "Dave  •  Park manager" else "Paula  •  Head paleontologist";
     const title = headline(item.issue);
+    if (!open and c.bodyWidth(title, 13) > text.w - 2) {
+        // Beside an open window the card is narrow, so its headline takes two lines.
+        var two = @import("../management/counsel.zig").Body{ .c = c, .x = text.x, .y = text.y + 4, .w = text.w, .hi = box.y + box.h };
+        return two.paragraph(0, two.w, title, 12, 15, tone);
+    }
     try c.line(text.x, text.y + @as(f32, if (open) 19 else 12.5), text.w - 2, title, 13, tone);
     if (!open) return;
     try c.text(text.x, text.y + 1, who, 10, 0x5d5548);
@@ -263,7 +268,7 @@ pub fn draw(c: hud.Canvas, s: *const Sim) !void {
     while (i > 0) {
         i -= 1;
         const item = &box.messages[i].card;
-        const width = @min(max_width, @ceil(c.bodyWidth(headline(item.issue), 13)) + 78);
+        const width = @min(max_width, @ceil(c.bodyWidth(headline(item.issue), 13)) + 82);
         const beside = bottom - 52 < roof;
         if (beside and i + 1 < box.count) break;
         const closed = Rect{ .x = if (beside) @max(12, dock) else 12, .y = bottom - 52, .w = width, .h = 52 };

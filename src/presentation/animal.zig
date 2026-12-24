@@ -238,13 +238,6 @@ pub fn draw(c: Canvas, info: hud.Info, s: *const Sim, orbit: Orbit) !void {
     try @import("../ui/management/animal_card.zig").draw(c, s, h, number);
 }
 
-pub fn nestButton(c: Canvas, s: *const Sim) !void {
-    var buf: [48]u8 = undefined;
-    const e = &s.population.?.herd.ecology;
-    const r = clay.anchor(.{ .x = 24, .y = 72, .w = 562, .h = 30 }, 122, 30, .center, .center);
-    try c.control(r, try print(&buf, "Nests   {d}", .{e.nests.items.len}), .{ .animal_action = .{ .open_nests = 0 } }, false);
-}
-
 fn parent(c: Canvas, s: *const Sim, r: Rect, label: Text, number: u32) !void {
     var buf: [140]u8 = undefined;
     const h = find(s, number) orelse {
@@ -254,6 +247,14 @@ fn parent(c: Canvas, s: *const Sim, r: Rect, label: Text, number: u32) !void {
     const name = s.population.?.herd.plans[h.index].wild.label();
     const title = if (name.len == 0) try print(&buf, "{s} #{d}", .{ label, number }) else try print(&buf, "{s}   {s}", .{ label, name });
     try c.control(r, title, .{ .animal_action = .{ .follow = h } }, false);
+}
+
+/// When a nest hatches, in the words every view of it uses.
+pub fn hatching(buf: []u8, days: f64) Text {
+    if (days <= 1e-10) return "Ready to hatch";
+    if (days < 1) return "Hatches today";
+    const n = @round(days);
+    return print(buf, "Hatches in {d:.0} day{s}", .{ n, if (n == 1) @as(Text, "") else "s" }) catch "Hatches soon";
 }
 
 pub fn nests(c: Canvas, s: *const Sim) !bool {
@@ -273,12 +274,12 @@ pub fn nests(c: Canvas, s: *const Sim) !bool {
     clay.row(sections[0], 6, &.{ 96, 0, 194, 42 }, &head);
     try c.control(head[2], if (s.isReserve()) "Back to animals" else "Animals and hatchery", .{ .animal_action = .roster }, false);
     var buf: [180]u8 = undefined;
-    try c.text(head[1].x, head[1].y + 9, try print(&buf, "{d} nests    •    {d} eggs", .{ all.len, e.eggCount() }), 12, dev.ink);
+    try c.text(head[1].x, head[1].y + 9, try print(&buf, "{d} nests, {d} eggs", .{ all.len, e.eggCount() }), 12, dev.ink);
     if (all.len == 0) {
         var notice: [2]Rect = undefined;
         clay.flow(sections[1], true, .center, .center, 12, &.{ 20, 16 }, -1, &notice);
-        try c.centered(notice[0].x, notice[0].y, notice[0].w, "There are no unhatched clutches.", 16, dev.teal);
-        const hint: Text = if (s.isReserve()) "Look for mature pairs with enough food." else "Keep a healthy adult pair in the same exhibit with room for their young.";
+        try c.centered(notice[0].x, notice[0].y, notice[0].w, "No nests", 16, dev.teal);
+        const hint: Text = if (s.isReserve()) "Look for mature pairs with enough food." else "Keep a healthy pair in an exhibit with room for young.";
         try c.centered(notice[1].x, notice[1].y, notice[1].w, hint, 13, dev.ink);
         return true;
     }
@@ -294,14 +295,14 @@ pub fn nests(c: Canvas, s: *const Sim) !bool {
         var bands: [2]Rect = undefined;
         clay.column(row.inset(7, 5), 4, &.{ 0, 28 }, &bands);
         var top: [4]Rect = undefined;
-        clay.row(bands[0], 8, &.{ 0, 166, 145, 64 }, &top);
+        clay.row(bands[0], 8, &.{ 0, 140, 84, 64 }, &top);
         const nursery = !s.isReserve() and !m.isExhibit(m.regionOf(x, z));
         const name = try print(&buf, "{s}   •   {d} {s}", .{ def.name, nest.count, if (nest.count == 1) @as(Text, "egg") else "eggs" });
         try dev.line(c, top[0].x, top[0].y + if (nursery) @as(f32, 0) else (top[0].h - 13) / 2, top[0].w, name, 13, dev.teal);
-        if (nursery) try dev.line(c, top[0].x, top[0].y + 16, top[0].w, "Young will go to the hatchery", 10.5, dev.red);
-        const when = if (nest.days <= 1e-10) @as(Text, "Ready to hatch") else if (nest.days < 1) @as(Text, "Hatching in under a day") else try print(&buf, "Hatching in {d:.1} days", .{nest.days});
+        if (nursery) try dev.line(c, top[0].x, top[0].y + 16, top[0].w, "Not in an exhibit: young go to the hatchery", 10.5, dev.red);
+        const when = hatching(&buf, nest.days);
         try c.centered(top[1].x, top[1].y + (top[1].h - 12) / 2, top[1].w, when, 12, dev.ink);
-        try c.control(top[2], try print(&buf, "Locate   {d}, {d}", .{ x, z }), .{ .animal_action = .{ .locate = nest.id } }, false);
+        try c.control(top[2], "Locate", .{ .animal_action = .{ .locate = nest.id } }, false);
         try c.featured(top[3], "Play", .{ .animal_action = .{ .play_egg = nest.id } });
         var actions: [4]Rect = undefined;
         const count: usize = if (s.isReserve()) 2 else 4;
@@ -319,8 +320,6 @@ pub fn nests(c: Canvas, s: *const Sim) !bool {
         const price = economy.salePrice(data, def.cost) * nest.count;
         try c.control(actions[3], try dev.costLabel(&buf, if (sure) "Confirm sale" else "Sell", price), .{ .animal_action = .{ .sell = target } }, sure);
     }
-    const foot = sections[2];
-    if (all.len <= rows.len) try c.centered(foot.x, foot.y + 7, foot.w, "Choose a parent to follow it or locate the nest on the map.", 12, dev.teal);
     return true;
 }
 

@@ -182,19 +182,20 @@ fn answers(c: Canvas, s: *const Simulation, d: play.Body) !void {
 
 fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
     try answers(c, s, d);
-    const box = animalPlate(c, d);
+    const box = animalPlate(c, s, d);
     try field.plate(c, box.x, box.y, box.w, box.h);
     // Only an animal that tires has the last two. "Rest" is the owner's.
     const needs: usize = 3 + tiring(d);
     var rows: [6]Rect = undefined;
     clay.column(box.inset(10, 8), 3, ([_]f32{ 20, 0, 0, 0, 0, 0 })[0 .. needs + 1], rows[0 .. needs + 1]);
-    var header: [2]Rect = undefined;
-    clay.row(rows[0], 4, &.{ 116, 0 }, &header);
     var name: [64]u8 = undefined;
-    try c.text(header[0].x, header[0].y + 3, played.title(s, &name), 12, gold);
+    const who = played.title(s, &name);
+    var header: [2]Rect = undefined;
+    clay.row(rows[0], 8, &.{ 0, statusWidth(c) }, &header);
+    try c.line(header[0].x, header[0].y + 3, header[0].w, who, 12, gold);
     if (@import("../../presentation/animal_play.zig").current(s)) |view| {
         const status = view.status();
-        if (status.len > 0) try c.centered(header[1].x, header[1].y + 3, header[1].w, status, 12, if (view.water) 0x8fd1ef else sage);
+        if (status.len > 0) try c.right(header[1].x, header[1].y + 3, header[1].w, status, 12, if (view.water) 0x8fd1ef else sage);
     }
     if (played.target(s)) |t| if (t == .egg) return egg(c, s, t.egg, rows[1..4]);
     const left: played.Vigor = d.vigor orelse .{ .stamina = 0, .rest = null };
@@ -224,8 +225,7 @@ fn egg(c: Canvas, s: *const Simulation, nest: u32, rows: []const Rect) !void {
         try c.text(rows[1].x, rows[1].y + 2, keys, 12, warm);
         return;
     }
-    const days = hatch.days(s, nest);
-    const when = if (days < 1) "Hatching in under a day" else print(&line, "Hatching in {d:.1} days", .{days}) catch "Hatching soon";
+    const when = @import("../../presentation/animal.zig").hatching(&line, hatch.days(s, nest));
     try c.text(rows[0].x, rows[0].y + 2, when, 12, sage);
     try c.text(rows[1].x, rows[1].y + 2, "Move or click to rock the egg", 12, warm);
 }
@@ -236,8 +236,14 @@ const sense = @import("sense_card.zig").draw;
 fn tiring(d: play.Body) usize {
     return if (d.vigor) |v| (if (v.rest == null) 1 else 2) else 0;
 }
-fn animalPlate(c: Canvas, d: play.Body) Rect {
-    return clay.anchor(c.bounds().inset(12, 12), 240, ([_]f32{ 109, 132, 155 })[tiring(d)], .start, .end);
+/// Room for the longest status, so the plate keeps its size as it changes.
+fn statusWidth(c: Canvas) f32 {
+    return @ceil(c.bodyWidth(@import("../../presentation/animal_play.zig").View.longest, 12)) + 2;
+}
+fn animalPlate(c: Canvas, s: *const Simulation, d: play.Body) Rect {
+    var name: [64]u8 = undefined;
+    const who = @ceil(c.bodyWidth(played.title(s, &name), 12)) + 2;
+    return clay.anchor(c.bounds().inset(12, 12), std.math.clamp(who + statusWidth(c) + 28, 240, 340), ([_]f32{ 109, 132, 155 })[tiring(d)], .start, .end);
 }
 
 /// What the inspect key does, over the plate. Returns the room it took.
@@ -252,7 +258,7 @@ fn inspectLine(c: Canvas, s: *const Simulation, box: Rect) !f32 {
 pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
     const d = played.body(s) orelse return;
     try animal(c, s, d);
-    const box = animalPlate(c, d);
+    const box = animalPlate(c, s, d);
     // The key that hands the player back shows only on the brief key-hint
     // card (Matt, 2026-12-21: no standing Tab line).
     var row: f32 = 18 + try inspectLine(c, s, box);
@@ -316,7 +322,7 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
     if (c.ui.settings.minimap) try map(c, s, d, mark);
     if (s.scenario.playingAnimal()) {
         try animal(c, s, d);
-        const box = animalPlate(c, d);
+        const box = animalPlate(c, s, d);
         return sense(c, s, box, try inspectLine(c, s, box));
     }
     const ui = @import("../../presentation/survival.zig");

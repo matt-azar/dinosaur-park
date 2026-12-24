@@ -13,25 +13,8 @@ const print = std.fmt.bufPrint;
 const Text = []const u8;
 const teal = dev.teal;
 const ink = dev.ink;
-const sand = dev.sand;
-const red = dev.red;
 const width = 576;
-const colors = [_]u32{ 0x9c452e, 0xb99a3a, 0x386e67, 0x8b774c, 0x70638e, 0xa2653e };
 const eq = std.mem.eql;
-
-pub fn draw(c: Canvas, s: *const Sim) !void {
-    if (c.window == null) return window(c, s);
-    const ui = c.ui;
-    try dev.frame(c, "Paleontology", width, 448);
-    const tab = ui.dev.tab;
-    try tabs(c, "Advice");
-    switch (tab) {
-        .species => try species(c, s),
-        .studies => try dev.jobs(c, s, .study),
-        .sites => try sites(c, s),
-        .advice => try paula(c, s),
-    }
-}
 
 fn paula(c: Canvas, s: *const Sim) !void {
     try @import("counsel.zig").paula(c, s, 27, 143, 554, 354);
@@ -46,7 +29,7 @@ fn ring(c: Canvas, x: f32, y: f32, p: f64, threshold: f64, color: u32) !void {
         const az = -arc[i].cos;
         const bx = arc[i + 1].sin;
         const bz = -arc[i + 1].cos;
-        try c.quad(.{ x + ax * 22, y + az * 22 }, .{ x + bx * 22, y + bz * 22 }, .{ x + bx * 18, y + bz * 18 }, .{ x + ax * 18, y + az * 18 }, if (f(i) < done) color else if (c.window == null) 0xd3c5a3 else sand);
+        try c.quad(.{ x + ax * 22, y + az * 22 }, .{ x + bx * 22, y + bz * 22 }, .{ x + bx * 18, y + bz * 18 }, .{ x + ax * 18, y + az * 18 }, if (f(i) < done) color else 0xd3c5a3);
     }
     // The saved catalog owns the egg threshold, including custom parks.
     if (threshold > 0 and threshold < 1) {
@@ -56,7 +39,7 @@ fn ring(c: Canvas, x: f32, y: f32, p: f64, threshold: f64, color: u32) !void {
         try c.quad(.{ x + dx * 16 - dy, y + dy * 16 + dx }, .{ x + dx * 24 - dy, y + dy * 24 + dx }, .{ x + dx * 24 + dy, y + dy * 24 - dx }, .{ x + dx * 16 + dy, y + dy * 16 - dx }, ink);
     }
     var buf: [24]u8 = undefined;
-    try c.centered(x - 22, y - @as(f32, if (c.window == null) 4 else 5), 44, try print(&buf, "{d:.0}%", .{@floor(p * 100)}), if (c.window == null) 8 else 11, ink);
+    try c.centered(x - 22, y - 4, 44, try print(&buf, "{d:.0}%", .{@floor(p * 100)}), 8, ink);
 }
 
 fn fossilsToHatch(data: *const Data, i: usize, genome: f64) u32 {
@@ -118,127 +101,13 @@ fn studyFor(data: *const Data, id: Text, comptime kind: enum { site, species }) 
     return null;
 }
 
-fn species(c: Canvas, s: *const Sim) !void {
-    const data = s.catalog.?.data();
-    const state = &c.ui.dev;
-    const r = if (s.research) |*rs| &rs.r else null;
-    var buf: [192]u8 = undefined;
-    const eggs = incubating(s);
-    var counts: [256]u16 = @splat(0);
-    const herd = &s.population.?.herd;
-    for (herd.kernel.d_live, 0..) |active, i| {
-        if (active != 0 and !herd.kernel.dinoRow(i).has(park.spatial.DEAD)) counts[herd.plans[i].wild.species] += 1;
-    }
-    if (state.species >= data.species.len) state.species = 0;
-    const idx = state.species;
-    const sp = data.species[idx];
-    try c.picture(27, 140, 40, "paula");
-    const labs = research.labs(s);
-    const fossils = waiting(s);
-    const line = if (r == null) @as(Text, "All species are available in Sandbox.") else if (labs == 0 and fossils > 0) "Build a Fossil Lab to decode your finds." else if (fossils != 0) try print(&buf, "{d} fossil{s} waiting   •   {d} lab{s}   •   Decoding {d:.0}%", .{ fossils, if (fossils == 1) @as(Text, "") else "s", labs, if (labs == 1) @as(Text, "") else "s", r.?.lab_progress * 100 }) else if (r.?.study) |job| try print(&buf, "Studying {s}   •   {d:.0} s left", .{ data.paleo[job.index].name, @ceil(job.left) }) else "Send a team to a dig site to find more fossils.";
-    try c.text(76, 152, line, 13, ink);
-    if (labs == 0 and r != null) try dev.tipFor(c, data, "fossil_lab", 456, 143, 124, "Build Fossil Lab");
-    try c.text(28, 188, "SPECIES IN RESEARCH ORDER", 11, teal);
-    const start = try dev.scroll(c, data.species.len, 12, 178, width);
-    for (data.species[start..@min(start + 12, data.species.len)], start..) |item, i| {
-        const x = 27 + 93 * f((i - start) % 6);
-        const y = 204 + 91 * f((i - start) / 6);
-        const hot = c.area(x, y, 89, 87, .{ .dev = .{ .select = @intCast(i) } });
-        try c.outlinedBox(x, y, 89, 87, 7, if (idx == i) teal else if (hot) dev.jade else dev.tan, if (idx == i or hot) dev.paper else dev.tan);
-        const genome = if (r) |record| record.species[i].genome else 1;
-        const step = try Step.get(s, @intCast(i), counts[i], eggs[i], &buf);
-        try ring(c, x + 44.5, y + 26, genome, data.settings.hatch_genome, if (step.color == good) good else if (item.diet == .carnivore) 0xa8432f else teal);
-        try c.centered(x + 1, y + 53, 87, item.name, 12, ink);
-        try c.centered(x, y + 70, 89, step.status, 11, step.color);
-    }
-    const genome = if (r) |record| record.species[idx].genome else 1;
-    const needed = fossilsToHatch(data, idx, genome);
-    try c.box(27, 389, 554, 110, 6, dev.tan);
-    try c.text(35, 401, try print(&buf, "{s}, {s}", .{ sp.name, @tagName(sp.diet) }), 14, teal);
-    var blocked: ?Text = null;
-    const step = try Step.get(s, idx, counts[idx], eggs[idx], &buf);
-    switch (step.action) {
-        .release => try step.button(c, s, idx, 572, 393),
-        .hatch => try c.button(434, 393, 138, 28, "Hatchery", .{ .dev = .{ .hatchery = idx } }, true),
-        .survey, .study => try c.button(405, 393, 167, 28, if (step.action == .study) "Study embryology" else "Survey site", .{ .dev = .{ .study = step.index } }, true),
-        .dig => {
-            const site = data.dig_sites[step.index];
-            if (try dev.order(c, s, .expedition, step.index, site.id, "Dig", site.cost, 435, 393, 137)) |err| blocked = dev.reason(err);
-        },
-        .none => {},
-    }
-    try dev.stat(c, 29, 426, 135, "GENOME", try print(&buf, "{d:.0}%", .{@floor(genome * 100)}));
-    try dev.stat(c, 167, 426, 135, "FOSSILS TO GO", if (needed > 0) try print(&buf, "{d}", .{needed}) else "none");
-    try dev.stat(c, 305, 426, 135, "IN THE LAB", try print(&buf, "{d}", .{if (r) |record| record.species[idx].fossils else @as(u32, 0)}));
-    try dev.stat(c, 443, 426, 135, "IN THE PARK", try print(&buf, "{d}", .{counts[idx]}));
-    var w = std.Io.Writer.fixed(&buf);
-    for (data.dig_sites) |site| {
-        const p = chance(site, sp.id);
-        if (p == 0) continue;
-        w.print("{s}{s} {d:.0}%", .{ if (w.end == 0) @as(Text, "Found at ") else ", ", std.mem.sliceTo(site.name, ' '), 100 * p }) catch break;
-    }
-    try dev.line(c, 35, 476, 536, blocked orelse w.buffered(), 13, if (blocked == null) ink else red);
-}
-
-fn sites(c: Canvas, s: *const Sim) !void {
-    const data = s.catalog.?.data();
-    const r = if (s.research) |*rs| &rs.r else {
-        try c.text(27, 155, "Every genome is complete in Sandbox.", 14, teal);
-        return;
-    };
-    var buf: [128]u8 = undefined;
-    var away: usize = 0;
-    for (r.digs) |d| away += @intFromBool(d != null);
-    try dev.stat(c, 27, 143, 135, "TEAMS OUT", try print(&buf, "{d} of {d}", .{ away, r.teams(data) }));
-    try dev.stat(c, 165, 143, 135, "FOSSILS WAITING", try print(&buf, "{d}", .{waiting(s)}));
-    try dev.stat(c, 303, 143, 135, "FOSSIL LABS", try print(&buf, "{d}", .{research.labs(s)}));
-    try dev.stat(c, 441, 143, 138, "DIGS DONE", try print(&buf, "{d}", .{r.completed}));
-    const start = try dev.scroll(c, data.dig_sites.len, 4, 476, width);
-    for (data.dig_sites[start..@min(start + 4, data.dig_sites.len)], start..) |site, i| {
-        const y = 188 + 71 * f(i - start);
-        try c.box(27, y, 554, 68, 5, if (i % 2 == 0) dev.tan else dev.paper);
-        try c.centered(29, y + 11, 228, site.name, 14, teal);
-        var count: usize = 0;
-        var left: f64 = 1e9;
-        for (r.digs) |maybe| if (maybe) |d| {
-            if (d.index == i) {
-                count += 1;
-                left = @min(left, d.left);
-            }
-        };
-        try c.centered(258, y + 12, 174, if (count == 0) try print(&buf, "{d}–{d} finds   •   {d:.0} h", .{ site.finds[0], site.finds[1], site.days * 16 }) else try print(&buf, "{d} away   •   {d:.0} s left", .{ count, @ceil(left) }), 12, ink);
-        var why: ?anyerror = null;
-        if (!r.siteOpen(data, site.id)) {
-            try c.button(435, y + 4, 134, 28, "Survey required", .{ .dev = .{ .study = studyFor(data, site.id, .site) orelse 0 } }, false);
-        } else why = try dev.order(c, s, .expedition, i, site.id, "Send", site.cost, 435, y + 4, 134);
-        var x: f32 = 35;
-        for (site.species, 0..) |item, j| {
-            const part: f32 = @floatCast(chance(site, item.id) * 534);
-            try c.rect(x, y + 35, part, 7, colors[j % colors.len]);
-            x += part;
-        }
-        if (why) |err| {
-            try c.text(35, y + 47, dev.reason(err), 12, red);
-        } else {
-            const col = 534 / f(site.species.len);
-            for (site.species, 0..) |item, j| {
-                const idx = dev.nameOf(data.species, item.id) orelse continue;
-                const xx = 35 + f(j) * col;
-                _ = c.area(xx, y + 43, col, 22, .{ .dev = .{ .select = idx } });
-                try c.rect(xx, y + 50, 8, 8, colors[j % colors.len]);
-                try c.centered(xx + 9, y + 47, col - 10, data.species[idx].name, 11, ink);
-            }
-        }
-    }
-}
-
 const advice = @import("../../game/advisers/advisers.zig");
 const good = 0x205644;
 const dim = 0x554b3f;
 const warn = 0x6b5139;
 const kit = @import("kit.zig");
 
-fn window(c: Canvas, s: *const Sim) !void {
+pub fn draw(c: Canvas, s: *const Sim) !void {
     const tips = advice.list(s, .paula);
     const tab = c.ui.dev.tab;
     switch (tab) {

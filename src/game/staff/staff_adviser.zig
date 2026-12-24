@@ -40,7 +40,7 @@ pub fn line(d: *const rec.Duty) []const u8 {
 
 pub fn status(d: *const rec.Duty) []const u8 {
     return switch (d.phase) {
-        .idle => if (d.post.role == .paleontologist) "In the lab, going over the fossils" else "At the desk, going over the figures",
+        .idle => if (d.post.role == .paleontologist) "At work in the lab" else "At the desk",
         .outbound => if (d.job.task == .patrol) "Walking around the park" else "Going to check a report",
         .working => if (d.job.task == .patrol) "Checking on the guests" else "Checking a report",
         .returning => if (d.blocked_since == 0) "Heading back to the office" else "Waiting for a path back",

@@ -44,13 +44,16 @@ pub const View = struct {
     scavenging: bool = false,
     calling: bool = false,
 
+    /// The widest of the words below. The plate leaves room for it.
+    pub const longest = "Making waves";
+
     pub fn status(v: View) []const u8 {
         return switch (v.input.action) {
             .strike => switch (v.move) {
                 .bite => "Biting",
                 .kick => "Kicking",
                 .gore => "Goring",
-                .tail => "Swinging its tail",
+                .tail => "Tail swing",
                 .rear => "Rearing",
                 .tusk => "Defending",
             },
@@ -61,7 +64,7 @@ pub const View = struct {
             .grip => if (v.drags) "Dragging" else "Holding on",
             .held => "Caught",
             .fish => "Fishing",
-            .none => if (v.calling) "Calling" else if (v.sunk) |deep| (if (v.hidden) "Hidden" else if (deep > 0.95) "Making waves" else if (v.low) (if (v.shallow) "Too shallow" else "Sinking") else "Swimming") else if (v.water) "Swimming" else if (v.blown) (if (v.aloft) "Tiring, glide or land" else "Out of breath") else if (v.stalking) "Stalking" else if (v.weary) "Weary" else "",
+            .none => if (v.calling) "Calling" else if (v.sunk) |deep| (if (v.hidden) "Hidden" else if (deep > 0.95) "Making waves" else if (v.low) (if (v.shallow) "Too shallow" else "Sinking") else "Swimming") else if (v.water) "Swimming" else if (v.blown) (if (v.aloft) "Tiring" else "Out of breath") else if (v.stalking) "Stalking" else if (v.weary) "Weary" else "",
         };
     }
 
