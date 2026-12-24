@@ -30,7 +30,7 @@ Not confirmed by Matt.
 - `tests/unit.py "stock rest" "rest:" "key hints" "stock day" "refuge" "interface diff"`
 - `tools/film.sh goat --need tired --when rest`
 
-- `tests/run_all.sh -q` on 3c9f3cae: all passed but `year`. There a repair truck stood on the road the script puts back at tick 84600, so the edit was refused as it should be. Animals now sleep at other times, which moves the crews' work. The script now builds the road at 85200, and `tests/year.sh` passes. The whole suite was not run again after that one tick changed.
+- `tests/run_all.sh -q` on 3c9f3cae: all passed but `year`. There a repair truck stood on the road the script puts back at tick 84600, so the edit was refused as it should be. Animals now sleep at other times, which moves the crews' work. Any fixed tick can meet a truck (a second one failed after the next rebase), so the script now tries four times and requires that exactly one succeeds. `tests/year.sh` passes. The whole suite was not run again after that change to the script.
 - An independent review of 41c56e42 (the same work before its last rebase, so not on `dev`) accepted it: identical bytes on one and four threads and after a restart, saves from before load, dinosaurs unchanged to the byte over 3,611 ticks. It found two labels in the Controls list, since corrected.
 
 ## Left

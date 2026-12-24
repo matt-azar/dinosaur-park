@@ -36,7 +36,10 @@
   {"tick":60000,"action":{"open":true}},
   {"tick":72000,"action":{"hatch":{"species":"thescelosaurus","x":98,"z":32}}},
   {"tick":82400,"action":{"edit":[{"tool":"remove_road","x":80,"z":31,"width":4,"depth":4}]}},
-  {"tick":85200,"action":{"edit":[{"tool":"road","x":80,"z":31,"width":4,"depth":4}]}},
+  {"tick":84600,"action":{"edit":[{"tool":"road","x":80,"z":31,"width":4,"depth":4}]}},
+  {"tick":86400,"action":{"edit":[{"tool":"road","x":80,"z":31,"width":4,"depth":4}]}},
+  {"tick":88200,"action":{"edit":[{"tool":"road","x":80,"z":31,"width":4,"depth":4}]}},
+  {"tick":90000,"action":{"edit":[{"tool":"road","x":80,"z":31,"width":4,"depth":4}]}},
   {"tick":129600,"action":{"borrow":120000}},
   {"tick":134000,"action":{"hatch":{"species":"deinonychus","x":68,"z":32}}},
   {"tick":142000,"action":{"hatch":{"species":"thescelosaurus","x":55,"z":39}}}

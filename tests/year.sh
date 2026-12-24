@@ -19,7 +19,10 @@ plan=$here/../data/examples/year.json
 "$exe" commands "$out/start.save" "$here/../data/examples/park.json" 41200 --threads 1 --save "$out/open.save" >"$out/spring"
 "$exe" commands "$out/open.save" "$plan" 131600 --threads 1 --save "$out/year.save" >"$out/events"
 # A release can find an animal on the spot at that tick, as in operations.sh.
-if grep -E '"kind":"(rejected|hatch_failed|granted)"' "$out/spring" "$out/events" | grep -v HatchSiteOccupied; then exit 1; fi
+# The plan tries four times to restore the road, since a vehicle can stand on
+# it at any one tick. Later tries find nothing to change.
+if grep -E '"kind":"(rejected|hatch_failed|granted)"' "$out/spring" "$out/events" | grep -v HatchSiteOccupied |
+    grep -vE '"tick":(84600|86400|88200|90000),"kind":"rejected".*"(OccupiedByResident|MissingTransport)"'; then exit 1; fi
 # Both branches use the same purchased lots, visitor prices and staffing.
 grep -v '"marketing":' "$plan" >"$out/organic.json"
 "$exe" commands "$out/open.save" "$out/organic.json" 43200 --threads 4 --save "$out/organic.save" >"$out/organic"
@@ -64,6 +67,8 @@ run=events('events')
 def first(kind,detail=None,after=-1):
     return next(e['tick'] for e in run if e['tick']>after and e['kind']==kind and (detail is None or e['detail']==detail))
 assert first('park_closed')<first('park_opened')
+restored=[e['tick'] for e in run if e['tick'] in (84600,86400,88200,90000) and e['kind']=='applied' and e['detail']=='edit']
+assert len(restored)==1, restored
 assert not any(e['kind']=='admitted' and 57000<=e['tick']<60000 for e in run)
 # Animals can also challenge a fence. Trace the lightning strike itself
 # instead of treating the year's first damage as a weather event.
