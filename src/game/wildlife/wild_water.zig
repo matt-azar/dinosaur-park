@@ -512,8 +512,7 @@ pub fn sweep(self: *Routine, x: f64, z: f64, step: f64, dt: f64) f64 {
     const body = an.Animals.bodyOf(d, &shapes);
     var fences: park.map.Fences = .{};
     an.Animals.fencesNear(g, d, body, step, &fences);
-    const turn = park.map.wrapPi(std.math.atan2(x - d.x, z - d.z) - d.heading);
-    _ = an.Animals.bodyTo(g, d, body, &fences, d.x, d.z, d.heading + std.math.clamp(turn, -1.6 * dt, 1.6 * dt));
+    _ = an.Animals.turnOnSpot(d, g, body, &fences, std.math.atan2(x - d.x, z - d.z), dt);
     return an.Animals.bodyTo(g, d, body, &fences, x, z, d.heading);
 }
 
@@ -667,8 +666,9 @@ pub fn live(self: *Routine, dt: f64) !bool {
             pause(p, d, .idle, 0);
             return true;
         }
+        const faced = self.facesCell(at);
         if (state(d) != .fish) {
-            self.facePoint(self.center(at).x, self.center(at).z);
+            if (!faced) return true;
             d.state = @backingInt(Behavior.State.fish);
             d.speed = 0;
             p.timer = 2.2;

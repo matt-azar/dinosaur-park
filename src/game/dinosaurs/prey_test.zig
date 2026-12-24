@@ -75,9 +75,10 @@ test "prey senses: Stegosaurus notices a hunter later than Thescelosaurus, and h
     f.x = steg.d.x;
     b.kernel.buildIndex();
     _ = calm(b, plated);
-    for (0..60) |i| {
+    for (0..120) |i| {
         turn.searches = 8;
         _ = try herd.live(&steg, clock.TICK, i % 8 == 0);
+        if (steg.look) |heading| _ = @import("behavior.zig").turnTo(steg.g, steg.d, heading, clock.TICK);
     }
     try equal(.watch, ai.state(steg.d));
     try expect(between(steg.d.heading, 0) > 2.2);

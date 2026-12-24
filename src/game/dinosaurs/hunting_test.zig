@@ -117,12 +117,14 @@ test "two scavengers share the fallen dinosaur before touching stock and cannot 
     try equal(0.5, batch.plans[body].meat_kg);
     const one = batch.kernel.dinoRow(left);
     const two = batch.kernel.dinoRow(right);
+    one.heading = std.math.pi / 2.0;
+    two.heading = -std.math.pi / 2.0;
     try expect(one.skip == 0 and two.skip == 0 and one.target == -1 and two.target == -1);
-    const total = try run(&batch, 2);
+    const total = try run(&batch, 3);
     try equal(2, total.meat_meals);
     try equal(0, batch.plans[body].meat_kg);
     try equal(8, batch.stock.extra[stock].meat_kg);
-    const hungry = 0.8 + 3 * @import("../../integration/clock.zig").TICK / batch.kernel.tune.Game_DAY_LENGTH;
+    const hungry = 0.8 + 4 * @import("../../integration/clock.zig").TICK / batch.kernel.tune.Game_DAY_LENGTH;
     try testing.expectApproxEqAbs(0.5, 100 * (2 * hungry - one.hunger - two.hunger), 1e-8);
     const later = try run(&batch, 16);
     try equal(0, later.kills);
@@ -317,9 +319,16 @@ test "a second hunter stops alarming the herd as soon as its quarry falls" {
         if ((try run(&batch, 1)).kills != 0) break;
     }
     try expect(batch.kernel.stockRow(0).has(an.SF.SF_DEAD));
-    // It stands at the carcass and starts on it in the same step.
-    try expect(batch.kernel.dinoRow(first).state == @backingInt(ai.State.eat));
     try expect(follower.state == @backingInt(ai.State.to_food) and follower.go == 0);
+    // It stands at the carcass and starts on it once it has come round.
+    const killer = batch.kernel.dinoRow(first);
+    for (0..30) |_| {
+        if (killer.state == @backingInt(ai.State.eat)) break;
+        const before = killer.heading;
+        _ = try run(&batch, 1);
+        try expect(@abs(park.map.wrapPi(killer.heading - before)) < 0.25);
+    }
+    try expect(killer.state == @backingInt(ai.State.eat));
     try expect(follower.target == 0 and !follower.has(sp.STALKING));
 }
 

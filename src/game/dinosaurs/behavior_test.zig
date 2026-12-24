@@ -114,6 +114,7 @@ test "closing the side in use stops the meal without cutting off the other side"
     defer batch.deinit();
     var row = at(5, 8);
     row.hunger = 0.8;
+    row.heading = -std.math.pi / 2.0;
     const id = try batch.add(row, .{});
     const d = batch.kernel.dinoRow(id);
     try equal(1, (try run(&batch, 4)).meals);

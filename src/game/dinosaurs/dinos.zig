@@ -184,7 +184,7 @@ fn checkRow(d: *const an.Dino) !void {
         !integer(d.state, 0, an.DS.DS_BASK) or !integer(d.number, 0, 1 << 53) or
         !integer(d.target, -1, max_slots - 1) or !integer(d.skip, -1, max_slots - 1) or
         !integer(d.route_n, 0, max_points) or !integer(d.wn, 0, @min(2, d.route_n)) or
-        !integer(d.go, 0, 7) or !integer(d.lease, 0, 3) or !integer(d.stag, 0, 1))
+        !integer(d.go, 0, 15) or !integer(d.lease, 0, 3) or !integer(d.stag, 0, 1))
         return error.InvalidDinoField;
     if (d.walk <= 0 or d.walk > 128 or d.run <= 0 or d.run > 128 or d.speed < 0 or d.speed > 128 or
         d.girth <= 0 or d.girth > 100 or d.age < 0 or d.life <= 0 or d.meal <= 0 or d.thirst_rate < 0 or
@@ -834,6 +834,11 @@ pub const DinoBatch = struct {
 
     pub fn stand(self: *DinoBatch, id: usize) void {
         self.kernel.dinoGo(self.kernel.dinoRow(id), 0, 0, 0, 0, 0, 0);
+    }
+
+    /// Stand, and turn to `heading` at the walker's own pace.
+    pub fn face(self: *DinoBatch, id: usize, heading: f64) void {
+        self.kernel.dinoGo(self.kernel.dinoRow(id), 0, heading, 0, 0, 0, an.GO.GO_FACE);
     }
 
     pub fn go(self: *DinoBatch, id: usize, flags: u32) void {

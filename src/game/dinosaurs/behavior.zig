@@ -183,6 +183,10 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
         var routine = Routine.init(&turn, id, kernel.dino_region.items[id], tick);
         try routine.live(due[i + 1]);
         if (routine.plan.wild.airborne or water.moving(d) or flight.afloat(&routine)) {
+            // The walker leaves a swimmer alone, so it turns here.
+            if (water.moving(d)) if (routine.look) |heading| {
+                _ = turnTo(routine.g, d, heading, due[i + 1]);
+            };
             d.lease = 0;
             d.go = 0;
             continue;
@@ -197,6 +201,10 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
             else => 0,
         };
         if (state(d) == .hunt and @import("bite.zig").close(batch, id, go, due[i + 1])) continue;
+        if (routine.look) |heading| if (routine.plan.route.empty()) {
+            batch.face(id, heading);
+            continue;
+        };
         batch.go(id, go);
     }
     _ = try batch.finishMove(dt);
@@ -249,18 +257,27 @@ pub fn facing(from: f64, heading: f64) bool {
 }
 
 /// Turns a standing animal toward `heading` at the walker's own turning
-/// pace, hurried as at a run. False once a fence stops the turn. The caller
-/// holds the walk lease back, because the walker would reset the turn rate.
+/// pace, hurried as at a run. False once a fence stops the turn. For one the
+/// walker does not step this tick: the caller holds the walk lease back,
+/// because the walker would reset the turn rate. The rest ask the walker
+/// (`Routine.facePoint`).
 pub fn turnTo(g: Ground, d: *animal.Dino, heading: f64, dt: f64) bool {
-    const diff = park.map.wrapPi(heading - d.heading);
-    d.turn = Animals.steerRate(d, diff, Animals.turnCap(d, true, 0), dt);
-    const before = d.heading;
-    const want = d.turn * dt;
-    orient(g, d, before + want);
-    const made = park.map.wrapPi(d.heading - before);
-    if (@abs(want) < 1e-6 or @abs(made) >= 0.1 * @abs(want)) return true;
-    d.turn = 0;
-    return false;
+    var shapes: [3]Shape = undefined;
+    const body = Animals.bodyOf(d, &shapes);
+    var fences: park.map.Fences = .{};
+    Animals.fencesNear(g, d, body, 0, &fences);
+    return Animals.turnOnSpot(d, g, body, &fences, heading, dt);
+}
+
+/// A fence keeps the body from turning any farther toward `heading`.
+pub fn jammed(g: Ground, d: *const animal.Dino, heading: f64) bool {
+    // One tick's turn: a neck that must bend can stop that and not a wider one.
+    const most = Animals.turnCap(d, true, 0) / @import("../../integration/clock.zig").HZ;
+    const nudge = std.math.clamp(park.map.wrapPi(heading - d.heading), -most, most);
+    if (@abs(nudge) < 1e-3) return false;
+    var body = d.*;
+    orient(g, &body, d.heading + nudge);
+    return @abs(park.map.wrapPi(body.heading - d.heading)) < 0.1 * @abs(nudge);
 }
 
 pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
@@ -316,6 +333,8 @@ pub const Routine = struct {
     region: i32,
     rng: park.rng.Rng,
     g: Ground,
+    /// The heading it turns to in this step if it stands still.
+    look: ?f64 = null,
 
     pub fn init(turn: *Turn, id: usize, region: i32, tick: u64) Routine {
         const d = turn.batch.kernel.dinoRow(id);
@@ -352,7 +371,10 @@ pub const Routine = struct {
         }
         if (tired.collapse(self)) return;
         if (flight.step(self, dt) or try @import("hunting_owner.zig").live(self, dt) or try water.live(self, dt)) return;
-        if (state(d) == .rampage and self.turn.batch.ecology.species.len != 0) return;
+        if (state(d) == .rampage and self.turn.batch.ecology.species.len != 0) {
+            if (p.route.empty()) @import("../wildlife/wild_fence.zig").faceEdge(self);
+            return;
+        }
         if (state(d) != .fight and state(d) != .spar and state(d) != .defend and state(d) != .play and state(d) != .yield and state(d) != .greet and state(d) != .follow and
             (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);
         if (self.region < 0 or self.stranded()) {
@@ -815,14 +837,30 @@ pub const Routine = struct {
         return true;
     }
 
-    fn face(self: *Routine, cell: i32) void {
+    pub fn facesCell(self: *Routine, cell: i32) bool {
         const at = self.center(cell);
-        self.facePoint(at.x, at.z);
+        return self.faces(at.x, at.z);
     }
 
+    /// Turns toward the point in this step, and says whether it faces it
+    /// closely enough to begin. A fence in the way is as good: it eats,
+    /// drinks or strikes from where it stands.
+    pub fn faces(self: *Routine, x: f64, z: f64) bool {
+        self.facePoint(x, z);
+        const heading = self.look orelse return true;
+        return facing(self.d.heading, heading) or jammed(self.g, self.d, heading);
+    }
+
+    /// Turns toward the point in this step, at its own pace. Ask again in
+    /// each step until it has come round.
     pub fn facePoint(self: *Routine, x: f64, z: f64) void {
         const d = self.d;
-        orient(self.g, d, std.math.atan2(x - d.x, z - d.z));
+        self.look = null;
+        if (animal.hyp(x - d.x, z - d.z) > 0.1) self.faceTo(std.math.atan2(x - d.x, z - d.z));
+    }
+
+    pub fn faceTo(self: *Routine, heading: f64) void {
+        self.look = if (@abs(park.map.wrapPi(heading - self.d.heading)) < 0.01) null else heading;
     }
 
     pub fn drinkingEdge(self: *Routine) i64 {
@@ -902,9 +940,10 @@ pub const Routine = struct {
         } else if (prey.canTouch(d, p)) {
             if (prey.kind == .livestock and p.wild.foray >= 0) return flight.retrieve(self, prey);
             p.route.clear();
+            const faced = self.faces(prey.x, prey.z);
             if (state(d) != .eat) {
                 prey.choose(d, p);
-                self.facePoint(prey.x, prey.z);
+                if (!faced) return;
                 d.state = DS.DS_EAT;
                 p.timer = needs_of.meat_s;
                 return;
@@ -945,8 +984,9 @@ pub const Routine = struct {
                 }
                 return;
             }
+            const faced = p.wild.food != .tree or self.facesCell(p.wild.food_cell);
             if (action == .to_food) {
-                if (p.wild.food == .tree) self.face(p.wild.food_cell);
+                if (!faced) return;
                 d.state = DS.DS_EAT;
                 p.timer = needs_of.plants_stop_s;
             }
@@ -983,8 +1023,12 @@ pub const Routine = struct {
                     refuse(p, d);
                     return pause(p, d, .idle, 0);
                 }
+                const faced = self.facesCell(self.turn.batch.feeders[@intCast(p.feeder)].inside);
                 if (action == .to_food) {
-                    self.face(self.turn.batch.feeders[@intCast(p.feeder)].inside);
+                    if (!faced) {
+                        p.timer = 0;
+                        return;
+                    }
                     d.state = DS.DS_EAT;
                     p.timer = needs_of.feeder_s;
                     return;
@@ -1003,11 +1047,16 @@ pub const Routine = struct {
                 }
                 if (action == .to_water) {
                     if (!try waterside.arrive(self)) return;
-                    self.face(@intCast(edge));
+                    if (!self.facesCell(@intCast(edge))) {
+                        p.timer = 0;
+                        return;
+                    }
                     d.state = @backingInt(State.drink);
                     p.timer = needs_of.drink_s;
                     return;
                 }
+                // It eases through the last of the turn with its head down.
+                _ = self.facesCell(@intCast(edge));
                 if (p.timer == needs_of.drink_s) self.turn.stats.drinks += 1;
                 p.timer = tm.sub(p.timer, dt);
                 drinking.dinosaur(self.turn.batch, self.id, dt);
@@ -1088,6 +1137,7 @@ pub const Routine = struct {
 test {
     _ = @import("behavior_test.zig");
     _ = @import("routine_test.zig");
+    _ = @import("turning_test.zig");
     _ = @import("life_test.zig");
     _ = social;
     _ = habits;

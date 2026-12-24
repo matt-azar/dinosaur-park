@@ -285,6 +285,7 @@ test "played flight: circling slowly in a midday thermal it climbs without flapp
         const waiting = b.kernel.dinoRow(h.index);
         try t.expect(!waiting.has(park.spatial.DEAD));
         waiting.hunger = 0;
+        b.plans[h.index].fatigue = 0;
         if (b.kernel.dinoRow(h.index).state == DS.DS_SLEEP) b.kernel.dinoRow(h.index).state = DS.DS_IDLE;
         try s.step();
     }

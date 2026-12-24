@@ -62,6 +62,21 @@ pub fn testFence(self: *behavior.Routine) !bool {
     return true;
 }
 
+/// The middle of the fence it means to break.
+fn middle(m: *const park.map.Map, e: Edge) [2]f64 {
+    return .{
+        (@as(f64, @floatFromInt(e.x)) + @as(f64, if (e.axis == .x) 0.5 else 0)) * m.cellSize(),
+        (@as(f64, @floatFromInt(e.z)) + @as(f64, if (e.axis == .z) 0.5 else 0)) * m.cellSize(),
+    };
+}
+
+/// It turns to the fence before it goes at it.
+pub fn faceEdge(self: *behavior.Routine) void {
+    if (self.plan.wild.edge < 0) return;
+    const at = middle(self.g.m, Edge.decode(self.plan.wild.edge));
+    self.facePoint(at[0], at[1]);
+}
+
 // Map replacement invalidates routes. Apply the accumulated contact here,
 // after the last walker for this tick has handed back its route.
 pub fn advance(s: *Simulation, i: usize) !void {
@@ -78,10 +93,10 @@ pub fn advance(s: *Simulation, i: usize) !void {
     const dt = @import("../../integration/clock.zig").TICK;
     p.timer = tm.sub(p.timer, dt);
     if (!p.route.empty()) return;
-    const x = (@as(f64, @floatFromInt(e.x)) + @as(f64, if (e.axis == .x) 0.5 else 0)) * m.cellSize();
-    const z = (@as(f64, @floatFromInt(e.z)) + @as(f64, if (e.axis == .z) 0.5 else 0)) * m.cellSize();
+    const x, const z = middle(m, e);
     if (park.animals.hyp(x - d.x, z - d.z) > 1.5 * m.cellSize() + d.girth) return behavior.pause(p, d, .idle, 0);
-    behavior.orient(park.animals.Ground.now(), d, std.math.atan2(x - d.x, z - d.z));
+    const heading = std.math.atan2(x - d.x, z - d.z);
+    if (!behavior.facing(d.heading, heading) and !behavior.jammed(park.animals.Ground.now(), d, heading)) return;
     const def = &b.ecology.species[w.species];
     const rate: f64 = if (d.has(park.spatial.CARNIVORE)) 30 else 15;
     const factor: f64 = if (def.security > 0 and k == park.map.FENCE_BASIC) 4 else 1;

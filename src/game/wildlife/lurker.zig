@@ -564,6 +564,14 @@ fn pull(b: *Batch, i: usize, dx: f64, dz: f64, pace: f64, dt: f64) void {
     d.y = g.standY(d.x, d.z);
 }
 
+/// The heading of prey in the jaws. Its body swings to trail across them.
+fn trail(jaws: f64, heading: f64, dt: f64) f64 {
+    const across = park.map.wrapPi(jaws + 1.3 - heading);
+    const other = park.map.wrapPi(jaws - 1.3 - heading);
+    const swing = if (@abs(across) < @abs(other)) across else other;
+    return park.map.wrapPi(heading + std.math.clamp(swing, -1.4 * dt, 1.4 * dt));
+}
+
 /// The prey goes where the jaws go. Null when something solid is between.
 fn follow(b: *Batch, i: usize, q: Prey, dt: f64) ?Prey {
     const d = b.kernel.dinoRow(i);
@@ -590,7 +598,7 @@ fn follow(b: *Batch, i: usize, q: Prey, dt: f64) ?Prey {
         a.x, a.z = .{ out.x, out.z };
         a.y = if (out.wet()) @max(y, m.waterY(out.x, out.z) - 0.45) else y;
         a.speed = 0;
-        a.heading = park.map.wrapPi(d.heading + 1.4);
+        a.heading = trail(d.heading, a.heading, dt);
     } else {
         const o = b.kernel.dinoRow(q.row);
         o.x, o.z = .{ out.x, out.z };
@@ -601,11 +609,7 @@ fn follow(b: *Batch, i: usize, q: Prey, dt: f64) ?Prey {
         o.lease = 0;
         o.route_n = 0;
         o.wn = 0;
-        // Its body swings to trail across the jaws.
-        const across = park.map.wrapPi(d.heading + 1.3 - o.heading);
-        const other = park.map.wrapPi(d.heading - 1.3 - o.heading);
-        const swing = if (@abs(across) < @abs(other)) across else other;
-        o.heading = park.map.wrapPi(o.heading + std.math.clamp(swing, -1.4 * dt, 1.4 * dt));
+        o.heading = trail(d.heading, o.heading, dt);
     }
     return out;
 }

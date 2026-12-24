@@ -973,6 +973,8 @@ test "wildlife applies persistent pressure to the occupied fence edge" {
     try t.expectEqual(revision, s.input.graph_version);
     try t.expectEqual(0, m.bodyFence(d.x, d.z, d.heading, park.animals.Animals.bodyOf(d, &shapes), park.map.BODY_ALL));
     for (0..600) |_| {
+        // It comes round to the panel as its routine would (`faceEdge`).
+        _ = @import("../dinosaurs/behavior.zig").turnTo(park.animals.Ground.now(), d, std.math.atan2(129 - d.x, 18 - d.z), clock.TICK);
         try @import("wild_fence.zig").advance(&s, h.index);
         if (d.state != DS.DS_RAMPAGE) break;
     }

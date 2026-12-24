@@ -694,11 +694,17 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
         return;
     }
     p.route.clear();
-    self.facePoint(f.x, f.z);
+    const strike = @import("strike.zig");
+    // One that swings its tail keeps it toward the other. It strikes once
+    // that is beside or behind it.
+    if (strike.weapon(b, self.id).behind()) {
+        const angle = park.map.wrapPi(std.math.atan2(f.x - d.x, f.z - d.z) - d.heading);
+        tailTo(self, angle);
+        if (self.look != null and @abs(angle) < std.math.pi / 3.0 and !ai.jammed(self.g, d, self.look.?)) return;
+    } else if (!self.faces(f.x, f.z)) return;
     if (guard) {
         // The guard strikes with its own weapon on the move's cadence.
         // Strike.defend lands the blow and drives the hunter off.
-        const strike = @import("strike.zig");
         if (!strike.afloat(d)) _ = strike.start(&p.wild.manual, f.x - d.x, f.z - d.z, d.heading, strike.period(b, self.id));
         return;
     }
@@ -873,24 +879,27 @@ pub fn watchFor(self: *Routine, x: f64, z: f64, seconds: f64) void {
     if (self.g.m.inBounds(c.x, c.z)) self.plan.routine.focus = @intCast(self.g.m.index(c.x, c.z));
 }
 
-fn turnTowards(self: *Routine, dt: f64) void {
+/// Round to the nearer side, until the tail is where the nose would be.
+fn tailTo(self: *Routine, angle: f64) void {
+    self.faceTo(self.d.heading + angle - std.math.copysign(@as(f64, tail_turn), angle));
+}
+
+fn turnTowards(self: *Routine) void {
     const d = self.d;
     const focus = self.plan.routine.focus;
     if (state(d) != .watch or focus < 0) return;
     const point = self.center(focus);
     if (an.hyp(point.x - d.x, point.z - d.z) < 0.1) return;
-    var angle = park.map.wrapPi(std.math.atan2(point.x - d.x, point.z - d.z) - d.heading);
-    // Round to the nearer side, until the tail is where the nose would be.
-    if (presents(self.turn.batch, self.id)) angle -= std.math.copysign(@as(f64, tail_turn), angle);
-    const step = @min(1.6 * dt, 0.24);
-    if (@abs(angle) > 0.001) ai.orient(self.g, d, d.heading + std.math.clamp(angle, -step, step));
+    if (presents(self.turn.batch, self.id)) {
+        tailTo(self, park.map.wrapPi(std.math.atan2(point.x - d.x, point.z - d.z) - d.heading));
+    } else self.facePoint(point.x, point.z);
 }
 
 pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
     if (self.turn.batch.ecology.species.len == 0) return false;
     const d = self.d;
     const p = self.plan;
-    turnTowards(self, dt);
+    turnTowards(self);
     if (thinking and self.turn.searches > 0 and try alert(self)) return true;
     if (try @import("carcass_rank.zig").live(self, dt, thinking)) return true;
     switch (state(d)) {
@@ -1060,7 +1069,9 @@ pub fn eatEgg(self: *Routine, dt: f64) void {
     if (b.ecology.nests.items[n].cell != p.wild.food_cell) return pause(p, d, .idle, 0);
     if (!p.route.empty()) return;
     const at = raided(b, self.id) orelse return pause(p, d, .idle, 0);
+    const faced = self.facesCell(p.wild.food_cell);
     if (state(d) != .eat) {
+        if (!faced) return;
         d.state = DS.DS_EAT;
         p.timer = egg_time;
     }

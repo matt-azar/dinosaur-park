@@ -119,6 +119,7 @@ test "strike: a guard gores a hunter on the move's cadence and drives it off" {
     const raptor = b.kernel.dinoRow(r.index);
     raptor.x = d.x + 3;
     raptor.z = d.z;
+    d.heading = std.math.pi / 2.0;
     b.kernel.buildIndex();
     const length = strike.period(b, g);
     const blow = 0.6 * @import("brood.zig").power(b, g) * length * heft.of(b, g, r.index) / damage.health(b, r.index);

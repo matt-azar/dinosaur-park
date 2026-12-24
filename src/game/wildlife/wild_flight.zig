@@ -96,7 +96,6 @@ fn begin(self: *Routine, goal: i32, why: Stray) void {
     a.span = dist / 13 + 6;
     a.elapsed = 0;
     a.top = @max(@max(d.y, m.roadY(to.x, to.z)) + 22 * @max(0.6, scale), m.water_level + 22);
-    d.heading = std.math.atan2(to.x - d.x, to.z - d.z);
     d.lease = 0;
     d.speed = 0;
     tired.launch(p);
@@ -191,6 +190,8 @@ fn fly(self: *Routine, dt: f64) void {
     const z = a.z + (to.z - a.z) * along;
     const low = a.y + (y - a.y) * along;
     d.speed = @min(128, an.hyp(x - d.x, z - d.z) / @max(dt, 0.001));
+    // It comes round to its course as it climbs, while it is still slow.
+    if (an.hyp(to.x - a.x, to.z - a.z) > 0.1) _ = an.Animals.turnOnSpot(d, g, &.{}, &.{}, std.math.atan2(to.x - a.x, to.z - a.z), dt);
     d.x = x;
     d.y = low + (a.top - low) * up;
     d.z = z;
@@ -486,7 +487,8 @@ pub fn comeDown(d: *an.Dino, p: *@import("../dinosaurs/dinos.zig").Plan, limp: b
         const rise = (slope(start) * smooth(end) - slope(end) * smooth(start)) / 4.8;
         const vy = (y - f.y) * slope(t) / f.span * (1 - smooth(start) * smooth(end)) + (f.top - low) * rise;
         const speed = if (d.speed > 0) d.speed else 13;
-        a.velocity = .{ speed * @sin(d.heading), std.math.clamp(vy, -40, 40), speed * @cos(d.heading) };
+        const course = std.math.atan2(to.x - f.x, to.z - f.z);
+        a.velocity = .{ speed * @sin(course), std.math.clamp(vy, -40, 40), speed * @cos(course) };
     }
     if (limp) a.velocity[1] = @min(a.velocity[1], 1.5);
     a.fall = if (limp) .drop else .dive;

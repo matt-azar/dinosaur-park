@@ -114,8 +114,7 @@ pub fn choose(r: *Routine) !bool {
     if (!near(r, other)) return follow(r, slot, 20);
     if (meet(r, slot, true)) return true;
     if (d.growth >= 0.6 or other.growth < 0.8) return false;
-    ai.pause(r.plan, d, .watch, r.rng.range(3, 7));
-    r.facePoint(other.x, other.z);
+    @import("herd.zig").watchFor(r, other.x, other.z, r.rng.range(3, 7));
     return true;
 }
 
@@ -164,8 +163,7 @@ pub fn step(r: *Routine, dt: f64) !void {
     if (greeting) {
         if (ai.state(other) != .greet or other.skip != @as(f64, @floatFromInt(r.id)) or
             other.number != @as(f64, @floatFromInt(p.familiar)) or !near(r, other)) return ai.pause(p, d, .idle, 0);
-        const turn = park.map.wrapPi(std.math.atan2(other.x - d.x, other.z - d.z) - d.heading);
-        ai.orient(r.g, d, d.heading + std.math.clamp(turn, -1.6 * dt, 1.6 * dt));
+        r.facePoint(other.x, other.z);
         if (p.reply_at != 0 and now >= p.reply_at) {
             p.wild.called = now;
             p.reply_at = 0;
@@ -175,8 +173,7 @@ pub fn step(r: *Routine, dt: f64) !void {
     if (available(&b.plans[i], other)) {
         if (near(r, other)) {
             if (meet(r, i, false)) return;
-            ai.pause(p, d, .watch, 3);
-            r.facePoint(other.x, other.z);
+            @import("herd.zig").watchFor(r, other.x, other.z, 3);
             p.routine.available = now + 5 * hz;
             return;
         }

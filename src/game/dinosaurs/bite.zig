@@ -123,14 +123,7 @@ pub fn person(d: *const an.Dino, p: *const Plan, x: f64, z: f64) Spot {
 /// A fence keeps the body from turning any farther to `at`. It bites past
 /// its shoulder then, or prey would be safe beside it.
 fn cornered(d: *const an.Dino, at: Spot) bool {
-    const diff = aside(d, at);
-    // One tick's turn: a neck that must bend can stop that and not a wider one.
-    const most = an.Animals.turnCap(d, true, 0) / clock.HZ;
-    const step = std.math.clamp(diff, -most, most);
-    if (@abs(step) < 1e-3) return false;
-    var body = d.*;
-    ai.orient(an.Ground.now(), &body, d.heading + step);
-    return @abs(park.map.wrapPi(body.heading - d.heading)) < 0.1 * @abs(step);
+    return ai.jammed(an.Ground.now(), d, std.math.atan2(at.x - d.x, at.z - d.z));
 }
 
 /// Whether the jaws can get to `at` at all, its longest lunge away.
@@ -296,9 +289,7 @@ pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
     const stopped = gap < cramped_m and d.speed < 0.5 and !ahead(d, p, at) and
         (round(d, p, at, 0) or !k.footwork.items[row].active());
     if (gap <= 0 or stopped or an.hyp(at.x - d.x, at.z - d.z) < 1.3) {
-        const most = an.Animals.turnCap(d, true, d.speed) * dt;
-        ai.orient(g, d, d.heading + std.math.clamp(park.map.wrapPi(yaw - d.heading), -most, most));
-        b.stand(row);
+        b.face(row, yaw);
         return true;
     }
     const brake = 6.0; // m/s2, about what the walker manages

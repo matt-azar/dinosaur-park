@@ -277,7 +277,6 @@ fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?sp.Entry {
 
 /// The played animal's blow, as AnimalControl resolved its bite.
 pub fn played(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, heading: f64) !void {
-    const g = an.Ground.now();
     const k = b.kernel;
     const f = aim(b, row, stock, manual.dx, manual.dz, heading);
     const hit = aimed(b, row, stock, f[0], f[1], x, z) orelse return;
@@ -296,7 +295,6 @@ pub fn played(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64
         return;
     }
     const d = k.dinoRow(row);
-    if (!weapon(b, row).behind() and an.hyp(hit.x - x, hit.z - z) > 0.1) ai.orient(g, d, std.math.atan2(hit.x - x, hit.z - z));
     const carnivore = d.has(sp.CARNIVORE);
     const hold = length * 0.6 * lurker.footing(b, row);
     const blow = strength(b, row) * (0.4 + 0.6 * d.growth) * hold;

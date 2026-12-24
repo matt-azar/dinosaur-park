@@ -155,13 +155,11 @@ pub fn press(r: *ai.Routine, f: *const an.Dino, gap: f64, dt: f64) void {
     if (gap < 0.1) return;
     const x = d.x + (f.x - d.x) * step / gap;
     const z = d.z + (f.z - d.z) * step / gap;
-    const turn = park.map.wrapPi(std.math.atan2(f.x - d.x, f.z - d.z) - d.heading);
-    const heading = d.heading + std.math.clamp(turn, -3.2 * dt, 3.2 * dt);
+    r.facePoint(f.x, f.z);
     var shapes: [3]park.map.Shape = undefined;
     const body = an.Animals.bodyOf(d, &shapes);
     var fences: park.map.Fences = .{};
     an.Animals.fencesNear(g, d, body, @abs(step), &fences);
-    _ = an.Animals.bodyTo(g, d, body, &fences, d.x, d.z, heading);
     if (g.clear(d.x, d.z, x, z) and g.regionOf(x, z) == r.region) _ = an.Animals.bodyTo(g, d, body, &fences, x, z, d.heading);
 }
 

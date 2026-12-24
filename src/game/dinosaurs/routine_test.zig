@@ -28,6 +28,11 @@ fn land(turn: *ai.Turn, id: usize) !void {
     try strike.dinoTick(turn, id, strike.period(turn.batch, id) * (strike.impact + 0.01));
 }
 
+/// It has come round to the other already.
+fn aimAt(d: *an.Dino, other: *const an.Dino) void {
+    d.heading = std.math.atan2(other.x - d.x, other.z - d.z);
+}
+
 const Pen = struct {
     b: Batch,
     data: Catalog,
@@ -516,6 +521,7 @@ test "herd routine: a hunter returns to an unattended nest, its mate stands guar
     try expect(try herd.live(&guard, clock.TICK, true));
     try expect(!guard.plan.route.empty());
     father.x = raptor.x - 2;
+    aimAt(father, raptor);
     try expect(try herd.live(&guard, clock.TICK, true));
     try land(&turn, dad);
     try expect(raptor.health < 1 and raptor.raid_rest == 480 and raptor.hunt_rest == 25);
@@ -605,6 +611,7 @@ test "herd routine: a grown herbivore charges a small carnivore instead of fleei
     // Taken from behind, it has no time to leap clear.
     raptor.x = trike.x + 3;
     raptor.heading = std.math.pi / 2.0;
+    aimAt(trike, raptor);
     try expect(try decide(&pen, &turn, big));
     try land(&turn, big);
     try expect(raptor.health < 1 and raptor.hunt_rest == 90);
@@ -833,6 +840,7 @@ test "herd routine: a mother rushes a carnivore at her nest up to two and a half
     try equal(.defend, ai.state(mother));
     try equal(@as(f64, @floatFromInt(thief)), mother.skip);
     raptor.x = mother.x + 2;
+    aimAt(mother, raptor);
     try expect(try decide(&pen, &turn, mom));
     try land(&turn, mom);
     try expect(raptor.health < 1);
@@ -924,6 +932,7 @@ test "herd routine: a young grazer takes shelter, its guard intercepts the hunte
     const between = guard.center(guard.plan.goal).x;
     try expect(between > child.x and between < enemy.x);
     enemy.x = mom.x + 3;
+    aimAt(mom, enemy);
     try expect(try herd.live(&guard, clock.TICK, false));
     try land(&turn, adult);
     try equal(.flee, ai.state(enemy));
@@ -1177,9 +1186,12 @@ test "herd routine: a familiar partner answers with eye contact after loading, n
     try equal(0, pen.b.plans[friend].wild.called);
     _ = try run(&pen.b, 1);
     try equal(116, pen.b.plans[friend].wild.called);
-    try expect(@abs(pen.b.kernel.dinoRow(first).heading - std.math.pi / 2.0) < 0.01);
-    try expect(@abs(pen.b.kernel.dinoRow(friend).heading + std.math.pi / 2.0) < 0.01);
     try expect(pen.b.plans[friend].routine.available > 90 + 17 * clock.HZ);
+    // They come round to each other in the same greeting.
+    _ = try run(&pen.b, 25);
+    try equal(.greet, ai.state(pen.b.kernel.dinoRow(first)));
+    try expect(ai.facing(pen.b.kernel.dinoRow(first).heading, std.math.pi / 2.0));
+    try expect(ai.facing(pen.b.kernel.dinoRow(friend).heading, -std.math.pi / 2.0));
     try pen.restore(saved.written(), 105);
     try pen.b.remove(first);
     const reused = try pen.add(.edmontosaurus, 16, 15);
@@ -1276,7 +1288,7 @@ test "herd routine: a guard turns to watch a threat behind it without snapping, 
     try equal(ai.State.watch, ai.state(guard.d));
     try equal(0, guard.d.heading);
     try equal(41 * 12 + 21, guard.plan.routine.focus);
-    for (0..40) |frame| {
+    for (0..90) |frame| {
         if (frame == 10) {
             var saved = std.Io.Writer.Allocating.init(t.allocator);
             defer saved.deinit();
@@ -1287,12 +1299,13 @@ test "herd routine: a guard turns to watch a threat behind it without snapping, 
         }
         const before = guard.d.heading;
         _ = try herd.live(&guard, clock.TICK, false);
+        if (guard.look) |heading| _ = ai.turnTo(guard.g, guard.d, heading, clock.TICK);
         const turn_angle = park.map.wrapPi(guard.d.heading - before);
-        try expect(turn_angle >= 0 and turn_angle <= 1.61 * clock.TICK);
+        try expect(turn_angle >= 0 and turn_angle <= an.Animals.turnCap(guard.d, true, 0) * clock.TICK + 1e-9);
         try equal(41, guard.d.x);
         try equal(41, guard.d.z);
     }
-    try t.expectApproxEqAbs(std.math.atan2(@as(f64, 2), @as(f64, -16)), guard.d.heading, 0.001);
+    try t.expectApproxEqAbs(std.math.atan2(@as(f64, 2), @as(f64, -16)), guard.d.heading, 0.02);
 }
 
 test "herd routine: a steep drinking edge is still usable for a sip but never for a mud bath" {

@@ -678,17 +678,12 @@ pub fn canCatch(s: *const Sim) bool {
 
 fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, heading: f64) !void {
     const g = an.Ground.now();
-    const k = b.kernel;
     // MissionOwner is independent of the wildlife registry. The player
     // may turn, miss, or lose reach while the jaws are still opening.
     const runner = &b.ecology.traveler;
     if (!stock and runner.runner_for == row) {
-        const dx = runner.x - x;
-        const dz = runner.z - z;
-        const gap = an.hyp(dx, dz);
         if (inReach(g, x, z, strike_move.reach(b, row), manual.dx, manual.dz, runner.x, runner.z)) {
             runner.caught = true;
-            if (gap > 0.1) orient(g, k.dinoRow(row), std.math.atan2(dx, dz));
             return;
         }
     }
@@ -736,7 +731,6 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     const p = &b.plans[i];
     const a = &p.wild.manual;
     const d = b.kernel.dinoRow(i);
-    const g = an.Ground.now();
     // A dart puts a played animal to sleep. Leave it asleep until the
     // player is handed back on the next step.
     if (d.state == DS.DS_SLEEP) return;
@@ -769,6 +763,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     }
     const before = a.remaining;
     a.remaining = tm.down(before, dt);
+    var face: ?f64 = null;
     switch (a.action) {
         .rest => {
             if (d.state == DS.DS_DOZE) {
@@ -792,12 +787,9 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
         .fish => if (a.remaining <= 1e-8) try landFish(b, i),
         .lunge, .grip, .held => {},
         .strike => {
-            // A tail swings beside and behind. The body does not turn to the aim.
-            if (!strike_move.weapon(b, i).behind()) {
-                const yaw = std.math.atan2(a.dx, a.dz);
-                const diff = @mod(yaw - d.heading + std.math.pi, 2 * std.math.pi) - std.math.pi;
-                orient(g, d, d.heading + std.math.clamp(diff, -1.6 * dt, 1.6 * dt));
-            }
+            // It turns to its aim as it stands. A tail swings beside and
+            // behind, so then the body stays as it is.
+            if (p.route.empty() and !strike_move.weapon(b, i).behind()) face = std.math.atan2(a.dx, a.dz);
             if (strike_move.atImpact(before, a.remaining, strike_move.period(b, i))) try contact(b, i, false, a.*, d.x, d.z, d.heading);
         },
     }
@@ -819,6 +811,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     const hauled = lurker.ashore(b, i) < 1 and !lurker.inWater(d);
     const sprint = bits(d) & an.DF.DF_SPRINT != 0 and !hauled;
     crouch(b, i);
+    if (face) |yaw| return b.face(i, yaw);
     const go: u32 = if (d.has(sp.STALKING)) an.GO.GO_STALK else if (!a.run or (hauled and tired.isBlown(d))) 0 else if (sprint) an.GO.GO_RUN | an.GO.GO_SPRINT else an.GO.GO_RUN;
     b.go(i, go);
 }

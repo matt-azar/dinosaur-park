@@ -291,7 +291,10 @@ fn circle(self: *ai.Routine, t: *Traveler, dt: f64, previous: i32) !bool {
     p.wild.pursuit = fire.cell;
     t.closer(d);
     p.think = tm.sub(p.think, dt);
-    if (!started and p.think > 0 and (ai.state(d) == .hunt or ai.state(d) == .watch)) return true;
+    if (!started and p.think > 0 and (ai.state(d) == .hunt or ai.state(d) == .watch)) {
+        if (p.route.empty()) self.facePoint(fire.x, fire.z);
+        return true;
+    }
     const number: u32 = @intFromFloat(d.number);
     const sign: f64 = if (number % 2 == 0) 1 else -1;
     const bearing = std.math.atan2(d.x - fire.x, d.z - fire.z);

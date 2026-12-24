@@ -187,6 +187,7 @@ test "wary: a small carnivore that saw a charge begin beside it gets clear befor
         d.heading = if (sees) 0 else std.math.pi;
         giant.x = d.x;
         giant.z = d.z + 4;
+        giant.heading = std.math.pi;
         ai.pause(&b.plans[w.foe], giant, .defend, 14);
         giant.skip = @floatFromInt(w.prey);
         b.plans[w.foe].wild.manual = .{};

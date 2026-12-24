@@ -382,6 +382,7 @@ pub const GO = struct {
     pub const GO_RUN = 1;
     pub const GO_STALK = 2; // at a stalk: slower
     pub const GO_SPRINT = 4; // with GO_RUN: all out while its stamina lasts
+    pub const GO_FACE = 8; // stands and turns to the heading in `w0x`, no way to walk
 };
 /// `Dinosaur.State`, as far as the kernels tell them apart.
 pub const DS = struct {
@@ -2991,6 +2992,17 @@ pub const Animals = struct {
         const want = if (diff < 0.0) -most else most;
         return moveToward(clamp(turn, -cap, cap), want, accel * dt);
     }
+    /// Turns one that stands toward `heading`, hurried as at a run. The one
+    /// way to turn on the spot, for the AI and the player. False once a fence
+    /// stops it.
+    pub fn turnOnSpot(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, heading: f64, dt: f64) bool {
+        const rate = steerRate(d, wrapPi(heading - d.heading), turnCap(d, true, d.speed), dt);
+        const turned = turnBy(d, g, body, fences, rate * dt);
+        d.turn = rate * turned;
+        if (@abs(rate * dt) < 1e-6 or turned >= 0.1) return true;
+        d.turn = 0;
+        return false;
+    }
     /// Sliding round a shore on open ground. With a fence within reach,
     /// the body planner instead checks the whole step before it turns.
     fn shoreStep(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, most: f64, turn_most: f64) f64 {
@@ -3080,10 +3092,11 @@ pub const Animals = struct {
         };
         // Past the two waypoints it knows it waits for its script to say more.
         const known = d.route_n > 0.0 and d.wn > 0.0;
-        if (!known and d.speed < 0.01 and !shy) return what; // standing still with room round it
+        const go = bits(d.go);
+        const turning = !known and go & GO.GO_FACE != 0;
+        if (!known and !turning and d.speed < 0.01 and !shy) return what; // standing still with room round it
         const gain = clamp(6.5 / (0.5 + d.girth), t.Dinosaur_QUICK_LEAST, t.Dinosaur_QUICK_MOST);
         const brake = if (gain < t.Dinosaur_QUICK_MOST) @max(gain * t.Dinosaur_BRAKE, 2.0) else gain;
-        const go = bits(d.go);
         const run = go & GO.GO_RUN != 0;
         const agility = turnCap(d, run, d.speed);
         var motion = body_route.Motion{ .dt = dt, .speed = d.speed, .pace = d.walk, .agility = agility, .gain = gain, .brake = brake, .rate = d.turn, .accel = agility * TURN_GAIN };
@@ -3249,7 +3262,7 @@ pub const Animals = struct {
             const rate = steerRate(d, diff, agility, dt);
             d.turn = rate * turnBy(d, g, body, &fences, rate * dt);
             if (@abs(diff) < 1.0) want = d.walk * 0.5;
-        }
+        } else if (turning) _ = turnOnSpot(d, g, body, &fences, d.w0x, dt);
         // Weight: gather way and pull up at the usual rates.
         if (want > 0.0 and d.route_n == 1.0 and !(st == DS.DS_HUNT or st == DS.DS_FLEE or st == DS.DS_FIGHT or st == DS.DS_DEFEND or st == DS.DS_PLAY)) {
             const room = @max(0.0, dist - 0.8);
