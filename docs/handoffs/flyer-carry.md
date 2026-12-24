@@ -25,6 +25,7 @@ item-279. How it works: [Carrying prey](../concepts/animals.md#flying-as-a-quetz
 - Independent review of behavior and saves: five findings, all fixed.
 - Full suite passed 2026-12-24. Four islands over three reserve days: no figure changed beyond chance.
 - Stills of a reserve on a software renderer: a hog taken and carried. Pinning and a carcass taken to a nest were seen only in tests.
+- Godot gates (`tests/godot_host.sh`) in a cloud container: input parity and the interactive flow (same checkpoint before and after) hold. The flow gate still exits 1, for its missing sound device. The SDL comparison could not run, because its package download is blocked there.
 - Not tested: storms, or building on the landing spot during a flight.
 
 ## Left
