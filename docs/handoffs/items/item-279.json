@@ -1,0 +1,26 @@
+{
+  "title": "Quetzalcoatlus carries off small prey",
+  "goal": "Quetzalcoatlus swoop on small living prey in every mode, kill it by a drop or on the ground, and carry carcasses to a nest or safe crag",
+  "accept": "Wild flyers in a reserve swoop, lift, kill and carry small prey home, a played one can too, saves keep a catch in flight",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/flyer-carry.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-swoop",
+  "paths": [
+    "src/game/wildlife/wild_flight.zig",
+    "src/game/wildlife/flyer_load.zig",
+    "src/game/wildlife/flyer_hunt.zig",
+    "src/game/wildlife/flyer_hunt_test.zig",
+    "src/game/player/played_swoop.zig",
+    "src/game/player/played_swoop_test.zig",
+    "src/game/player/played_flight.zig",
+    "src/game/dinosaurs/nest_site.zig",
+    "src/game/dinosaurs/safe_prey.zig",
+    "src/presentation/wild_wings.zig",
+    "src/presentation/residents.zig",
+    "docs/handoffs/flyer-carry.md"
+  ],
+  "risk": "simulation"
+}
