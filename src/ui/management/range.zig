@@ -226,7 +226,7 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
     }
     var buf: [230]u8 = undefined;
     const note: Text = if (st.selected) |item|
-        try print(&buf, "Release {s}: right-click on dry ground. {d} on the island.", .{ switch (item) {
+        try print(&buf, "Right-click to release {s}   •   {d} on the island", .{ switch (item) {
             .goat => "a goat",
             .pig => "a hog",
             .dinosaur => item.name(s),
@@ -237,15 +237,15 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
         else if (sel.removal) |v|
             try v.hint(s, &buf)
         else if (sel.plants) |p|
-            try print(&buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, sel.brush.crop(p.count) })
+            try print(&buf, "{d} {s}   •   Wheel changes size", .{ p.count, sel.brush.crop(p.count) })
         else if (sel.round) |stencil|
-            try print(&buf, "{s}   •   Radius {d:.1} tiles. Hold to apply. Wheel changes size.", .{ sel.brush.title, stencil.radius() })
+            try print(&buf, "{s}   •   Radius {d:.1} tiles   •   Wheel changes size", .{ sel.brush.title, stencil.radius() })
         else if (sel.disc()) |d|
-            try print(&buf, "{s}   •   Radius {d} tiles. Hold to apply. Wheel changes size.", .{ sel.brush.title, d.radius })
+            try print(&buf, "{s}   •   Radius {d} tiles   •   Wheel changes size", .{ sel.brush.title, d.radius })
         else if (sel.brush.tool == .rock)
-            if (sel.brush.extra == .log) "Right-click to place dead wood. Wheel changes size." else "Right-click to place a rock. Wheel changes size."
+            if (sel.brush.extra == .log) "Right-click to place   •   Wheel changes size" else "Right-click to place   •   Wheel changes size"
         else
-            try print(&buf, "{s}   •   {d} cells   •   Right-drag to apply. The mouse wheel sets the size.", .{ sel.brush.title, sel.settings.area })
+            try print(&buf, "{s}   •   {d} cells   •   Wheel changes size", .{ sel.brush.title, sel.settings.area })
     else
         "";
     const above = if (note.len > 0) y - 42 else y;

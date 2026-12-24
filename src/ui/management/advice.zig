@@ -423,6 +423,7 @@ fn article(word: Text) Text {
 pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
     const n = entry.value;
     const raw = entry.detail();
+    var money: [28]u8 = undefined;
     var label_buf: [210]u8 = undefined;
     const label = entryName(entry, data, &label_buf);
     return switch (entry.kind) {
@@ -434,31 +435,31 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         else
             try print(buf, "Bins are overflowing. Build a Cleaning Hut to serve {d} guests.", .{n}),
         .season => if (same(raw, "Wet"))
-            (if (n == 2) "The wet season has begun. Grass and leaves grow back fast, and storms come more often and refill the lakes." else if (n == 1) "The wet season has begun. Grass and leaves grow back fast and storms come more often." else "The wet season has begun. Grass grows fast, so there is more mowing, and storms come more often.")
+            (if (n == 2) "The wet season has begun. Grass grows fast, lakes refill and storms are common." else "The wet season has begun. Grass grows fast and storms are common.")
         else
-            (if (n == 2) "The dry season has begun. Eaten grass stops growing back, leaves grow back slowly, lakes fall and small ponds can dry up. Storms are rare." else if (n == 1) "The dry season has begun. Eaten grass stops growing back and the rest turns brown, and leaves grow back slowly. Storms are rare." else "The dry season has begun. Eaten grass stops growing back and the rest turns brown. Storms are rare."),
+            (if (n == 2) "The dry season has begun. Eaten grass stays bare and small ponds can dry up." else "The dry season has begun. Eaten grass stays bare."),
         .building_started => try print(buf, "Construction started on {s}.", .{label}),
         .completed => try print(buf, "{s} is ready.", .{label}),
         .feeder_changed => try print(buf, "Livestock feeder switched {s}.", .{raw}),
         .incubating => try print(buf, "{s} {s} egg is incubating.", .{ article(label), label }),
-        .hatched => try print(buf, "{s} {s} has hatched. It is now on the island.", .{ article(label), label }),
+        .hatched => try print(buf, "{s} {s} has hatched.", .{ article(label), label }),
         .hatch_failed => try print(buf, "Hatching failed. {s}.", .{label}),
-        .hatchling_ready => try print(buf, "{s} {s} has hatched and is ready to release. Choose a site in Dinosaurs.", .{ article(label), label }),
+        .hatchling_ready => try print(buf, "{s} {s} is ready to release.", .{ article(label), label }),
         .hatchling_released, .wildlife_released => if (same(raw, "island")) try print(buf, "{d} animals released across the island.", .{n}) else try print(buf, "{s} was released.", .{label}),
-        .nest_laid => try print(buf, "{s} has laid a clutch. Eggs in the nest  {d}.", .{ label, n }),
-        .nest_hatched => try print(buf, "A {s} nest has hatched. Young born  {d}.", .{ label, n }),
+        .nest_laid => try print(buf, "{s} laid {d} egg{s}.", .{ label, n, if (n == 1) @as(Text, "") else "s" }),
+        .nest_hatched => try print(buf, "A {s} nest hatched {d} young.", .{ label, n }),
         .nest_moved => try print(buf, "A {s} nest has been moved.", .{label}),
-        .spay_requested => try print(buf, "Sterilization requested. The procedure costs ${d}.", .{n}),
-        .sterilized => try print(buf, "A dinosaur has been sterilized. The procedure cost ${d}.", .{n}),
+        .spay_requested => try print(buf, "Sterilization requested for ${d}.", .{n}),
+        .sterilized => try print(buf, "A dinosaur was sterilized for ${d}.", .{n}),
         .wildlife_moved => "An animal was relocated.",
-        .animal_fled => try print(buf, "{s} has escaped. Check the enclosure and make sure rangers can reach the animal.", .{label}),
+        .animal_fled => try print(buf, "{s} has escaped. Make sure a ranger can reach it.", .{label}),
         .animal_sick => if (entry.history_only)
-            try print(buf, "{s} is ill. The rangers will treat it.", .{label})
+            try print(buf, "{s} is ill.", .{label})
         else
-            try print(buf, "{s} is ill. Check ranger staffing and access to the animal.", .{label}),
+            try print(buf, "{s} is ill. Make sure a ranger can reach it.", .{label}),
         .rejected => try print(buf, "Action declined. {s}.", .{label}),
-        .park_opened => "The park is open. Guests can now enter.",
-        .park_closed => if (raw.len != 0) try print(buf, "The park is closed. {s}.", .{label}) else "The park is closed. Day guests are heading home.",
+        .park_opened => "The park is open.",
+        .park_closed => if (raw.len != 0) try print(buf, "The park is closed. {s}.", .{label}) else "The park is closed.",
         .demolished => "A building was removed.",
         .relocated => "A building was moved.",
         .sold => try print(buf, "An animal was sold for ${d}.", .{n}),
@@ -467,60 +468,60 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .granted => try print(buf, "Received a grant of ${d}.", .{n}),
         .overdrawn => try print(buf, "Overdrawn by ${d}. Review expenses and loan options in Finances.", .{@abs(n)}),
         .urgent => if (same(raw, "security"))
-            (if (entry.history_only) "Security is responding to a disturbance." else "A guest is making a scene. Check security staffing and access.")
+            (if (entry.history_only) "Security is responding to a disturbance." else "A guest is making a scene and no guard is near.")
         else
-            try print(buf, "Staff call    •    {s}. Request {d}.", .{ task(raw), n }),
-        .requested => try print(buf, "Help requested    •    {s}. Request {d}.", .{ task(raw), n }),
-        .dispatched => try print(buf, "Staff assigned    •    {s}. Request {d}.", .{ task(raw), n }),
-        .work_done => try print(buf, "Staff finished the job    •    {s}. Request {d}.", .{ task(raw), n }),
+            try print(buf, "Staff call    •    {s}.", .{task(raw)}),
+        .requested => try print(buf, "Help requested    •    {s}.", .{task(raw)}),
+        .dispatched => try print(buf, "Staff assigned    •    {s}.", .{task(raw)}),
+        .work_done => try print(buf, "Staff finished the job    •    {s}.", .{task(raw)}),
         .expired => if (entry.history_only)
-            try print(buf, "The patient was unavailable for ranger visit {d}.", .{n})
+            "A ranger's patient was gone."
         else
-            try print(buf, "Call expired    •    {s}. Staff could not finish request {d}. Check staffing and access.", .{ task(raw), n }),
-        .staff_changed => try print(buf, "{s} staffing changed. Employees  {d}.", .{ label, n }),
-        .theft => try print(buf, "Theft reported at {s}. Check guard coverage nearby.", .{label}),
+            try print(buf, "Nobody could finish a job    •    {s}. Check staffing and access.", .{task(raw)}),
+        .staff_changed => try print(buf, "{s} now has {d} staff.", .{ label, n }),
+        .theft => try print(buf, "A thief stole from {s}.", .{label}),
         .theft_prevented => try print(buf, "A guard prevented a theft at {s}.", .{label}),
-        .emergency => try print(buf, "{s} {s}", .{ emergency(raw), if (entry.history_only) @as(Text, "Help is on the way.") else "Check clinic access and available medical crews." }),
+        .emergency => try print(buf, "{s} {s}", .{ emergency(raw), if (entry.history_only) @as(Text, "Help is on the way.") else "No medical crew can come." }),
         .rescued => if (same(raw, "asleep")) "A ranger has calmed the animal." else if (same(raw, "air")) "A helicopter reached the patient." else "A guest received medical attention.",
-        .escorted => try print(buf, "A group needed an escort to the gate. Guests  {d}. Check that paths lead all the way back.", .{n}),
+        .escorted => try print(buf, "Guests led back to the gate: {d}. Check that the paths reach it.", .{n}),
         .story => try storyNotice(raw, n, buf),
         .death => try deathNotice(entry, buf),
         .trip_blocked => if (entry.history_only)
             "Traffic delayed a staff vehicle."
         else
-            "A staff route is blocked. Check the paths and roads near the building.",
-        .tour_refunded => try print(buf, "An interrupted tour was refunded. Guests received ${d}.", .{n}),
+            "A staff route is blocked. Check the paths and roads nearby.",
+        .tour_refunded => try print(buf, "An interrupted tour was refunded for ${d}.", .{n}),
         .rain_shower => "A rain shower is passing over the park.",
         .storm_warning => try print(buf, "A {s}storm is approaching.{s}", .{ if (same(raw, "severe")) @as(Text, "severe ") else "", if (entry.history_only) @as(Text, "") else " Guests will want shelter." }),
-        .storm_started => if (same(raw, "severe")) "A severe storm has hit the park! Expect lightning damage to fences." else "A storm has hit the park!",
+        .storm_started => if (same(raw, "severe")) "A severe storm has hit the park!" else "A storm has hit the park!",
         .storm_passed => "The storm has passed.",
         .lightning => "Lightning struck the island.",
-        .fence_damaged => if (entry.history_only) "A mechanic will patch a damaged fence." else "A fence was damaged. Repair the section or hire a mechanic.",
-        .fence_broken => "Fence down. Patch the gap or send a mechanic. Check for escaped animals while the fence is open.",
+        .fence_damaged => if (entry.history_only) "A mechanic will patch a damaged fence." else "A fence was damaged. No mechanic can repair it.",
+        .fence_broken => "A fence is down. Patch the gap before animals escape.",
         .breakdown => if (entry.history_only)
-            try print(buf, "{s} has broken down. A mechanic will repair it.", .{label})
+            try print(buf, "{s} broke down.", .{label})
         else
-            try print(buf, "{s} has broken down. Check that a mechanic can reach it or call a contractor.", .{label}),
+            try print(buf, "{s} broke down. Send a mechanic or a contractor.", .{label}),
         .contracted => if (n == 1) "A contractor repaired a building." else try print(buf, "A contractor repaired {d} buildings.", .{n}),
-        .objective => try print(buf, "Goal reached. {s}   •   Reward ${d}", .{ label, n }),
-        .dig_started => try print(buf, "An expedition has set out. Destination    {s}.", .{label}),
-        .dig_returned => try print(buf, "The expedition returned from {s}. Fossils found    {d}.", .{ label, n }),
+        .objective => try print(buf, "Goal reached: {s}   •   {s}", .{ label, hud.dollars(&money, n) }),
+        .dig_started => try print(buf, "A dig team left for {s}.", .{label}),
+        .dig_returned => try print(buf, "The dig team returned from {s} with {d} fossil{s}.", .{ label, n, if (n == 1) @as(Text, "") else "s" }),
         .fossil_lab_needed => "Build a Fossil Lab to extract DNA from your fossils.",
         .fossils_sold => try print(buf, "Duplicate fossils from {s} sold for ${d}.", .{ label, n }),
-        .fossils_found => try print(buf, "Fossils found for {s}. Samples    {d}.", .{ label, n }),
+        .fossils_found => try print(buf, "{d} {s} fossil{s} found.", .{ n, label, if (n == 1) @as(Text, "") else "s" }),
         .fossil_decoded => try print(buf, "{s} genome reached {d}%.", .{ label, n }),
         .genome_ready => if (n != 0)
-            try print(buf, "The {s} genome is ready for embryology. Start the study in Paleontology.", .{label})
+            try print(buf, "The {s} genome is ready for embryology.", .{label})
         else
-            try print(buf, "{s} can now be hatched. Choose it in Dinosaurs.", .{label}),
+            try print(buf, "{s} can now be hatched.", .{label}),
         .genome_complete => try print(buf, "The {s} genome is complete.", .{label}),
-        .study_started => try print(buf, "Study started. {s}.", .{label}),
+        .study_started => try print(buf, "Study started: {s}.", .{label}),
         .study_completed => try studyNotice(buf, data, entry, label),
         .project_started => try print(buf, "Engineering started on {s}.", .{label}),
         .project_completed => try projectNotice(buf, data, raw, label),
         .scenario_won => try print(buf, "{s} completed.", .{label}),
         .scenario_lost => try print(buf, "{s} ended before the objective was met.", .{label}),
-        .survival_hurt => try print(buf, "A {s} injured you. Health lost    {d:.1}%.", .{ label, @as(f64, @floatFromInt(n)) / 100 }),
+        .survival_hurt => try print(buf, "A {s} injured you. Health -{d:.0}%.", .{ label, @as(f64, @floatFromInt(n)) / 100 }),
         .survival_death => try print(buf, "You died on the island. {s}.", .{label}),
         .survival_respawn => "You have returned to camp.",
         .journal => try print(buf, "New journal entry. {s}", .{label}),
@@ -528,7 +529,7 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .campaign_ended => if (n > 0)
             try print(buf, "The campaign for {s} stopped. The park could not pay today's ${d} fee.", .{ label, n })
         else
-            try print(buf, "The campaign for {s} ended. Its effect fades within a day.", .{label}),
+            try print(buf, "The campaign for {s} ended.", .{label}),
         .headline => try print(buf, "{s} Reputation {s}{d}.", .{ headline(raw), if (n > 0) @as(Text, "+") else "", n }),
         .marketing => try print(buf, "Marketing changed. {s}.", .{label}),
         else => "There is a new park report.",
@@ -571,7 +572,7 @@ fn notification(b: *Body, s: *const Sim, stamp: Stamp, serial: u64, index: usize
     const split: f32 = 146;
     const view = b.w - split - 6;
     var buf: [1200]u8 = undefined;
-    const shown = if (!open and std.mem.find(u8, text, ". ") != null) try print(&buf, "{s}  ...", .{text[0 .. std.mem.find(u8, text, ". ").? + 1]}) else text;
+    const shown = if (!open and std.mem.find(u8, text, ". ") != null) try print(&buf, "{s} …", .{text[0 .. std.mem.find(u8, text, ". ").? + 1]}) else text;
     var measure = Body{};
     try measure.paragraph(split, view, shown, em15, 25, color);
     const height = @max(26, measure.y + 1);
@@ -605,6 +606,16 @@ fn notification(b: *Body, s: *const Sim, stamp: Stamp, serial: u64, index: usize
     }
 }
 
+/// The daily round of calls answered and jobs done. The Staff window shows
+/// that work, so the list keeps to what a player may want to act on.
+fn routine(entry: anytype) bool {
+    return switch (entry.kind) {
+        .requested, .dispatched, .work_done => true,
+        .trip_blocked, .expired => entry.history_only,
+        else => false,
+    };
+}
+
 fn stream(b: *Body, s: *const Sim, expanded: ?u64) !void {
     const log = &s.events.log;
     var day: u64 = 0;
@@ -615,17 +626,14 @@ fn stream(b: *Body, s: *const Sim, expanded: ?u64) !void {
         const serial = log.total - i;
         const entry = log.find(serial).?;
         const text = try entryText(entry, data, &message_buf);
+        if (routine(entry)) continue;
         const appearance = entry.display();
         try notification(b, s, when(s, entry.tick), serial, index, appearance, text, &day, expanded);
         index += 1;
     }
     if (data != null and !s.isReserve() and s.scenario.id == .none and index < notices.capacity) {
-        try notification(b, s, when(s, 0), intro_menu, index, .{}, "Esc or the menu button (top left) saves, loads and changes settings. The Controls tab lists every key.", &day, expanded);
-        index += 1;
-        if (index < notices.capacity) try notification(b, s, when(s, 0), intro_park, index, .{ .level = .good }, "Welcome! Fence an enclosure, then hatch your first dinosaurs in the Dinosaurs window.", &day, expanded);
+        try notification(b, s, when(s, 0), intro_park, index, .{ .level = .good }, "Welcome! Fence an enclosure, then hatch your first dinosaurs in the Dinosaurs window.", &day, expanded);
     } else if (index == 0) return b.text("Nothing has been reported yet.", 0x554b3f);
-    b.y += 6;
-    try b.paragraph(0, b.w, "Newest first. Dimmed messages need no action. Click a row to read it in full.", Canvas.em(13), 20, 0x554b3f);
 }
 fn journal(c: Canvas, s: *Sim) !void {
     const width = @min(576, @max(326, c.width - c.inset - 32));
@@ -774,8 +782,8 @@ test "park notices keep location numbers out of alerts and history" {
         .{ .feeder_changed, "off", "off" },
         .{ .incubating, "deinonychus", "A Deinonychus egg is incubating." },
         .{ .incubating, "edmontosaurus", "An Edmontosaurus egg is incubating." },
-        .{ .hatchling_ready, "ankylosaurus", "An Ankylosaurus has hatched" },
-        .{ .hatchling_ready, "tyrannosaurus", "A Tyrannosaurus has hatched" },
+        .{ .hatchling_ready, "ankylosaurus", "An Ankylosaurus is ready" },
+        .{ .hatchling_ready, "tyrannosaurus", "A Tyrannosaurus is ready" },
         .{ .theft, "park_hq", "Park Headquarters" },
         .{ .theft_prevented, "park_hq", "Park Headquarters" },
         .{ .breakdown, "park_hq", "Park Headquarters" },

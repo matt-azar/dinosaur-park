@@ -169,13 +169,11 @@ pub fn messages(c: Canvas, w: *const Simulation) !void {
     const ui = c.ui;
     var col = Column{ .c = c, .obstacles = ui.hits[0..ui.used] };
     if (ui.intro > 0 and (w.progress.mode == .park or w.isReserve())) {
-        try col.write(if (w.isReserve()) "Welcome to the reserve. Release animals from the Herbivores and Carnivores tabs." else "Welcome! The park is not open yet. Dave, your park manager, will take you through it.", 0x145134);
-        try col.write("Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key.", ink);
+        try col.write(if (w.isReserve()) "Welcome to the reserve. Release animals from the build menu." else "Welcome! Dave, your park manager, will take you through opening the park.", 0x145134);
     }
     if (ui.walk_tips > 0 and w.owner.mode == .foot) {
         var buf: [224]u8 = undefined;
-        try col.write(try print(&buf, "Walking. {s} talks to people and uses what is in front. {s} beside a vehicle drives it. {s} goes back to the park view.", .{ ui.settings.label(.use), ui.settings.label(.drive), ui.settings.label(.walk_mode) }), ink);
-        try col.write("Carnivores hunt you on foot and in the water. Esc, then Controls, lists every key.", 0x693922);
+        try col.write(try print(&buf, "{s}: talk or use   •   {s}: drive   •   {s}: park view", .{ ui.settings.label(.use), ui.settings.label(.drive), ui.settings.label(.walk_mode) }), ink);
     }
     const news = &ui.news;
     try col.feed(news);

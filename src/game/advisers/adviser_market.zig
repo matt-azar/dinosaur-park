@@ -14,7 +14,7 @@ pub fn headline(s: *const Sim, item: market.News, buf: []u8) !Text {
         .giant => "Giant white tyrannosaur rampages through the park",
         .giant_down => "Park owner brings down the giant",
         .species => try std.fmt.bufPrint(buf, "First {s} goes on show", .{name}),
-        .attraction => try std.fmt.bufPrint(buf, "New {s} opens at the dinosaur park", .{name}),
+        .attraction => try std.fmt.bufPrint(buf, "New {s} opens", .{name}),
         .launch => try std.fmt.bufPrint(buf, "Crowds flock to the {s} launch", .{name}),
         .flop => try std.fmt.bufPrint(buf, "Big {s} launch a no-show", .{name}),
     };
@@ -65,7 +65,7 @@ fn campaign(s: *const Sim, l: *List, audience: market.Audience, priority: u8, co
         .seniors => 0.3,
         else => unreachable,
     };
-    l.scored(.campaign, @backingInt(audience), priority, score, .{}, .{ .campaign = audience }, daily, reason ++ " Run a seven-day {s} campaign at ${d} a day, starting now.", args ++ .{ offer.name, daily });
+    l.scored(.campaign, @backingInt(audience), priority, score, .{}, .{ .campaign = audience }, daily, reason ++ " Run the “{s}” campaign for seven days at ${d} a day.", args ++ .{ offer.name, daily });
 }
 
 fn announce(s: *const Sim, l: *List, i: u16) bool {

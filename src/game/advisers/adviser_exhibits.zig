@@ -267,5 +267,5 @@ pub fn coverAdvice(s: *const Sim, l: *advice.List, r: i32) void {
     const cost = s.catalog.?.data().settings.cost_tree * @as(u32, @intCast(p.len));
     const c = Cover.measure(s, r);
     var buf: [220]u8 = undefined;
-    l.add(.cover, c.first, 1, p.target(), .{ .plant = r }, cost, "{s}  •  {d} trees on {d} land tiles. The animals need {d:.0}% cover. Plant {d} trees away from the guest paths for ${d}.", .{ c.name.text(s, &buf), c.trees, c.land, c.want * 100, p.len, cost });
+    l.add(.cover, c.first, 1, p.target(), .{ .plant = r }, cost, "{s} needs {d:.0}% tree cover. Plant {d} trees away from the guest paths for ${d}.", .{ c.name.text(s, &buf), c.want * 100, p.len, cost });
 }

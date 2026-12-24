@@ -250,7 +250,7 @@ fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
         }
         if (lowest < 0.55 and s.buildings.open) {
             const p = trees.clear(s, card.region);
-            if (p.len > 0) l.scored(.hidden, who.id, 1, 3 + (0.55 - lowest) * 5, p.target(), .{ .clear = card.region }, 0, "Guests see {s} clearly only {d:.0}% of the time. Clearing {d} obstructing trees is free and keeps the exhibit's required cover.", .{ subject, 100 * lowest, p.len }) else l.scored(.hidden, who.id, 1, 3 + (0.55 - lowest) * 5, who, .{ .panel = .dinosaurs }, 0, "Guests see {s} clearly only {d:.0}% of the time. Run a path closer or add a viewing tower.", .{ subject, 100 * lowest });
+            if (p.len > 0) l.scored(.hidden, who.id, 1, 3 + (0.55 - lowest) * 5, p.target(), .{ .clear = card.region }, 0, "Guests see {s} clearly only {d:.0}% of the time. Clear {d} trees for free.", .{ subject, 100 * lowest, p.len }) else l.scored(.hidden, who.id, 1, 3 + (0.55 - lowest) * 5, who, .{ .panel = .dinosaurs }, 0, "Guests see {s} clearly only {d:.0}% of the time. Run a path closer or add a viewing tower.", .{ subject, 100 * lowest });
         }
         if (card.mark < 7.5 and card.weakest() != .welfare and !(lowest < 0.55 and card.weakest() == .visibility)) {
             var buf: [220]u8 = undefined;

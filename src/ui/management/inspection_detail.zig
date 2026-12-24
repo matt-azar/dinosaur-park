@@ -48,7 +48,7 @@ fn feeder(b: *Body, s: *const Sim, e: Entry) !void {
         var sides = feed.Sides.start(def, e.site);
         var sides_open: usize = 0;
         while (sides.next(world)) |_| sides_open += 1;
-        if (sides_open == 0) try line(b, "Walled in. Leave open ground on one side for the animals.", rust) else try line(b, try print(&buf, "Feeding places available    {d}", .{sides_open}), teal);
+        if (sides_open == 0) try line(b, "Walled in. Open one side for the animals.", rust) else try line(b, try print(&buf, "Feeding places available    {d}", .{sides_open}), teal);
         return;
     }
     const herd = &s.population.?.herd;
@@ -71,7 +71,7 @@ fn feeder(b: *Body, s: *const Sim, e: Entry) !void {
         if (b.visible(b.y, 25)) try dev.info(b.c.?, b.x + b.w - 12, b.y + 5, try print(&buf, "Pauses at {d} animals in this enclosure and restarts at {d} or fewer.", .{ station.high, station.low }));
         b.w -= 18;
     }
-    if (!e.feeding) try line(b, "Switched off. Livestock already released stay in the park.", rust) else if (!station.on) try line(b, "Walled in. Leave open ground beside this feeder.", rust) else if (full) try line(b, "The island has reached its animal limit.", rust) else if (station.paused) try line(b, "Paused. This enclosure has enough goats and hogs.", dim) else {
+    if (!e.feeding) try line(b, "Switched off", rust) else if (!station.on) try line(b, "Walled in. Open one side.", rust) else if (full) try line(b, "The island has reached its animal limit.", rust) else if (station.paused) try line(b, "Paused. This enclosure has enough goats and hogs.", dim) else {
         const minutes = @max(1, @round(station.left_s * 960 / data.settings.day_length));
         try line(b, try print(&buf, "Next goat or hog in about {d:.0} park minutes.", .{minutes}), dim);
     }
@@ -148,7 +148,7 @@ fn workers(b: *Body, s: *const Sim, e: Entry, bill: *const payroll.Bill) !void {
     const def = e.definition(data);
     const staff_chip = inspector.live(b) and role != null and def.price == 0 and def.meal_price == 0 and def.items.len == 0;
     if (role) |job| {
-        if (bill.filled.get(job) == 0) try line(b, "No one is employed here. Hire someone in Staff.", rust) else if (!staff_chip) try line(b, try print(&buf, "Wages    ${d} per employee each day", .{job.wage(data)}), dim);
+        if (bill.filled.get(job) == 0) try line(b, "No one works here. Hire in Staff.", rust) else if (!staff_chip) try line(b, try print(&buf, "Wages    ${d} per employee each day", .{job.wage(data)}), dim);
     }
     for (s.ops.actors.items) |*actor| {
         const d = &actor.duty;
@@ -207,7 +207,7 @@ fn housing(b: *Body, s: *Sim, e: Entry, bill: *const payroll.Bill) !void {
             if (c.area(b.x, b.y, b.w, 25, .block)) dev.hint(c, "Happy guests may book rooms near the end of their day. Tourists stay longer and higher prices put guests off.");
         }
         b.y += 29;
-        if (held > 0) try line(b, try print(&buf, "Employees hold {d} room{s} free of charge. Build an Employee Lodge to free them up.", .{ held, if (held == 1) @as(Text, "") else "s" }), 0x935018);
+        if (held > 0) try line(b, try print(&buf, "Employees hold {d} free room{s}. An Employee Lodge frees them.", .{ held, if (held == 1) @as(Text, "") else "s" }), 0x935018);
     } else try line(b, try print(&buf, "Rooms booked    {d} of {d}    •    Staff rooms    {d}", .{ occupied, def.rooms, held }), teal);
     if (@import("../../game/missions/story.zig").roomBonus(s, e.id, 100) != 0) try line(b, "Sea view bonus adds 10% to room income.", teal);
     const ticks = @import("../../game/economy/economy.zig").dayTicks(data);
@@ -238,7 +238,7 @@ fn buses(b: *Body, s: *const Sim, e: Entry) !void {
         found = true;
         try line(b, try print(&buf, "Line {d}    •    {d} stops    •    Every {d:.0}s", .{ i + 1, route.stops.len, route.gap() }), teal);
     }
-    if (!found) try line(b, "No service. Connect a depot and two stops by road, provide paths beside the stops and hire a driver.", rust);
+    if (!found) try line(b, "No service. Connect a depot and two stops by road.", rust);
 }
 
 fn near(e: Entry, x: i64, z: i64) bool {
@@ -265,7 +265,7 @@ fn grounds(b: *Body, s: *const Sim, e: Entry) !void {
         n += 1;
         if (blocks.length(index, date) > 0.55) over += 1;
     }
-    if (n != 0) try line(b, try print(&buf, "{d}% of the grass along paths within 80 m is overgrown.", .{(over * 100 + n / 2) / n}), if (over * 10 > n) rust else teal);
+    if (n != 0) try line(b, try print(&buf, "{d}% of nearby grass is overgrown.", .{(over * 100 + n / 2) / n}), if (over * 10 > n) rust else teal);
     for (s.buildings.rows.items) |lot| {
         const def = lot.definition(s.catalog.?.data());
         if (!def.tend or lot.ready > s.time.tick or !near(e, lot.site.x, lot.site.z)) continue;
@@ -281,7 +281,7 @@ fn service(b: *Body, s: *const Sim, e: Entry, v: *const Venue) !void {
     const map = &park.world.get().map;
     var buf: [176]u8 = undefined;
     const access = site.access(map, def, e.site);
-    if (access < 0) try line(b, "No path to the door. Move the building or connect a path.", rust) else if (@import("../../game/buildings/construction.zig").door(e, data, s.time.tick) < 0 and !s.network.access(access)) try line(b, "Guests cannot reach the door from an entrance or bus line.", rust);
+    if (access < 0) try line(b, "No path to the door.", rust) else if (@import("../../game/buildings/construction.zig").door(e, data, s.time.tick) < 0 and !s.network.access(access)) try line(b, "Guests cannot reach the door from an entrance or bus line.", rust);
     var waiting: usize = 0;
     var inside: usize = 0;
     for (s.visits.parties.items) |*party| {
@@ -292,9 +292,9 @@ fn service(b: *Body, s: *const Sim, e: Entry, v: *const Venue) !void {
             else => {},
         }
     }
-    if (def.kind == .tour and s.ops.station(e.id) == null) try line(b, "Closed. Connect at least six tiles of tour track beside the station.", rust);
+    if (def.kind == .tour and s.ops.station(e.id) == null) try line(b, "Closed. Needs six connected tiles of tour track.", rust);
     if (e.flight) |flight| try line(b, try print(&buf, "Balloon {s}    •    {d}s until landing", .{ if (flight.start > s.time.tick) @as(Text, "boarding") else "in flight", (flight.end -| s.time.tick + HZ - 1) / HZ }), teal);
-    if (def.kind != .resort) try line(b, try print(&buf, "{d} using this building    •    {d} waiting", .{ inside, waiting }), ink);
+    if (def.kind != .resort and inside + waiting > 0) try line(b, try print(&buf, "{d} inside    •    {d} waiting", .{ inside, waiting }), ink);
     if (def.price == 0 and def.items.len == 0 and def.meal_price == 0) try line(b, try print(&buf, "Customers served    {d}", .{v.all().customers}), dim);
 }
 
@@ -322,7 +322,7 @@ pub fn show(b: *Body, s: *Sim, e: Entry, v: *const Venue, bill: *const payroll.B
             if (s.buildings.get(e.pair)) |other| {
                 try line(b, try print(&buf, "Tunnel to {s}    •    Lot {d}", .{ other.definition(data).name, other.id }), if (other.ready <= s.time.tick) teal else dim);
                 if (other.ready > s.time.tick) try line(b, "The linked dome is under construction.", dim);
-            } else try line(b, "No viewing dome within 30 tiles. Build one nearby to reconnect this entrance.", rust);
+            } else try line(b, "No viewing dome within 30 tiles.", rust);
         },
         .dome => {
             var count: u32 = 0;
@@ -334,8 +334,8 @@ pub fn show(b: *Body, s: *Sim, e: Entry, v: *const Venue, bill: *const payroll.B
                 const status: Text = if (!ready) "Under construction" else if (open) "Open" else "Needs a path";
                 try line(b, try print(&buf, "Tunnel from entrance {d}    •    {s}", .{ hut.id, status }), if (open) teal else dim);
             }
-            if (count == 0) try line(b, "No tunnel entrance. Guests cannot reach this dome.", rust);
-            try line(b, "Choose an entrance beside a path, then right-click this dome within 30 tiles.", dim);
+            if (count == 0) try line(b, "No tunnel entrance.", rust);
+            try line(b, "Place its entrance beside a path within 30 tiles.", dim);
             const tools = @import("build_tools.zig").Tools.init(data);
             for (tools.choices[0..tools.count], 0..) |idx, i| if (idx == e.kind) {
                 const entrance = data.buildingById("dome_entrance") orelse break;
@@ -352,7 +352,7 @@ pub fn show(b: *Body, s: *Sim, e: Entry, v: *const Venue, bill: *const payroll.B
         .cleaning => {
             const cleaners = services.cleaners(s);
             const capacity = 30 + 80 * cleaners;
-            try line(b, try print(&buf, "{d} cleaners can serve {d} guests. There are {d} guests here now and {d} littered path tiles.", .{ cleaners, capacity, s.visits.count(), s.visits.litter.items.len }), if (capacity < s.visits.count()) rust else dim);
+            try line(b, try print(&buf, "{d} cleaners for {d} guests    •    {d} here now    •    {d} littered tiles", .{ cleaners, capacity, s.visits.count(), s.visits.litter.items.len }), if (capacity < s.visits.count()) rust else dim);
         },
         .guest_services => {
             try line(b, try print(&buf, "Guests surveyed across the park    {d}", .{s.ops.stats.surveys}), dim);

@@ -92,7 +92,7 @@ fn entries(b: *Body, c: Canvas, s: *const Sim, end: u32) !void {
         const msg = if (s.isReserve())
             "Nothing found yet. Notes in the old outpost's buildings are kept here."
         else
-            try print(&buf, "Nothing written yet. Talk to the people who work in your buildings ({s} to walk, {s} to talk).", .{ c.ui.settings.label(.walk_mode), c.ui.settings.label(.use) });
+            try print(&buf, "Nothing written yet. Talk to your staff ({s} to walk, {s} to talk).", .{ c.ui.settings.label(.walk_mode), c.ui.settings.label(.use) });
         try b.paragraph(0, b.w, msg, hud.Canvas.button_size, 25, 0x554b3f);
         return;
     }
@@ -164,7 +164,7 @@ fn objectiveRows(b: *Body, s: *const Sim, report: pg.Report) !void {
         const tColor: u32 = if (done) 0x554b3f else if (now) 0x6b5139 else ink;
         var row = Body{ .w = b.w };
         var cells: [3]Rect = undefined;
-        const has_reward = o.reward != 0;
+        const has_reward = o.reward != 0 and !done;
         const count: usize = if (has_reward) 3 else 2;
         clay.row(.{ .x = b.x, .y = b.y, .w = b.w - 6, .h = 26 }, 6, (&[_]f32{ 32, 0, 84 })[0..count], cells[0..count]);
         const words = cells[1].w;
@@ -186,7 +186,7 @@ fn objectiveRows(b: *Body, s: *const Sim, report: pg.Report) !void {
                 try c.quad(.{ b.x + 15, mid }, .{ b.x + 16, mid - 1 }, .{ b.x + 19, mid + 2 }, .{ b.x + 18, mid + 4 }, mark_col);
                 try c.quad(.{ b.x + 18, mid + 4 }, .{ b.x + 17, mid + 2 }, .{ b.x + 22, mid - 3 }, .{ b.x + 24, mid - 2 }, mark_col);
             }
-            if (o.reward != 0) {
+            if (has_reward) {
                 var money: [28]u8 = undefined;
                 const badge = cells[2];
                 try dev.chip(c, badge.x, y + 2, badge.w, hud.dollars(&money, o.reward), 0x205644);
@@ -330,7 +330,7 @@ fn questRows(b: *Body, c: Canvas, s: *const Sim) !void {
     const st = &s.story;
     if (st.quests.len == 0) {
         var buf: [220]u8 = undefined;
-        const msg = try print(&buf, "No story goals yet. Talk to the people who work in your buildings ({s} to walk, {s} to talk).", .{ c.ui.settings.label(.walk_mode), c.ui.settings.label(.use) });
+        const msg = try print(&buf, "No story goals yet. Talk to your staff ({s} to walk, {s} to talk).", .{ c.ui.settings.label(.walk_mode), c.ui.settings.label(.use) });
         try b.paragraph(0, b.w, msg, Canvas.button_size, 25, 0x554b3f);
         return;
     }

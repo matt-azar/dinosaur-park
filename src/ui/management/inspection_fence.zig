@@ -122,12 +122,10 @@ fn status(b: *Body, s: *const Sim, id: u32, part: fences.Section) !void {
         } else try note(b, try print(&buf, "{d:.0} of {d:.0}   •   {s}", .{ part.hp, part.full, if (part.gate) @as(Text, if (part.open) "Gate open" else "Gate closed") else if (part.high) "High-security section" else "Ordinary section" }), dim);
     } else if (live(b)) {
         try note(b, "Destroyed. Waiting for a mechanic to rebuild it.", rust);
-        try note(b, "While it is down, the area behind it is open.", rust);
-    } else try note(b, "Destroyed. This gap is open until the section is rebuilt.", rust);
+    } else try note(b, "Destroyed. The gap is open.", rust);
     if (@import("../../game/missions/plot_line.zig").boundary(s, @import("../../world/edit_fence.zig").Edge.decode(id)))
         try note(b, "This fence protects Moby’s side. Removing it breaks the peace.", rust);
     if (part.hp == part.full) return;
-    if (part.hp > 0) try note(b, "Damaged. A mechanic can patch this section.", ochre);
     const cost = s.catalog.?.data().settings.repair_cost;
     const staffed = @import("../../game/economy/economy.zig").projected(s).filled.get(.maintenance) > 0;
     const order = for (s.ops.orders.items) |*o| {
@@ -137,12 +135,11 @@ fn status(b: *Body, s: *const Sim, id: u32, part: fences.Section) !void {
         try note(b, try print(&buf, "{s}    •    Parts ${d}", .{ if (o.worker != null) @as(Text, "Mechanic assigned") else "On the repair list", cost }), teal);
     }
     if (!staffed) {
-        const tip = "Staff a Maintenance Workshop for automatic repairs or drag the matching fence over this section.";
+        const tip = "No mechanic. Staff a workshop or draw the fence again.";
         if (live(b)) try link(b, tip, dim, .{ .key = 'j' }, "View staff.") else try note(b, tip, dim);
         if (s.buildings.count(s.catalog.?.data(), .maintenance, s.time.tick) == 0) {
             const tips = @import("../../game/advisers/advisers.zig").list(s, .dave);
             for (tips.items()) |*item| if (item.issue == .fence_repair) {
-                try note(b, "Dave can arrange immediate repairs across the park.", teal);
                 try button(b, try print(&buf, "Review all fence repairs    ${d}", .{item.cost}), .advice, true);
                 break;
             };
@@ -159,7 +156,13 @@ fn total(b: *Body, v: fences.Survey) !void {
     if (v.damaged != 0 or v.destroyed != 0) try note(b, try print(&buf, "{d} damaged   •   {d} destroyed", .{ v.damaged, v.destroyed }), if (v.destroyed != 0) rust else ochre);
 }
 
+/// The upgrade button already counts the sections, so this speaks up only
+/// about damage or a fence that needs no upgrade.
 fn summary(b: *Body, v: fences.Survey, exhibit: bool) !void {
+    if (v.damaged == 0 and v.destroyed == 0) {
+        if (exhibit and v.ordinary() == 0) try note(b, "All high-security", dim);
+        return;
+    }
     var buf: [200]u8 = undefined;
     const head = try print(&buf, "{s} {d}{s} section{s}, ", .{ if (exhibit) @as(Text, "Fence:") else "This fence line:", v.sections, if (v.partial) @as(Text, "+") else "", if (v.sections == 1) @as(Text, "") else "s" });
     var n = head.len;
@@ -259,27 +262,24 @@ fn card(b: *Body, c: *const exhibits.Card) !void {
     var buf: [140]u8 = undefined;
     if (!c.on_display) {
         if (live(b)) {
-            try note(b, "A holding pen: out of the guests' sight", dim);
-            try link(b, "Guests have no view from their paths or rides. The animals draw no guests while out of sight but still need food, water and company.", dim, .{ .map_control = .{ .choose = .viewing } }, "Check the viewing map.");
+            try link(b, "Holding pen, out of guests' sight", dim, .{ .map_control = .{ .choose = .viewing } }, "Its animals draw no guests. Check the viewing map.");
             return score(b, "Welfare", c.welfare);
         }
         try note(b, c.cause(), dim);
-        try note(b, "A path along another side of the pen can keep the animals in view as they move.", ochre);
         try score(b, "Welfare", c.welfare);
         return button(b, "Check the viewing map", .{ .map_control = .{ .choose = .viewing } }, true);
     }
     const delta: i32 = @intFromFloat(@round((c.draw() - 1) * 100));
     const sign: Text = if (delta > 0) "+" else "";
     const status_text = if (live(b)) txt: {
-        if (delta == 0) break :txt try print(&buf, "As an exhibit: {d:.1} / 10", .{c.mark});
-        break :txt try print(&buf, "As an exhibit: {d:.1} / 10 (draws {s}{d}% guests)", .{ c.mark, sign, delta });
+        if (delta == 0) break :txt try print(&buf, "Exhibit {d:.1} / 10", .{c.mark});
+        break :txt try print(&buf, "Exhibit {d:.1} / 10, draws {s}{d}% guests", .{ c.mark, sign, delta });
     } else if (delta == 0) try print(&buf, "Exhibit rating   {d:.1} / 10", .{c.mark}) else try print(&buf, "{d:.1} / 10   •   {s}{d}% guest draw", .{ c.mark, sign, delta });
     try note(b, status_text, if (c.mark >= 8.8) teal else if (c.mark < 6) ochre else ink);
     try score(b, "Welfare", c.welfare);
     try score(b, "Visibility", c.visibility);
     try score(b, "Show", c.showing);
     try score(b, "Access", c.access);
-    if (!c.watched) try note(b, "Visibility is estimated from the paths until guests look in.", dim);
     const weak = switch (c.weakest()) {
         .welfare => c.welfare,
         .visibility => c.visibility,
@@ -335,7 +335,7 @@ fn report(b: *Body, s: *const Sim, pic: *const fences.Snapshot, area: fences.Exh
         try total(b, area.survey);
     }
     if (residents.scorecard) |*value| try card(b, value);
-    if (residents.strong and area.survey.ordinary() != 0) try note(b, "Animals in this exhibit can break ordinary fence. Upgrade it to high-security.", rust);
+    if (residents.strong and area.survey.ordinary() != 0) try note(b, "These animals can break ordinary fence.", rust);
     try options(b, s, pic, area.survey, area.id);
 }
 
@@ -344,8 +344,8 @@ fn content(b: *Body, s: *const Sim, pic: *const fences.Snapshot, part: fences.Se
     const first = pic.exhibits[0];
     if (part.hp > 0) {
         if (live(b)) {
-            if (pic.exhibits[1] != null) try note(b, "Divides two exhibits: it is part of both fences.", teal) else if (first != null) try note(b, "Part of an exhibit's fence.", teal) else if (part.regions[0] < 0 or part.regions[1] < 0) try note(b, "Stands in water or against a building, where no animal can walk: it does not close off an exhibit by itself.", dim) else if (part.regions[0] == part.regions[1]) try note(b, "Incomplete: the ground is open on both sides, so animals can walk around it. Close the gap to make an exhibit.", ochre) else try note(b, "Separates two open areas: it does not close off an exhibit.", dim);
-        } else if (pic.exhibits[1] != null) try note(b, "This divider belongs to both exhibits. Shared upgrades are paid for once.", teal) else if (first != null) try note(b, "Part of an exhibit's fence.", teal) else if (part.regions[0] < 0 or part.regions[1] < 0) try note(b, "Water or a building blocks one side. This section alone cannot enclose an exhibit.", dim) else if (part.regions[0] == part.regions[1]) try note(b, "Incomplete. Animals can walk around this fence. Close the gap to make an exhibit.", ochre) else try note(b, "Separates two open areas.", dim);
+            if (pic.exhibits[1] != null) try note(b, "Divides two exhibits.", teal) else if (first != null) {} else if (part.regions[0] < 0 or part.regions[1] < 0) try note(b, "Beside water or a building. No exhibit.", dim) else if (part.regions[0] == part.regions[1]) try note(b, "Not closed. Finish the loop to make an exhibit.", ochre) else try note(b, "Separates two open areas.", dim);
+        } else if (pic.exhibits[1] != null) try note(b, "Divides two exhibits.", teal) else if (first != null) {} else if (part.regions[0] < 0 or part.regions[1] < 0) try note(b, "Beside water or a building. No exhibit.", dim) else if (part.regions[0] == part.regions[1]) try note(b, "Not closed. Finish the loop to make an exhibit.", ochre) else try note(b, "Separates two open areas.", dim);
     }
     for (pic.exhibits, animals) |maybe, residents| if (maybe) |area| try report(b, s, pic, area, residents);
     if (live(b)) try summary(b, pic.run, false) else {

@@ -22,8 +22,6 @@
     "src/integration/uidiff/",
     "tests/fixtures/uidiff/",
     "docs/handoffs/ui-text.md",
-    "src/ui/record.zig",
-    "src/unit.zig",
     "src/integration/ui_fit_test.zig",
     "src/ui/management/paleo.zig",
     "src/ui/management/development.zig",
@@ -37,12 +35,9 @@
     "src/ui/management/advice.zig",
     "src/ui/management/menu.zig",
     "src/ui/management/title.zig",
-    "src/ui/management/islands.zig",
     "src/ui/management/inspection_fence.zig",
     "src/ui/management/report.zig",
     "src/ui/management/animal_parity_test.zig",
-    "src/game/staff/staff_adviser.zig",
-    "src/game/missions/scenarios/list.zig",
     "docs/engine-changes.md"
   ]
 }

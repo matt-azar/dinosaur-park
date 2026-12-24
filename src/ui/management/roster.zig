@@ -206,11 +206,10 @@ fn housing(b: *Body, bill: payroll.Bill) !void {
     var buf: [180]u8 = undefined;
     var rent: [28]u8 = undefined;
     var fare: [28]u8 = undefined;
-    if (bill.lodged > 0) try note(b, try print(&buf, "{d} in employee lodges, paying {s} in rent each day.", .{ bill.lodged, hud.dollars(&rent, @intCast(bill.rent)) }));
+    if (bill.lodged > 0) try note(b, try print(&buf, "{d} in employee lodges, paying {s} a day.", .{ bill.lodged, hud.dollars(&rent, @intCast(bill.rent)) }));
     if (bill.hotel > 0) try note(b, try print(&buf, "{d} in {d} free hotel room{s}.", .{ bill.hotel, bill.rooms, if (bill.rooms == 1) "" else "s" }));
     if (bill.commuters > 0) try note(b, try print(&buf, "{d} commuting from the mainland for {s} a day.", .{ bill.commuters, hud.dollars(&fare, @intCast(bill.transport)) }));
-    try note(b, "Two people take turns at each shift post, 06:00 to 14:00 and 14:00 to 22:00. They share a bed.");
-    if (bill.lodged < people) try note(b, try print(&buf, "An Employee Lodge houses 12. Each pays ${d} a day in rent. Staff without beds take unused hotel rooms, {d} to a room. Each remaining commuter costs ${d} a day.", .{ payroll.lodge_rent, payroll.staff_per_room, payroll.commute_cost }));
+    if (bill.commuters > 0) try note(b, "An Employee Lodge houses 12.");
 }
 
 fn table(b: *Body, s: *const Simulation, r: staff.Report) !void {
@@ -269,7 +268,7 @@ fn table(b: *Body, s: *const Simulation, r: staff.Report) !void {
             try canvas.right(rects[3].x, text_y, rects[3].w, hud.dollars(&money, @intCast(wage)), kit.body, kit.text);
             try canvas.right(rects[4].x, text_y, rects[4].w, hud.dollars(&money, @intCast(@as(u64, wage) * n)), kit.body, kit.dim);
         }
-        if (visible == 0) try note(b, "You have no staff buildings yet (Staff category of the build menu).");
+        if (visible == 0) try note(b, "No staff buildings yet.");
         b.y += 4;
         try wageLine(b, "Wages a day", bill.salaries, teal);
         b.y += 4;
@@ -284,7 +283,6 @@ fn table(b: *Body, s: *const Simulation, r: staff.Report) !void {
             }
             try note(b, out.buffered());
         }
-        try note(b, "Each staff building holds a crew. Employ fewer to save wages, and the service slows or stops. Wages are paid at the end of each day. Point at a role to see what it does.");
         return;
     }
     var cols: [5]clay.Rect = undefined;
@@ -339,7 +337,7 @@ fn table(b: *Body, s: *const Simulation, r: staff.Report) !void {
         try cash(b.*, wage_col.x + wage_col.w, textY, wage_col.w, wage, ink);
         try cash(b.*, cost_col.x + cost_col.w, textY, cost_col.w, @as(u64, wage) * n, dim);
     }
-    if (visible == 0) try note(b, "No staff buildings yet. The Staff shelf has the buildings that provide crews.");
+    if (visible == 0) try note(b, "No staff buildings yet.");
     if (bill.fixed_salaries > 0) {
         try wageLine(b, "Crew wages", bill.crew_wages, dim);
         try wageLine(b, "Fixed building salaries", bill.fixed_salaries, dim);
@@ -357,7 +355,6 @@ fn table(b: *Body, s: *const Simulation, r: staff.Report) !void {
         }
         try note(b, out.buffered());
     }
-    try note(b, "Click a role to inspect its shifts. Smaller crews lower payroll and slow service. Wages are paid at the end of each day.");
     if (hover) |job| {
         const c = b.c.?;
         const x = b.x + b.w + 24;

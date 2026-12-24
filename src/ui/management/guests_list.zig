@@ -135,7 +135,7 @@ pub fn draw(c: Canvas, s: *Sim) !void {
             }
         }
     }
-    try label(c, rows[4].x + 2, rows[4].y + 4, rows[4].w - 4, try print(&buf, "{d} of {d} guests   •   {d} parties   •   Select a guest to follow them.", .{ count, all, s.visits.parties.items.len }), 10, dim);
+    try label(c, rows[4].x + 2, rows[4].y + 4, rows[4].w - 4, try print(&buf, "{d} of {d} guests   •   {d} parties", .{ count, all, s.visits.parties.items.len }), 10, dim);
 }
 
 test "guest list columns and filters stay aligned across compact and expanded layouts" {

@@ -202,7 +202,7 @@ fn game(o: *Options) !void {
             try c.control(pair[1], "Try another", .{ .challenge = .choose }, false);
         }
     } else {
-        try o.heading(try print(&buf, "Save and load  ({s} quick-saves, {s} quick-loads)", .{ ui.settings.label(.quick_save), ui.settings.label(.quick_load) }));
+        try o.heading(try print(&buf, "Save ({s}) and load ({s})", .{ ui.settings.label(.quick_save), ui.settings.label(.quick_load) }));
         const browser = &ui.browser;
         const status = if (browser.current == 0) "This park has not been saved yet." else try print(&buf, "Saving to {s}", .{browser.title[0..browser.title_len]});
         const r = o.next(control_height);
@@ -236,9 +236,9 @@ fn graphics(o: *Options) !void {
     try o.row("Render distance", .view_range, &.{ "Short", "Normal", "Far", "Very far" }, p.view_range);
     try o.row("Model detail", .model_detail, &.{ "Low", "Medium", "High", "Very high" }, p.quality);
     try o.row("Shadows", .shadow, &.{ "Off", "Low", "Medium", "High" }, p.shadow);
-    try o.row("Ground detail (grass, flowers)", .clutter, &.{ "Off", "Low", "Medium", "Dense" }, p.clutter);
+    try o.row("Ground detail", .clutter, &.{ "Off", "Low", "Medium", "Dense" }, p.clutter);
     try o.row("Water", .water, &prefs.presets, p.water);
-    try o.toggle("Effects (dust, spray, birds, cloud shadows)", .effects, p.effects);
+    try o.toggle("Effects", .effects, p.effects);
     try o.row("Surface detail", .surface, &prefs.presets, p.surface);
     try o.toggle("Glow", .glow, p.glow);
     try o.row("Nights in a reserve", .night, &.{ "Dark", "Moonlit", "Bright", "Very bright" }, p.night);
@@ -253,7 +253,7 @@ fn settings(o: *Options) !void {
     try o.row("Distances", .dist_unit, &.{ "Meters", "Yards", "Feet" }, @backingInt(p.dist_unit));
     try o.row("Elevations", .height_unit, &.{ "Meters", "Feet" }, @backingInt(p.height_unit));
     var caption: [64]u8 = undefined;
-    try o.row(try print(&caption, "Frame rate and draw calls ({s})", .{p.label(.stats)}), .stats, &.{ "Hidden", "Shown" }, @intFromBool(p.stats));
+    try o.row(try print(&caption, "Frame rate ({s})", .{p.label(.stats)}), .stats, &.{ "Hidden", "Shown" }, @intFromBool(p.stats));
     try o.row("Management dock", .labels, &.{ "Icons", "Icons and names" }, @intFromBool(p.labels));
     try o.toggle("Show minimap", .minimap, p.minimap);
 }
@@ -265,7 +265,7 @@ fn controls(o: *Options) !void {
     const shortcuts = &ui.settings.shortcuts;
     const top = o.next(control_height);
     const reset_w = fitted(c, "Reset all keys");
-    try c.text(top.x, middle(top.y, top.h), if (ui.rebinding != null) "Press the new key. Esc cancels." else "Click a key, then press the new one. Esc cancels.", em15, dim);
+    try c.text(top.x, middle(top.y, top.h), if (ui.rebinding != null) "Press the new key" else "Click a key, then press the new one. Esc cancels.", em15, dim);
     const any = for (bindings.ids) |id| {
         if (shortcuts.changed(id)) break true;
     } else false;
@@ -387,28 +387,25 @@ fn sound(o: *Options) !void {
     const p = o.c.ui.settings.audio;
     try o.row("Sound", .mute, &.{ "On", "Muted" }, @intFromBool(p.mute));
     try slider(o, "Master volume", .master, p.vol_master);
-    try slider(o, "Dinosaurs, vehicles and footsteps", .effects, p.vol_effects);
-    try slider(o, "Ambience (wind, birds, surf, rain, crowds)", .ambience, p.vol_ambience);
+    try slider(o, "Dinosaurs and vehicles", .effects, p.vol_effects);
+    try slider(o, "Ambience", .ambience, p.vol_ambience);
     try slider(o, "Interface", .ui, p.vol_ui);
     try o.toggle("Background music", .music, p.music);
     try slider(o, "Music volume", .music, p.vol_music);
-    var buf: [256]u8 = undefined;
-    const walk = o.c.ui.settings.label(.walk_mode);
-    if (web) return o.heading(try print(&buf, "Every sound is synthesized for the game. Calls and engines are heard near the camera. Walking ({s}) brings the ambience closer. Voices are in the desktop version only.", .{walk}));
-    try slider(o, "Voices (guests, staff, the manager)", .speech, p.vol_speech);
+    if (web) return o.heading("Voices are in the desktop version only.");
+    try slider(o, "Voices", .speech, p.vol_speech);
     try o.toggle("Advisers speak their advice", .manager_voice, p.manager_voice);
     try o.toggle("Guests remark as you walk past", .guest_remarks, p.guest_remarks);
-    try o.heading(try print(&buf, "Every sound is synthesized for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking ({s}) brings the ambience closer.", .{walk}));
 }
 
 fn sandbox(o: *Options, w: *const Sim) !void {
     const c = o.c;
     if (w.progress.mode == .park) {
-        try o.heading("Sandbox grants and unlocks belong to a separate copy of this island. Load the original park to continue its research, story and achievements.");
+        try o.heading("Opens a copy with everything unlocked. No story or achievements.");
         return o.button("Save and open sandbox copy", .sandbox_copy);
     }
     var buf: [28]u8 = undefined;
-    try o.heading("Sandbox  (for trying things out: grants show in Finances and do not count as profit)");
+    try o.heading("Sandbox grants");
     const r = o.next(control_height);
     var x = r.x;
     for ([_]u32{ 10000, 100000, 1000000 }, [_]Text{ "+$10,000", "+$100,000", "+$1,000,000" }) |amount, label| {
@@ -418,7 +415,6 @@ fn sandbox(o: *Options, w: *const Sim) !void {
     }
     const money = hud.dollars(&buf, w.economy.?.cash);
     try c.text(r.x + r.w - c.bodyWidth(money, em15), middle(r.y, r.h), money, em15, ink);
-    try o.heading("Every project and dinosaur species is unlocked. This copy has no achievements or story.");
     if (w.story.moby.active()) {
         try o.heading("Moby is already on the island.");
     } else try o.button("Release Moby", .{ .story = .summon });

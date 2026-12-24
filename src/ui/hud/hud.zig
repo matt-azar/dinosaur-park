@@ -243,7 +243,7 @@ pub const Ui = struct {
     notice_len: usize = 0,
     news: park_hud.Feed = .{},
     fresh_notice: bool = false,
-    tip: [512]u8 = undefined,
+    tip: [720]u8 = undefined,
     tip_len: usize = 0,
     attendant: ?Text = null,
     speaker_surname: Text = "",
@@ -1446,7 +1446,7 @@ test "park notices keep distinct alerts, severity and click feedback without rep
     notify(&ui, &w);
     const lines = &ui.news.lines;
     try t.expect(lines[3].life == 0 and lines[4].level == .alert and lines[5].level == .warning and lines[6].level == .good);
-    try t.expectEqualStrings("The park is open. Guests can now enter.", lines[6].bytes[0..lines[6].len]);
+    try t.expectEqualStrings("The park is open.", lines[6].bytes[0..lines[6].len]);
     try t.expect(ui.fresh_notice);
     try t.expectEqualStrings("Follow the ranger.", ui.notice[0..ui.notice_len]);
     try t.expectEqual(5, log.unread);
@@ -1489,7 +1489,7 @@ test "park notices wait behind conversations, ignore read entries and preserve s
     try t.expectEqualStrings("Walking.", ui.notice[0..ui.notice_len]);
     ui.remaining = 0;
     notify(&ui, &w);
-    try t.expectEqualStrings("Fence down.", ui.notice[0..ui.notice_len]);
+    try t.expectEqualStrings("A fence is down.", ui.notice[0..ui.notice_len]);
     try t.expectEqual(0, ui.news.lines[6].life);
 }
 

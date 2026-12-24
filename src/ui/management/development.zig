@@ -372,16 +372,14 @@ pub fn engineering(c: Canvas, s: *const Simulation) !void {
     if (count == 0) total += 20;
     var sheet = try Sheet.init(c, "Engineering", 576, 106, total);
     const em15 = Canvas.button_size;
-    if (sheet.take(26)) |y| try c.text(24, y + 16 - em15, if (two) "Park development (two projects at a time)" else "Park development (one project at a time)", em15, teal);
-    if (!two) if (sheet.take(52)) |y| {
+    if (sheet.take(26)) |y| try c.text(24, y + 16 - em15, if (two) "Two projects at a time" else "One project at a time", em15, teal);
+    if (!two) if (sheet.take(27)) |y| {
         if (nameOf(data.buildings, "rd_workshop")) |i| {
             const b = data.buildings[i];
             var money: [28]u8 = undefined;
-            var text: Text = try print(&buf, "An {s} (Operations, {s}) adds a second team, so two projects can run at once.", .{ b.name, hud.dollars(&money, b.cost) });
-            const hot = c.area(24, y, sheet.w, 50, .{ .dev = .{ .show = i } });
-            const first = wrap(c, &text, sheet.w, em15);
-            try line(c, 24, y + 16 - em15, sheet.w, first, em15, if (hot) teal else 0x554b3f);
-            if (text.len > 0) try line(c, 24, y + 41 - em15, sheet.w, text, em15, if (hot) teal else 0x554b3f);
+            const text = try print(&buf, "An {s} ({s}) adds a second team.", .{ b.name, hud.dollars(&money, b.cost) });
+            const hot = c.area(24, y, sheet.w, 25, .{ .dev = .{ .show = i } });
+            try line(c, 24, y + 16 - em15, sheet.w, text, em15, if (hot) teal else 0x554b3f);
         }
     };
     if (count == 0) return c.text(24, sheet.y + 16 - em15, "Everything has been developed.", em15, 0x205644);

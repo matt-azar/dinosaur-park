@@ -286,7 +286,7 @@ pub fn draw(c: hud.Canvas) !void {
         var bands: [3]clay.Rect = undefined;
         clay.column(body.rect(), 8, &.{ 22, 0, 30 }, &bands);
         list = bands[1];
-        const message = if (b.unsupported) "Incompatible saves are hidden and kept intact." else try std.fmt.bufPrint(&buf, "Saved parks, the newest first  (in the park, {s} quick-saves and {s} quick-loads)", .{ c.ui.settings.label(.quick_save), c.ui.settings.label(.quick_load) });
+        const message = if (b.unsupported) "Incompatible saves are hidden and kept intact." else try std.fmt.bufPrint(&buf, "Saved parks    •    {s} quick-saves, {s} quick-loads", .{ c.ui.settings.label(.quick_save), c.ui.settings.label(.quick_load) });
         try c.line(body.x, body.y + 16 - em15, body.w, message, em15, frame.dim);
         if (b.rows.len == 0) {
             try c.text(list.x, list.y + 16 - em15, "No saved parks yet.", em15, frame.dim);

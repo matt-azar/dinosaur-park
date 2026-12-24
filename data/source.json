@@ -2250,7 +2250,7 @@
   "objectives": [
     {
       "id": "open",
-      "text": "Open the park: build the Park Entrance (it needs a Park Headquarters and a dinosaur in an exhibit first)",
+      "text": "Open the park",
       "reward": 0
     },
     {

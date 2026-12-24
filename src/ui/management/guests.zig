@@ -552,8 +552,13 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     try favoriteHint(b, s, o, seen_top);
     var first = true;
     var thought_count: usize = 0;
-    for (std.enums.values(mood.Thought)) |key| {
-        if (key == .welcome or (o.opinion.parts.reasons & mood.flag(key) == 0 and key != o.opinion.primary)) continue;
+    // The strongest thought, then complaints before praise, three in all. The
+    // star rating page and Guest Feedback have the rest.
+    for ([_]enum { main, bad, good }{ .main, .bad, .good }) |pass| for (std.enums.values(mood.Thought)) |key| {
+        if (key == .welcome or thought_count == 3) continue;
+        const main = key == o.opinion.primary;
+        if (main != (pass == .main)) continue;
+        if (!main and (o.opinion.parts.reasons & mood.flag(key) == 0 or labels.remark(key).good != (pass == .good))) continue;
         thought_count += 1;
         if (first) {
             if (b.visible(b.y, 26)) _ = try kit.section(c, b.x, b.y, b.w, "Thinking", false, kit.head);
@@ -567,7 +572,7 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
             if (b.visible(b.y, 20)) try dev.line(c, b.x, kit.capTop(b.y, 13), b.w, one, kit.small, if (msg.good) kit.good else kit.bad);
             b.y += 24;
         }
-    }
+    };
     if (thought_count > 0) b.y -= 4;
 }
 

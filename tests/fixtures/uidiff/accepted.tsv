@@ -537,3 +537,222 @@ inspect.stock	button:livestock#2	extra	engine-changes.md item-271 goats and pigs
 inspect.stock	box#8	extra	engine-changes.md item-271 goats and pigs need rest
 inspect.stock	box#9	extra	engine-changes.md item-271 goats and pigs need rest
 inspect.stock	box#10	extra	engine-changes.md item-271 goats and pigs need rest
+window.park	text:"Guests and rating, day by day"	text	engine-changes.md item-276 less interface text
+window.paleontology.species	text:"the guest paths for $#."	extra	engine-changes.md item-276 less interface text
+window.paleontology.species	box:PanelContainer	missing	engine-changes.md item-276 less interface text
+window.paleontology.species	box:PanelContainer#2	missing	engine-changes.md item-276 less interface text
+window.paleontology.species	text:"FOSSILS TO GO"	text	engine-changes.md item-276 less interface text
+window.paleontology.species	text:"IN THE LAB"	missing	engine-changes.md item-276 less interface text
+window.paleontology.species	text:"IN THE PARK"	missing	engine-changes.md item-276 less interface text
+window.paleontology.species	text:"none"	missing	engine-changes.md item-276 less interface text
+window.paleontology.species	text:"#"	missing	engine-changes.md item-276 less interface text
+window.paleontology.studies	text:"One study or survey at a time. # labs: #"	text	engine-changes.md item-276 less interface text
+window.paleontology.advice	text:"$#."	extra	engine-changes.md item-276 less interface text
+window.engineering	text:"Park development (two projects at a time"	text	engine-changes.md item-276 less interface text
+window.finances	text:"PROFIT (LEFT) AND MONEY (RIGHT) BY DAY"	extra	engine-changes.md item-276 less interface text
+window.goals.objectives	text:"$#"	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	box:PanelContainer#2	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	text:"$#"#2	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	box:PanelContainer#3	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	text:"$#"#3	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	box:PanelContainer#4	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	text:"$#"#4	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	box:PanelContainer#5	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	text:"$#"#5	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	box:PanelContainer#6	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	text:"$#"#6	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	box:PanelContainer#7	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	text:"$#"#7	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	box:PanelContainer#8	missing	engine-changes.md item-276 less interface text
+window.goals.objectives	text:"$#"#8	missing	engine-changes.md item-276 less interface text
+window.journal	text:"Nothing written yet. Talk to the people "	text	engine-changes.md item-276 less interface text
+window.journal	text:"talk)."	missing	engine-changes.md item-276 less interface text
+window.notices	text:"Achievement: Stegosaurus.  ..."	color	engine-changes.md item-276 less interface text
+window.notices	text:"Achievement: Deinonychus.  ..."	color	engine-changes.md item-276 less interface text
+window.notices	text:"Achievement: Open for Business.  ..."	color	engine-changes.md item-276 less interface text
+window.notices	text:"Achievement: First Exhibit.  ..."	color	engine-changes.md item-276 less interface text
+window.notices	text:"Achievement: Breaking Ground.  ..."	color	engine-changes.md item-276 less interface text
+window.notices	box:ColorRect#7	missing	engine-changes.md item-276 less interface text
+window.manager	text:"Ask Dave about the park... (Dave is an A"	text	engine-changes.md item-276 less interface text
+window.manager	text:"Dave, park manager and chief adviser. He"	pos	engine-changes.md item-276 less interface text
+window.manager	text:"every hour and a half and re-checks one-"	missing	engine-changes.md item-276 less interface text
+window.manager	box:Button	missing	engine-changes.md item-276 less interface text
+window.manager	text:"before making them. Research questions g"	missing	engine-changes.md item-276 less interface text
+window.manager	text:"to Paula, the head paleontologist."	missing	engine-changes.md item-276 less interface text
+window.manager	text:"Type a question above: "How much did we "	color	engine-changes.md item-276 less interface text
+window.manager	text:"Type a question above: "How much did we "	em	engine-changes.md item-276 less interface text
+window.manager	text:"Type a question above: "How much did we "	text	engine-changes.md item-276 less interface text
+window.manager	text:"unlock the viewing dome?""	color	engine-changes.md item-276 less interface text
+window.manager	text:"unlock the viewing dome?""	em	engine-changes.md item-276 less interface text
+window.manager	text:"unlock the viewing dome?""	text	engine-changes.md item-276 less interface text
+window.manager	button:counsel#5	extra	engine-changes.md item-276 less interface text
+window.manager	button:counsel#6	extra	engine-changes.md item-276 less interface text
+window.manager	box#13	extra	engine-changes.md item-276 less interface text
+window.manager	button:map_control#2	extra	engine-changes.md item-276 less interface text
+window.manager	box#14	extra	engine-changes.md item-276 less interface text
+window.manager	button:counsel#7	extra	engine-changes.md item-276 less interface text
+window.manager	text:"Show me"#2	extra	engine-changes.md item-276 less interface text
+window.manager	text:"Viewing map"#2	extra	engine-changes.md item-276 less interface text
+window.manager	text:"Dismiss"#2	extra	engine-changes.md item-276 less interface text
+window.manager	box#15	extra	engine-changes.md item-276 less interface text
+window.manager	box#16	extra	engine-changes.md item-276 less interface text
+window.manager	text:"Guests see Thescelosaurus clearly only #"	extra	engine-changes.md item-276 less interface text
+window.manager	box#17	extra	engine-changes.md item-276 less interface text
+window.manager	button:counsel#8	extra	engine-changes.md item-276 less interface text
+window.manager	box#18	extra	engine-changes.md item-276 less interface text
+window.manager	button:counsel#9	extra	engine-changes.md item-276 less interface text
+window.manager	box#19	extra	engine-changes.md item-276 less interface text
+window.manager	button:map_control#3	extra	engine-changes.md item-276 less interface text
+window.manager	box#20	extra	engine-changes.md item-276 less interface text
+window.manager	button:counsel#10	extra	engine-changes.md item-276 less interface text
+window.manager	text:"Show me"#3	extra	engine-changes.md item-276 less interface text
+window.manager	text:"Viewing map"#3	extra	engine-changes.md item-276 less interface text
+window.manager	text:"Dismiss"#3	extra	engine-changes.md item-276 less interface text
+window.manager	box#21	extra	engine-changes.md item-276 less interface text
+window.manager	box#22	extra	engine-changes.md item-276 less interface text
+window.manager	text:"We have # empty hotel rooms out of #. We"	extra	engine-changes.md item-276 less interface text
+window.manager	text:"stay. Run the “The wealthy” campaign"	extra	engine-changes.md item-276 less interface text
+window.manager	box#23	extra	engine-changes.md item-276 less interface text
+window.manager	button:counsel#11	extra	engine-changes.md item-276 less interface text
+window.manager	box#24	extra	engine-changes.md item-276 less interface text
+window.manager	button:marketing	extra	engine-changes.md item-276 less interface text
+window.manager	box#25	extra	engine-changes.md item-276 less interface text
+window.manager	button:counsel#12	extra	engine-changes.md item-276 less interface text
+window.manager	text:"Run for # days    $#/day"	extra	engine-changes.md item-276 less interface text
+window.manager	text:"Marketing"	extra	engine-changes.md item-276 less interface text
+window.manager	text:"Dismiss"#4	extra	engine-changes.md item-276 less interface text
+window.manager	box#26	extra	engine-changes.md item-276 less interface text
+window.manager	box#27	extra	engine-changes.md item-276 less interface text
+window.manager	box#28	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"It drifts toward #, from the rating, the"	missing	engine-changes.md item-276 less interface text
+window.marketing	text:"it down at once. Campaigns win it back."	color	engine-changes.md item-276 less interface text
+window.marketing	text:"it down at once. Campaigns win it back."	pos	engine-changes.md item-276 less interface text
+window.marketing	text:"it down at once. Campaigns win it back."	text	engine-changes.md item-276 less interface text
+window.marketing	text:"Day #  "New Balloon Ride opens"  +#"	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"Day #  "An Allosaurus breaks out of its "#2	missing	engine-changes.md item-276 less interface text
+window.marketing	text:"Day #  "A Deinonychus breaks out of its "	missing	engine-changes.md item-276 less interface text
+window.marketing	text:"Day #  "An Allosaurus breaks out of its "	pos	engine-changes.md item-276 less interface text
+window.marketing	button:counsel#4	extra	engine-changes.md item-276 less interface text
+window.marketing	button:counsel#5	extra	engine-changes.md item-276 less interface text
+window.marketing	button:counsel#6	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"# days"#4	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"# days"#5	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"# days"#6	extra	engine-changes.md item-276 less interface text
+window.marketing	box#10	extra	engine-changes.md item-276 less interface text
+window.marketing	button:counsel#7	extra	engine-changes.md item-276 less interface text
+window.marketing	box#11	extra	engine-changes.md item-276 less interface text
+window.marketing	button:counsel#8	extra	engine-changes.md item-276 less interface text
+window.marketing	box#12	extra	engine-changes.md item-276 less interface text
+window.marketing	button:counsel#9	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"Nature lovers"	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"$# a day"#2	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"# days"#7	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"# days"#8	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"# days"#9	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"Learners"	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"$# a day"#3	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"Seniors"	extra	engine-changes.md item-276 less interface text
+window.marketing	text:"$# a day"#4	extra	engine-changes.md item-276 less interface text
+window.marketing	box#13	extra	engine-changes.md item-276 less interface text
+window.marketing	box#14	extra	engine-changes.md item-276 less interface text
+window.marketing	box#15	extra	engine-changes.md item-276 less interface text
+menu.game	text:"Save and load  (F# quick-saves, F# quick"	text	engine-changes.md item-276 less interface text
+menu.graphics	text:"Ground detail (grass, flowers)"	text	engine-changes.md item-276 less interface text
+menu.graphics	text:"Effects (dust, spray, birds, cloud shado"	text	engine-changes.md item-276 less interface text
+menu.interface	text:"Frame rate and draw calls (F#)"	text	engine-changes.md item-276 less interface text
+menu.sound	text:"Dinosaurs, vehicles and footsteps"	text	engine-changes.md item-276 less interface text
+menu.sound	text:"Ambience (wind, birds, surf, rain, crowd"	text	engine-changes.md item-276 less interface text
+menu.sound	text:"Voices (guests, staff, the manager)"	text	engine-changes.md item-276 less interface text
+menu.sound	text:"Every sound is synthesized for the game,"	missing	engine-changes.md item-276 less interface text
+menu.sound	text:"and engines are heard near the camera. W"	missing	engine-changes.md item-276 less interface text
+menu.sandbox	button:"+$#"	rect	engine-changes.md item-276 less interface text
+menu.sandbox	text:"+$#"#3	missing	engine-changes.md item-276 less interface text
+menu.sandbox	text:"Save and open sandbox copy"	extra	engine-changes.md item-276 less interface text
+menu.sandbox	button:"Unlock all park development"	missing	engine-changes.md item-276 less interface text
+menu.sandbox	text:"Unlock all park development"	missing	engine-changes.md item-276 less interface text
+inspect.building	text:"A sit-down meal that feeds guests, quenc"	text	engine-changes.md item-276 less interface text
+inspect.building	text:"rests tired feet."	missing	engine-changes.md item-276 less interface text
+inspect.building	box:PanelContainer#2	missing	engine-changes.md item-276 less interface text
+inspect.building	box:PanelContainer#3	missing	engine-changes.md item-276 less interface text
+inspect.building	box:PanelContainer#4	missing	engine-changes.md item-276 less interface text
+inspect.building	text:"SOLD TODAY"	pos	engine-changes.md item-276 less interface text
+inspect.building	text:"#"	pos	engine-changes.md item-276 less interface text
+inspect.building	button:"-"	rect	engine-changes.md item-276 less interface text
+inspect.building	text:"Daily results after the first day"	extra	engine-changes.md item-276 less interface text
+inspect.building	box#10	extra	engine-changes.md item-276 less interface text
+inspect.building	box#11	extra	engine-changes.md item-276 less interface text
+inspect.fence	text:"Part of an exhibit's fence."	color	engine-changes.md item-276 less interface text
+inspect.fence	text:"Part of an exhibit's fence."	em	engine-changes.md item-276 less interface text
+inspect.fence	text:"Part of an exhibit's fence."	text	engine-changes.md item-276 less interface text
+inspect.fence	text:"Mixed exhibit (Triceratops, Edmontosauru"	em	engine-changes.md item-276 less interface text
+inspect.fence	text:"Ankylosaurus), # tiles"	missing	engine-changes.md item-276 less interface text
+inspect.fence	text:"Fence: # sections, # high-security, # or"	missing	engine-changes.md item-276 less interface text
+inspect.fence	text:"add a viewing tower."	extra	engine-changes.md item-276 less interface text
+inspect.fence	box:ProgressBar#2	missing	engine-changes.md item-276 less interface text
+inspect.fence	box:ProgressBar	border_width	engine-changes.md item-276 less interface text
+inspect.fence	box:ProgressBar	fill	engine-changes.md item-276 less interface text
+inspect.fence	text:"Visibility: Guests see only about #% of "	missing	engine-changes.md item-276 less interface text
+inspect.fence	text:"This fence line: # sections, # high-secu"	missing	engine-changes.md item-276 less interface text
+inspect.fence	box#12	extra	engine-changes.md item-276 less interface text
+inspect.stock	text:"Nanny. Let out by a Livestock Feeder."	text	engine-changes.md item-276 less interface text
+inspect.stock	text:"Alone: no other goats nearby."	text	engine-changes.md item-276 less interface text
+inspect.stock	text:"A carnivore gets # kg of meat from it. T"	text	engine-changes.md item-276 less interface text
+inspect.stock	text:"has # goats."	missing	engine-changes.md item-276 less interface text
+inspect.stock_dead	text:"Nanny. Let out by a Livestock Feeder."	text	engine-changes.md item-276 less interface text
+inspect.stock_dead	text:"About # kg of meat left."	missing	engine-changes.md item-276 less interface text
+title	text:"A good place to start if you're trying t"	missing	engine-changes.md item-276 less interface text
+title	text:"game for the first time."	missing	engine-changes.md item-276 less interface text
+title	text:"A good place to start"	extra	engine-changes.md item-276 less interface text
+title.new	text:"A good place to start if you're trying t"	missing	engine-changes.md item-276 less interface text
+title.new	text:"game for the first time."	missing	engine-changes.md item-276 less interface text
+title.new	text:"A good place to start"	extra	engine-changes.md item-276 less interface text
+title.load	text:"Saved parks, the newest first  (in the p"	text	engine-changes.md item-276 less interface text
+title.load	text:"A good place to start if you're trying t"	missing	engine-changes.md item-276 less interface text
+title.load	text:"game for the first time."	missing	engine-changes.md item-276 less interface text
+title.load	text:"A good place to start"	extra	engine-changes.md item-276 less interface text
+title.missions	text:"i"	extra	engine-changes.md item-276 less interface text
+title.missions	text:"Goal: Reach the flag on the far mountain"	text	engine-changes.md item-276 less interface text
+title.missions	text:"A flag stands on a mountaintop on the ot"	missing	engine-changes.md item-276 less interface text
+title.missions	text:"full canteen."	missing	engine-changes.md item-276 less interface text
+title.missions	button:"Start"	rect	engine-changes.md item-276 less interface text
+title.missions	plate	extra	engine-changes.md item-276 less interface text
+title.missions	text:"Ridge Lift"	extra	engine-changes.md item-276 less interface text
+title.missions	text:"i"#2	extra	engine-changes.md item-276 less interface text
+title.missions	text:"Bring Home the Stray"	pos	engine-changes.md item-276 less interface text
+title.missions	text:"A good place to start if you're trying t"	missing	engine-changes.md item-276 less interface text
+title.missions	text:"Small island   Best time: none yet"	extra	engine-changes.md item-276 less interface text
+title.missions	text:"Start"	extra	engine-changes.md item-276 less interface text
+title.missions	text:"game for the first time."	missing	engine-changes.md item-276 less interface text
+title.missions	text:"Jessica, a hand-reared Quetzalcoatlus fr"	missing	engine-changes.md item-276 less interface text
+title.missions	text:"i"#3	extra	engine-changes.md item-276 less interface text
+title.missions	text:"Her collar gives a bearing and a rough d"	missing	engine-changes.md item-276 less interface text
+title.missions	text:"A good place to start"	extra	engine-changes.md item-276 less interface text
+title.missions	text:"rifle, an axe, and a full canteen. Once "	color	engine-changes.md item-276 less interface text
+title.missions	text:"Carnivores will go for an animal that is"	missing	engine-changes.md item-276 less interface text
+title.missions	box:Button	rect	engine-changes.md item-276 less interface text
+title.missions	button:"Start"#2	rect	engine-changes.md item-276 less interface text
+title.missions	text:"i"#4	extra	engine-changes.md item-276 less interface text
+title.missions	box#15	extra	engine-changes.md item-276 less interface text
+title.missions	text:"Last Patrol"	pos	engine-changes.md item-276 less interface text
+title.missions	box#16	extra	engine-changes.md item-276 less interface text
+title.missions	text:"Tiny island   Best time: none yet"	extra	engine-changes.md item-276 less interface text
+title.missions	text:"Start"#2	extra	engine-changes.md item-276 less interface text
+title.missions	box#17	extra	engine-changes.md item-276 less interface text
+title.missions	text:"# carnivores roam this island. The clock"	missing	engine-changes.md item-276 less interface text
+title.missions	box:Button	alpha	engine-changes.md item-276 less interface text
+title.missions	box:Button	border_width	engine-changes.md item-276 less interface text
+title.missions	box:Button	fill	engine-changes.md item-276 less interface text
+title.missions	box:Button	radius	engine-changes.md item-276 less interface text
+title.missions	box:Button#2	rect	engine-changes.md item-276 less interface text
+title.missions	box#18	extra	engine-changes.md item-276 less interface text
+title.missions	box#19	extra	engine-changes.md item-276 less interface text
+title.settings	text:"Ground detail (grass, flowers)"	missing	engine-changes.md item-276 less interface text
+title.settings	text:"Ground detail"	extra	engine-changes.md item-276 less interface text
+title.settings	text:"A good place to start if you're trying t"	missing	engine-changes.md item-276 less interface text
+title.settings	text:"game for the first time."	missing	engine-changes.md item-276 less interface text
+title.settings	text:"Effects (dust, spray, birds, cloud shado"	missing	engine-changes.md item-276 less interface text
+title.settings	text:"Effects"	extra	engine-changes.md item-276 less interface text
+title.settings	text:"A good place to start"	extra	engine-changes.md item-276 less interface text
+title.credits	text:"A good place to start if you're trying t"	missing	engine-changes.md item-276 less interface text
+title.credits	text:"game for the first time."	missing	engine-changes.md item-276 less interface text
+title.credits	text:"A good place to start"	extra	engine-changes.md item-276 less interface text

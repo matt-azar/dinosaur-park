@@ -334,14 +334,16 @@ fn actions(b: *Body, intent: Intent, target: advice.Target, panel: ?advice.Panel
 
 fn tips(b: *Body, survey: *const advice.List) !void {
     const em15 = Canvas.button_size;
-    if (survey.len == 0) return b.text(if (survey.role == .dave) "Nothing needs your attention at the moment." else "Nothing to suggest at the moment.", 0x205644);
+    if (survey.len == 0) return b.text(if (survey.role == .dave) "Nothing needs your attention." else "Nothing to suggest.", 0x205644);
     for (survey.items()) |*item| {
-        const priority = ([_]Text{ "Suggestion", "Worth doing", "Important", "Urgent" })[item.priority];
         const color = ([_]u32{ 0x554b3f, violet, 0x986419, red })[item.priority];
         const here = b.y;
         b.y += 6;
-        try b.label(10, b.y, priority, Canvas.em(13), color);
-        b.y += 22;
+        // The colored stripe carries the rest. Only pressing advice says so.
+        if (item.priority >= 2) {
+            try b.label(10, b.y, if (item.priority == 3) "Urgent" else "Important", Canvas.em(13), color);
+            b.y += 22;
+        }
         var message: [604]u8 = undefined;
         try b.paragraph(10, b.w - 20, amounts(item.line.text(), &message), em15, 22, ink);
         b.y += 5;
@@ -370,16 +372,11 @@ fn answer(b: *Body, e: *const advice.Exchange, color: u32) !void {
 
 fn history(b: *Body, s: *const Sim, survey: *const advice.List) !void {
     const em15 = Canvas.button_size;
-    const em13 = Canvas.em(13);
     try b.picture(b.y, 72, "dave");
     const start = b.y;
-    try b.paragraph(82, b.w - 188, "Dave, park manager and chief adviser. He reviews the park every hour and a half and re-checks one-click changes before making them. Research questions go through him to Paula, the head paleontologist.", em15, 25, 0x554b3f);
-    try b.button(b.w - 95, start + 33, 95, "Review now", .review, false);
-    b.y = @max(b.y, start + 72) + 27;
-    if (s.advisers.replies[0] == null) {
-        try b.paragraph(0, b.w, "Type a question above: \"How much did we make yesterday?\", \"Are any dinosaurs sick?\", \"How do I unlock the viewing dome?\"", em13, 23, 0x554b3f);
-        b.y += 27;
-    }
+    try b.label(82, start + 24, "Dave, park manager", em15, 0x554b3f);
+    try b.button(b.w - 95, start + 21, 95, "Review now", .review, false);
+    b.y = start + 72 + 14;
     for (&s.advisers.replies, 0..) |*maybe, i| {
         const e = if (maybe.*) |*reply| reply else break;
         try b.paragraph(0, b.w, e.question.text(), em15, 22, teal);
@@ -431,7 +428,7 @@ fn input(c: Canvas, w: f32) !void {
     try c.box(25, 107, width - 2, 28, 2, 0xf6ead2);
     _ = c.area(24, 106, width, 30, .{ .counsel = .field });
     if (ui.used == 0 and !ui.typing) {
-        const hint = "Ask Dave about the park... (Dave is an AI chatbot and can make mistakes)";
+        const hint = "Ask Dave about the park (AI, can make mistakes)";
         try c.line(31, 126 - em15, width - 14, hint, em15, 0x554b3f);
     } else {
         const shown = c.editTail(ui.buffer[0..ui.used], width - 16, em15);
@@ -503,7 +500,7 @@ fn campaigns(b: *Body, s: *const Sim) !void {
     }
     try b.text(try print(&buf, "Running now for {s} a day.", .{hud.dollars(&money, m.cost(now, market.reach(s)))}), 0x554b3f);
     const mix = info.mix(s);
-    if (mix.visitors > 0) try b.text(try print(&buf, "Among today's guests, {d}% are children, {d}% seniors and {d}% wealthy.", .{ mix.share(mix.kids), mix.share(mix.seniors), mix.share(mix.wealthy) }), 0x554b3f);
+    if (mix.visitors > 0) try b.text(try print(&buf, "Today: {d}% children, {d}% seniors, {d}% wealthy.", .{ mix.share(mix.kids), mix.share(mix.seniors), mix.share(mix.wealthy) }), 0x554b3f);
 }
 
 fn flow(b: *Body, x: *f32, label: Text, action: Action, available: bool) !void {
@@ -525,13 +522,13 @@ fn launch(b: *Body, s: *const Sim) !void {
         const name = l.item.name(data);
         const ready = l.item.ready(s);
         switch (l.result) {
-            .announced => try b.text(try print(&buf, "The {s} launch is on day {d}. {s}", .{ name, l.day, if (ready) @as(Text, "It's ready.") else "Have it ready by that morning." }), if (ready) 0x205644 else 0x913523),
+            .announced => try b.text(try print(&buf, "The {s} launch is on day {d}. {s}", .{ name, l.day, if (ready) @as(Text, "It's ready.") else "Not ready yet." }), if (ready) 0x205644 else 0x913523),
             .on => try b.text(try print(&buf, "Crowds have come for the {s} launch.", .{name}), 0x205644),
             .flop => try b.text(try print(&buf, "The {s} launch fell through. The guests noticed.", .{name}), 0x913523),
         }
         return;
     }
-    try b.text("Announce a new species or a new kind of attraction 3 days ahead for $6,000. On the day, 50% more guests come. If it isn't ready by that morning, the crowd goes home let down and the papers say so.", 0x554b3f);
+    try b.text("$6,000. Draws 50% more guests in 3 days, if the new attraction is ready by then.", 0x554b3f);
     var x: f32 = 0;
     for (std.enums.values(market.Target)) |kind| {
         for (0..if (kind == .building) data.buildings.len else data.species.len) |i| {
@@ -540,7 +537,7 @@ fn launch(b: *Body, s: *const Sim) !void {
             try flow(b, &x, item.name(data), .{ .launch = item }, s.buildings.open and s.economy.?.cash >= market.launch_cost);
         }
     }
-    if (x > 0) b.y += 34 else try b.text("Nothing to launch now. Research a new species or unlock an attraction.", 0x554b3f);
+    if (x > 0) b.y += 34 else try b.text("Nothing new to launch.", 0x554b3f);
 }
 
 fn mascot(b: *Body, s: *const Sim) !void {
@@ -549,8 +546,8 @@ fn mascot(b: *Body, s: *const Sim) !void {
     var buf: [320]u8 = undefined;
     try b.text("The mascot", teal);
     if (m.mascot) |sp| {
-        try b.text(try print(&buf, "{s} is the mascot. Its pull is {d:.0}% of the most watched species. Guests buy more souvenirs and spread the word.", .{ data.species[sp].name, m.mascotPull() * 100 }), ink);
-    } else try b.text("No mascot. Souvenirs of one species sell best when it is the one guests watch most.", 0x554b3f);
+        try b.text(try print(&buf, "{s}, {d:.0}% as popular as the most watched species.", .{ data.species[sp].name, m.mascotPull() * 100 }), ink);
+    } else try b.text("None. A popular mascot sells more souvenirs.", 0x554b3f);
     if (@import("../../game/advisers/adviser_review.zig").building(s, "souvenir_shop") == null) try b.text("A mascot needs a Souvenir Shop to sell it.", 0x554b3f);
     const top = info.mostPopular(s);
     var x: f32 = 0;
@@ -581,13 +578,13 @@ fn promotion(b: *Body, s: *const Sim) !void {
         if (len > 0) try b.c.?.box(b.x + 100, b.y + 5, len, 12, @min(3, len / 2), 0xc68a2e);
     }
     b.y += 26;
-    try b.text(try print(&buf, "{s}. Marketing brings {d:.0}% {s} guests than none would.", .{ m.ratingWord(), @abs(factor - 1) * 100, if (factor >= 1) @as(Text, "more") else "fewer" }), 0x554b3f);
-    try b.text(try print(&buf, "It drifts toward {d:.0}, from the rating and the species on show. Bad news pulls it down at once. Campaigns win it back.", .{m.target}), 0x554b3f);
+    try b.text(try print(&buf, "{s}, bringing {d:.0}% {s} guests.", .{ m.ratingWord(), @abs(factor - 1) * 100, if (factor >= 1) @as(Text, "more") else "fewer" }), 0x554b3f);
+    try b.text(try print(&buf, "Heading toward {d:.0} from the park's rating and species.", .{m.target}), 0x554b3f);
     b.y += 27;
     try b.text("In the papers", teal);
     var printed: usize = 0;
     var i: usize = m.press.len;
-    while (i > 0 and printed < 6) {
+    while (i > 0 and printed < 4) {
         i -= 1;
         const news = m.press[i] orelse continue;
         const delta = news.event.delta();

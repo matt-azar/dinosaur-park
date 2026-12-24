@@ -313,7 +313,7 @@ fn history(c: hud.Canvas, x: f32, y: f32, pair: Action, days: []const book.Day) 
     try tab(c, x, y + 64, 150, "Cash & profit", .cash_profit, pair);
     try tab(c, x + 158, y + 64, 172, "Guests & ticket", .attendance_fee, pair);
     try tab(c, x + 338, y + 64, 166, "Income & costs", .income_expenses, pair);
-    if (days.len == 0) return empty(c, x, y, "The last 60 days will appear here as each day closes.");
+    if (days.len == 0) return empty(c, x, y, "Figures appear when the first day ends.");
     try c.centered(x + 512, y + 74, 288, if (days.len == 1) "First completed day" else "Point to a day to inspect it", 12, teal);
     const metrics: [2]Metric = switch (pair) {
         .cash_profit => .{ .cash, .profit },
@@ -496,11 +496,6 @@ fn operating(c: Canvas, b: *dev.Sheet, t: *const book.Totals) !void {
     const most = @max(t.income(), t.expenses());
     if (b.take(26)) |y| try operatingBar(c, y, b.w, t, &.{ .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent }, "Income", t.income(), most);
     if (b.take(26)) |y| try operatingBar(c, y, b.w, t, &.{ .upkeep, .salaries, .staff_work, .staff_transport, .compensation, .marketing }, "Running costs", t.expenses(), most);
-    var text: Text = "Income minus running costs: building and research are left out. Upkeep and salaries are charged at the end of each day. Point at a bar for its parts.";
-    while (text.len != 0) {
-        const chunk = c.wrap(&text, b.w, kit.small);
-        if (b.take(23)) |y| try c.text(24, kit.capTop(y, 13), chunk, kit.small, kit.dim);
-    }
 }
 
 fn trend(c: Canvas, x: f32, y: f32, w: f32, days: []const book.Day, m: Metric, color: u32, selected: usize, second: bool) !void {
@@ -546,7 +541,7 @@ fn chart(c: Canvas, y: f32, w: f32, days: []const book.Day, pair: Action) !void 
     }
     const top = y + 17;
     try c.shade(24, top, w, 118, 0, ink, 0.05);
-    if (days.len == 0) return c.text(34, top + 54, "Nothing yet: the first day's figures appear when it ends.", Canvas.em(12), ink);
+    if (days.len == 0) return c.text(34, top + 54, "Figures appear when the first day ends.", Canvas.em(12), ink);
     const left: f32 = 84;
     const plot = w - 120;
     const mx = c.ui.mouse[0] - c.inset;
@@ -567,7 +562,7 @@ fn chart(c: Canvas, y: f32, w: f32, days: []const book.Day, pair: Action) !void 
 fn siteTable(c: Canvas, b: *dev.Sheet, sites: []const Site) !void {
     if (b.take(26)) |y| _ = try kit.section(c, 24, y, b.w, "Buildings, yesterday", false, teal);
     if (sites.len == 0) {
-        if (b.take(23)) |y| try dev.line(c, 24, kit.capTop(y, 13), b.w, "Each building's income, cost and profit appear here after its first full day.", kit.small, kit.dim);
+        if (b.take(23)) |y| try dev.line(c, 24, kit.capTop(y, 13), b.w, "Figures appear after the first full day.", kit.small, kit.dim);
         return;
     }
     const end = 24 + b.w;
@@ -599,11 +594,6 @@ fn siteTable(c: Canvas, b: *dev.Sheet, sites: []const Site) !void {
         const refused = d.total.refused;
         try right(c, end - 4, text_y, 56, if (refused == 0) "-" else try print(&buf, "{d}", .{refused}), kit.body, if (refused > 2 and refused > d.total.customers / 3) kit.warn else kit.dim);
     }
-    var text: Text = "Worst first. Cost is upkeep plus the wages of those who work there. The map's Takings view shows where the money is made.";
-    while (text.len != 0) {
-        const chunk = c.wrap(&text, b.w, kit.small);
-        if (b.take(22)) |y| try c.text(24, kit.capTop(y, 13), chunk, kit.small, kit.dim);
-    }
 }
 
 fn bankSection(c: Canvas, b: *dev.Sheet, s: *const Simulation, r: finance.Report) !void {
@@ -628,13 +618,6 @@ fn tabs(c: Canvas, area: clay.Rect, labels: [3]Text, ids: [3]Action, selected: A
     var slots: [3]clay.Rect = undefined;
     clay.row(area, 5, &.{ 0, 0, 0 }, &slots);
     for (slots, labels, ids) |slot, label, id| try c.control(slot, label, .{ .account = id }, selected == id);
-}
-
-fn financeNoteLines(c: Canvas, w: f32, msg: Text) usize {
-    var rest = msg;
-    var n: usize = 0;
-    while (rest.len != 0) : (n += 1) _ = c.wrap(&rest, w, kit.small);
-    return n;
 }
 
 fn summary(c: Canvas, s: *const Simulation, r: finance.Report) !void {
@@ -666,10 +649,9 @@ fn summary(c: Canvas, s: *const Simulation, r: finance.Report) !void {
         if (v.days[0] != null) try sites.append(s.allocator, .{ .name = def.name, .venue = v });
     }
     std.mem.sort(Site, sites.items, {}, Site.less);
-    const est_w: f32 = 687;
-    var total: f32 = 26 + 19 + 27 * f(count + 1) + 26 + 135 + 23 + 82;
-    if (showProfit) total += 18 + 36 + 26 + 26 + 23 * f(financeNoteLines(c, est_w, "Income minus running costs: building and research are left out. Upkeep and salaries are charged at the end of each day. Point at a bar for its parts."));
-    if (sells) total += if (sites.items.len == 0) @as(f32, 49) else 48 + 27 * f(sites.items.len) + 22 * f(financeNoteLines(c, est_w, "Worst first. Cost is upkeep plus the wages of those who work there. The map's Takings view shows where the money is made."));
+    var total: f32 = 26 + 19 + 27 * f(count + 1) + 26 + 135 + 82;
+    if (showProfit) total += 18 + 36 + 26 + 26;
+    if (sells) total += if (sites.items.len == 0) @as(f32, 49) else 48 + 27 * f(sites.items.len);
     var b = try dev.Sheet.init(c, "Finances", 715, 106, total);
     if (showProfit) try operating(c, &b, previous);
     if (b.take(26)) |y| _ = try kit.section(c, 24, y, b.w, "By category", !showProfit, teal);
@@ -678,9 +660,8 @@ fn summary(c: Canvas, s: *const Simulation, r: finance.Report) !void {
         if (b.take(27)) |y| try categoryRow(c, y, b.w, i, p.category, p.today, p.yesterday);
     }
     if (b.take(27)) |y| try categoryRow(c, y, b.w, count, null, today.profit(), previous.profit());
-    if (b.take(26)) |y| _ = try kit.section(c, 24, y, b.w, "Profit and money, day by day", false, teal);
+    if (b.take(26)) |y| _ = try kit.section(c, 24, y, b.w, "Profit (left) and money (right) by day", false, teal);
     if (b.take(135)) |y| try chart(c, y, b.w, days, .cash_profit);
-    if (b.take(23)) |y| try dev.line(c, 24, kit.capTop(y, 13), b.w, "The left scale is the day's operating profit, the right is money in hand. Point at a day for its figures.", kit.small, kit.dim);
     if (sells) try siteTable(c, &b, sites.items);
     try bankSection(c, &b, s, r);
 }

@@ -36,7 +36,7 @@ fn orders(b: *Body, s: *const Sim) !void {
     clay.row(.{ .x = 8, .w = b.w - 16, .h = 32 }, 7, &.{ 0, 86, 82 }, &cols);
     var buf: [160]u8 = undefined;
     try ro.heading(b, try print(&buf, "OPEN ORDERS    {d}", .{s.ops.orders.items.len}));
-    if (s.ops.orders.items.len == 0) try ro.note(b, "No outstanding calls. Crews respond automatically to emergencies, escapes, sickness and breakdowns.");
+    if (s.ops.orders.items.len == 0) try ro.note(b, "No outstanding calls.");
     var pos: usize = 0;
     for ([_]bool{ true, false }) |urgent| {
         for (s.ops.orders.items) |*o| {
@@ -76,7 +76,7 @@ fn animals(b: *Body, s: *const Sim, r: staff.Report) !void {
     var buf: [154]u8 = undefined;
     try ro.heading(b, try print(&buf, "RANGER CALLS    •    {d} STAFFED", .{available}));
     if (available == 0) {
-        try ro.note(b, "A staffed Ranger Station can treat sick animals, answer sterilization requests, sedate animals and recover escapees.");
+        try ro.note(b, "Needs a staffed Ranger Station.");
         return;
     }
     const pop = &s.population.?;
@@ -118,7 +118,7 @@ fn animals(b: *Body, s: *const Sim, r: staff.Report) !void {
             else if (!asleep and !escaped) try requestButton(b.*, cols[slot], y, h, .settle, "Sedate", rates.tranq_cost);
         }
     }
-    if (count == 0) try ro.note(b, "No animals within reach. Airborne animals can be treated once they land.");
+    if (count == 0) try ro.note(b, "No animals within reach.");
 }
 
 pub fn dispatch(b: *Body, s: *const Sim, r: staff.Report) !void {
@@ -175,7 +175,7 @@ pub fn repairs(b: *Body, s: *Sim, r: staff.Report) !void {
         if (s.ops.repairing(e.id)) claimed += 1;
     };
     try ro.heading(b, try print(&buf, "MAINTENANCE    •    {d} MECHANICS    •    {d} BROKEN BUILDINGS", .{ mechanics, broken }));
-    try ro.note(b, try print(&buf, "Mechanics mend breaches first, then fix broken buildings and damaged fences. Fence repairs cost ${d} each. A building costs ${d} to fix, or ${d} for immediate contractor service.", .{ rates.repair_cost, rates.fix_cost, rates.contractor_cost }));
+    try ro.note(b, try print(&buf, "Repairs: fence ${d}, building ${d}, contractor ${d}.", .{ rates.repair_cost, rates.fix_cost, rates.contractor_cost }));
     if (broken > 1 and claimed == 0) {
         if (ro.row(b, 35)) |y|
             try ro.button(b.*, 0, y + 2, 262, try print(&buf, "Contract all {d} repairs    ${d}", .{ broken, @as(u64, broken) * rates.contractor_cost }), .{ .contractor = 0 }, false);
@@ -212,7 +212,6 @@ pub fn repairs(b: *Body, s: *Sim, r: staff.Report) !void {
                 try ro.cell(b.*, right - 129, y + 13, 125, try print(&buf, "{d}% wear", .{e.wear}), 11.5, ro.dim);
         }
     }
-    try ro.note(b, "Wear grows with use. A repair resets it. Busy buildings finish serving their guests before preventive work can start.");
     try ro.heading(b, "WORK COMPLETED");
     try ro.note(b, try print(&buf, "{d} inspections, {d} buildings repaired, {d} contractor repairs and {d} fences mended.", .{ s.ops.stats.inspections, s.ops.stats.repaired, s.ops.contracted, s.ops.mended }));
 }

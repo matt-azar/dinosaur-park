@@ -276,7 +276,7 @@ fn hatchRows(c: Canvas, s: *const Simulation, sheet: *dev.Sheet, available: []co
     if (sheet.take(19)) |y| {
         if (available.len == 0) {
             _ = c.area(24, y, sheet.w, 20, .paleo);
-            try c.text(24, kit.capTop(y, 15), "No species can be hatched yet. Paleontology shows how far each genome has come.", kit.body, kit.dim);
+            try c.text(24, kit.capTop(y, 15), "No species can be hatched yet.", kit.body, kit.dim);
         } else {
             _ = try kit.header(c, 24, y, sheet.w, &cols);
         }

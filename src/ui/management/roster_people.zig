@@ -287,10 +287,9 @@ pub fn draw(b: *Body, s: *const Sim, r: staff.Report) !void {
             }
         }
     }
-    if (count == 0) try ro.note(b, if (r.page == .vehicles) "Build a garage, clinic, helipad or staffed transport station to put a vehicle in service." else "No staffed posts yet. The Pay tab lists departments and their buildings.");
+    if (count == 0) try ro.note(b, if (r.page == .vehicles) "No vehicles yet." else "No staffed posts yet.");
     if (r.page == .shifts) {
         try ro.heading(b, "HANDOVERS");
-        try ro.note(b, try print(&buf, "{d} changes of shift, {d} late. Staff have made {d} journeys between work and home.", .{ stats.changes, stats.late, stats.commuters }));
-        try ro.note(b, "Early crews start around 06:00. Late crews take over around 14:00. A driver keeps the wheel until the passengers or cargo are safe.");
+        try ro.note(b, try print(&buf, "{d} shift changes, {d} late    •    {d} commutes", .{ stats.changes, stats.late, stats.commuters }));
     }
 }

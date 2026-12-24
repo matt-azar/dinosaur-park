@@ -347,11 +347,10 @@ fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practic
     const edited = if (practice) |entry| entry.island or entry.spec.custom_herd else false;
     var body: [720]u8 = undefined;
     var goal_buf: [280]u8 = undefined;
-    const goal = try print(&goal_buf, "Goal: {s}", .{def.goal});
+    const goal = try print(&goal_buf, "{s}", .{def.goal});
     const brief = try practiceBrief(&body, def, &c.ui.settings, pickup, edited, null, if (practice) |v| v.spec.options else null);
     const goal_h = try paragraph(c, b, y + 36, goal, frame.ink, false);
-    const brief_h = try paragraph(c, b, y + 36 + goal_h, brief, frame.dim, false);
-    const h = 75 + goal_h + brief_h;
+    const h = 75 + goal_h;
     const bottom = y + h;
     const width = b.w - 12;
     if (!draw or y >= b.y + frame.height or bottom <= b.y) return h + 8;
@@ -361,8 +360,8 @@ fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practic
         try c.plate(b.x, start, width, end - start);
     }
     if (b.inside(y + 8, 22)) try c.titleLine(b.x + 8, y + 26 - title_em, width - 24, def.title, title_em, frame.teal);
+    if (b.inside(y + 10, 15)) try @import("development.zig").info(c, b.x + width - 22, y + 12, brief);
     _ = try paragraph(c, b, y + 36 + 15 - em15, goal, frame.ink, true);
-    _ = try paragraph(c, b, y + 36 + goal_h + 15 - em15, brief, frame.dim, true);
     if (b.inside(bottom - 38, 30)) {
         var buf: [160]u8 = undefined;
         var tmp: [48]u8 = undefined;

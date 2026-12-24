@@ -137,7 +137,7 @@ fn tabs(c: Canvas, title: Text) !void {
 
 fn headline(c: Canvas, y: f32, w: f32, tips: *const advice.List) !void {
     try c.picture(24, y, 40, "paula");
-    if (tips.len == 0) return c.text(72, y + 25 - kit.body, "Paula has nothing to suggest at the moment.", kit.body, dim);
+    if (tips.len == 0) return c.text(72, y + 25 - kit.body, "Nothing to suggest.", kit.body, dim);
     const first = &tips.cards[0];
     var right = 24 + w;
     var buf: [64]u8 = undefined;
@@ -305,7 +305,7 @@ fn strip(c: Canvas, s: *const Sim, tips: *const advice.List) !void {
         if (labs == 0) {
             if (dev.nameOf(data.buildings, "fossil_lab")) |b| _ = c.area(24, y, sheet.w, 26, .{ .dev = .{ .show = b } });
         }
-        try c.text(24, kit.capTop(y + 2, 13), try print(&buf, "{d} fossil{s} waiting, {d} lab{s} decoding.", .{ pending, if (pending == 1) @as(Text, "") else "s", labs, if (labs == 1) @as(Text, "") else "s" }), kit.small, if (labs == 0) warn else dim);
+        try c.text(24, kit.capTop(y + 2, 13), try print(&buf, "{d} fossil{s} waiting    •    {d} lab{s}", .{ pending, if (pending == 1) @as(Text, "") else "s", labs, if (labs == 1) @as(Text, "") else "s" }), kit.small, if (labs == 0) warn else dim);
     };
 }
 
@@ -322,16 +322,20 @@ fn speciesCard(c: Canvas, s: *const Sim, id: u8, step: Step, count: usize, w: f3
     const right = if (step.action == .none) 24 + w - 8 else c.ui.hits[c.ui.used - 1].rect.x - c.inset;
     try dev.info(c, right - 21, y + 5, sp.desc);
     const stride = (w - 12) / 4;
-    try dev.statColor(c, 32, y + 38, stride - 4, "GENOME", try print(&buf, "{d:.0}%", .{@floor(genome * 100)}), if (genome >= data.settings.hatch_genome) good else ink);
-    try dev.stat(c, 32 + stride, y + 38, stride - 4, "FOSSILS TO GO", if (needed > 0) try print(&buf, "{d}", .{needed}) else "none");
-    try dev.stat(c, 32 + stride * 2, y + 38, stride - 4, "IN THE LAB", try print(&buf, "{d}", .{if (r) |rec| rec.species[id].fossils else @as(u32, 0)}));
-    try dev.stat(c, 32 + stride * 3, y + 38, stride - 4, "IN THE PARK", try print(&buf, "{d}", .{count}));
+    var x: f32 = 32;
+    try dev.statColor(c, x, y + 38, stride - 4, "GENOME", try print(&buf, "{d:.0}%", .{@floor(genome * 100)}), if (genome >= data.settings.hatch_genome) good else ink);
+    const queued: u32 = if (r) |rec| rec.species[id].fossils else 0;
+    for ([_]Text{ "FOSSILS TO GO", "IN THE LAB", "IN THE PARK" }, [_]usize{ needed, queued, count }) |title, n| {
+        if (n == 0) continue;
+        x += stride;
+        try dev.stat(c, x, y + 38, stride - 4, title, try print(&buf, "{d}", .{n}));
+    }
     var out = std.Io.Writer.fixed(&buf);
     for (data.dig_sites) |site| {
         const p = chance(site, sp.id);
         if (p == 0) continue;
         const locked = r != null and !r.?.siteOpen(data, site.id);
-        out.print("{s}{s} {d:.0}%{s}", .{ if (out.end == 0) @as(Text, "Found at ") else ", ", std.mem.sliceTo(site.name, ' '), @round(100 * p), if (locked) @as(Text, " (not surveyed)") else "" }) catch break;
+        out.print("{s}{s} {d:.0}%{s}", .{ if (out.end == 0) @as(Text, "Found at ") else ", ", std.mem.sliceTo(site.name, ' '), @round(100 * p), if (locked) @as(Text, " (locked)") else "" }) catch break;
     }
     if (out.end == 0) try out.writeAll("Known from the start");
     out.writeByte('.') catch {};
@@ -360,9 +364,9 @@ fn slotLine(c: Canvas, s: *const Sim, y: f32, w: f32) !void {
     var buf: [104]u8 = undefined;
     if (labs == 0) {
         if (dev.nameOf(s.catalog.?.data().buildings, "fossil_lab")) |id| _ = c.area(24, y, 460, 21, .{ .dev = .{ .show = id } });
-        return c.text(24, kit.capTop(y, 13), "Studies and surveys need a Fossil Lab.", kit.small, warn);
+        return c.text(24, kit.capTop(y, 13), "Needs a Fossil Lab.", kit.small, warn);
     }
-    try c.text(24, kit.capTop(y, 13), try print(&buf, "One study or survey at a time. {d} lab{s}: {d:.0}% speed.", .{ labs, if (labs == 1) @as(Text, "") else "s", 100 * research.studyRate(labs) }), kit.small, dim);
+    try c.text(24, kit.capTop(y, 13), try print(&buf, "{d} lab{s}    •    {d:.0}% speed", .{ labs, if (labs == 1) @as(Text, "") else "s", 100 * research.studyRate(labs) }), kit.small, dim);
 }
 
 fn blocker(s: *const Sim, i: usize, buf: []u8) !Text {

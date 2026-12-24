@@ -91,12 +91,12 @@ fn repair(b: *Body, s: *const Sim, e: Entry, bill: *const payroll.Bill) !void {
     const rates = &data.settings;
     if (!e.canBreak(data)) return;
     var buf: [148]u8 = undefined;
-    if (e.broken) try b.text("Broken down. Guests cannot use this building.", rust);
+    if (e.broken) try b.text("Broken down", rust);
     if (s.ops.repairing(e.id)) {
         const assigned = for (s.ops.orders.items) |*order| {
             if (order.work.task == .repair and order.work.lot == e.id) break order.worker != null;
         } else false;
-        if (bill.filled.get(.maintenance) == 0) try b.text("A repair is waiting. Hire a mechanic at the workshop.", rust) else try b.text(try print(&buf, "{s}    •    Parts ${d}", .{ if (assigned) @as(Text, "Mechanic assigned") else "On the repair list", rates.fix_cost }), teal);
+        if (bill.filled.get(.maintenance) == 0) try b.text("Waiting for a mechanic. Hire one.", rust) else try b.text(try print(&buf, "{s}    •    Parts ${d}", .{ if (assigned) @as(Text, "Mechanic assigned") else "On the repair list", rates.fix_cost }), teal);
         return;
     }
     if (!e.broken and e.wear == 0) return;
@@ -110,7 +110,7 @@ fn repair(b: *Body, s: *const Sim, e: Entry, bill: *const payroll.Bill) !void {
     }
     if (mechanics) try control(b, try print(&buf, "Request a mechanic   ${d}", .{rates.fix_cost}), .{ .park_control = .{ .repair = e.id } }, true);
     if (e.broken) try control(b, try print(&buf, "Call a contractor   ${d}", .{rates.contractor_cost}), .{ .park_control = .{ .contract = e.id } }, money_for_contractor);
-    if (e.broken and !money_for_contractor) try b.text("There isn't enough cash for the shaded repair.", rust);
+    if (e.broken and !money_for_contractor) try b.text("Not enough cash to repair it.", rust);
 }
 
 fn control(b: *Body, label: Text, a: hud.Action, enabled: bool) !void {
@@ -170,7 +170,6 @@ fn booksChart(b: *Body, s: *const Sim, e: Entry, v: *const books.Venue, count: u
     const c = b.c.?;
     const bars = height - 19;
     try c.shade(b.x, b.y + 2, b.w, bars + 4, 0, kit.text, 0.05);
-    if (count == 0) return c.text(b.x + 6, b.y + bars / 2, "Its days appear here after the first.", Canvas.em(11), kit.text);
     const changed = s.economy.?.prices.changed(s.catalog.?.data(), e.kind);
     var high: u64 = 1;
     for (v.days[0..count]) |row| high = @max(high, row.?.total.income, row.?.cost);
@@ -213,10 +212,7 @@ fn prices(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, expanded: bool) !v
         const c = b.c.?;
         if (e.definition(data).items.len > 0) {
             if (b.visible(b.y, 19)) try dev.info(c, b.x + b.w - 13, b.y, try print(&buf, "Each guest likes some items more than others: children the plush toys, seniors the postcards and field guides. Below fair price an item tempts more, above it less, and a guest short of money buys less. Prices apply to every {s}.", .{e.definition(data).name}));
-            b.w -= 18;
-            try dev.bodyText(b, "Guests look around. Many buy something, some more than one thing, and some buy nothing. Excited guests buy more often.", kit.tiny, 19, kit.dim);
-            b.w += 18;
-            b.y += 3;
+            b.y += 19;
         }
         var days: usize = 0;
         for (v.days) |day| {
@@ -225,13 +221,13 @@ fn prices(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, expanded: bool) !v
         }
         if (b.visible(b.y, 22)) {
             const hot = c.area(b.x, b.y, b.w - 20, 22, .{ .park_control = .{ .books = e.id } });
-            const text: Text = if (days == 0) "Its days" else try print(&buf, "Last {d} {s}", .{ days, if (days == 1) @as(Text, "day") else "days" });
+            const text: Text = if (days == 0) "Daily results after the first day" else try print(&buf, "Last {d} {s}", .{ days, if (days == 1) @as(Text, "day") else "days" });
             try c.text(b.x, kit.capTop(b.y, 12), text, kit.tiny, kit.head);
             if (hot) dev.hint(c, if (expanded) "Hide all-time sales." else "Click to see all-time sales and changes in price.");
             try dev.info(c, b.x + b.w - 13, b.y, "Bars are a day's income: green made money, red lost it. The white tick is the day's running cost. A yellow line marks the day the price changed.");
         }
         b.y += 22;
-        try booksChart(b, s, e, v, days);
+        if (days > 0) try booksChart(b, s, e, v, days);
         if (!expanded) return;
     } else {
         if (e.definition(data).items.len != 0) {
@@ -268,10 +264,10 @@ fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
     }
     const moving = construction.restriction(s, e, false);
     const removing = construction.restriction(s, e, true);
-    if (moving != null and removing != null) return b.text("This building is in use. Wait until it is free to move or remove it.", dim);
-    if (moving == .owner) try b.text("Step outside before moving this building.", dim);
-    if (removing == .eggs) try b.text("Wait for the eggs to hatch before removing the hatchery.", dim);
-    if (removing == .bookings) try b.text("Wait for guests to check out before removing the hotel.", dim);
+    if (moving != null and removing != null) return b.text("In use. Wait to move or remove it.", dim);
+    if (moving == .owner) try b.text("Step outside to move this building.", dim);
+    if (removing == .eggs) try b.text("It can't be removed until the eggs hatch.", dim);
+    if (removing == .bookings) try b.text("It can't be removed while guests are staying.", dim);
     const entrance = def.kind == .entrance;
     const required = def.kind == .hq and s.buildings.count(data, .entrance, std.math.maxInt(u64)) != 0;
     const cost = if (reserve) 0 else money.moveCost(data, e.kind);
@@ -279,7 +275,7 @@ fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
     const can_move = moving == null and affordable;
     const remove = !entrance and !required and removing == null;
     var buf: [100]u8 = undefined;
-    if (!affordable) try b.text(try print(&buf, "Moving this building costs ${d}. There isn't enough cash.", .{cost}), rust);
+    if (!affordable) try b.text(try print(&buf, "Moving it costs ${d}. Not enough cash.", .{cost}), rust);
     if (required) try b.text("An entrance requires Headquarters.", dim);
     if (live(b)) {
         const target = footer orelse b;
@@ -290,7 +286,7 @@ fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
         const moveLabel = if (reserve) verb else try print(&buf, "{s}  ${d}", .{ verb, cost });
         const bw = @min(target.w, Canvas.labelWidth(moveLabel, kit.body) + 18);
         const slot = clay.Rect{ .x = target.x, .y = target.y, .w = bw, .h = 30 };
-        if (can_move) try c.control(slot, moveLabel, .move, false) else try dev.disabled(c, slot.x, slot.y, slot.w, moveLabel, if (moving != null) "Step outside before moving this building." else "Not enough money to move this building.");
+        if (can_move) try c.control(slot, moveLabel, .move, false) else try dev.disabled(c, slot.x, slot.y, slot.w, moveLabel, if (moving != null) "Step outside to move this building." else "Not enough money to move this building.");
         return;
     }
     if (b.visible(b.y, 30)) {
@@ -317,15 +313,11 @@ fn content(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, bill: *const payr
     const priced = def.price != 0 or def.meal_price != 0 or def.items.len != 0;
     const desc = if (std.mem.find(u8, def.desc, ". ")) |at| def.desc[0 .. at + 1] else def.desc;
     if (live(b)) {
-        const more = desc.len != def.desc.len;
-        if (more and b.visible(b.y, 22)) try dev.info(b.c.?, b.x + b.w - 13, b.y, def.desc);
-        var rest: Text = desc;
-        const wrap_w = b.w - @as(f32, if (more) 18 else 0);
-        while (rest.len > 0) {
-            const part = dev.wrap(b.c.?, &rest, wrap_w, kit.small);
-            if (b.visible(b.y, 20)) try dev.line(b.c.?, b.x, kit.capTop(b.y, 13), wrap_w, part, kit.small, kit.dim);
-            b.y += if (rest.len > 0) @as(f32, 23) else 24;
+        if (b.visible(b.y, 22)) {
+            try dev.line(b.c.?, b.x, kit.capTop(b.y, 13), b.w - 18, "About", kit.small, kit.dim);
+            try dev.info(b.c.?, b.x + b.w - 13, b.y, def.desc);
         }
+        b.y += 24;
     } else {
         try b.paragraph(0, b.w, desc, 10, 20, dim);
         b.y += 6;

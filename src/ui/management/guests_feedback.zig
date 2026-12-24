@@ -128,7 +128,7 @@ fn hist(b: *Body, summary: *const report.Summary, rating: f64) !void {
             const c = b.c.?;
             try c.text(b.x, b.y + 40 - Canvas.em(30), try print(&buf, "{d:.1}", .{stars}), Canvas.em(30), teal);
             for (0..5) |i| try star(c, b.x + 57 + f(i) * 19, b.y + 9, if (f(i) < @round(stars)) kit.ochre else kit.track);
-            var caption: Text = try print(&buf, "Park rating: the stars the last {d} guests to leave would give.", .{@min(50, summary.count)});
+            var caption: Text = try print(&buf, "From the last {d} guests to leave.", .{@min(50, summary.count)});
             var ly = b.y + 32 - kit.small;
             while (caption.len > 0) : (ly += 23) {
                 try dev.line(c, b.x + 48, ly, b.w - 48, dev.wrap(c, &caption, b.w - 48, kit.small), kit.small, kit.dim);
@@ -149,7 +149,7 @@ fn hist(b: *Body, summary: *const report.Summary, rating: f64) !void {
         for (0..5) |i| try star(c, b.x + 72 + f(i) * 19, b.y + 9, if (f(i) < @round(stars)) ochre else sand);
     }
     b.y += 17;
-    try b.paragraph(63, b.w - 63, try print(&buf, "Park rating from the last {d} guests to leave.", .{@min(50, summary.count)}), 9, 18, dim);
+    try b.paragraph(63, b.w - 63, try print(&buf, "From the last {d} guests to leave.", .{@min(50, summary.count)}), 9, 18, dim);
     b.y += 8;
     const max = std.mem.max(u32, &summary.stars);
     for (0..5) |i| {
@@ -161,7 +161,7 @@ fn hist(b: *Body, summary: *const report.Summary, rating: f64) !void {
 
 fn advice(b: *Body, rep: *const report.Report) !void {
     const list = rep.advice();
-    try heading(b, if (rep.staff >= 2) "Where stars are lost" else "The biggest reasons stars are lost");
+    try heading(b, "Where stars are lost");
     if (list.len == 0) {
         try b.text("Guests have nothing to complain about.", kit.good);
         return;
@@ -179,7 +179,7 @@ fn advice(b: *Body, rep: *const report.Report) !void {
 }
 
 fn reasons(b: *Body, summary: *const report.Summary) !void {
-    try heading(b, "What guests are saying, by share of guests");
+    try heading(b, "What guests are saying");
     const Entry = struct {
         thought: mood.Thought,
         n: u32,
@@ -213,7 +213,7 @@ fn office(b: *Body, s: *const Sim, on_duty: bool) !void {
         const existing = s.buildings.count(data, .guest_services, s.time.tick) > 0;
         if (!existing and s.buildings.count(data, .guest_services, std.math.maxInt(u64)) > 0) return dev.bodyText(b, "The Guest Services Office is still under construction.", kit.body, 25, kit.dim);
         const start = b.y;
-        try dev.bodyText(b, if (existing) "Nobody works at your Guest Services Office: employ someone in the Staff window to find out why guests rate the park as they do." else "Build a Guest Services Office (Staff category) to see why guests rate the park as they do. Its staff survey guests and write a report here.", kit.body, 25, kit.warn);
+        try dev.bodyText(b, if (existing) "Employ someone at the Guest Services Office to survey guests." else "Build a Guest Services Office to survey guests.", kit.body, 25, kit.warn);
         if (b.visible(start, b.y - start)) {
             if (existing) {
                 _ = b.c.?.area(b.x, start, b.w, b.y - start, .{ .key = 'j' });
@@ -228,13 +228,13 @@ fn office(b: *Body, s: *const Sim, on_duty: bool) !void {
     if (s.buildings.count(data, .guest_services, s.time.tick) == 0) {
         if (s.buildings.count(data, .guest_services, std.math.maxInt(u64)) > 0)
             return b.text("The Guest Services Office is still under construction.", dim);
-        try b.text("Guest Services staff survey guests and explain their ratings here.", warn);
+        try b.text("Build a Guest Services Office to survey guests.", warn);
         const kind = @import("../../game/buildings/building_records.zig").typeIndex(data, "guest_office") catch return;
         const id = std.math.cast(u8, kind) orelse return;
         var buf: [56]u8 = undefined;
         if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, @min(255, b.w), 30, try print(&buf, "Guest Services Office    ${d}", .{data.buildings[id].cost}), .{ .dev = .{ .show = id } }, false);
     } else {
-        try b.text("No one is surveying guests right now. Check the Guest Services staffing and shifts.", warn);
+        try b.text("No one is on duty to survey guests.", warn);
         if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, 150, 30, "Staff and shifts", .{ .key = 'j' }, false);
     }
     b.y += 36;
@@ -251,7 +251,7 @@ fn analysis(b: *Body, s: *const Sim, summary: *const report.Summary, rating: f64
     const stats = &rep.summary;
     if (stats.count == 0) {
         b.y += 8;
-        try b.text("The next Guest Services report will include these guests.", kit.dim);
+        try b.text("No guests surveyed yet.", kit.dim);
         return;
     }
     try advice(b, rep);
@@ -267,22 +267,22 @@ fn analysis(b: *Body, s: *const Sim, summary: *const report.Summary, rating: f64
             } else try bar(b, try print(&buf, "{s} ({d:.0}%)", .{ labels.many(kind), 100 * ratio(t.count, stats.persons()) }), @min(190, b.w * 0.5), stars / 5, try print(&value, "{d:.1}", .{stars}), color((stars - 1) / 4));
         }
     }
-    try heading(b, "What makes up the average guest's stars");
+    try heading(b, "What makes up the stars");
     try parts(b, stats.parts);
     if (rep.staff >= 2) try reasons(b, stats);
     b.y += 8;
     const day = @import("../../game/economy/economy.zig").dayTicks(data);
     const minutes = 360 + rep.tick % day * 960 / day;
     if (live(b)) {
-        try dev.bodyText(b, try print(&buf, "Report from Day {d}, {d:0>2}:{d:0>2}, by {d} member{s} of guest services staff (a new one about every {d:.0} hours).", .{ 1 + rep.tick / day, minutes / 60, minutes % 60, rep.staff, if (rep.staff == 1) @as(Text, "") else "s", 16 * ratio(rep.due - rep.tick, day) }), kit.small, 23, kit.dim);
-        if (rep.staff < 2) try dev.bodyText(b, "A second employee adds every comment and complaint.", kit.small, 23, kit.dim);
+        try dev.bodyText(b, try print(&buf, "Report from Day {d}, {d:0>2}:{d:0>2}", .{ 1 + rep.tick / day, minutes / 60, minutes % 60 }), kit.small, 23, kit.dim);
+        if (rep.staff < 2) try dev.bodyText(b, "A second employee adds more detail.", kit.small, 23, kit.dim);
         b.y += 6;
         if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, Canvas.labelWidth("Guest list", kit.body) + 18, 30, "Guest list", .{ .key = 'g' }, false);
         b.y += 34;
         return;
     }
-    try b.text(try print(&buf, "Report from Day {d}, {d:0>2}:{d:0>2}, by {d} guest services staff. Updated about every {d:.1} park hours.", .{ 1 + rep.tick / day, minutes / 60, minutes % 60, rep.staff, 16 * ratio(rep.due - rep.tick, day) }), dim);
-    if (rep.staff < 2) try b.text("A second employee adds every comment and complaint.", dim);
+    try b.text(try print(&buf, "Report from Day {d}, {d:0>2}:{d:0>2}", .{ 1 + rep.tick / day, minutes / 60, minutes % 60 }), dim);
+    if (rep.staff < 2) try b.text("A second employee adds more detail.", dim);
 }
 pub fn draw(c: Canvas, s: *const Sim) !void {
     const reviews = &s.visits.feedback;

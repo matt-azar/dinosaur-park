@@ -133,15 +133,15 @@ fn breeding(s: *const Sim, i: usize, v: Herd, buf: []u8) !Text {
     const mature = b.kernel.kinds[@intFromFloat(a.kind)].mature;
     const wait = @max(mature - a.age, (1 - a.growth) * mature);
     if (wait > 0) return print(buf, "Will breed in about {d:.1} days.", .{wait});
-    if (!v.partner) return "Will not breed: no grown male in her herd.";
+    if (!v.partner) return "Won't breed, no grown male in her herd";
     const ready = birth.vigor(b, i);
     if (ready == 0) return if (a.thirst > 0.7) "Will not breed: too thirsty." else if (a.hunger >= 1) "Will not breed: too hungry." else "Will not breed: too thin.";
     const all = birth.census(b);
-    if (all.room() == 0 or (!s.isReserve() and all.stock >= 1000)) return "Will not breed: no room for more livestock.";
+    if (all.room() == 0 or (!s.isReserve() and all.stock >= 1000)) return "Won't breed, no room for more livestock";
     const rate = if (s.isReserve()) birth.pace(all.stock) else @as(f64, 1);
-    if (rate <= 0) return "Will not breed: grazing land cannot feed more young.";
+    if (rate <= 0) return "Won't breed, too little grazing";
     const left = (birth.litter_days - b.stock.social[i].breed_days) / (rate * ready);
-    return print(buf, "Will have {s} in about {d:.1} days.", .{ if (a.kind == park.spatial.GOAT) @as(Text, "kids") else "piglets", left });
+    return print(buf, "Will have {s} in about {d:.1} days", .{ if (a.kind == park.spatial.GOAT) @as(Text, "kids") else "piglets", left });
 }
 
 fn line(c: hud.Canvas, x: f32, y: f32, text: Text, color: u32) !void {
@@ -206,14 +206,14 @@ fn trace(c: hud.Canvas, s: *const Sim, x: f32, y: f32, n: ?u32) !void {
 }
 
 fn need(s: *const Sim, a: *const an.Stock, sick: bool) ?Text {
-    if (sick) return "Sick. It can pass the illness to others of its kind.";
+    if (sick) return "Sick and contagious";
     const map = &park.world.get().map;
     const tile = map.cellOf(a.x, a.z);
     const r = map.regionOf(tile.x, tile.z);
     if (r < 0) return null;
     const area = map.regionInfo(r) orelse return null;
-    if (area.fresh.len == 0) return "No water it can walk to: it drinks from ponds and lakes.";
-    if (a.hunger > 0.4 and @import("../game/wildlife/stock_day.zig").foodAt(&s.population.?.herd, a, @intCast(tile.x), @intCast(tile.z)) < 0.08) return "The ground here is eaten bare.";
+    if (area.fresh.len == 0) return "No water within reach";
+    if (a.hunger > 0.4 and @import("../game/wildlife/stock_day.zig").foodAt(&s.population.?.herd, a, @intCast(tile.x), @intCast(tile.z)) < 0.08) return "The ground here is eaten bare";
     return null;
 }
 
@@ -230,14 +230,13 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     const goat = a.kind == park.spatial.GOAT;
     const bio = &b.stock.social[i];
     const title: Text = if (a.growth < 1) if (goat) "Kid" else "Piglet" else if (a.has(SF.SF_MALE)) if (goat) "Billy" else "Boar" else if (goat) "Nanny" else "Sow";
-    const origin: Text = if (bio.born) "Born in the park" else if (bio.source_lot != 0) "Let out by a Livestock Feeder" else if (s.isReserve()) "Released by hand" else "Wild stock";
+    const origin: Text = if (bio.born) "Born in the park" else if (bio.source_lot != 0) "From a Livestock Feeder" else if (s.isReserve()) "Released by hand" else "Wild stock";
     var sub_buf: [140]u8 = undefined;
     if (a.has(SF.SF_DEAD)) {
-        const x = try heading(c, n, goat, 50 + 26 * 3);
+        const x = try heading(c, n, goat, 50 + 26 * 2);
         try line(c, x, 106, try print(&sub_buf, "{s}. {s}.", .{ title, origin }), dim);
         var state_buf: [64]u8 = undefined;
         try line(c, x, 132, try print(&state_buf, "Carcass: {d:.0} kg of meat left", .{@max(0, b.stock.extra[i].meat_kg)}), kit.bad);
-        try line(c, x, 158, try print(&buf, "About {d:.0} kg of meat left.", .{@max(0, b.stock.extra[i].meat_kg)}), dim);
         return;
     }
     const kin = Herd.observe(s, a);
@@ -248,16 +247,16 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     var family: [160]u8 = undefined;
     const plural: Text = if (goat) "goats" else "hogs";
     const days: u32 = @intFromFloat(@max(0, @floor(a.age)));
-    const stay: Text = if (days == 0) "Less than a day" else try print(&days_buf, "{d} day{s}", .{ days, if (days == 1) @as(Text, "") else "s" });
-    const size: Text = if (a.age > a.life - 1.5) "Old." else if (a.growth >= 1) "Full grown." else try print(&age_buf, "{d:.0}% grown.", .{@floor(100 * a.growth)});
-    const age_text = try print(&buf, "{s} in the park. {s}", .{ stay, size });
+    const stay: Text = if (days == 0) "Under a day old" else try print(&days_buf, "{d} day{s} old", .{ days, if (days == 1) @as(Text, "") else "s" });
+    const size: Text = if (a.age > a.life - 1.5) "near the end of its life" else if (a.growth >= 1) "full grown" else try print(&age_buf, "{d:.0}% grown", .{@floor(100 * a.growth)});
+    const age_text = try print(&buf, "{s}, {s}", .{ stay, size });
     var count_buf: [32]u8 = undefined;
     const herd_text = if (a.herd <= 1)
-        try print(&herd_buf, "Alone: no other {s} nearby.", .{plural})
+        try print(&herd_buf, "Alone, no other {s} nearby", .{plural})
     else
-        try print(&herd_buf, "In a herd of {s} {s}.", .{ if (a.herd > b.kernel.tune.Stock_HERD_SEEN) try print(&count_buf, "{d:.0} or more", .{a.herd}) else try print(&count_buf, "{d:.0}", .{a.herd}), plural });
+        try print(&herd_buf, "Herd of {s} {s}", .{ if (a.herd > b.kernel.tune.Stock_HERD_SEEN) try print(&count_buf, "{d:.0} or more", .{a.herd}) else try print(&count_buf, "{d:.0}", .{a.herd}), plural });
     const kg = @import("../game/dinosaurs/dino_damage.zig").stockMeat(b, a);
-    const meat_text = try print(&meat_buf, "A carnivore gets {d:.0} kg of meat from it. The park has {d} {s}.", .{ kg, kin.count, plural });
+    const meat_text = try print(&meat_buf, "{d:.0} kg of meat", .{kg});
     const reproduction = if (kin.mother != null) "" else try breeding(s, i, kin, &family);
     const ill = b.stock.illness[i].left > 0;
     const body = &b.stock.bodies[i];
@@ -274,7 +273,7 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     if (outside) {
         if (rescue.request(s, n)) |job| {
             const connected = rescue.reachable(s, job);
-            outside_msg = if (connected) "Wild: it lives outside any enclosure." else "Wild. Connect a ranger route through a gate.";
+            outside_msg = if (connected) "Wild, outside any enclosure" else "Wild. Connect a ranger route through a gate.";
             outside_color = if (connected) dim else kit.bad;
             offer = if (connected) "Have rangers catch it" else "Queue a ranger catch";
         } else |err| {

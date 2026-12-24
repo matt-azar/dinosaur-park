@@ -82,7 +82,7 @@ pub fn draw(b: *Body, s: *const Sim) !void {
         }
     }
     try ro.heading(b, "SHUTTLE BUSES");
-    try ro.note(b, try print(&buf, "{d} walking to a stop, {d} waiting, {d} at the doors and {d} aboard. Each bus has 16 seats and 6 standing places.", .{ walking, waiting, doorway, aboard }));
+    try ro.note(b, try print(&buf, "{d} walking to a stop, {d} waiting, {d} at the doors, {d} aboard.", .{ walking, waiting, doorway, aboard }));
     // BusLines assigns public numbers in map order. Route IDs refer to depots.
     for (s.network.lines, 1..) |*route, number| {
         if (ro.row(b, 32)) |y| {
@@ -101,7 +101,7 @@ pub fn draw(b: *Body, s: *const Sim) !void {
         }
         b.y += 7;
     }
-    if (s.network.lines.len == 0) try ro.note(b, "Connect a staffed depot and at least two bus stops to the same road. Each stop needs a path for passengers.");
+    if (s.network.lines.len == 0) try ro.note(b, "No lines. Connect a staffed depot and two stops by road.");
     var offline: usize = 0;
     const data = s.catalog.?.data();
     for (s.buildings.rows.items) |lot| {
@@ -121,7 +121,7 @@ pub fn draw(b: *Body, s: *const Sim) !void {
             try ro.cell(b.*, 288, y + 10, b.w - 300, reason, 11.5, ro.bad);
         }
     }
-    try ro.note(b, try print(&buf, "{d} boardings including {d} staff trips, {d} transfers and {d} missed connections. Times are estimates. Select a bus to see its actual route.", .{ stats.boardings, stats.bus_staff, stats.transfers, stats.missed }));
+    try ro.note(b, try print(&buf, "{d} boardings, {d} by staff    •    {d} transfers    •    {d} missed", .{ stats.boardings, stats.bus_staff, stats.transfers, stats.missed }));
     try ro.heading(b, "SAFARI TOURS");
     var stations: usize = 0;
     for (s.buildings.rows.items) |lot| {
@@ -145,8 +145,8 @@ pub fn draw(b: *Body, s: *const Sim) !void {
             try ro.cell(b.*, 8, y + 5, b.w - 17, try print(&buf, "{s}    •    {d} waiting", .{ status, queue }), 11, if (loop == null or lot.broken) ro.bad else ro.dim);
         }
     }
-    if (stations == 0) try ro.note(b, "Build a station and a continuous track loop for a safari jeep.");
-    try ro.note(b, try print(&buf, "{d} tours completed with {d} guests. Across the park, {d} vehicle trips were blocked and {d} rerouted.", .{ stats.tours, stats.safari_guests, stats.blocked, stats.reroutes }));
+    if (stations == 0) try ro.note(b, "No safari. Build a station and a track loop.");
+    try ro.note(b, try print(&buf, "{d} tours, {d} guests    •    {d} vehicle trips blocked, {d} rerouted", .{ stats.tours, stats.safari_guests, stats.blocked, stats.reroutes }));
 }
 
 test "open-operate a transfer roster displays public line numbers in both directions" {

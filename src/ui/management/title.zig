@@ -22,8 +22,7 @@ const forest_hover = 0x356947;
 const ochre = 0xc68a2e;
 const teal = 0x1e4a48;
 const showcase_label = "Showcase park";
-const showcase_line1 = "A good place to start if you're trying the";
-const showcase_line2 = "game for the first time.";
+const showcase_line = "A good place to start";
 
 pub const Request = union(enum) {
     path: Text,
@@ -225,8 +224,8 @@ pub const State = struct {
             const both = self.showcase != null and self.starter != null;
             const alt = both and box.contains(c.ui.mouse[0], c.ui.mouse[1]);
             try row(c, x, box.y, width, example_label, .{ .title = if (self.showcase != null) .showcase else .starter });
-            try about(c, x + width - 14, box.y + 18, if (alt) "Click for the full showcase." else showcase_line1);
-            try about(c, x + width - 14, box.y + 37, if (alt) "Shift-click for a smaller park." else showcase_line2);
+            try about(c, x + width - 14, box.y + 18, if (alt) "Click for the full showcase" else showcase_line);
+            if (alt) try about(c, x + width - 14, box.y + 37, "Shift-click for a smaller park");
             at += 1;
         }
         try row(c, x, stack[at].y, width, "Missions", .{ .challenge = .{ .browse = .missions } });

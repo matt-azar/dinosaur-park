@@ -190,7 +190,7 @@ fn history(c: Canvas, x: f32, y: f32, width: f32, w: *const Simulation, room: f3
         try c.text(x + 158, y + 7, "Rating", Canvas.em(12), ink);
         try c.shade(x, y + 19, width, @min(126, @max(0, room - 19)), 0, ink, 0.05);
         if (days.len == 0) {
-            if (room >= 84) try c.text(x + 10, y + 72, "Nothing yet: the first day's figures appear when it ends.", Canvas.em(12), ink);
+            if (room >= 84) try c.text(x + 10, y + 72, "Figures appear when the first day ends.", Canvas.em(12), ink);
             return;
         }
         if (room < 101) return;
@@ -201,7 +201,7 @@ fn history(c: Canvas, x: f32, y: f32, width: f32, w: *const Simulation, room: f3
         try c.text(x + 163, y, "Rating", 9, ink);
         try c.box(x, y + 16, width, 104, 4, 0xe6d9bc);
         if (days.len == 0) {
-            try c.centered(x + 3, y + 63, width - 6, "The first day's figures will appear when it ends.", 10, ink);
+            try c.centered(x + 3, y + 63, width - 6, "Figures appear when the first day ends.", 10, ink);
             return;
         }
     }
@@ -259,9 +259,6 @@ fn tastes(b: *Body, w: *const Simulation) !void {
         const share = audience.share(kind);
         try review.bar(b, labels.many(kind), @min(130, b.w * 0.43), share, try print(&buf, "{d:.0}%", .{share * 100}), jade);
     }
-    if (b.c != null and b.c.?.window == null) {
-        try dev.bodyText(b, "Each guest comes for one thing. Who comes depends on age, children in the party and marketing campaigns. See how each kind rates the park in Guest Feedback.", Canvas.button_size, 25, 0x554b3f);
-    } else try b.text("Age, children in the party and marketing influence who comes. Guest Feedback shows how each group rates the park.", dim);
 }
 
 fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attendance.Forecast) !void {
@@ -273,21 +270,19 @@ fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attend
     if (b.c != null and b.c.?.window == null) {
         try b.paragraph(0, b.w, try print(&buf, "Guests think about ${d:.0} is fair for this park today. That rises with your dinosaurs and reviews. A higher ticket brings fewer guests. It nicks the rating only when the price is well above what the visit gave them. Guests deciding whether to come count the cheaper tickets, so a discount brings more families and seniors.", .{forecast.demand.fair_fee}), em15, 25, 0x554b3f);
         b.y += 26;
-        try b.label(0, b.y, "Guests and rating, day by day", em15, teal);
+        try b.label(0, b.y, "Guests (left) and stars (right) by day", em15, teal);
         b.y += 26;
         if (b.visible(b.y, 24)) try history(b.c.?, b.x, b.y, b.w, w, b.hi - b.y);
         b.y += 154;
-        try b.paragraph(0, b.w, "The left scale is guests, the right is stars. A tick along the bottom marks a day the ticket price changed. Point at a day for its figures.", em15, 25, 0x554b3f);
         try tastes(b, w);
         b.y += 26;
         try b.paragraph(0, b.w, "Prices apply to every building of that type, including new ones.", em15, 25, 0x554b3f);
     } else {
         try b.paragraph(0, b.w, try print(&buf, "Guests think about ${d:.0} is fair for this park today. That rises with your dinosaurs and reviews. A higher ticket brings fewer guests. The rating drops only if the price is well above what a guest got out of the visit. Discounts bring more families and seniors.", .{forecast.demand.fair_fee}), 10, 25, dim);
         b.y += 26;
-        try b.text("Guests and rating, day by day", teal);
+        try b.text("Guests (left) and stars (right) by day", teal);
         if (b.visible(b.y, 121)) try history(b.c.?, b.x, b.y, b.w, w, 121);
         b.y += 127;
-        try b.text("The left scale shows guests, the right shows stars. A tick marks a ticket price change. Point to a day to see its figures.", dim);
         try tastes(b, w);
         try @import("../hud/overlay.zig").links(b, &.{ .guests, .needs, .viewing, .takings, .staff });
         b.y += 16;
