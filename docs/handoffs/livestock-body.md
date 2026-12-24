@@ -34,6 +34,7 @@ One reserve (`park new 31 256 --mode reserve --stock normal`), six days of 720 s
 - `tests/changed.py`: three tests that stated the old rules were corrected (starving meat, the blood trail, litters) and run again.
 - 3,000 ticks from day 4 with thin animals in the save: one thread, and four threads with a save halfway, gave the same bytes.
 - Joined with the [sleep of goats and pigs](livestock-rest.md): `tests/changed.py` passed, all 1,677 units included, `zig build test-uidiff` showed no new difference, and the thread and save comparison gave the same bytes again.
+- `tests/run_all.sh -q` passed on the joined game (042e7dc7). `tests/godot_host.sh` was not run.
 - An independent review of the first commit found that a sick or starving goat the player drives fared differently for one tick after a reload. That is fixed, with a test that fails without the fix. The review found the rest sound.
 - `src/viewer/shaders/build.py` compiles all twelve stages.
 - On film, in software rendering: a thin goat and pig, and a lame goat walking. The new lines on the card were not looked at on screen, nor was a GPU used.
