@@ -43,7 +43,8 @@ Not confirmed by Matt.
 - `tests/changed.py` on the first commit: every check passed, 1,683 unit tests.
 - 1,800 reserve ticks on one thread, and on four with a restart halfway: identical saves.
 - `tools/film.sh brachiosaurus --when to_water --need thirsty --seconds 30 --angle above`, also a Triceratops and a Quetzalcoatlus takeoff. Drawn in software, not on a GPU.
-- An independent review found the narrow strike angle and a played herbivore turning away from a target it touched. Both are fixed.
+- On top of item-273's fence fix (`docs/handoffs/player-chase.md`), its probes give the same counts: Tyrannosaurus, Spinosaurus, Allosaurus and Deinonychus bite at 48 of 48 spots by a pen corner, and in 39, 37, 38 and 39 of 40 random fence layouts. A hunter that has begun to turn in `bite.close` finishes the turn, or it dithered at a fence.
+- An independent review found the narrow strike angle and a played herbivore turning away from a target it touched. Both are fixed. The merge with item-273 came after it and was checked with the probes and tests only.
 
 ## Left
 

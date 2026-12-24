@@ -142,11 +142,6 @@ fn round(d: *const an.Dino, p: *const Plan, at: Spot, far: f64) bool {
     return an.hyp(at.x - d.x, at.z - d.z) <= d.neck_at + reach(d, p) + far;
 }
 
-/// How far to the side of its heading that is.
-fn aside(d: *const an.Dino, at: Spot) f64 {
-    return park.map.wrapPi(std.math.atan2(at.x - d.x, at.z - d.z) - d.heading);
-}
-
 /// A step straight back, for room to turn. False if there is none.
 fn backOff(g: an.Ground, d: *an.Dino, dt: f64) bool {
     var shapes: [3]park.map.Shape = undefined;
@@ -286,7 +281,10 @@ pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
     // Near enough, or on top of it: stand and turn to it. So it does if it
     // came to a stop beside it, where the walker would push at a fence,
     // unless it is on its way round to where it can reach.
-    const stopped = gap < cramped_m and d.speed < 0.5 and !ahead(d, p, at) and
+    // Once it turns it comes all the way round: a run cut in as soon as the
+    // prey is barely ahead only turns it back at the fence.
+    const turning = d.go == an.GO.GO_FACE and !ai.facing(d.heading, yaw);
+    const stopped = gap < cramped_m and d.speed < 0.5 and (turning or !ahead(d, p, at)) and
         (round(d, p, at, 0) or !k.footwork.items[row].active());
     if (gap <= 0 or stopped or an.hyp(at.x - d.x, at.z - d.z) < 1.3) {
         b.face(row, yaw);
