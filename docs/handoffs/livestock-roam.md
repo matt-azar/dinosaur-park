@@ -40,7 +40,11 @@ tests/unit.py "stock trek" waterside trek: explore:
 tests/changed.py
 ```
 
-`tests/changed.py` passed (1,679 unit tests) after merging items 271 to 273. On three reserves (seeds 1, 4 and 6), 12,000 ticks from day 9 give the same bytes on one thread and on four with a restart halfway.
+`tests/run_all.sh -q` passed on the code with the review fixes, before the last rebase onto item-273. On three reserves (seeds 1, 4 and 6), 12,000 ticks from day 9 give the same bytes on one thread and on four with a restart halfway.
+
+## Review
+
+One independent review of `c083250d` read the code and found saves, memory safety and determinism sound. It found one serious fault (animals cut off by water shared the herd's memory and called off its journeys) and four minor ones: a watch in a park ran on past thirst, a wait at a pond broke off early, a search for water moved a journey's leg, and a played animal counted as arrived. All are fixed, the first with a test. The fixes were not reviewed again.
 
 ## Left
 
