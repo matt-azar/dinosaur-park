@@ -5,7 +5,6 @@ const std = @import("std");
 const park = @import("park");
 const an = park.animals;
 const SF = an.SF;
-const ST = an.ST;
 const wounds = @import("../dinosaurs/wounds.zig");
 const condition = @import("../dinosaurs/condition.zig");
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
@@ -48,7 +47,7 @@ pub fn step(b: *Batch, i: usize, dt: f64) void {
     body.wound.close(dt, day, .{
         .want = @max(a.hunger, a.thirst),
         .sick = ill,
-        .down = a.state == ST.ST_REST or a.state == ST.ST_SHADE or a.state == ST.ST_WALLOW or b.stock.social[i].manual.action == .rest,
+        .down = an.Animals.stockLies(a),
     });
     a.health = @min(a.health, body.wound.limit());
     if (body.lame > 0) body.lame = @max(0, body.lame - dt * k.tune.Dinosaur_LAME_HEAL / day);
