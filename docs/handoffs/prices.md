@@ -56,6 +56,8 @@ All passed on the final code (cloud container), after merging item-276 and item-
 
 One independent review of the first commit confirmed the same results on one and four threads and across restarts. It found five faults: parks with an old loan failed to load, a demolished office left an unloadable save, resort guests got stuck on a dear meal, Dave blamed fairly priced shops, and the attendance forecast gave the best ticket price away. All are fixed. The fixes were not reviewed again.
 
+A second independent review read the drifting prices (item reopened 2026-12-24) and found saves, determinism and the dated answers sound. It found Dave calling a study made today out of date, and suggesting a higher price where guests already refuse the current one. Both are fixed, with a test, and not reviewed again.
+
 ## Left
 
 1. Matt's look, and his word on the figures above.

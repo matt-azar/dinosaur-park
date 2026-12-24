@@ -15,6 +15,14 @@ const Kind = struct {
     count: u32 = 0,
     customers: f64 = 0,
     refused: f64 = 0,
+
+    fn refusedShare(self: Kind) f64 {
+        return self.refused / @max(1, self.refused + self.customers);
+    }
+
+    fn manyRefused(self: Kind) bool {
+        return self.refused >= 10 and self.refusedShare() >= 0.2;
+    }
 };
 
 fn f(n: anytype) f64 {
@@ -166,18 +174,21 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
         const list = switch (offset(current, worth)) {
             .dear => &dear,
             .cheap => &cheap,
-            .close => return stale(l, def, kind, sites, share, target),
+            .close => return stale(s, l, def, kind, sites, share, target),
         };
         worst = f(current) / f(worth);
         list.formatInto("${d} against a fair ${d}", .{ current, worth });
     }
-    if (dear.len == 0 and cheap.len == 0) return stale(l, def, kind, sites, share, target);
+    // Guests who already refuse a price won't pay more, whatever an old
+    // study says.
+    const refusing = sites.manyRefused();
+    if (dear.len == 0 and (cheap.len == 0 or refusing)) return stale(s, l, def, kind, sites, share, target);
     const name = def.name;
-    if (dear.len != 0 and (share >= 0.05 or worst > 1.3)) {
+    if (dear.len != 0 and (share >= 0.05 or worst > 1.3 or refusing)) {
         var gripe: [90]u8 = undefined;
         const rate = if (share >= 0.05) print(&gripe, " {d:.0}% of guests complained about these prices.", .{share * 100}) catch "" else "";
         const restore: Text = if (cheap.len != 0) "This also resets items priced below fair." else if (def.items.len != 0) "Bring these items back to fair." else "Bring the price back to fair.";
-        l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + share * 10, target, action, 0, "High prices at the {s} can put guests off buying. On day {d}, {s}.{s} {s}", .{ name, day, dear.text(), rate, restore });
+        l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + share * 10, target, action, 0, "High prices at the {s} can put guests off buying. {s} in the study of day {d}.{s} {s}", .{ name, dear.text(), day, rate, restore });
     } else if (dear.len == 0 and cheap.len != 0 and (s.visits.rating() orelse 0) * 5 >= 1.6 and share < 0.03) {
         const current = book.price(data, kind);
         const extra = if (def.items.len == 0 and def.serves != .room and def.meal_price == 0) sites.customers * f(studied.fair(data, kind) -| current) else item_gain;
@@ -189,13 +200,20 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
 
 /// What the counters see, for a price nobody has studied lately.
 fn putOff(l: *advice.List, def: *const catalog.Building, kind: u16, sites: Kind, share: f64, target: advice.Target, comptime then: Text) void {
-    const part = sites.refused / @max(1, sites.refused + sites.customers);
-    if (sites.refused < 10 or part < 0.2) return;
+    if (!sites.manyRefused()) return;
+    const part = sites.refusedShare();
     l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + 10 * @max(share, part / 2), target, .{ .panel = .report }, 0, "The {s} put off {d:.0} guests with its prices yesterday. {d:.0} bought. " ++ then, .{ def.name, sites.refused, sites.customers });
 }
 
-/// Prices match the last study, yet guests refuse them.
-fn stale(l: *advice.List, def: *const catalog.Building, kind: u16, sites: Kind, share: f64, target: advice.Target) void {
+/// Prices are no higher than the last study found fair, yet guests refuse
+/// them. Yesterday's count says so only if both are older than that.
+fn stale(s: *const Sim, l: *advice.List, def: *const catalog.Building, kind: u16, sites: Kind, share: f64, target: advice.Target) void {
+    const book = &s.economy.?;
+    const studied = book.studies.guests(&book.prices, kind).?;
+    if (def.meal_price != 0 and offset(book.prices.meal(s.catalog.?.data(), kind), studied.fairMeal(s.catalog.?.data(), kind)) == .dear)
+        return putOff(l, def, kind, sites, share, target, "Try cheaper meals.");
+    const latest = @max(book.studies.found(kind).?.day, book.prices.changed(s.catalog.?.data(), kind) orelse 0);
+    if (latest + 1 >= book.day) return;
     putOff(l, def, kind, sites, share, target, "Our fair price may be out of date. Have guest services study it again.");
 }
 

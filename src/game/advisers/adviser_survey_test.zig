@@ -189,6 +189,9 @@ test "research-story losing streak, two cheap shop items and an expensive entran
     try t.expect(hunch.action == .panel);
     book.prices.market = .{};
     book.studies.learn(.{ .subject = kind, .day = book.day });
+    // He doesn't raise prices guests already refuse.
+    try t.expect(lookup(s, .dave, .price) == null);
+    venue.days[0].?.total.refused = 0;
     const restore = lookup(s, .dave, .price).?;
     try includes(restore.line.text(), def.items[0].name);
     try includes(restore.line.text(), def.items[1].name);
@@ -196,6 +199,18 @@ test "research-story losing streak, two cheap shop items and an expensive entran
     try s.submit(.{ .adviser = .{ .accept = restore.id() } });
     for (def.items[0..2], 0..) |item, i| try t.expectEqual(item.price, book.prices.item(data, kind, i));
     try t.expect(lookup(s, .dave, .price) == null);
+    // Yesterday's refusals count against a study only when it is older.
+    venue.days[0].?.total.refused = 20;
+    const fresh = @TypeOf(s.advisers){}; // the accepted card is hushed for a while
+    for ([_]u64{ 0, 2 }) |days| {
+        book.day += days;
+        defer book.day -= days;
+        var l = advice.List{ .role = .dave, .state = &fresh, .tick = s.time.tick };
+        @import("adviser_business.zig").survey(s, &l);
+        const card = find(&l, .price);
+        if (days == 0) try t.expect(card == null) else try includes(card.?.line.text(), "out of date");
+    }
+    venue.days[0].?.total.refused = 0;
     // The exact $640 -> $555 example in manager_test.gd.
     book.prices.fee = 640;
     reviews(s, .expensive, 50);
