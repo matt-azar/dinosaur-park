@@ -104,6 +104,75 @@ const Row = struct {
     day: u64,
 };
 
+/// What guests of one park on one day think things are worth. Each park's
+/// guests value things differently, so the catalog's usual price is only a
+/// starting point. It then follows the season, the reviews of the last few
+/// days and a slow change of taste. It moves once a day (price_study.follow).
+pub const Guests = struct {
+    /// The park's seed. Zero, as in a bare price list, keeps the usual
+    /// prices fair.
+    seed: u64 = 0,
+    /// Mean rating of the last three rated days, in ten-thousandths.
+    rating: u16 = usual_rating,
+    /// The height of the rains at 1000, of the dry season at -1000.
+    season: i16 = 0,
+    /// Zero for no change of taste.
+    day: u32 = 0,
+
+    pub const usual_rating = 8000;
+    const fashion_days = 8;
+
+    /// People drink more in the dry season and look for a roof or a warm
+    /// meal in the rains. Rides, tours and rooms sell best in dry weather.
+    fn weather(self: Guests, service: ?catalog.Service) f64 {
+        const swing: f64 = switch (service orelse return 1) {
+            .thirst => -0.18,
+            .meal, .museum => 0.12,
+            .view, .tour, .room => -0.1,
+            else => 0,
+        };
+        return 1 + swing * @as(f64, @floatFromInt(self.season)) / 1000;
+    }
+
+    /// Taste wanders by up to 12% either way, over a week or two.
+    fn fashion(self: Guests, key: Key) f64 {
+        if (self.day == 0) return 1;
+        const at = @import("park").rng.at;
+        var random = at(self.seed, key.kind, key.slot, 0x666173686e);
+        const x = random.float() + @as(f64, @floatFromInt(self.day)) / fashion_days;
+        const whole = @floor(x);
+        const part = x - whole;
+        var ends: [2]f64 = undefined;
+        for (&ends, 0..) |*end, i| {
+            var step = at(self.seed, key.kind, key.slot, 0x7761766500000000 + @as(u64, @intFromFloat(whole)) + i);
+            end.* = step.range(-0.12, 0.12);
+        }
+        return 1 + ends[0] + (ends[1] - ends[0]) * part * part * (3 - 2 * part);
+    }
+
+    fn worth(self: Guests, key: Key, usual: u32, service: ?catalog.Service) u32 {
+        if (usual == 0 or self.seed == 0) return usual;
+        var random = @import("park").rng.at(self.seed, key.kind, key.slot, 0x66616972);
+        const park_taste = @exp(random.range(@log(0.75), @log(1.35)));
+        const reviews = std.math.clamp(1 + 0.5 * @as(f64, @floatFromInt(@as(i32, self.rating) - usual_rating)) / 10_000, 0.75, 1.1);
+        const factor = park_taste * reviews * self.weather(service) * self.fashion(key);
+        return @max(1, @as(u32, @intFromFloat(@round(@as(f64, @floatFromInt(usual)) * factor))));
+    }
+
+    /// The main service of a building type.
+    pub fn fair(self: Guests, data: *const Data, kind: u16) u32 {
+        return self.worth(.{ .kind = kind }, data.buildings[kind].price, data.buildings[kind].serves);
+    }
+
+    pub fn fairMeal(self: Guests, data: *const Data, kind: u16) u32 {
+        return self.worth(.{ .kind = kind, .slot = 1 }, data.buildings[kind].meal_price, .meal);
+    }
+
+    pub fn fairItem(self: Guests, data: *const Data, kind: u16, index: usize) u32 {
+        return self.worth(.{ .kind = kind, .slot = @intCast(index + 2) }, data.buildings[kind].items[index].price, .souvenir);
+    }
+};
+
 pub const Prices = struct {
     fee: u32,
     child: f64,
@@ -113,10 +182,8 @@ pub const Prices = struct {
     senior_day: u64 = 0,
     len: u16 = 0,
     rows: [capacity]Row = undefined,
-    /// The park's seed. Guests of each park value things differently, so
-    /// the catalog's usual price is only a starting point. Not saved here.
-    /// Zero, as in a bare price list, keeps the usual prices fair.
-    market: u64 = 0,
+    /// Today's guests. Worked out from the park, never saved.
+    market: Guests = .{},
 
     pub fn init(data: *const Data) Prices {
         const s = &data.settings;
@@ -175,25 +242,18 @@ pub const Prices = struct {
         return if (self.lookup(k)) |r| r.value else data.buildings[kind].items[index].price;
     }
 
-    fn taste(self: *const Prices, key: Key, usual: u32) u32 {
-        if (usual == 0 or self.market == 0) return usual;
-        var random = @import("park").rng.at(self.market, key.kind, key.slot, 0x66616972);
-        const factor = @exp(random.range(@log(0.75), @log(1.35)));
-        return @max(1, @as(u32, @intFromFloat(@round(@as(f64, @floatFromInt(usual)) * factor))));
-    }
-
-    /// What guests of this park think the main service is worth. The player
-    /// only learns it from a price study (price_study.zig).
+    /// What guests think is worth paying today. The player only learns it
+    /// from a price study (price_study.zig).
     pub fn fair(self: *const Prices, data: *const Data, kind: u16) u32 {
-        return self.taste(.{ .kind = kind }, data.buildings[kind].price);
+        return self.market.fair(data, kind);
     }
 
     pub fn fairMeal(self: *const Prices, data: *const Data, kind: u16) u32 {
-        return self.taste(.{ .kind = kind, .slot = 1 }, data.buildings[kind].meal_price);
+        return self.market.fairMeal(data, kind);
     }
 
     pub fn fairItem(self: *const Prices, data: *const Data, kind: u16, index: usize) u32 {
-        return self.taste(.{ .kind = kind, .slot = @intCast(index + 2) }, data.buildings[kind].items[index].price);
+        return self.market.fairItem(data, kind, index);
     }
 
     pub fn changed(self: *const Prices, data: *const Data, kind: u16) ?u64 {
@@ -306,15 +366,15 @@ pub const Prices = struct {
         try out.print("TICKETS fee={d} child={d} senior={d} child_share={d} senior_share={d} mean={d:.2}\n", .{ self.fee, self.ticket(.child), self.ticket(.senior), self.child, self.senior, self.mean() });
         for (data.buildings, 0..) |b, i| {
             const kind: u16 = @intCast(i);
-            if (b.price != 0) try self.line(out, .{ .kind = kind }, b.id, "", b.price);
-            if (b.meal_price != 0) try self.line(out, .{ .kind = kind, .slot = 1 }, b.id, "meal", b.meal_price);
-            for (b.items, 0..) |it, j| try self.line(out, .{ .kind = kind, .slot = @intCast(j + 2) }, b.id, it.id, it.price);
+            if (b.price != 0) try self.line(out, .{ .kind = kind }, b.id, "", b.price, self.fair(data, kind));
+            if (b.meal_price != 0) try self.line(out, .{ .kind = kind, .slot = 1 }, b.id, "meal", b.meal_price, self.fairMeal(data, kind));
+            for (b.items, 0..) |it, j| try self.line(out, .{ .kind = kind, .slot = @intCast(j + 2) }, b.id, it.id, it.price, self.fairItem(data, kind, j));
         }
     }
 
-    fn line(self: *const Prices, out: *Writer, key: Key, id: Text, extra: Text, usual: u32) !void {
+    fn line(self: *const Prices, out: *Writer, key: Key, id: Text, extra: Text, usual: u32, now: u32) !void {
         const r = self.lookup(key) orelse Row{ .key = key, .value = usual, .day = 0 };
-        try out.print("PRICE key={s}{s}{s} value={d} usual={d} fair={d} changed={d}\n", .{ id, if (extra.len != 0) "/" else "", extra, r.value, usual, self.taste(key, usual), r.day });
+        try out.print("PRICE key={s}{s}{s} value={d} usual={d} fair={d} changed={d}\n", .{ id, if (extra.len != 0) "/" else "", extra, r.value, usual, now, r.day });
     }
 };
 
@@ -333,12 +393,41 @@ test "demand falls with the price and each park has its own fair prices" {
     var low: u32 = 1000;
     var high: u32 = 0;
     for (1..200) |seed| {
-        p.market = seed;
+        p.market = .{ .seed = seed };
         low = @min(low, p.fair(data, food));
         high = @max(high, p.fair(data, food));
         try t.expectEqual(24, p.price(data, food));
     }
     try t.expect(low >= 18 and low < 20 and high > 30 and high <= 32);
+}
+
+test "prices: what is fair follows the season, the reviews and slowly the taste" {
+    var c = try catalog.Catalog.defaults(t.allocator);
+    defer c.deinit();
+    const data = c.data();
+    const drinks = indexOf(data, "drinks_stand");
+    const museum = indexOf(data, "fossil_museum");
+    const shop = indexOf(data, "souvenir_shop");
+    const calm = Guests{ .seed = 7 };
+    const dry = Guests{ .seed = 7, .season = -1000 };
+    const wet = Guests{ .seed = 7, .season = 1000 };
+    try t.expect(dry.fair(data, drinks) > calm.fair(data, drinks) and wet.fair(data, drinks) < calm.fair(data, drinks));
+    try t.expect(dry.fair(data, museum) < calm.fair(data, museum) and wet.fair(data, museum) > calm.fair(data, museum));
+    try t.expectEqual(dry.fairItem(data, shop, 5), wet.fairItem(data, shop, 5));
+    const loved = Guests{ .seed = 7, .rating = 9800 };
+    const panned = Guests{ .seed = 7, .rating = 4000 };
+    try t.expect(panned.fairItem(data, shop, 5) < calm.fairItem(data, shop, 5) and calm.fairItem(data, shop, 5) < loved.fairItem(data, shop, 5));
+    // A few percent from one day to the next, more over two weeks.
+    var widest: f64 = 0;
+    for (1..200) |day| {
+        const now: f64 = @floatFromInt((Guests{ .seed = 7, .day = @intCast(day) }).fairItem(data, shop, 5));
+        const next: f64 = @floatFromInt((Guests{ .seed = 7, .day = @intCast(day + 1) }).fairItem(data, shop, 5));
+        const later: f64 = @floatFromInt((Guests{ .seed = 7, .day = @intCast(day + 14) }).fairItem(data, shop, 5));
+        try t.expect(@abs(next / now - 1) < 0.07);
+        widest = @max(widest, @abs(later / now - 1));
+    }
+    try t.expect(widest > 0.05);
+    try t.expectEqual(24, (Guests{ .rating = 9000, .season = 500, .day = 9 }).fair(data, indexOf(data, "food_stand")));
 }
 
 fn indexOf(data: *const Data, name: Text) u16 {

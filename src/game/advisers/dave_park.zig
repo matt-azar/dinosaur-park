@@ -158,7 +158,7 @@ fn fees(s: *const Sim, e: *Exchange) void {
     const p = &ledger.prices;
     e.panel = .finance;
     e.add("Admission is ${d} for adults, ${d} for children and ${d} for seniors.", .{ p.fee, p.ticket(.child), p.ticket(.senior) });
-    if (ledger.studies.admission) |found| e.add(" On day {d} guests thought ${d} was fair.", .{ found.day, found.price }) else e.add(" Guest services can study what guests think is fair.", .{});
+    if (ledger.studies.found(@import("../economy/price_study.zig").ticket)) |found| e.add(" On day {d} guests thought ${d} was fair.", .{ found.day, found.price }) else e.add(" Guest services can study what guests think is fair.", .{});
     const cards = advice.list(s, .dave);
     for (cards.items()) |*c| if (c.issue == .fee) {
         e.add(" {s}", .{c.line.text()});
@@ -173,7 +173,7 @@ fn prices(s: *const Sim, e: *Exchange, i: u16) void {
     if (b.kind == .entrance) return fees(s, e);
     const p = &s.economy.?.prices;
     e.panel = .finance;
-    const known = s.economy.?.studies.knows(i);
+    const studied = s.economy.?.studies.guests(p, i);
     const current = p.price(data, i);
     if (current > 0 or b.price > 0) {
         e.add("{s} charges ${d}. The usual price is ${d}. ", .{ b.name, current, b.price });
@@ -182,11 +182,14 @@ fn prices(s: *const Sim, e: *Exchange, i: u16) void {
     for (b.items, 0..) |item, j| {
         const item_price = p.item(data, i, j);
         e.add("{s} ${d}", .{ item.name, item_price });
-        const worth = p.fairItem(data, i, j);
-        if (!known) e.add(". ", .{}) else if (item_price == worth) e.add(" (fair). ", .{}) else e.add(" (fair ${d}). ", .{worth});
+        const worth = if (studied) |g| g.fairItem(data, i, j) else 0;
+        if (studied == null) e.add(". ", .{}) else if (item_price == worth) e.add(" (fair). ", .{}) else e.add(" (fair ${d}). ", .{worth});
     }
     if (current > 0 or b.price > 0 or b.items.len > 0) {
-        if (!known) e.add("Guest services can study what guests think is fair. ", .{}) else if (b.price > 0) e.add("Guests think ${d} is fair. ", .{p.fair(data, i)});
+        if (studied) |g| {
+            const day = s.economy.?.studies.found(i).?.day;
+            if (b.price > 0) e.add("On day {d} guests thought ${d} was fair. ", .{ day, g.fair(data, i) }) else e.add("The fair prices are from day {d}. ", .{day});
+        } else e.add("Guest services can study what guests think is fair. ", .{});
     }
     var uses: u64 = 0;
     var sales: u64 = 0;

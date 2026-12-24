@@ -5,7 +5,7 @@ const std = @import("std");
 const rules = @import("content").rules;
 const park = @import("park");
 const HZ = @import("../integration/clock.zig").HZ;
-const days: comptime_int = @intFromFloat(rules.days);
+pub const days: comptime_int = @intFromFloat(rules.days);
 const half = @divExact(days, 2);
 
 pub const Kind = enum {
@@ -55,7 +55,8 @@ pub const State = struct {
     }
 };
 
-fn swing(day: f64) f64 {
+/// The time of year, 1 at the height of the rains and -1 of the dry season.
+pub fn swing(day: f64) f64 {
     return @sin(day * (2 * std.math.pi / @as(f64, days)));
 }
 

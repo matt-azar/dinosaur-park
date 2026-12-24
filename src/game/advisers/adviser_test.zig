@@ -474,8 +474,8 @@ test "research-story Dave follows live receipts and the moved outlet, and quotes
     const vague = (try p.ask(check)).answer;
     try contains(vague.text(), "Postcards $8. ");
     try t.expect(std.mem.indexOf(u8, vague.text(), "fair $") == null);
-    s.economy.?.prices.market = 0;
-    s.economy.?.studies.known.set(try buildings.typeIndex(data, "souvenir_shop"));
+    s.economy.?.prices.market = .{};
+    s.economy.?.studies.learn(.{ .subject = try buildings.typeIndex(data, "souvenir_shop"), .day = 1 });
     try contains((try p.ask(check)).answer.text(), "Postcards $8 (fair)");
     var key: [128]u8 = undefined;
     const book = &s.economy.?;

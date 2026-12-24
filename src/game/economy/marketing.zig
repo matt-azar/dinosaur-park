@@ -434,6 +434,7 @@ pub fn advance(s: *Simulation) !void {
     var unpaid: [audiences.len]u32 = @splat(0);
     if (now % days == 0) {
         try @import("../visitors/visitor_books.zig").close(s);
+        @import("price_study.zig").follow(s);
         try morning(s, days, &unpaid);
     }
     if (now % HZ == 0 and (market.known or s.buildings.open or s.population.?.herd.slots > 0 or s.buildings.rows.items.len > 0)) watch(s);

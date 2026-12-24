@@ -8,6 +8,7 @@ Item-278. Matt (2026-12-24): "Making ticket/amenity prices cheaper seems to have
 
 - **Why prices did little.** Guests never looked at a price below fair, above fair there was a hard cutoff, and the ticket's bonus for a low price was capped at 20%, which the Showcase already had.
 - **One curve** for the ticket and every amenity, and a fair price that differs from park to park ([rules](../concepts/park.md#prices)).
+- **Drifting fair prices** (`prices.Guests`, `price_study.follow`), the same for every amenity.
 - **Fair price studies** ([price_study.zig](../../src/game/economy/price_study.zig)), asked for in a building's panel or in Park & Tickets. Dave, the guest cards and the attendance forecast no longer reveal an unstudied fair price.
 - **Loans** cost 1% a day.
 - Two commits before this one: "Guests follow prices, fair prices need a guest services study, loans cost 1% a day" and "Old loans still load, a study ends with its office, and forecasts no longer reveal the fair ticket".
@@ -18,7 +19,9 @@ Not confirmed by Matt.
 
 - The curve: half price draws 63% more, 10% off 13% more, 25% over 31% fewer, 50% over 56% fewer.
 - Fair prices lie between 0.75 and 1.35 times the catalog price, set by the park's seed. Otherwise the starting price would always be the fair one and hiding it would mean nothing.
-- A study takes one surveyor half a day (two a quarter), is free, and covers one building type or the ticket. Amenities stay known for good. The ticket's fair price drifts, so its result carries its day and can be asked again.
+- A study takes one surveyor half a day (two a quarter), is free, and covers one building type or the ticket. Every answer carries its day, never updates by itself and can be asked again.
+- Matt (2026-12-24) said yes to amenity fair prices that drift slowly, "with things like park rating and season". Added slow changes of taste, or souvenirs in a settled park would hardly move. Reviews move fair prices by -25% to +10%, the season by up to 18% (drinks) and taste by up to 12%.
+- A park saved earlier that day, when answers had no date, keeps the prices it showed and takes the day of loading.
 - Without a study the clues are sales, "N put off by the price today" and guests' remarks. Dave says only how many were put off.
 
 ## Measured

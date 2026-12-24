@@ -187,8 +187,8 @@ test "research-story losing streak, two cheap shop items and an expensive entran
     const hunch = lookup(s, .dave, .price).?;
     try includes(hunch.line.text(), "put off 20 guests");
     try t.expect(hunch.action == .panel);
-    book.prices.market = 0;
-    book.studies.known.set(kind);
+    book.prices.market = .{};
+    book.studies.learn(.{ .subject = kind, .day = book.day });
     const restore = lookup(s, .dave, .price).?;
     try includes(restore.line.text(), def.items[0].name);
     try includes(restore.line.text(), def.items[1].name);

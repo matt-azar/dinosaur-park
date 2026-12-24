@@ -134,15 +134,10 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
     const def = &data.buildings[kind];
     const share = complaints(stats, def);
     const target = advice.Target{ .kind = .building, .id = sites.lot };
-    // Until guest services has studied the price, Dave only knows what
-    // the counters see.
-    if (!s.economy.?.studies.knows(kind)) {
-        const put_off = sites.refused / @max(1, sites.refused + sites.customers);
-        if (sites.refused < 10 or put_off < 0.2) return;
-        l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + 10 * @max(share, put_off / 2), target, .{ .panel = .report }, 0, "The {s} put off {d:.0} guests with its prices yesterday. {d:.0} bought. Try charging less, or have guest services study what is fair.", .{ def.name, sites.refused, sites.customers });
-        return;
-    }
-    const action = advice.Recommendation{ .price = .{ .kind = kind, .value = book.fair(data, kind) } };
+    // Dave knows the fair prices of the last study, not today's.
+    const studied = s.economy.?.studies.guests(book, kind) orelse return putOff(l, def, kind, sites, share, target, "Try charging less, or have guest services study what is fair.");
+    const day = s.economy.?.studies.found(kind).?.day;
+    const action = advice.Recommendation{ .price = .{ .kind = kind, .value = studied.fair(data, kind) } };
     var dear = advice.Buffer(190){};
     var cheap = advice.Buffer(190){};
     var worst: f64 = 1;
@@ -150,7 +145,7 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
     if (def.items.len != 0) {
         for (def.items, 0..) |it, i| {
             const current = book.item(data, kind, i);
-            const worth = book.fairItem(data, kind, i);
+            const worth = studied.fairItem(data, kind, i);
             const list = switch (offset(current, worth)) {
                 .dear => &dear,
                 .cheap => &cheap,
@@ -167,28 +162,41 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
         }
     } else {
         const current = book.price(data, kind);
-        const worth = book.fair(data, kind);
+        const worth = studied.fair(data, kind);
         const list = switch (offset(current, worth)) {
             .dear => &dear,
             .cheap => &cheap,
-            .close => return,
+            .close => return stale(l, def, kind, sites, share, target),
         };
         worst = f(current) / f(worth);
         list.formatInto("${d} against a fair ${d}", .{ current, worth });
     }
+    if (dear.len == 0 and cheap.len == 0) return stale(l, def, kind, sites, share, target);
     const name = def.name;
     if (dear.len != 0 and (share >= 0.05 or worst > 1.3)) {
         var gripe: [90]u8 = undefined;
         const rate = if (share >= 0.05) print(&gripe, " {d:.0}% of guests complained about these prices.", .{share * 100}) catch "" else "";
         const restore: Text = if (cheap.len != 0) "This also resets items priced below fair." else if (def.items.len != 0) "Bring these items back to fair." else "Bring the price back to fair.";
-        l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + share * 10, target, action, 0, "High prices at the {s} can put guests off buying. {s}.{s} {s}", .{ name, dear.text(), rate, restore });
+        l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + share * 10, target, action, 0, "High prices at the {s} can put guests off buying. On day {d}, {s}.{s} {s}", .{ name, day, dear.text(), rate, restore });
     } else if (dear.len == 0 and cheap.len != 0 and (s.visits.rating() orelse 0) * 5 >= 1.6 and share < 0.03) {
         const current = book.price(data, kind);
-        const extra = if (def.items.len == 0 and def.serves != .room and def.meal_price == 0) sites.customers * f(book.fair(data, kind) -| current) else item_gain;
+        const extra = if (def.items.len == 0 and def.serves != .room and def.meal_price == 0) sites.customers * f(studied.fair(data, kind) -| current) else item_gain;
         var gain: [95]u8 = undefined;
         const estimate = if (extra > 0) print(&gain, " That could add up to ${d:.0} per day, though fewer would buy.", .{extra}) catch "" else "";
-        l.scored(.price, kind, if (extra >= 1500) 2 else 1, 1 + extra / 1000, target, action, 0, "The {s} charges less than guests expect. {s}. Consider raising prices to fair.{s}", .{ name, cheap.text(), estimate });
+        l.scored(.price, kind, if (extra >= 1500) 2 else 1, 1 + extra / 1000, target, action, 0, "The {s} charges less than guests called fair on day {d}. {s}. Consider raising prices to fair.{s}", .{ name, day, cheap.text(), estimate });
     }
+}
+
+/// What the counters see, for a price nobody has studied lately.
+fn putOff(l: *advice.List, def: *const catalog.Building, kind: u16, sites: Kind, share: f64, target: advice.Target, comptime then: Text) void {
+    const part = sites.refused / @max(1, sites.refused + sites.customers);
+    if (sites.refused < 10 or part < 0.2) return;
+    l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + 10 * @max(share, part / 2), target, .{ .panel = .report }, 0, "The {s} put off {d:.0} guests with its prices yesterday. {d:.0} bought. " ++ then, .{ def.name, sites.refused, sites.customers });
+}
+
+/// Prices match the last study, yet guests refuse them.
+fn stale(l: *advice.List, def: *const catalog.Building, kind: u16, sites: Kind, share: f64, target: advice.Target) void {
+    putOff(l, def, kind, sites, share, target, "Our fair price may be out of date. Have guest services study it again.");
 }
 
 pub fn survey(s: *const Sim, l: *advice.List) void {
@@ -223,11 +231,12 @@ pub fn resetShop(s: *Sim, kind: u16, id: u64) anyerror!void {
     const data = s.catalog.?.data();
     const shop = &data.buildings[kind];
     const book = &s.economy.?;
+    const studied = book.studies.guests(&book.prices, kind) orelse return error.AdviceExpired;
     var check = book.prices;
     var restore = std.StaticBitSet(256).empty;
     var key: [129]u8 = undefined;
     for (shop.items, 0..) |item, i| {
-        const worth = check.fairItem(data, kind, i);
+        const worth = studied.fairItem(data, kind, i);
         if (offset(check.item(data, kind, i), worth) == .close) continue;
         try check.apply(data, .{ .key = try print(&key, "{s}/{s}", .{ shop.id, item.id }), .value = f(worth) }, book.day);
         restore.set(i);
@@ -235,7 +244,7 @@ pub fn resetShop(s: *Sim, kind: u16, id: u64) anyerror!void {
     if (restore.count() == 0) return error.AdviceExpired;
     for (shop.items, 0..) |item, i| {
         if (!restore.isSet(i)) continue;
-        const change = prices.Set{ .key = try print(&key, "{s}/{s}", .{ shop.id, item.id }), .value = f(book.prices.fairItem(data, kind, i)) };
+        const change = prices.Set{ .key = try print(&key, "{s}/{s}", .{ shop.id, item.id }), .value = f(studied.fairItem(data, kind, i)) };
         try command.apply(s, .{ .id = id, .tick = s.time.tick, .action = .{ .price = change } });
     }
 }
