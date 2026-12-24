@@ -41,7 +41,8 @@ One reserve (`park new 31 256 --mode reserve --stock normal`), six days of 720 s
 - `src/viewer/shaders/build.py` compiles all twelve stages.
 - On film, in software rendering: a thin goat and pig, and a lame goat walking. No GPU was used.
 - The card of a wounded, limping, very thin wild goat in the Showcase at 1280x600 and 1440x900, in software rendering. It covered the toolbar at 600 high, so the wound takes one line and Treat and Have rangers catch it share a row. It fits now.
-- `tests/unit.py "wounded goat"`: a visit in the open and in a pen, with a save on the way, and one charge.
+- `tests/unit.py "wounded goat"`: a visit in the open and in a pen, with a save on the way, a goat that wanders off during it, and one charge.
+- A second independent review, of the ranger's visits, found saves sound and four smaller faults: a jeep that jumped home when its patient wandered off, a goat dropped on the way to treat another, no Treat prompt for the owner at the wheel, and a card that promised a ranger without a route. All are fixed, not reviewed again.
 
 ## Left
 

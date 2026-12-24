@@ -115,6 +115,15 @@ pub fn treat(s: *Simulation, who: Patient) void {
     }
 }
 
+/// Whether any crew can get to this goat or pig.
+pub fn reaches(s: *const Simulation, number: u32) bool {
+    const tile = stockSite(s, number) orelse return false;
+    for (s.ops.actors.items) |*a| {
+        if (a.duty.post.role == .ranger and a.duty.base >= 0 and reachable(a.duty.base, tile)) return true;
+    }
+    return false;
+}
+
 /// Goats and pigs are mostly feed, so a ranger comes to one only when the
 /// player asks and pays for it.
 pub fn requestStock(s: *const Simulation, number: u32) !i32 {

@@ -502,7 +502,27 @@ test "staff response: a ranger treats a wounded goat when asked, in the open or 
         defer t.allocator.free(bytes);
         try fixture.resumePark(s, bytes);
         try expect(s.ops.request(id).?.worker != null);
-        while (s.time.tick < 6000 and s.ops.request(id) != null) try s.step();
+        // It wanders off once during the visit, and the jeep goes after it.
+        var strayed = penned;
+        while (s.time.tick < 6000 and s.ops.request(id) != null) {
+            const o = s.ops.request(id).?;
+            if (o.helped and !strayed) {
+                const jeep = s.population.?.registry.get(o.worker.?).?;
+                // The owner at the wheel could finish the visit.
+                const job = @import("../vehicles/vehicle_jobs.zig").pick(s, s.ops.find(o.worker.?).?);
+                try expect(job.action == .complete and job.order.order == id);
+                const goat = control.stockAt(s, number).?;
+                goat.x = jeep.x + 24;
+                goat.z = jeep.z;
+                const at = .{ jeep.x, jeep.z };
+                const now = s.time.tick;
+                while (s.time.tick < now + 75 and s.ops.request(id).?.helped) try s.step();
+                const car = s.population.?.registry.get(s.ops.request(id).?.worker.?).?;
+                try expect(@abs(car.x - at[0]) + @abs(car.z - at[1]) < 2);
+                strayed = true;
+            } else try s.step();
+        }
+        try expect(strayed);
         try equal(1, s.ops.stats.care);
         try equal(paid + s.catalog.?.data().settings.treat_cost, s.ops.stats.work_cost);
         const after = control.stockRow(s, number) orelse return error.LostGoat;

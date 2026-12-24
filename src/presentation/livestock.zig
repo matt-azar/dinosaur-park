@@ -336,7 +336,8 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     try wrapped(c, x, &y, meat_text, dim);
     if (outside) try wrapped(c, x, &y, outside_msg, outside_color);
     if (treating) {
-        try line(c, x, y, "A ranger will come to treat it.", kit.good);
+        const comes = @import("../game/staff/dispatch_ranger.zig").reaches(s, n);
+        try line(c, x, y, if (comes) "A ranger will come to treat it." else "Waiting for a ranger route. Add a gate or road.", if (comes) kit.good else kit.bad);
         y += 26;
     }
     // Side by side when there are both.

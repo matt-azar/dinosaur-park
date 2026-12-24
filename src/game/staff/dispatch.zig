@@ -181,7 +181,7 @@ fn send(s: *Simulation, o: *Order) !void {
         return;
     }
     const a = nearest orelse {
-        if (ranger.animal(o.work.task)) try recallCollector(s, o, tile, at);
+        if (ranger.animal(o.work.task) and o.work.subject != null) try recallCollector(s, o, tile, at);
         return;
     };
     const d = &a.duty;
@@ -491,6 +491,19 @@ fn interrupted(s: *Simulation, a: *Actor) !void {
     retry(s, a);
 }
 
+/// A goat can move during the few seconds the rangers need to catch or treat
+/// it. They approach again, from where they are, if it is further off.
+const strays = 14;
+
+fn follow(s: *Simulation, a: *Actor, o: *Order, tile: i32) !void {
+    const d = &a.duty;
+    const e = s.population.?.registry.read(d.person).?;
+    o.helped = false;
+    if ((d.job.task == .collect and !ranger.reachable(walk.cell(&park.world.get().map, e), tile)) or !try path(s, a, tile)) return retry(s, a);
+    d.phase = .outbound;
+    d.job.cell = tile;
+}
+
 fn collect(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
     const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
@@ -498,15 +511,7 @@ fn collect(s: *Simulation, a: *Actor) !void {
     const animal = @import("../dinosaurs/animal_control.zig").stockAt(s, o.work.lot) orelse return conclude(s, o.id, false);
     const e = s.population.?.registry.read(d.person).?;
     const from = walk.cell(&park.world.get().map, e);
-    // A goat can move during the three seconds the rangers need to catch
-    // it. Approach again if it has run well out of their reach.
-    if (separation(e.x, e.z, animal.x, animal.z) > 14) {
-        o.helped = false;
-        if (!ranger.reachable(from, tile) or !try path(s, a, tile)) return retry(s, a);
-        d.phase = .outbound;
-        d.job.cell = tile;
-        return;
-    }
+    if (separation(e.x, e.z, animal.x, animal.z) > strays) return follow(s, a, o, tile);
     if (!ranger.reachable(from, o.work.cell) or !try path(s, a, o.work.cell)) {
         o.helped = false;
         return retry(s, a);
@@ -741,8 +746,11 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
                 const jeep = s.population.?.registry.get(d.person).?;
                 const site = ranger.targetCell(s, d.job) orelse return conclude(s, d.job.order, false);
                 const point = walk.center(m, site);
-                if (!ranger.canTreatFrom(s, .of(d.job), walk.cell(m, jeep), separation(jeep.x, jeep.z, point.x, point.z) <= 9.01))
-                    return retry(s, a);
+                const reach: f64 = if (d.job.subject == null) strays else 9.01;
+                if (!ranger.canTreatFrom(s, .of(d.job), walk.cell(m, jeep), separation(jeep.x, jeep.z, point.x, point.z) <= reach)) {
+                    if (d.job.subject != null) return retry(s, a);
+                    return follow(s, a, s.ops.request(d.job.order) orelse return error.InvalidDispatch, site);
+                }
             }
             if (d.job.task == .medical) return transportPatient(s, a);
             if (d.job.task == .rescue) return retrieve(s, a);

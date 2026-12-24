@@ -290,6 +290,13 @@ fn animalJob(s: *const Sim, e: *const Entity, flying: bool, stopped: bool) Job {
         nearest = dist;
         priority = rank;
     }
+    // A goat or pig whose treatment the player has asked for.
+    if (!flying and priority > 1) for (s.ops.orders.items) |*o| {
+        if (o.work.task != .care or o.work.subject != null) continue;
+        const a = @import("../dinosaurs/animal_control.zig").stockAt(s, o.work.lot) orelse continue;
+        if (!ranger.canTreatFrom(s, .of(o.work), from, gap(e, a.x, a.z) < 100)) continue;
+        return .{ .action = .complete, .text = "Treat", .name = if (a.kind == park.spatial.GOAT) "Goat" else "Pig", .number = o.work.lot, .cost = data.settings.treat_cost, .order = o.work };
+    };
     return selected;
 }
 
