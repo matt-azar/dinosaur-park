@@ -446,6 +446,11 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
     // Where its body could not pass (`refuse` keeps the cell) it takes a route.
     const at = self.g.m.cellOf(d.x, d.z);
     const here: i32 = @intCast(self.g.m.index(at.x, at.z));
+    // A way that was blocked is worth another try soon, with the player so near.
+    for (&p.refused, &p.refuse_s) |*cell, *left| if ((cell.* == here or cell.* == goal) and left.* < 58) {
+        cell.* = -1;
+        left.* = 0;
+    };
     if (!self.refuses(here) or bite.within(d, p, bite.person(d, p, t.x, t.z))) t.chasers.set(self.id);
     if (t.chasers.isSet(self.id) and bite.quarry(b, self.id) != null) {
         if (!running) {

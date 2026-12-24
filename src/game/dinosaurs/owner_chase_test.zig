@@ -183,7 +183,7 @@ fn bitten(p: *Scene, seconds: usize) !bool {
 
 test "owner chase: fences beside the player are no safe place from a hunter that has no room to turn" {
     // Layouts in which it once stood beside the player until it gave up.
-    for ([_][]const u8{ "tyrannosaurus", "deinonychus", "deinonychus" }, [_]u64{ 7, 1, 4 }) |name, layout| {
+    for ([_][]const u8{ "tyrannosaurus", "tyrannosaurus", "deinonychus", "deinonychus" }, [_]u64{ 7, 32, 1, 4 }) |name, layout| {
         var p = try Scene.init(true);
         defer p.deinit();
         var rng = park.rng.at(77, layout, 0, 1);
@@ -195,6 +195,25 @@ test "owner chase: fences beside the player are no safe place from a hunter that
         _ = try hunt(&p, name, 47, 40, 0);
         try expect(try bitten(&p, 30));
     }
+}
+
+test "owner chase: the corner of a fence is no safe place" {
+    for ([_][]const u8{ "deinonychus", "allosaurus" }) |name| for ([_]i32{ 44, 47 }) |start| for ([_]f64{ 0, 1.2 }) |off| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const m = &park.world.get().map;
+        // Along x at the north side of row 50, and along z at column 50.
+        for (36..50) |x| _ = m.setEdge(0, @intCast(50 * 129 + x), park.map.FENCE_HIGH);
+        for (36..50) |z| _ = m.setEdge(1, @intCast(z * 129 + 50), park.map.FENCE_HIGH);
+        _ = try hunt(&p, name, start, 49, 0.5 * std.math.pi);
+        p.s.owner.z += off - 1.2;
+        const o = &p.s.owner;
+        for (0..25 * clock.HZ) |_| {
+            try run(&p);
+            if (o.health < 1) break;
+        }
+        try expect(o.health < 1);
+    };
 }
 
 test "owner chase: running in circles round a Deinonychus does not keep the player safe" {

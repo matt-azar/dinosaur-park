@@ -9,7 +9,7 @@ Item-273. Matt (2026-12-24): "You need to apply common sense on this sort of thi
 **Hunters after the player** (`hunting_owner.zig`, in parks, reserves and missions) now use the code that hunts animals.
 
 - On land `bite.close` runs them down: they cut the corner to where the player is going (`chase.aim`), keep up at the player's pace and pull up with their jaws on them. `Traveler.motion` says how the player moves, also sideways or backward.
-- The jaws have to reach and face the player, as with any prey. A hunter no longer spins round on the spot, so someone who slips past it has the moment it needs to turn. Where a fence keeps it from turning it bites past its shoulder (`bite.cornered`).
+- The jaws have to reach and face the player, as with any prey. A hunter no longer spins round on the spot, so someone who slips past it has the moment it needs to turn. Where a fence keeps it from turning it bites past its shoulder (`bite.cornered`), up to 109° to the side. If the player is farther round than that, it backs off for room to turn (`bite.backOff`). A way that was blocked is tried again after 2 s instead of 60 s, because the player is so near.
 - One clock runs for the whole chase (`chase.wear`): about 8 s of falling behind, 16 s of not gaining and 32 s otherwise, then it looks after the player for 3 s and rests 15 to 45 s. Before, a chase on land never ended by itself, and in a park no chase did. A bite restarts the clock. While it rests it still snaps at someone within a step of its jaws, and a shot ends the rest.
 - In the water it swims to where the player, or the played pig, is swimming to (`chase.aimAfloat`), not through a bank or a fence. A hunter on the shore goes to where a swimmer is heading. A Deinosuchus that has noticed the player still surges once within reach. In a reserve it used to only when it noticed that near.
 - `Plan.wild.pursuit` is now also kept in parks for a dinosaur that is not loose. A loose one's is still the guest it is after.
@@ -39,7 +39,7 @@ Four existing tests changed with the rules: a player who climbs out within a Dei
 
 ## Review
 
-An independent review of `d0f085b5` found no fault in saves or determinism. It found hunters that froze beside the player at a fence, a small hunter that a player could circle until it gave up, a Deinosuchus in a park that no longer surged, and a resting hunter that ignored a shot. All are fixed with a test. In 14 random layouts of fences round a standing player, Tyrannosaurus and Allosaurus bit in 13, Deinonychus in 13 and Spinosaurus in 11. In one layout nothing can get in, and in the other two the Spinosaurus's body does not fit and a fence is in the way.
+An independent review of `d0f085b5` found no fault in saves or determinism. It found hunters that froze beside the player at a fence, a small hunter that a player could circle until it gave up, a Deinosuchus in a park that no longer surged, and a resting hunter that ignored a shot. All are fixed with a test. A recheck of `1e40cde2` found that a Deinonychus still froze when the player ran into the inside corner of two fences, and that a cornered bite had no angle limit. Both are fixed, the corner with a test. In 40 random layouts of ten fences round a standing player, Tyrannosaurus and Deinonychus each bit in 39 within 30 s. In the last one they try a gap that is too tight, pause and try again until they give up.
 
 ## Notes for others
 

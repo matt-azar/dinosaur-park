@@ -18,6 +18,7 @@ const damage = @import("dino_damage.zig");
 const strike = @import("strike.zig");
 const rivalry = @import("rivalry.zig");
 const chase = @import("chase.zig");
+const clock = @import("../../integration/clock.zig");
 const people = @import("hunting_owner.zig");
 
 /// Between two bites, as a share of the snap itself.
@@ -26,6 +27,10 @@ const breath = 0.5;
 const rush_m = 14.0;
 /// It turns its head this far to bite: the cosine to its heading.
 const turn = 0.35;
+/// With no room to turn it bites this far past its shoulder, in radians.
+const shoulder = 1.9;
+/// This near, it backs off if it can't turn to its prey.
+const cramped_m = 3.0;
 
 /// Seconds of its attack (the catalog's damage a second) in one bite. The
 /// time between bites counts, so steady contact costs what it always has.
@@ -120,8 +125,10 @@ pub fn person(d: *const an.Dino, p: *const Plan, x: f64, z: f64) Spot {
 /// A fence keeps the body from turning any farther to `at`. It bites past
 /// its shoulder then, or prey would be safe beside it.
 fn cornered(d: *const an.Dino, at: Spot) bool {
-    const diff = park.map.wrapPi(std.math.atan2(at.x - d.x, at.z - d.z) - d.heading);
-    const step = std.math.clamp(diff, -0.1, 0.1);
+    const diff = aside(d, at);
+    // One tick's turn: a neck that must bend can stop that and not a wider one.
+    const most = an.Animals.turnCap(d, true, 0) / clock.HZ;
+    const step = std.math.clamp(diff, -most, most);
     if (@abs(step) < 1e-3) return false;
     var body = d.*;
     ai.orient(an.Ground.now(), &body, d.heading + step);
@@ -136,7 +143,25 @@ pub fn holds(d: *const an.Dino, p: *const Plan, at: Spot) bool {
 fn can(d: *const an.Dino, p: *const Plan, at: Spot, far: f64) bool {
     if (at.distance <= reach(d, p) + far and ahead(d, p, at)) return true;
     // Bent round, its neck reaches as far from the body to the side as in front.
-    return an.hyp(at.x - d.x, at.z - d.z) <= d.neck_at + reach(d, p) + far and cornered(d, at);
+    return an.hyp(at.x - d.x, at.z - d.z) <= d.neck_at + reach(d, p) + far and @abs(aside(d, at)) < shoulder and cornered(d, at);
+}
+
+/// How far to the side of its heading that is.
+fn aside(d: *const an.Dino, at: Spot) f64 {
+    return park.map.wrapPi(std.math.atan2(at.x - d.x, at.z - d.z) - d.heading);
+}
+
+/// A step straight back, for room to turn. False if there is none.
+fn backOff(g: an.Ground, d: *an.Dino, dt: f64) bool {
+    var shapes: [3]park.map.Shape = undefined;
+    const body = an.Animals.bodyOf(d, &shapes);
+    var fences: park.map.Fences = .{};
+    const step = 0.6 * d.walk * dt;
+    const x = d.x - step * @sin(d.heading);
+    const z = d.z - step * @cos(d.heading);
+    if (!g.clear(d.x, d.z, x, z)) return false;
+    an.Animals.fencesNear(g, d, body, step, &fences);
+    return an.Animals.bodyTo(g, d, body, &fences, x, z, d.heading) > 0.1;
 }
 
 /// Near enough that it only has to turn.
@@ -255,8 +280,14 @@ pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
     const away = target.away;
     const yaw = std.math.atan2(at.x - d.x, at.z - d.z);
     const closing = d.speed - away.x * @sin(yaw) - away.z * @cos(yaw);
-    // Near enough, or on top of it: stand and turn to it.
-    if (gap <= 0 or an.hyp(at.x - d.x, at.z - d.z) < 1.3) {
+    if (gap < cramped_m and !can(d, p, at, lunge(d, p)) and !ahead(d, p, at) and cornered(d, at) and backOff(g, d, dt)) {
+        b.stand(row);
+        return true;
+    }
+    // Near enough, or on top of it: stand and turn to it. So it does if it
+    // came to a stop beside it, where the walker would push at a fence.
+    const stopped = gap < cramped_m and d.speed < 0.5 and !ahead(d, p, at);
+    if (gap <= 0 or stopped or an.hyp(at.x - d.x, at.z - d.z) < 1.3) {
         const most = an.Animals.turnCap(d, true, d.speed) * dt;
         ai.orient(g, d, d.heading + std.math.clamp(park.map.wrapPi(yaw - d.heading), -most, most));
         b.stand(row);
