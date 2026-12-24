@@ -207,8 +207,13 @@ pub fn lookout(s: *const Sim) bool {
     return way.kind == .lookout and p.deck_dist >= way.total;
 }
 
+/// Where a weapon can be raised: on the ground or at a lookout's rail.
+pub fn footing(s: *const Sim) bool {
+    return s.owner.grounded() or lookout(s);
+}
+
 pub fn use(s: *Sim, action: @import("survival.zig").Action, e: *Event) !void {
-    const can_use = s.owner.mode == .foot or (lookout(s) and switch (action) {
+    const can_use = s.owner.grounded() or (lookout(s) and switch (action) {
         .fire, .reload, .chamber, .steady, .dart => true,
         else => false,
     });

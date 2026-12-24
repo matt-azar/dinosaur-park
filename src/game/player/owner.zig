@@ -153,8 +153,12 @@ pub const State = struct {
     pub fn active(p: *const State) bool {
         return p.mode != .map;
     }
+    /// On the open ground, also under a tower's deck.
+    pub fn grounded(p: *const State) bool {
+        return p.mode == .foot or (p.mode == .deck and p.under_deck);
+    }
     pub fn exposed(p: *const State) bool {
-        return (p.mode == .foot or p.mode == .sitting) and !p.dead and p.until_morning == 0;
+        return (p.grounded() or p.mode == .sitting) and !p.dead and p.until_morning == 0;
     }
     // The chase camera and the unaimed rifle share this focus point
     // and direction. Retracting the boom does not move the focus.
@@ -450,8 +454,26 @@ fn foot(s: *Simulation, dx: f64, dz: f64) void {
 pub fn enterDeck(s: *Simulation, id: u32) !void {
     const way = decks.route(s, id) orelse return error.ClosedDeck;
     const p = &s.owner;
-    const pt = way.points[0];
+    const pt = @import("owner_deck.zig").threshold(&way, p.x, p.z);
     if (p.mode != .foot or std.math.hypot(pt[0] - p.x, pt[2] - p.z) > 4) return error.MoveCloser;
+    // The key reaches no farther through a fence than his feet do.
+    if (@import("owner_deck.zig").isTower(way.kind)) {
+        const m = &park.world.get().map;
+        var a = m.cellOf(p.x, p.z);
+        for (1..17) |i| {
+            const k = @as(f64, @floatFromInt(i)) / 16;
+            const b = m.cellOf(std.math.lerp(p.x, pt[0], k), std.math.lerp(p.z, pt[2], k));
+            if (!a.eql(b) and m.fenced(a.x, a.z, b.x, b.z)) return error.MoveCloser;
+            a = b;
+        }
+    }
+    board(p, id, pt);
+    p.under_deck = @import("owner_deck.zig").onGround(p, &way);
+    p.sync();
+    p.stop();
+}
+
+fn board(p: *State, id: u32, pt: Point) void {
     p.mode = .deck;
     p.lot = id;
     p.deck_dist = 0;
@@ -460,23 +482,34 @@ pub fn enterDeck(s: *Simulation, id: u32) !void {
     p.x = pt[0];
     p.y = pt[1];
     p.z = pt[2];
-    p.sync();
-    p.stop();
 }
 
 fn deck(s: *Simulation, dx: f64, dz: f64) void {
     const p = &s.owner;
     const way = decks.route(s, p.lot) orelse return leaveLot(s);
-    if (!@import("owner_deck.zig").move(p, &way, dx, dz)) {
-        // Walked back out of the door: stand where he stepped off.
-        const pos = startSpot(p.x, p.z, false) orelse return leaveLot(s);
+    const walkway = @import("owner_deck.zig");
+    const from = p.*;
+    // Out from under a tower he meets the same fences and walls as on the
+    // open ground. Slide along one instead of stopping dead.
+    for ([_][2]f64{ .{ dx, dz }, .{ dx, 0 }, .{ 0, dz } }) |d| {
+        if (walkway.move(p, &way, d[0], d[1])) break;
+        const tower = walkway.isTower(way.kind);
+        if (tower and !terrain.ownerStep(s, from.x, from.z, p.x, p.z)) {
+            p.* = from;
+            continue;
+        }
+        // Walked back out: stand where he stepped off.
+        const m = &park.world.get().map;
+        const pos = if (tower) Point{ p.x, m.groundY(p.x, p.z), p.z } else startSpot(p.x, p.z, false) orelse return leaveLot(s);
         p.mode = .foot;
         p.lot = 0;
         p.x = pos[0];
         p.y = pos[1];
         p.z = pos[2];
         p.under_deck = false;
+        break;
     }
+    if (p.mode == .deck) p.under_deck = walkway.onGround(p, &way);
     stride(p, std.math.hypot(p.x - p.px, p.z - p.pz));
 }
 
@@ -500,8 +533,20 @@ fn walkIn(s: *Simulation, dx: f64, dz: f64) bool {
         const z1 = z0 + cell * @as(f64, @floatFromInt(depth));
         if (p.x < x0 - 4 or p.z < z0 - 4 or p.x > x1 + 4 or p.z > z1 + 4) continue;
         const way = decks.route(s, e.id) orelse continue;
-        if (!@import("owner_deck.zig").entering(&way, p.x, p.z, dx, dz)) continue;
-        enterDeck(s, e.id) catch continue;
+        const walkway = @import("owner_deck.zig");
+        switch (walkway.entering(&way, p.x, p.z, dx, dz) orelse continue) {
+            .at => |pt| {
+                if (walkway.isTower(way.kind)) {
+                    const a = m.cellOf(p.x, p.z);
+                    const b = m.cellOf(pt[0], pt[2]);
+                    if (m.fenced(a.x, a.z, b.x, b.z)) continue;
+                }
+                board(p, e.id, pt);
+                p.under_deck = walkway.onGround(p, &way);
+                stride(p, std.math.hypot(p.x - p.px, p.z - p.pz));
+            },
+            .toward => |d| foot(s, d[0], d[1]),
+        }
         return true;
     }
     return false;

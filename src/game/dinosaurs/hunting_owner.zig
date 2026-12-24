@@ -41,6 +41,9 @@ pub const Traveler = struct {
     x: f64 = 0,
     eye: f64 = 0,
     z: f64 = 0,
+    /// Under a tower: the middle of the open cell beside it. Animals stay
+    /// out of its frame and bite in between the legs from there.
+    beside: ?[2]f64 = null,
     swimming: bool = false,
     moving: bool = false,
     /// How it moves now, for a hunter that cuts the corner (`chase.zig`).
@@ -121,6 +124,16 @@ fn stepOf(p: *const @import("../player/owner.zig").State) chase.Motion {
     return .{ .x = p.speed * x / step, .z = p.speed * z / step, .speed = p.speed };
 }
 
+/// The cell a hunter goes to for him. Under a tower that is the open ground
+/// beside it, since no animal walks among its legs.
+pub fn reachedFrom(p: *const @import("../player/owner.zig").State) park.map.Cell {
+    const m = &park.world.get().map;
+    if (p.mode == .deck) {
+        if (@import("../player/owner.zig").startSpot(p.x, p.z, false)) |beside| return m.cellOf(beside[0], beside[2]);
+    }
+    return m.cellOf(p.x, p.z);
+}
+
 pub fn prepare(s: *Sim) void {
     if (s.population == null or s.catalog == null) return;
     const b = &s.population.?.herd;
@@ -161,7 +174,7 @@ pub fn prepare(s: *Sim) void {
     }
     if (!p.exposed() or p.spared_until > s.time.tick) return;
     if (!s.isReserve() and @import("../staff/operations.zig").guardNear(s, p.x, p.z, 12)) return;
-    const at = m.cellOf(p.x, p.z);
+    const at = reachedFrom(p);
     if (!m.inBounds(at.x, at.z)) return;
     t.* = .{
         .active = true,
@@ -174,6 +187,10 @@ pub fn prepare(s: *Sim) void {
         .z = p.z,
         .eye = p.y + p.eye(),
     };
+    if (p.mode == .deck) {
+        const c = m.cellCenter(at.x, at.z);
+        t.beside = .{ c.x, c.z };
+    }
     if (!s.isReserve()) return;
     const l = &s.survival.life;
     t.breeze = wind(s);
@@ -206,6 +223,10 @@ pub fn prepare(s: *Sim) void {
 fn inReach(d: *const an.Dino, p: *const Plan, t: *const Traveler, closed: bool) bool {
     if (!t.swimming and an.Ground.now().regionOf(d.x, d.z) >= 0) {
         const at = bite.person(d, p, t.x, t.z);
+        if (t.beside) |q| {
+            if (!an.Ground.now().clear(d.x, d.z, q[0], q[1])) return false;
+            return if (closed) bite.holds(d, p, at) else bite.starts(d, p, at);
+        }
         if (closed) return bite.holds(d, p, at) and an.Ground.now().clear(d.x, d.z, t.x, t.z);
         return bite.touches(d, p, at);
     }

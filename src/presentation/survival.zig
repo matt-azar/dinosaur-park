@@ -207,7 +207,7 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
         sdl.SDLK_E, sdl.SDLK_I => s.owner.mode == .foot or s.owner.mode == .deck or s.owner.mode == .room,
         sdl.SDLK_X, sdl.SDLK_T, sdl.SDLK_B, sdl.SDLK_H, sdl.SDLK_L => true,
         sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2 => s.owner.exposed() or play.gear.lookout(s),
-        sdl.SDLK_R => ui.survival.held == .rifle and (s.owner.mode == .foot or play.gear.lookout(s)),
+        sdl.SDLK_R => ui.survival.held == .rifle and play.gear.footing(s),
         sdl.SDLK_3 => s.owner.exposed() and (ui.panel == .inventory or s.survival.gear.spear == .carried),
         sdl.SDLK_4 => s.owner.exposed() and (ui.panel == .inventory or s.scenario.darts() != 0),
         sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
@@ -292,7 +292,7 @@ pub fn wheel(ui: *hud.Ui, s: *const Sim, y: f32) bool {
 }
 
 pub fn use(ui: *hud.Ui, s: *const Sim, right: bool) ?play.Action {
-    if (!inHand(ui, s) or (s.owner.mode != .foot and !play.gear.lookout(s)) or s.owner.swimming) return null;
+    if (!inHand(ui, s) or !play.gear.footing(s) or s.owner.swimming) return null;
     const q = &ui.survival;
     if (right and (q.held == .rifle or q.held == .darts)) {
         q.aiming = true;
@@ -322,7 +322,7 @@ pub fn ready(ui: *hud.Ui, s: *const Sim) bool {
     } else if (q.held == .rifle or q.held == .darts) {
         q.held = if (s.survival.gear.dart_mode) .darts else .rifle;
     }
-    if (!inHand(ui, s) or (q.held != .rifle and q.held != .darts) or s.owner.swimming or (s.owner.mode != .foot and !play.gear.lookout(s))) q.aiming = false;
+    if (!inHand(ui, s) or (q.held != .rifle and q.held != .darts) or s.owner.swimming or !play.gear.footing(s)) q.aiming = false;
     return q.aiming and s.survival.gear.reload == 0;
 }
 
@@ -336,7 +336,7 @@ pub fn sight(ui: *hud.Ui, s: *const Sim, orbit: *@import("rendering/camera.zig")
     const fx = &ui.survival.fx;
     if (s.owner.mode == .fly) {
         fx.helicopter(s);
-    } else if (s.isReserve() and !@import("../game/player/played_animal.zig").active(s) and (s.owner.mode == .foot or play.gear.lookout(s))) {
+    } else if (s.isReserve() and !@import("../game/player/played_animal.zig").active(s) and play.gear.footing(s)) {
         fx.sight(orbit);
         if (!fx.chasing and fx.raised > 0) {
             // walk.orient applies full sway on aim. Scale it to the same
@@ -539,7 +539,7 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
         return ribbon(c, s, c.height - 40, try print(&buf, "{d:.0} km/h{s}", .{ speed, action }), warm);
     }
     const platform = play.gear.lookout(s);
-    if (s.owner.mode == .foot or platform) {
+    if (s.owner.grounded() or platform) {
         const g = &s.survival.gear;
         var strips: [2]Rect = undefined;
         const tray = clay.anchor(lane, lane.w, 68 * f(rows) - 6, .center, .end);
@@ -577,7 +577,7 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
         }
     }
     const low = top - 8 - 68 * f(rows - 1);
-    if (s.owner.mode == .foot or platform) try @import("animal_tracks.zig").hint(c, s, c.height - low + 84);
+    if (s.owner.grounded() or platform) try @import("animal_tracks.zig").hint(c, s, c.height - low + 84);
     // No on-screen notice names a hunter (Matt, 2026-12-21). Sounds and
     // the animals themselves are the warning.
     const hint = try fieldHint(c.ui, s, &buf);
@@ -642,7 +642,7 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     if (!s.isReserve() or !s.owner.active()) return;
     const l = &s.survival.life;
     try status(c, s);
-    if (s.owner.mode == .foot or play.gear.lookout(s)) try overlay.direction(c, s);
+    if (play.gear.footing(s)) try overlay.direction(c, s);
     if (c.ui.settings.minimap and c.ui.panel == .none) try map(c, s);
     if (s.owner.dead) {
         try death(c, s);
@@ -659,7 +659,7 @@ pub fn draw(c: Canvas, s: *Sim) !void {
 }
 
 fn hip(q: *const Ui, s: *const Sim) bool {
-    return (q.held == .rifle or q.held == .darts) and (s.owner.mode == .foot or play.gear.lookout(s)) and
+    return (q.held == .rifle or q.held == .darts) and play.gear.footing(s) and
         !s.owner.swimming and q.fx.trigger() != .sights;
 }
 

@@ -166,7 +166,12 @@ pub fn inReach(b: *const Batch, d: *const an.Dino, p: *const Plan, row: usize, s
 }
 
 pub fn touches(d: *const an.Dino, p: *const Plan, at: Spot) bool {
-    return an.Ground.now().clear(d.x, d.z, at.x, at.z) and can(d, p, at, lunge(d, p));
+    return an.Ground.now().clear(d.x, d.z, at.x, at.z) and starts(d, p, at);
+}
+
+/// The same with nothing in the way.
+pub fn starts(d: *const an.Dino, p: *const Plan, at: Spot) bool {
+    return can(d, p, at, lunge(d, p));
 }
 
 /// The hunter snaps at `x, z` if it has got its breath back. True if it did.

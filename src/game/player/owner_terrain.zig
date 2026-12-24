@@ -222,6 +222,11 @@ pub fn stockStep(s: *const Sim, from_x: f64, from_z: f64, under_deck: bool, x: f
     return allowed(s, from_x, from_z, under_deck, x, z, .stock);
 }
 
+/// Whether the owner may step from one spot to the other on the ground.
+pub fn ownerStep(s: *const Sim, from_x: f64, from_z: f64, x: f64, z: f64) bool {
+    return allowed(s, from_x, from_z, false, x, z, .owner);
+}
+
 fn axis(s: *const Sim, p: *Position, x: f64, z: f64, runner: bool) bool {
     if (p.x == x and p.z == z) return true;
     if (!allowed(s, p.x, p.z, p.under_deck, x, z, if (runner) .runner else .owner)) return false;

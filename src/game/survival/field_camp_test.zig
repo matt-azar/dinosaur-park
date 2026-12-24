@@ -270,6 +270,13 @@ test "field parity lookout climb protects the owner, permits a shot at the rail 
     const start = way.points[0];
     try owner.place(&s, start[0], start[2], 0);
     try owner.enterDeck(&s, top.id);
+    // The ground under it is no shelter. The stairs are.
+    try t.expect(p.exposed());
+    for (0..200) |_| {
+        if (p.y > way.frame.origin[1] + 0.5) break;
+        try owner.steer(&s, .{ .forward = 1, .yaw = @import("../player/owner_deck.zig").aim(&way, p, false) });
+        try owner.advance(&s, 1);
+    }
     try t.expect(!gear.lookout(&s) and !p.exposed());
     try t.expectError(error.FindDryGround, s.submit(.{ .survival = .{ .fire = .sights } }));
     for (0..500) |_| {
@@ -295,6 +302,43 @@ test "field parity lookout climb protects the owner, permits a shot at the rail 
     }
     try t.expect(p.exposed() and p.mode == .foot and !gear.lookout(&s));
     try t.expect(std.math.hypot(start[0] - p.x, start[2] - p.z) < 4);
+}
+
+test "a predator goes for the player on the ground under a lookout, not on its stairs" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    for ([_][]const u8{ "deinonychus", "allosaurus" }) |species| for ([_]bool{ true, false }) |ground| {
+        defer park.world.shutdown();
+        var s = try field.load(bytes);
+        defer s.deinit();
+        try startLane(&s);
+        s.survival.life.pack.wood = 40;
+        try s.submit(.{ .survival = .{ .build = .tower } });
+        const top = s.buildings.rows.items[s.buildings.rows.items.len - 1];
+        for (0..top.ready -| s.time.tick) |_| try s.step();
+        const way = decks.route(&s, top.id).?;
+        const p = &s.owner;
+        const at = if (ground) way.frame.world(.{ -2, 0, 1.3 }) else way.sample(way.lengths[4] + 1.5, false).pos;
+        try owner.place(&s, way.points[0][0], way.points[0][2], 0);
+        try owner.enterDeck(&s, top.id);
+        p.x = at[0];
+        p.y = at[1];
+        p.z = at[2];
+        try s.step();
+        try t.expect(p.mode == .deck and p.exposed() == ground);
+        const near = way.frame.world(.{ -2, 0, 9 });
+        const h = try @import("../dinosaurs/hatch.zig").founder(&s.population.?, s.catalog.?.data(), .{ .species = species, .x = @intFromFloat(near[0] / 2), .z = @intFromFloat(near[2] / 2) }, true);
+        const predator = s.population.?.herd.kernel.dinoRow(h.index);
+        predator.hunger = 0.9;
+        predator.growth = 1;
+        p.spared_until = 0;
+        for (0..20 * HZ) |_| {
+            try s.step();
+            if (p.health < 0.95) break;
+        }
+        errdefer std.debug.print("{s} ground {}\n", .{ species, ground });
+        try t.expectEqual(ground, p.health < 0.95);
+    };
 }
 
 test "field parity an opening camp gate passes the owner and holds back a following predator" {

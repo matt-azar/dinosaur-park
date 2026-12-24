@@ -411,3 +411,143 @@ test "field parity indoors the chase shortens to four metres and gives way to th
     }
     try t.expectEqual(10, controls.width);
 }
+
+/// Hold forward toward a spot until he is within `near` of it.
+fn headFor(s: *Sim, way: *const deck.Way, x: f64, z: f64, near: f64, run: bool) !void {
+    const p = &s.owner;
+    const goal = way.frame.world(.{ x, 0, z });
+    for (0..300) |_| {
+        if (std.math.hypot(goal[0] - p.x, goal[2] - p.z) < near) return;
+        try owner.steer(s, .{ .running = run, .forward = 1, .yaw = std.math.atan2(goal[0] - p.x, goal[2] - p.z) });
+        try owner.advance(s, 1);
+        try t.expect(std.math.hypot(p.x - p.px, p.z - p.pz) < 0.75);
+    }
+    const at = way.frame.local(.{ p.x, p.y, p.z });
+    std.debug.print("stuck at {d:.2} {d:.2} {d:.2} on the way to {d:.2} {d:.2}, {s}\n", .{ at[0], at[1], at[2], x, z, @tagName(p.mode) });
+    return error.Stuck;
+}
+
+test "a viewing platform is climbed by holding forward, walking or running, from any angle in front" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const p = &s.owner;
+    const way = deck.route(s, 4).?;
+    const top = way.frame.origin[1] + deck.level(way.kind).?;
+    for ([_]bool{ false, true }) |run| for ([_]f64{ -40, -20, 0, 20, 40 }) |deg| for ([_]f64{ -0.7, -0.4, 0, 0.4, 0.7 }) |off| {
+        // Held straight he would cross the foot of the stair `off` from its middle.
+        const turn = std.math.degreesToRadians(deg);
+        const from = way.frame.world(.{ off + @sin(turn) * 1.5, 0, 1.3 + @cos(turn) * 1.5 });
+        const foot = way.frame.world(.{ off, 0, 1.3 });
+        const yaw = std.math.atan2(foot[0] - from[0], foot[2] - from[2]);
+        try owner.place(s, from[0], from[2], yaw);
+        for (0..120) |_| {
+            try owner.steer(s, .{ .running = run, .forward = 1, .yaw = yaw });
+            try owner.advance(s, 1);
+            try t.expect(std.math.hypot(p.x - p.px, p.z - p.pz) < 0.75);
+        }
+        errdefer std.debug.print("run {} heading {} offset {} reached {d:.2}\n", .{ run, deg, off, p.y - way.frame.origin[1] });
+        try t.expect(p.mode == .deck);
+        try t.expectApproxEqAbs(top, p.y, 1e-6);
+        // Down again from a corner, straight at the front rail.
+        try headFor(s, &way, if (off < 0) -0.6 else 0.6, -0.3, 0.15, run);
+        const back = way.frame.world(.{ 0, 0, 5 }) - way.frame.origin;
+        for (0..60) |_| {
+            try owner.steer(s, .{ .running = run, .forward = 1, .yaw = std.math.atan2(back[0], back[2]) });
+            try owner.advance(s, 1);
+        }
+        try t.expect(p.mode == .foot);
+    };
+}
+
+test "a tower is entered from any side and climbed from landing to landing" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const p = &s.owner;
+    const m = &park.world.get().map;
+    const way = deck.route(s, 13).?;
+    var sides: usize = 0;
+    for ([_]bool{ false, true }) |run| for (0..4) |side| for ([_]f64{ -1.2, 0, 1.2 }) |off| {
+        const out = [_][2]f64{ .{ off, 3.6 }, .{ -3.6, off }, .{ off, -3.6 }, .{ 3.6, off } };
+        const start = way.frame.world(.{ out[side][0], 0, out[side][1] });
+        const inner = way.frame.world(.{ out[side][0] * 0.8, 0, out[side][1] * 0.8 });
+        const a = m.cellOf(start[0], start[2]);
+        const b = m.cellOf(inner[0], inner[2]);
+        if (m.isBuilt(a.x, a.z) or !m.isWalkable(a.x, a.z) or m.fenced(a.x, a.z, b.x, b.z)) continue;
+        sides += 1;
+        try owner.place(s, start[0], start[2], 0);
+        errdefer std.debug.print("run {} side {} offset {}\n", .{ run, side, off });
+        // Round the stairs to the west end, then up with careless turns.
+        const reach = 0.35;
+        if (side == 3) try headFor(s, &way, 1.8, 1.6, reach, run);
+        if (side == 0 or side == 3) try headFor(s, &way, -1.7, 1.6, reach, run);
+        if (side == 2) try headFor(s, &way, -1.7, -1.6, reach, run);
+        try headFor(s, &way, -1.7, 0, reach, run);
+        try t.expect(p.mode == .deck);
+        for (0..4) |flight| {
+            const sign: f64 = if (flight & 1 == 0) 1 else -1;
+            const yaw_to = way.frame.world(.{ sign, 0, 0 }) - way.frame.origin;
+            const yaw = std.math.atan2(yaw_to[0], yaw_to[2]);
+            // Aimed off to one side, the rails keep him on the stair.
+            for (0..75) |_| {
+                try owner.steer(s, .{ .running = run, .forward = 1, .yaw = yaw + (if (off < 0) @as(f64, -0.3) else 0.3) });
+                try owner.advance(s, 1);
+            }
+            try t.expectApproxEqAbs(way.frame.origin[1] + 2.14 * @as(f64, @floatFromInt(flight + 1)), p.y, 1e-6);
+            if (flight < 3) try headFor(s, &way, 1.7 * sign, 0.45 * sign, 0.2, run);
+        }
+        try t.expect(p.deck_dist >= way.total);
+        // Down again: pushing at the rail beside the opening finds the stair.
+        try headFor(s, &way, -1.7, -0.05, 0.1, false);
+        const down = way.frame.world(.{ 1, 0, 0 }) - way.frame.origin;
+        for (0..60) |_| {
+            try owner.steer(s, .{ .running = run, .forward = 1, .yaw = std.math.atan2(down[0], down[2]) });
+            try owner.advance(s, 1);
+        }
+        try t.expectApproxEqAbs(way.frame.origin[1] + 6.42, p.y, 1e-6);
+    };
+    try t.expect(sides >= 6);
+}
+
+test "a tower inside fences lets nobody through them" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const p = &s.owner;
+    const m = &park.world.get().map;
+    const way = deck.route(s, 13).?;
+    const e = s.buildings.get(13).?;
+    // Fence every side of its footprint.
+    const x: i64 = e.site.x;
+    const z: i64 = e.site.z;
+    for (0..3) |i| {
+        const k: i64 = @intCast(i);
+        for ([_]i64{ 0, 3 }) |edge| {
+            _ = m.setEdge(0, (z + edge) * m.n + x + k, park.map.FENCE_BASIC);
+            _ = m.setEdge(1, (z + k) * (m.n + 1) + x + edge, park.map.FENCE_BASIC);
+        }
+    }
+    for (0..4) |side| for ([_]f64{ -1.2, 0, 1.2 }) |off| {
+        const ways = [_]deck.Point{ .{ 0, 0, 1 }, .{ -1, 0, 0 }, .{ 0, 0, -1 }, .{ 1, 0, 0 } };
+        const d = ways[side];
+        const at = d * @as(deck.Point, @splat(2)) + deck.Point{ d[2], 0, -d[0] } * @as(deck.Point, @splat(off));
+        const from = way.frame.world(at);
+        const out = way.frame.world(d) - way.frame.origin;
+        try owner.place(s, way.points[0][0], way.points[0][2], 0);
+        p.mode = .deck;
+        p.lot = 13;
+        p.x = from[0];
+        p.y = from[1];
+        p.z = from[2];
+        for (0..40) |_| {
+            try owner.steer(s, .{ .running = true, .forward = 1, .yaw = std.math.atan2(out[0], out[2]) });
+            try owner.advance(s, 1);
+        }
+        const now = way.frame.local(.{ p.x, p.y, p.z });
+        try t.expect(p.mode == .deck and p.exposed() and @max(@abs(now[0]), @abs(now[2])) <= 3);
+    };
+    // Nor does the use key reach in through them.
+    try owner.place(s, way.points[0][0], way.points[0][2], 0);
+    try t.expectError(error.MoveCloser, owner.enterDeck(s, 13));
+}

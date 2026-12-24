@@ -1096,10 +1096,10 @@ pub fn gunfire(s: *@import("../simulation/simulation.zig").Simulation, at: [3]f6
     if (dinosaurs <= 0) return;
     const land = an.Ground.now();
     const p = &s.owner;
-    const cell = land.m.cellOf(p.x, p.z);
+    const cell = @import("hunting_owner.zig").reachedFrom(p);
     const possible = p.exposed() and p.spared_until <= s.time.tick and land.m.inBounds(cell.x, cell.z) and
         (s.isReserve() or !@import("../staff/operations.zig").guardNear(s, p.x, p.z, 12));
-    const region = if (possible) land.regionOf(p.x, p.z) else -1;
+    const region = if (possible) land.m.regionOf(cell.x, cell.z) else -1;
     const lit = possible and s.isReserve() and @import("../survival/camp.zig").nearFire(s, 9) != null;
     var turn = ai.Turn{ .batch = b };
     var sources: [@import("dinos.zig").route_budget]usize = undefined;

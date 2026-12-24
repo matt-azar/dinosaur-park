@@ -102,7 +102,7 @@ pub fn weapon(s: *Sim, units: u64) void {
     }
     const c = &s.survival.controls;
     const g = &s.survival.gear;
-    if ((s.owner.mode != .foot and !gear.lookout(s)) or s.owner.dead or s.owner.swimming or s.survival.life.asleep) g.steady = false;
+    if (!gear.footing(s) or s.owner.dead or s.owner.swimming or s.survival.life.asleep) g.steady = false;
     if (g.steady or g.gasp != 0 or g.lungs < 225) {
         const breath = units + c.breath;
         c.breath = @intCast(breath % tick);
@@ -130,7 +130,7 @@ pub fn weapon(s: *Sim, units: u64) void {
 }
 
 pub fn start(s: *Sim, id: u64) !void {
-    if (s.owner.mode != .foot or s.owner.swimming) return error.FindDryGround;
+    if (!s.owner.grounded() or s.owner.swimming) return error.FindDryGround;
     const st = &s.survival;
     if (st.gear.axe != 0 or st.gear.jab != 0) return error.GearBusy;
     st.controls.swing = .{ .id = id, .mark = try camp.chopTarget(s) };
@@ -150,7 +150,7 @@ pub fn blade(s: *Sim, units: u64) !void {
     const c = &st.controls;
     const spear = st.gear.axe == 0;
     if (spear and st.gear.jab == 0) return;
-    if (s.owner.mode != .foot or s.owner.dead or s.owner.swimming or st.life.asleep) {
+    if (!s.owner.grounded() or s.owner.dead or s.owner.swimming or st.life.asleep) {
         return stop(s);
     }
     const left = if (spear) &st.gear.jab else &st.gear.axe;
