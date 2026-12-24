@@ -29,7 +29,7 @@
   "risk": "simulation",
   "review": {
     "by": "independent-reviewer",
-    "summary": "Three rounds, at d0f085b5, 1e40cde2 and 0f9fe541. No save or determinism fault. Last round: big hunters missed a player in fence corners and one froze in the open. Both fixed in a8aeffb1 and checked with the reviewer's own probe (48 of 48 for four hunters), not reviewed again.",
-    "revision": "0f9fe5410026b2b3338dd36caf2079d30ceb8a6d"
+    "summary": "Game code of a8aeffb1: all faults from four rounds closed, no new fault, no save or determinism fault. Low: a big hunter wedged in by fences can bite almost behind itself. Not covered: a dense herd against a fence.",
+    "revision": "5d142056df438c7acc7f294c5abda4817d06ea60"
   }
 }
