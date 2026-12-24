@@ -38,7 +38,8 @@
     "src/game/wildlife/stock_traffic.zig",
     "src/ui/management/controls_table.zig",
     "tests/fixtures/uidiff/accepted.tsv",
-    "docs/engine-changes.md"
+    "docs/engine-changes.md",
+    "data/examples/year.json"
   ],
   "risk": "simulation"
 }
