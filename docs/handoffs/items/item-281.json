@@ -22,7 +22,27 @@
     "src/presentation/animation/dino_grapple.zig",
     "src/presentation/animation/dino_rig.zig",
     "src/presentation/animal.zig",
-    "docs/handoffs/riding-prey.md"
+    "docs/handoffs/riding-prey.md",
+    "src/kernels/animals.zig",
+    "src/game/dinosaurs/heft.zig",
+    "src/game/dinosaurs/dinos.zig",
+    "src/game/dinosaurs/bite_test.zig",
+    "src/game/dinosaurs/strike_test.zig",
+    "src/game/wildlife/stock.zig",
+    "src/ui/hud/mission_hud.zig",
+    "src/presentation/wild_pose.zig",
+    "tools/film.sh",
+    "docs/concepts/animals.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Full suite",
+  "checkpoint": {
+    "revision": "c0c7ec6044704308d41a641e24acbd4935dd2d13",
+    "checks": "tests/unit.py riding: and neighbors, tests/changed.py, thread and restart comparison"
+  },
+  "review": {
+    "by": "Independent subagent",
+    "summary": "Four faults reproduced and fixed with tests: airlifted prey, landing across a fence, starving rider, rider struck by a played animal",
+    "revision": "c0c7ec6044704308d41a641e24acbd4935dd2d13"
+  }
 }
