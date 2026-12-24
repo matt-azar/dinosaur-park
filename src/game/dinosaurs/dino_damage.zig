@@ -61,7 +61,7 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     d.health = @max(0, before - damage / health(b, i));
     const lost = before - d.health;
     if (by) |row| if (b.plans[row].wild.species != b.plans[i].wild.species) lessons.hurt(b, i, b.plans[row].wild.species, if (d.health > 0) lost else 1);
-    wounds.cut(&b.plans[i], if (by) |row| lost * wounds.depth(b, row) else lost);
+    wounds.cut(&b.plans[i].wound, if (by) |row| lost * wounds.depth(b, row) else lost);
     if (d.health > 0) {
         // A wound wakes a sleeping played animal.
         if (damage > 0 and b.plans[i].wild.manual.action == .rest) b.plans[i].wild.manual = .{};

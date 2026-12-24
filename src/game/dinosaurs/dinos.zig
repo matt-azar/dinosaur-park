@@ -29,12 +29,14 @@ const has_flesh = 2048; // `Plan.flesh` of each live dinosaur
 const has_places = 4096; // `ecology.places`, what each band remembers
 const has_lessons = 8192; // `ecology.lessons`, what each hunter has learned
 const has_tired = 16384; // need for sleep, one figure for each live goat and pig
+const has_bodies = 32768; // `Stock.bodies`, of each live goat and pig
 const memory = @import("memory.zig");
 const lessons = @import("lessons.zig");
 const Crop = @import("../wildlife/cropping.zig").Crop;
 const Illness = @import("../wildlife/contagion.zig").Illness;
 const wounds = @import("wounds.zig");
 const condition = @import("condition.zig");
+const stock_body = @import("../wildlife/stock_body.zig");
 const impact_data = @import("../wildlife/wild_impact.zig");
 const has_livestock = 8; // New DIN1 captures also carry food and livestock.
 pub const defaultRow = an.defaultDino;
@@ -231,7 +233,7 @@ const Header = extern struct {
     fn check(h: Header, steps: u32) !void {
         if (!std.mem.eql(u8, &h.magic, "DPDINOS1") or h.width != an.DINO_W or h.tuning != an.TUNE_N or
             h.slots > max_slots or h.rows > h.slots or h.points > max_points or h.feeders > max_feeders or
-            h.steps != steps or h.env > 32767 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
+            h.steps != steps or h.env > 65535 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
             return error.InvalidDinoHeader;
     }
 
@@ -588,6 +590,12 @@ pub const DinoBatch = struct {
             if (!(tired >= 0 and tired <= 1)) return error.InvalidStockField;
             k.stock_tired.items[id] = tired;
         };
+        if (h.env & has_bodies != 0) for (k.s_live, 0..) |live, id| {
+            if (live == 0) continue;
+            const body = try in.takeStruct(stock_body.Body, .little);
+            if (!body.valid()) return error.InvalidStockBody;
+            batch.stock.bodies[id] = body;
+        };
         if (steps == 0 and in.bufferedLen() != 0) return error.InvalidDinoLength;
         // Early captures stored a hunter's target row but omitted the
         // livestock table. Preserve those fields for the oracle only.
@@ -687,6 +695,9 @@ pub const DinoBatch = struct {
         } else true;
         const remembered = self.ecology.places.items.len > 0;
         const learned = self.ecology.lessons.items.len > 0;
+        const marked = for (k.s_live, 0..) |live, id| {
+            if (live != 0 and !std.meta.eql(self.stock.bodies[id], stock_body.Body{})) break true;
+        } else false;
         const h: Header = .{
             .slots = @intCast(self.slots),
             .rows = @intCast(k.dinos.used),
@@ -696,7 +707,8 @@ pub const DinoBatch = struct {
                 @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock | wild | (if (impacts > 0) @as(u32, has_impact) else 0) | (if (spent) @as(u32, has_spent) else 0) |
                 (if (crops) @as(u32, has_crop) else 0) | (if (breaths) @as(u32, has_breath) else 0) | (if (ill) @as(u32, has_illness) else 0) |
                 (if (hurt) @as(u32, has_wounds) else 0) | (if (fed) 0 else @as(u32, has_flesh)) | (if (remembered) @as(u32, has_places) else 0) |
-                (if (learned) @as(u32, has_lessons) else 0) | (if (tired) @as(u32, has_tired) else 0),
+                (if (learned) @as(u32, has_lessons) else 0) | (if (tired) @as(u32, has_tired) else 0) |
+                (if (marked) @as(u32, has_bodies) else 0),
             .player_x = k.env.player_x,
             .player_z = k.env.player_z,
         };
@@ -752,6 +764,9 @@ pub const DinoBatch = struct {
         if (tired) for (k.s_live, 0..) |live, id| {
             if (live != 0) try out.writeInt(u64, @bitCast(k.stock_tired.items[id]), .little);
         };
+        if (marked) for (k.s_live, 0..) |live, id| {
+            if (live != 0) try out.writeStruct(self.stock.bodies[id], .little);
+        };
     }
 
     /// Herd tick through the point where the script normally chooses actions.
@@ -765,6 +780,7 @@ pub const DinoBatch = struct {
             a.py = a.y;
             a.pz = a.z;
             k.stockTurned(id, dt);
+            stock_body.step(self, id, dt);
         }
         for (k.d_live, 0..) |live, id| {
             if (live == 0) continue;

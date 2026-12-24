@@ -80,7 +80,7 @@ fn needsRate(k: *an.Animals, stock: bool, row: usize) f64 {
         const t = &k.tune;
         var days: f64 = if (k.env.reserve) 1.0 / @as(f64, contagion.course) else 0;
         if (a.thirst >= 1) days += 1 / t.Stock_PARCH_DAYS;
-        if (a.hunger >= 1) days += 1 / t.Stock_STARVE_DAYS;
+        if (a.hunger >= 1) days += @max(1, k.stock_fit.items[row].drain) / t.Stock_STARVE_DAYS;
         return days / t.Game_DAY_LENGTH;
     }
     const d = k.dinoRow(row);

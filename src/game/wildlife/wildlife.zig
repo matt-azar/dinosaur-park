@@ -640,6 +640,13 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         const h = p.registry.handle(.dinosaur, i).?;
         try out.print("dinosaur {d}:{d} {s} #{d:.0} {s} age {d:.2}/{d:.2} health {d:.3} comfort {d:.3} genome {d:.2} parents {d}/{d} band {d} group {d} state {s} fatigue {d:.3} breeding {s} sterile {} requested {} sick {} escaped {} hunger {d:.2} flesh {d:.2} name {s}\n", .{ i, h.generation, species[w.species].id, d.number, if (d.has(sp.MALE)) @as([]const u8, "male") else "female", d.age, d.life, d.health, w.comfort, w.genome, w.mother, w.sire, w.band, w.group_size, std.enums.tagName(@import("../dinosaurs/behavior.zig").State, @import("../dinosaurs/behavior.zig").state(d)) orelse "other", b.plans[i].fatigue, @tagName(w.breeding), w.sterile, w.spay_wanted, @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0, escaped(s, h), d.hunger, b.plans[i].flesh, w.label() });
     }
+    for (k.s_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const a = k.stockRow(i);
+        const body = &b.stock.bodies[i];
+        if (a.has(an.SF.SF_DEAD | an.SF.SF_GONE)) continue;
+        try out.print("livestock {s} #{d:.0} age {d:.2}/{d:.2} health {d:.3} hunger {d:.2} thirst {d:.2} flesh {d:.2} wound {d:.2} lame {d:.2} sick {}\n", .{ if (a.kind == sp.GOAT) @as([]const u8, "goat") else "pig", a.number, a.age, a.life, a.health, a.hunger, a.thirst, body.flesh, body.wound.depth, body.lame, b.stock.illness[i].left > 0 });
+    }
     const side: u32 = @intCast(park.world.get().map.n);
     for (b.ecology.nests.items) |nest| {
         try out.print("nest {d} {s} x {d} z {d} eggs {d} days {d:.3} parents {d}/{d}\n", .{ nest.id, species[nest.species].id, nest.cell % side, nest.cell / side, nest.count, nest.days, nest.mother, nest.sire });

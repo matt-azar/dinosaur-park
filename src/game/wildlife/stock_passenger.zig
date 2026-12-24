@@ -7,6 +7,7 @@ const Sim = @import("../simulation/simulation.zig").Simulation;
 const Actor = @import("../staff/operation_records.zig").Actor;
 const controls = @import("../dinosaurs/animal_control.zig");
 const rescue = @import("stock_rescue.zig");
+const Body = @import("stock_body.zig").Body;
 const an = park.animals;
 const SF = an.SF;
 
@@ -30,7 +31,8 @@ pub const Passenger = struct {
     pub fn valid(p: *const Passenger, s: *const Sim, actor: *const Actor) bool {
         const d = &actor.duty;
         const carrying = d.phase == .delivering and d.job.task == .collect;
-        if (!carrying) return std.meta.eql(p.*, Passenger{});
+        if (!carrying) return std.meta.eql(p.*, Passenger{}) and std.meta.eql(actor.passenger_body, Body{});
+        if (!actor.passenger_body.valid()) return false;
         if (d.post.role != .ranger or d.job.subject != null or p.number == 0 or d.job.lot != p.number) return false;
         if (p.number > s.population.?.herd.stock.counter or controls.stockRow(s, p.number) != null) return false;
         if (p.kind != park.spatial.GOAT and p.kind != park.spatial.PIG) return false;
@@ -53,6 +55,7 @@ pub fn board(s: *Sim, a: *Actor) !void {
     const animal = herd.kernel.stockRow(i);
     if (a.passenger.number != 0 or rescue.wild(animal) == null) return error.InvalidDispatch;
     const bio = &herd.stock.social[i];
+    const body = herd.stock.bodies[i];
     const passenger = Passenger{
         .number = number,
         .kind = @intFromFloat(animal.kind),
@@ -73,6 +76,7 @@ pub fn board(s: *Sim, a: *Actor) !void {
     try herd.stock.remove(i);
     herd.kernel.buildIndex();
     a.passenger = passenger;
+    a.passenger_body = body;
 }
 
 fn nearJeep(s: *const Sim, a: *const Actor) ?i32 {
@@ -129,6 +133,8 @@ pub fn release(s: *Sim, a: *Actor, destination: ?i32) !void {
     const herd = &s.population.?.herd;
     const i = try herd.stock.add(animal, .{});
     herd.stock.social[i] = .{ .born = p.born, .source_lot = p.source, .wins = p.wins, .breed_days = p.breed_days };
+    herd.stock.bodies[i] = a.passenger_body;
     herd.kernel.buildIndex();
     p.* = .{};
+    a.passenger_body = .{};
 }

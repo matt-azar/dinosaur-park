@@ -181,7 +181,7 @@ fn strike(s: *Sim, h: aim.Hit) !bool {
         .stock => {
             const a = b.kernel.stockRow(h.row);
             const species = b.stock.kinds[@intFromFloat(a.kind)];
-            a.health -= tick_damage / (species.hp * (0.4 + 0.6 * a.growth));
+            @import("../wildlife/stock_body.zig").hurt(b, h.row, tick_damage / (species.hp * (0.4 + 0.6 * a.growth)));
             @import("../dinosaurs/memory.zig").attackedStock(b, a, a.health <= 0);
             if (a.health <= 0) {
                 @import("../dinosaurs/hunting.zig").perish(b, h.row, a, false);

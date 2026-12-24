@@ -119,6 +119,7 @@ pub const Actor = struct {
     garage: @import("../vehicles/vehicle_dock.zig").Drive = .{},
     yield: @import("../vehicles/vehicle_yield.zig").Yield = .{},
     passenger: @import("../wildlife/stock_passenger.zig").Passenger = .{},
+    passenger_body: @import("../wildlife/stock_body.zig").Body = .{},
     outing: @import("staff_outings.zig").Outing = .{},
     path: Path = .{},
     commute: Path = .{},
@@ -345,6 +346,7 @@ pub const Office = struct {
         .exiting = "EXIT",
         .crew = "WALK",
         .yield = "BACK",
+        .passenger_body = "HURT",
     };
     const detail_fields = std.meta.fieldNames(@TypeOf(detail_tags));
 

@@ -332,7 +332,7 @@ pub const Prey = struct {
     }
 };
 
-fn stockMass(b: *const Batch, a: *const an.Stock) f64 {
+pub fn stockMass(b: *const Batch, a: *const an.Stock) f64 {
     return b.stock.kinds[@intFromFloat(a.kind)].meat_kg * 2 * (0.2 + 0.8 * a.growth);
 }
 
@@ -404,10 +404,10 @@ pub fn seize(b: *Batch, i: usize, blow: f64) bool {
     const health = healthOf(b, q);
     const most = if (q.stock) b.stock.kinds[@intFromFloat(b.kernel.stockRow(q.row).kind)].hp * (0.4 + 0.6 * b.kernel.stockRow(q.row).growth) else damage.health(b, q.row);
     const before = health.*;
-    health.* = @max(@min(before, 0.25), before - blow / most);
-    if (!q.stock) {
-        const share = before - health.*;
-        wounds.cut(&b.plans[q.row], share);
+    const share = before - @max(@min(before, 0.25), before - blow / most);
+    if (q.stock) @import("stock_body.zig").hurt(b, q.row, share) else {
+        health.* = before - share;
+        wounds.cut(&b.plans[q.row].wound, share);
         wounds.lame(b, q.row, share, i);
         @import("../dinosaurs/animal_tracks.zig").wound(b, q.row);
     }

@@ -255,6 +255,7 @@ test "a Tyrannosaurus smells prey upwind and trails only what it has wounded" {
     const a = s.b.kernel.stockRow(s.prey);
     // Wounded and running far ahead, it is followed at a walk.
     a.health = 0.5;
+    s.b.stock.bodies[s.prey].wound.bleed_s = 200;
     for (0..30) |_| {
         a.state = an.ST.ST_FLEE;
         _ = try run(&s.b, 1);

@@ -2,7 +2,7 @@
 //! is now. Hunger, thirst and illness wear it down, and a few minutes of
 //! food and water bring it back. A wound holds part of it down until the
 //! flesh has closed, which takes days. The AI and the played animal share
-//! this, in every mode.
+//! this, in every mode, and so do goats and pigs (`stock_body.zig`).
 const std = @import("std");
 const park = @import("park");
 const an = park.animals;
@@ -34,6 +34,20 @@ pub const Wound = extern struct {
         return w.depth >= 0 and w.depth <= 1 and w.bleed_s >= 0 and w.bleed_s <= bleeds_s and (w.dressed == 0 or w.dressed == 1);
     }
 
+    /// How its owner fares: the worse of hunger and thirst, illness, and
+    /// whether it lies down.
+    pub const Rest = struct { want: f64, sick: bool, down: bool };
+
+    /// `dt` seconds of healing.
+    pub fn close(w: *Wound, dt: f64, day: f64, how: Rest) void {
+        if (std.meta.eql(w.*, .{})) return;
+        w.bleed_s = tm.down(w.bleed_s, dt);
+        if (how.want >= 1 or how.sick) return;
+        const rate = heal_a_day * (if (how.down) @as(f64, lying) else 1) * (if (how.want < 0.7) @as(f64, 1) else wanting);
+        w.depth = @max(0, w.depth - rate * dt / @max(1, day));
+        if (w.depth == 0) w.dressed = 0;
+    }
+
     /// The most health it can have now.
     pub fn limit(w: Wound) f64 {
         return 1 - w.depth;
@@ -55,40 +69,42 @@ pub fn depth(b: *const Batch, by: usize) f64 {
 }
 
 /// A blow has just taken `share` of its health.
-pub fn cut(p: *Plan, share: f64) void {
+pub fn cut(w: *Wound, share: f64) void {
     if (share <= 0) return;
-    p.wound.depth = @min(1, p.wound.depth + share);
-    p.wound.bleed_s = bleeds_s;
-    p.wound.dressed = 0;
+    w.depth = @min(1, w.depth + share);
+    w.bleed_s = bleeds_s;
+    w.dressed = 0;
 }
 
 /// A hard natural blow may land on a leg. A tail swings low, so it does
 /// more often. `Dino.lame` slows the animal and shows in its walk.
 pub fn lame(b: *Batch, i: usize, share: f64, by: usize) void {
-    if (share < hard) return;
     const d = b.kernel.dinoRow(i);
-    const odds: f64 = if (strike.weapon(b, by) == .tail) 0.5 else 0.3;
+    buckle(&d.lame, share, if (strike.weapon(b, by) == .tail) 0.5 else leg_odds, d.number, 0x6c616d65);
+}
+
+/// How often a hard blow lands on a leg.
+pub const leg_odds = 0.3;
+
+/// The limp such a blow leaves. `stream` keeps the draws of the two tables
+/// apart, whose animals are numbered alike.
+pub fn buckle(limp: *f64, share: f64, odds: f64, number: f64, stream: u64) void {
+    if (share < hard) return;
     const w = park.world.get();
-    var rng = park.rng.at(w.seed, @intFromFloat(d.number), w.tick, 0x6c616d65);
+    var rng = park.rng.at(w.seed, @intFromFloat(number), w.tick, stream);
     if (rng.float() >= odds) return;
-    d.lame = @min(0.9, d.lame + std.math.clamp(2 * share, 0.2, 0.6));
+    limp.* = @min(0.9, limp.* + std.math.clamp(2 * share, 0.2, 0.6));
 }
 
 /// One step of healing, after the herd's needs.
 pub fn heal(b: *Batch, i: usize, dt: f64) void {
     const p = &b.plans[i];
-    const w = &p.wound;
-    if (std.meta.eql(w.*, .{})) return;
-    w.bleed_s = tm.down(w.bleed_s, dt);
     const d = b.kernel.dinoRow(i);
-    const want = @max(d.hunger, d.thirst);
-    const sick = @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0;
-    if (want < 1 and !sick) {
-        const down = d.state == an.DS.DS_SLEEP or d.state == an.DS.DS_DOZE or p.wild.manual.action == .rest;
-        const rate = heal_a_day * (if (down) @as(f64, lying) else 1) * (if (want < 0.7) @as(f64, 1) else wanting);
-        w.depth = @max(0, w.depth - rate * dt / @max(1, b.kernel.tune.Game_DAY_LENGTH));
-        if (w.depth == 0) w.dressed = 0;
-    }
+    p.wound.close(dt, b.kernel.tune.Game_DAY_LENGTH, .{
+        .want = @max(d.hunger, d.thirst),
+        .sick = @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0,
+        .down = d.state == an.DS.DS_SLEEP or d.state == an.DS.DS_DOZE or p.wild.manual.action == .rest,
+    });
     hold(d, p);
 }
 

@@ -26,6 +26,15 @@ const Text = []const u8;
 const ink = dev.ink;
 const teal = dev.teal;
 const exhibits = @import("../../game/visitors/exhibits.zig");
+/// Why its health stays down, and for how long. Goats and pigs use it too.
+pub fn wounded(lame: f64, wound: @import("../../game/dinosaurs/wounds.zig").Wound, buf: []u8) !Text {
+    const limp: Text = if (lame >= 0.1) " It limps." else "";
+    if (wound.depth < 0.03) return if (limp.len > 0) limp[1..] else "";
+    const days = wound.days();
+    if (days < 1) return print(buf, "Wounded. Heals within a day if it eats, drinks and rests.{s}", .{limp});
+    return print(buf, "Wounded. Heals in about {d:.0} day{s} if it eats, drinks and rests.{s}", .{ days, if (@round(days) == 1) @as(Text, "") else "s", limp });
+}
+
 const warn = 0x6b5139;
 const good = 0x205644;
 const bad = 0x913523;
@@ -340,15 +349,6 @@ const Inspector = struct {
         try self.field(fields[3], if (wild) "KILLS" else "EATS", value, ink, food_tip);
     }
 
-    /// Why its health stays down, and for how long.
-    fn wounded(d: *const an.Dino, plan: *const Plan, buf: []u8) !Text {
-        const limp: Text = if (d.lame >= 0.1) " It limps." else "";
-        if (plan.wound.depth < 0.03) return if (limp.len > 0) limp[1..] else "";
-        const days = plan.wound.days();
-        if (days < 1) return print(buf, "Wounded. Heals within a day if it eats, drinks and rests.{s}", .{limp});
-        return print(buf, "Wounded. Heals in about {d:.0} day{s} if it eats, drinks and rests.{s}", .{ days, if (@round(days) == 1) @as(Text, "") else "s", limp });
-    }
-
     fn meters(self: *Inspector, d: *const an.Dino, plan: *const Plan) !void {
         const names = [_]Text{ "Health", "Comfort", "Fed", "Watered", "Rested" };
         const values = [_]f64{ d.health, plan.wild.comfort, 1 - felt(d.hunger), 1 - felt(d.thirst), 1 - plan.fatigue };
@@ -364,7 +364,7 @@ const Inspector = struct {
                 var buf: [20]u8 = undefined;
                 const pct = try print(&buf, "{d:.0}%", .{@round(v * 100)});
                 try inspection.meter(self.c, bar.x, y, bar.w, names[at + j], pct, v);
-                if (at + j == 0) self.hover(bar.x, y, bar.w, 25, try wounded(d, plan, &note));
+                if (at + j == 0) self.hover(bar.x, y, bar.w, 25, try wounded(d.lame, plan.wound, &note));
             }
         }
     }

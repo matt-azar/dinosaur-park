@@ -377,7 +377,7 @@ fn livestock(me: Me, i: usize, c: *Card) void {
         if (dead) return;
         if (a.kind == m.kind and stock_birth.canSire(b, me.row) and stock_birth.receptive(b, i)) c.note("Ready to mate");
     }
-    body(c, a.health, a.hunger, a.thirst, false);
+    body(c, a.health, a.hunger, a.thirst, b.stock.illness[i].left > 0);
     if (a.state == ST.ST_FLEE) c.note("Frightened");
     if (a.state == ST.ST_REST) c.note("Resting");
     if (a.state == ST.ST_GRAZE) c.note("Grazing");

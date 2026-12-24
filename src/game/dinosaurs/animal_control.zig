@@ -335,7 +335,7 @@ pub fn moveStock(s: *Sim, dt: f64) void {
         }
         const kind = k.kinds[@intFromFloat(a.kind)];
         const speed = if (!input.run or a.has(SF.SF_WINDED)) kind.walk else if (a.has(SF.SF_SPRINT)) kind.run * k.dash(a) else kind.run;
-        const pace = if (swimming(a)) @min(speed, 2.0) else speed;
+        const pace = (if (swimming(a)) @min(speed, 2.0) else speed) * k.stockVigor(i, a);
         const canStep = @import("../player/owner.zig").canStep;
         const x = a.x;
         const z = a.z;
@@ -913,14 +913,12 @@ pub fn needs(b: *Batch, dt: f64) !void {
         }
         a.hunger = @min(1, a.hunger + days / t.Stock_HUNGER_DAYS);
         a.thirst = @min(1, a.thirst + days / k.thirstDays(a));
-        if (a.hunger >= 1) a.health -= days / t.Stock_STARVE_DAYS;
-        if (a.thirst >= 1) a.health -= days / t.Stock_PARCH_DAYS;
+        k.sustain(i, a, days);
         if (a.health <= 0) {
             @import("../survival/reserve_records.zig").death(b, if (a.thirst >= 1) .thirst else .starved);
             hunting.perish(b, i, a, true);
             continue;
         }
-        if (a.hunger < 0.8 and a.thirst < 0.8) a.health = @min(1, a.health + days / t.Stock_HEAL_DAYS);
         try stockTick(b, i, dt);
     }
 }

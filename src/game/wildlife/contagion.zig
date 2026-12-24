@@ -64,12 +64,11 @@ pub const Patient = union(enum) {
         };
     }
 
-    /// A thin dinosaur has less to fight it with. Goats and pigs keep no
-    /// record of how they have fed.
+    /// A thin animal has less to fight it with.
     fn frailty(p: Patient, b: *const Batch) f64 {
         return switch (p) {
             .dinosaur => |i| condition.frailty(&b.plans[i]),
-            .stock => 1,
+            .stock => |i| condition.frailty(&b.stock.bodies[i]),
         };
     }
 

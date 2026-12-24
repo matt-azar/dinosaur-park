@@ -6,6 +6,7 @@ const sp = park.spatial;
 const SF = an.SF;
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
 const rules = @import("content").rules;
+const condition = @import("../dinosaurs/condition.zig");
 
 pub const Census = struct {
     dinosaurs: usize = 0,
@@ -91,7 +92,7 @@ fn litter(s: *Sim, row: usize, room: usize) !usize {
     const mother = b.kernel.stockRow(row).*;
     var rng = park.rng.at(park.world.get().seed, @intFromFloat(mother.number), s.time.tick, 0x6c6974746572);
     const goat = mother.kind == sp.GOAT;
-    const count: usize = @min(room, if (goat) 1 + rng.below(3) else 2 + rng.below(4));
+    const count: usize = @min(room, condition.clutch(&stock.bodies[row], @intCast(if (goat) 1 + rng.below(3) else 2 + rng.below(4))));
     const def = stock.kinds[@intFromFloat(mother.kind)];
     const g = an.Ground.now();
     for (0..count) |_| {
@@ -139,6 +140,13 @@ fn courted(st: anytype, i: usize) bool {
     return st.social[i].breed_days + 1e-10 >= litter_days;
 }
 
+/// How fast she gets ready for a litter, 0 to 1. How she has fed for days
+/// decides it, as for a dinosaur. The stomach of the moment does not.
+pub fn vigor(b: *const Batch, i: usize) f64 {
+    const a = b.kernel.stockRow(i);
+    return if (a.hunger >= 1 or a.thirst > 0.7) 0 else condition.vigor(&b.stock.bodies[i]);
+}
+
 fn adult(k: anytype, a: *const an.Stock) bool {
     return a.growth >= 1 and a.age >= k.kinds[@intFromFloat(a.kind)].mature;
 }
@@ -149,7 +157,7 @@ pub fn receptive(batch: *const Batch, i: usize) bool {
     const k = batch.kernel;
     const a = k.stockRow(i);
     if (a.has(SF.SF_MALE | SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) or !adult(k, a)) return false;
-    if (a.hunger > 0.7 or a.thirst > 0.7) return false;
+    if (vigor(batch, i) == 0) return false;
     const days = batch.stock.social[i].breed_days;
     if (days + 1e-10 >= litter_days) return false;
     return days >= litter_days / 2;
@@ -207,14 +215,16 @@ pub fn advance(s: *Sim) !void {
         if (flags & an.RF.RF_ADULT == 0) continue;
         const i: usize = @intFromFloat(rec[@backingInt(an.Rec.R_ROW)]);
         const a = k.stockRow(i);
-        if (a.has(SF.SF_MALE | SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) or a.hunger > 0.7 or a.thirst > 0.7) continue;
+        if (a.has(SF.SF_MALE | SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED)) continue;
+        const ready = vigor(b, i);
+        if (ready == 0) continue;
         if (rate == null) {
             const all = census(b);
             free = if (k.env.reserve) all.room() else @min(all.room(), 1000 -| all.stock);
             rate = if (k.env.reserve) pace(all.stock) else 1;
         }
         if (free == 0 or rate.? == 0) break;
-        const days = rec[@backingInt(an.Rec.R_T)] / k.tune.Game_DAY_LENGTH;
+        const days = ready * rec[@backingInt(an.Rec.R_T)] / k.tune.Game_DAY_LENGTH;
         const bio = &st.social[i];
         // A female the played male courted needs no herd mate nearby.
         // Alone, her rest counts up to the half a played male needs.

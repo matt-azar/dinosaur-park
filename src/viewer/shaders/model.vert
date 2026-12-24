@@ -74,11 +74,22 @@ layout(location = 14) flat out vec2 atmosphere;
 // The stock meshes encode diagonal pairs in the sign of UV2.x. Recover
 // height from the exporter's pow(height, 0.8). Exclude the soft underside
 // between the legs so a lifted wrist cannot pull the belly into a point.
-void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec4 frame, uint number, float swim) {
+void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec4 frame, uint number, float build) {
     float hip = frame.x;
+    // build: the fraction how far it swims, the whole part its limp and how
+    // wasted it is (`stockBuild` in models.zig).
+    float whole = floor(build);
+    float swim = min(1.0,(build - whole) / 0.99);
+    float gaunt = floor(whole / 16.0) / 15.0;
+    float limp = mod(whole,16.0) / 15.0;
     float t = pow(abs(rig.x),1.25) * smoothstep(0.08,0.19,abs(p.z));
     float front = sign(p.z);
     float side = (number & 1u) == 0u ? 1.0 : -1.0;
+    // Days of hunger narrow the trunk and draw the belly up. The hips,
+    // shoulders, legs and skull keep their size, so they stand out.
+    float trunk = gaunt * (1.0-t) * (1.0 - min(1.0,abs(rig.y))) * (1.0 - 0.6*smoothstep(0.10,0.30,abs(p.z)));
+    p.x *= 1.0 - 0.38*trunk;
+    p.y += 0.30*trunk * max(0.0,1.45*hip - p.y);
     float fall = frame.w;
     float fold = smoothstep(0.0,0.56,fall);
     // motion.w: whole part the mud, fraction how far it is lying down, or
@@ -106,6 +117,7 @@ void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec4 frame, uint num
     n.xz = yaw * n.xz;
     float down = rig.y * mix(motion.z * 0.95 + 0.09 * stepSize * sin(2.0*a - 0.6)
                            + 0.035 * breath,0.58,smoothstep(0.04,0.74,fall));
+    down += rig.y * 0.30 * limp * stepSize * max(0.0,sin(a));
     // Lift the snout clear. Ease out of the grazing and walking nod.
     down = mix(down, -0.37 * rig.y, swim);
     mat2 nod = mat2(cos(down),sin(down),-sin(down),cos(down));
@@ -138,6 +150,11 @@ void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec4 frame, uint num
     float chest = smoothstep(-0.25,0.25,position.z);
     float load = cos(2.0*a + mix(1.1,-1.1,chest)*(1.0-run));
     float bob = hip * (stepSize*(0.03+0.045*run)*load + 0.019*breath - 0.82*lie);
+    // Lame in a foreleg, it drops its shoulders and nods each time that leg
+    // takes the weight.
+    float falter = limp * stepSize * (1.0-swim);
+    float give = max(0.0,sin(a));
+    bob -= hip * 0.20 * falter * give * (0.35 + 0.65*chest);
 
     // The visible hinges are the wrist and hock. Fold in opposite
     // directions. The lower pair takes the weight before the upper

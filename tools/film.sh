@@ -23,7 +23,7 @@ What it does:
                    hunt, stalking, eat, drink, sleep, doze, flee, fight,
                    in_water, flying, dead. Several: hunt,ambush
   --within S       Give up on --when after S seconds of park time (600)
-  --need WHAT      Make it hungry, thirsty, tired or thin first
+  --need WHAT      Make it hungry, thirsty, tired, thin or lame first
   --nth N          Take another one of the same kind (0 is the first)
   --play [first|third]  Take the animal over and use the player's own camera
                    and interface

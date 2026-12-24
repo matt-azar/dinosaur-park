@@ -273,6 +273,24 @@ const Animal = struct {
     skin_level: u2 = 0,
     last: f64,
 };
+/// How far a goat or pig swims, limps and is wasted, in one number for
+/// `poseLivestock`: the fraction is the swimming, the whole part the limp
+/// in fifteenths and sixteen times the wasting in fifteenths.
+fn stockBuild(swim: f32, lame: f64, gaunt: f64) f32 {
+    const fifteenths = @round(15 * std.math.clamp(lame, 0, 1)) + 16 * @round(15 * std.math.clamp(gaunt, 0, 1));
+    return @as(f32, @floatCast(fifteenths)) + 0.99 * std.math.clamp(swim, 0, 1);
+}
+
+test "a goat's limp, wasting and swimming share one number, as the livestock shaders read it" {
+    for ([_][3]f64{ .{ 0, 0, 0 }, .{ 1, 0.6, 0 }, .{ 0.5, 0, 1 }, .{ 1, 0.9, 1 } }) |v| {
+        const packed_build = stockBuild(@floatCast(v[0]), v[1], v[2]);
+        const whole = @floor(packed_build);
+        try std.testing.expectApproxEqAbs(v[0], (packed_build - whole) / 0.99, 1e-3);
+        try std.testing.expectApproxEqAbs(v[1], @mod(whole, 16) / 15, 0.04);
+        try std.testing.expectApproxEqAbs(v[2], @floor(whole / 16) / 15, 0.04);
+    }
+}
+
 // stockPose already interpolates position. Rewind the phase by the
 // undrawn part of the same step so hooves move between simulation ticks.
 // Manual stock use full-length steps even on a young animal.
@@ -1567,6 +1585,7 @@ pub const Library = struct {
         // A strike, the played animal's or the AI's: a pig's tusks, a
         // goat rearing to strike with its front hooves.
         const action = sim.population.?.herd.stock.social[i].manual;
+        const body = &sim.population.?.herd.stock.bodies[i];
         const tick = @import("../integration/clock.zig").TICK;
         const striking = !dead and action.action == .strike;
         const gore: ?f64 = if (striking and !goat) @import("../game/dinosaurs/animal_control.zig").goreHead(action.remaining + (1 - alpha) * tick) else null;
@@ -1626,7 +1645,7 @@ pub const Library = struct {
             .kind = .livestock,
             .gait = o[16..20].*,
             .look = if (goat) .{ 0.3501, 0.5952, 0.2473, fall } else .{ 0.4088, 0.6132, 0.3637, fall },
-            .spare = .{ @intFromFloat(row.number), @bitCast(swim) },
+            .spare = .{ @intFromFloat(row.number), @bitCast(stockBuild(swim, body.lame, @import("../game/dinosaurs/condition.zig").gaunt(body))) },
         }, sphere, distance2 > 25 * 25);
         return true;
     }

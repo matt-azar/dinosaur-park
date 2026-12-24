@@ -286,7 +286,8 @@ pub fn run(scene: *Scene, ticks: usize) !void {
     for (0..ticks) |_| try scene.world.step();
 }
 
-/// Makes the subject want something now: "hungry", "thirsty", "tired" or "thin".
+/// Makes the subject want something now: "hungry", "thirsty", "tired", "thin"
+/// or "lame".
 pub fn need(scene: *Scene, what: []const u8) bool {
     switch (subject orelse return false) {
         .dinosaur => |h| {
@@ -295,6 +296,7 @@ pub fn need(scene: *Scene, what: []const u8) bool {
             if (std.mem.eql(u8, what, "hungry")) d.hunger = 0.95 //
             else if (std.mem.eql(u8, what, "thirsty")) d.thirst = 0.95 //
             else if (std.mem.eql(u8, what, "thin")) herd.plans[h.index].flesh = 0.1 //
+            else if (std.mem.eql(u8, what, "lame")) d.lame = 0.9 //
             else if (std.mem.eql(u8, what, "tired")) herd.plans[h.index].fatigue = 0.95 //
             else return false;
             // Its next meal would otherwise wait out the last hunt's rest.
@@ -302,7 +304,10 @@ pub fn need(scene: *Scene, what: []const u8) bool {
         },
         .stock => |n| {
             const a = stockRow(scene, n) orelse return false;
-            if (std.mem.eql(u8, what, "hungry")) a.hunger = 0.95 //
+            const body = &scene.world.population.?.herd.stock.bodies[@import("../game/dinosaurs/animal_control.zig").stockRow(scene.world, n) orelse return false];
+            if (std.mem.eql(u8, what, "thin")) body.flesh = 0.1 //
+            else if (std.mem.eql(u8, what, "lame")) body.lame = 0.9 //
+            else if (std.mem.eql(u8, what, "hungry")) a.hunger = 0.95 //
             else if (std.mem.eql(u8, what, "thirsty")) a.thirst = 0.95 //
             else if (std.mem.eql(u8, what, "tired")) scene.world.population.?.herd.kernel.stock_tired.items[@import("../game/dinosaurs/animal_control.zig").stockRow(scene.world, n).?] = 0.95 //
             else return false;

@@ -229,7 +229,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
         z = a.z;
         fleeing = a.state == ST.ST_FLEE;
         health = a.health;
-        bleeds = true; // a goat's or pig's wounds close within a day
+        bleeds = batch.stock.bodies[row].wound.bleed_s > 0;
     } else {
         const other = k.dinoAt(@intCast(row)) orelse return null;
         if (other.has(sp.CARRIED) or batch.plans[row].wild.airborne) return null;
@@ -286,7 +286,7 @@ pub fn nearest(batch: *Batch, d: *const an.Dino, p: *const dinos.Plan, region: i
 pub fn harm(batch: *Batch, row: usize, amount: f64, hunter: ?u8) bool {
     const a = batch.kernel.stockRow(row);
     const species = batch.stock.kinds[@intFromFloat(a.kind)];
-    a.health -= amount / (species.hp * (0.4 + 0.6 * a.growth));
+    @import("../wildlife/stock_body.zig").hurt(batch, row, amount / (species.hp * (0.4 + 0.6 * a.growth)));
     if (hunter != null) memory.attackedStock(batch, a, a.health <= 0);
     if (a.health > 0) {
         // A wound wakes a sleeping played animal.

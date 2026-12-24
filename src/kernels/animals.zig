@@ -191,6 +191,15 @@ pub const Stock = extern struct {
         self.flags = @floatFromInt(if (on) f | bit else f & ~bit);
     }
 };
+/// The share of its pace a sick animal keeps.
+const SICK_PACE: f64 = 0.6;
+/// `Animals.stock_fit`.
+pub const Fit = struct {
+    lame: f64 = 0,
+    drain: f64 = 1, // how fast an empty stomach takes its health
+    most: f64 = 1, // the most health its wounds allow
+    sick: bool = false,
+};
 pub const STOCK_W: usize = @sizeOf(Stock) / @sizeOf(f64);
 
 pub fn defaultStock() Stock {
@@ -1105,6 +1114,9 @@ pub const Animals = struct {
     stock_turn: List(f64),
     stock_spent: List(f64), // stamina used up, 0 to 1 (`breath.zig`)
     stock_tired: List(f64), // need for sleep, 0 to 1 (`tiredness.zig`)
+    /// What its wounds, condition and illness leave each goat and pig. The
+    /// game sets it as the tick begins (`stock_body.zig`). Not saved.
+    stock_fit: List(Fit),
     /// Rows let go since the index was built: freed (and their numbers given
     /// out again) only when it is built next, so nothing met this tick is
     /// mistaken for a newcomer.
@@ -1164,6 +1176,7 @@ pub const Animals = struct {
         self.stock_turn = .{};
         self.stock_spent = .{};
         self.stock_tired = .{};
+        self.stock_fit = .{};
         self.watches = .{};
         self.footwork = .{};
         self.stock_freed = .{};
@@ -1207,6 +1220,7 @@ pub const Animals = struct {
         self.stock_turn.deinit();
         self.stock_spent.deinit();
         self.stock_tired.deinit();
+        self.stock_fit.deinit();
         self.watches.deinit();
         self.footwork.deinit();
         self.stock_freed.deinit();
@@ -1265,7 +1279,8 @@ pub const Animals = struct {
         self.stock_turn.grow(self.stock.slots, 0);
         self.stock_spent.grow(self.stock.slots, 0);
         self.stock_tired.grow(self.stock.slots, 0);
-        if (self.stock_ids.len < self.stock.slots or self.stock_sent.len < self.stock.slots or self.routes.len < self.stock.slots or self.stock_turn.len < self.stock.slots or self.stock_spent.len < self.stock.slots or self.stock_tired.len < self.stock.slots) {
+        self.stock_fit.grow(self.stock.slots, .{});
+        if (self.stock_ids.len < self.stock.slots or self.stock_sent.len < self.stock.slots or self.routes.len < self.stock.slots or self.stock_turn.len < self.stock.slots or self.stock_spent.len < self.stock.slots or self.stock_tired.len < self.stock.slots or self.stock_fit.len < self.stock.slots) {
             self.stock.remove(i);
             return -1;
         }
@@ -1274,6 +1289,7 @@ pub const Animals = struct {
         self.stock_turn.items[i] = 0;
         self.stock_spent.items[i] = 0;
         self.stock_tired.items[i] = 0;
+        self.stock_fit.items[i] = .{};
         self.stockRow(i).* = defaultStock();
         return @intCast(i);
     }
@@ -1557,9 +1573,7 @@ pub const Animals = struct {
             a.hunger = @min(1.0, a.hunger + days / t.Stock_HUNGER_DAYS);
             a.thirst = @min(1.0, a.thirst + days / self.thirstDays(a));
         }
-        if (a.thirst >= 1.0) a.health -= days / t.Stock_PARCH_DAYS;
-        if (a.hunger >= 1.0) a.health -= days / t.Stock_STARVE_DAYS;
-        if (a.hunger < 0.8 and a.thirst < 0.8) a.health = @min(1.0, a.health + days / t.Stock_HEAL_DAYS);
+        self.sustain(row, a, days);
         if (a.health <= 0.0) {
             rf |= RF.RF_DIED;
             if (a.thirst >= 1.0) rf |= RF.RF_DIED_THIRST;
@@ -1846,9 +1860,21 @@ pub const Animals = struct {
         const weak: f64 = if (@max(hunger, thirst) >= 0.95) 0.8 else 1.0;
         return @min(old, @min(hurt, weak));
     }
-    /// A goat's or pig's (`vigorBy`): the very old down to 0.6.
-    fn vigor(a: *const Stock) f64 {
-        return vigorBy(a.age, a.life, a.health, a.hunger, a.thirst, 0.6);
+    /// A goat's or pig's (`vigorBy`): the very old down to 0.6. A limp and
+    /// an illness slow it as they do a dinosaur.
+    pub fn stockVigor(self: *const Animals, row: usize, a: *const Stock) f64 {
+        const fit = &self.stock_fit.items[row];
+        return vigorBy(a.age, a.life, a.health, a.hunger, a.thirst, 0.6) *
+            (1.0 - self.tune.Dinosaur_LAME_SLOW * fit.lame) * (if (fit.sick) SICK_PACE else 1.0);
+    }
+    /// What `days` without food or water take off a goat or pig, or give
+    /// back to a fed one. The AI and the played animal share it.
+    pub fn sustain(self: *const Animals, row: usize, a: *Stock, days: f64) void {
+        const t = &self.tune;
+        const fit = &self.stock_fit.items[row];
+        if (a.thirst >= 1.0) a.health -= days / t.Stock_PARCH_DAYS;
+        if (a.hunger >= 1.0) a.health -= fit.drain * days / t.Stock_STARVE_DAYS;
+        if (a.hunger < 0.8 and a.thirst < 0.8 and !fit.sick) a.health = @min(fit.most, a.health + days / t.Stock_HEAL_DAYS);
     }
     /// Stock._open: whether a step of `reach` meters along (dx, dz) keeps it,
     /// nose and all, on ground it can get to from the cell it is in.
@@ -2064,7 +2090,7 @@ pub const Animals = struct {
                 if (rt.empty() and !charge) want *= clamp(tl / 1.2, 0.45, 1.0);
             }
         }
-        want *= vigor(a);
+        want *= self.stockVigor(row, a);
         const was = a.speed;
         const quick: f64 = if (flee) 9.0 else 3.0;
         a.speed = moveToward(was, want, quick * dt);
@@ -3130,7 +3156,7 @@ pub const Animals = struct {
                     (if (go & GO.GO_SPRINT != 0 and bits(d.dflags) & DF.DF_BLOWN == 0) SPRINT else 1) *
                     (if (g.wet.ashore < 1 and !g.m.isWater(g.cellOf(d.x), g.cellOf(d.z))) g.wet.ashore else 1);
                 want = if (run and bits(d.dflags) & DF.DF_WINDED == 0) top else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
-                want *= lerp(0.6, 1.0, d.growth) * (if (bits(d.dflags) & DF.DF_SICK != 0) @as(f64, 0.6) else 1.0) * self.vigorOf(d);
+                want *= lerp(0.6, 1.0, d.growth) * (if (bits(d.dflags) & DF.DF_SICK != 0) SICK_PACE else 1.0) * self.vigorOf(d);
                 // The player's own keeps its run until Matt says otherwise.
                 if (run and bits(d.dflags) & DF.DF_CONTROLLED == 0) want *= footing(d, g);
                 if (d.stagger > 0.0) want *= 1.0 - t.Dinosaur_STAGGER_SLOW * clamp(d.stagger / 0.4, 0.0, 1.0);

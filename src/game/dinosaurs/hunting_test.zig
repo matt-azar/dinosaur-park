@@ -223,6 +223,7 @@ test "starvation reduces available stock meat, and both kinds of carcass spoil" 
     row.hunger = 1;
     row.health = 0.0001;
     const id = try batch.stock.add(row, .{});
+    batch.stock.bodies[id].flesh = 0; // it has lived off its fat already
     const a = batch.kernel.stockRow(id);
     _ = try run(&batch, 1);
     try expect(a.has(an.SF.SF_DEAD));

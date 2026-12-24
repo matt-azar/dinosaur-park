@@ -27,7 +27,7 @@ One ordinary reserve (`park new 31 256 --mode reserve --stock normal`), six days
 - Blows from 6% of health lame three times in ten, a tail five in ten. The limp is 0.2 to 0.6 a blow, at most 0.9, and heals 0.5 a day as before.
 - A duel between rivals of one kind leaves a quarter of its harm as a wound. With all of it, Deinonychus on one island spent 72% of six days badly hurt, mostly by each other.
 - The played animal in a mission mends in minutes as before, because a mission lasts minutes.
-- Goats and pigs keep their one day of healing and never limp (Matt: he doesn't expect them to matter much in 1.0).
+- Goats and pigs heal and limp the same since [livestock-body](livestock-body.md).
 
 ## Tests
 

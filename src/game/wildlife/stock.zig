@@ -6,6 +6,7 @@ const an = park.animals;
 const sp = park.spatial;
 const Crop = @import("cropping.zig").Crop;
 const Illness = @import("contagion.zig").Illness;
+const Body = @import("stock_body.zig").Body;
 const allocator = park.storage.host.allocator;
 const max_slots = 8192;
 const max_feeders = 32768;
@@ -182,6 +183,8 @@ pub const Stock = struct {
     /// The spot each last grazed. `DinoBatch` saves them.
     crops: []Crop = &.{},
     illness: []Illness = &.{},
+    /// Wounds and condition, saved by `DinoBatch` too.
+    bodies: []Body = &.{},
     bands: @import("stock_bands.zig").Bands = .{},
     next_band: u32 = 1,
     feeders: []Feeder = &.{},
@@ -194,6 +197,7 @@ pub const Stock = struct {
         allocator.free(self.social);
         allocator.free(self.crops);
         allocator.free(self.illness);
+        allocator.free(self.bodies);
         self.bands.deinit(allocator);
         allocator.free(self.feeders);
         self.kernel.kinds = @splat(.{});
@@ -223,6 +227,8 @@ pub const Stock = struct {
         @memset(self.crops[old..], .{});
         self.illness = try allocator.realloc(self.illness, capacity);
         @memset(self.illness[old..], .{});
+        self.bodies = try allocator.realloc(self.bodies, capacity);
+        @memset(self.bodies[old..], .{});
         self.extra = try allocator.realloc(self.extra, capacity);
         @memset(self.extra[old..], .{});
     }
@@ -241,6 +247,7 @@ pub const Stock = struct {
         self.social[id] = .{};
         self.crops[id] = .{};
         self.illness[id] = .{};
+        self.bodies[id] = .{};
         return id;
     }
 
@@ -254,6 +261,7 @@ pub const Stock = struct {
         self.social[id] = .{};
         self.crops[id] = .{};
         self.illness[id] = .{};
+        self.bodies[id] = .{};
         k.routes.items[id].pts.deinit();
         k.routes.items[id] = .{};
         const target: f64 = @floatFromInt(id);

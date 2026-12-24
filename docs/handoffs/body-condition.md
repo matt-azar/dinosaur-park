@@ -35,7 +35,7 @@ Grass eaters go thin first: every Triceratops was thin from day 18 on. Big carni
 - An Edmontosaurus from full condition now lasts about three and a half days on an empty stomach instead of 0.4. A thin one dies in well under half that time.
 - Parks follow the same rule (Matt, 2026-12-23). Before, a park animal with an empty stomach died in 90 s. Now it gets thin first, so there is time to fix its food. Thirst still kills in 90 s.
 - A mission's played animal starves as before, because a mission lasts minutes.
-- Goats and pigs have no condition (Matt: he doesn't expect them to matter much in 1.0).
+- Goats and pigs follow the same rules since [livestock-body](livestock-body.md).
 - A flying Quetzalcoatlus is not drawn thin.
 
 ## Tests

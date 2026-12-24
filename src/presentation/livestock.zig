@@ -17,6 +17,7 @@ const ST = an.ST;
 const Text = []const u8;
 const print = std.fmt.bufPrint;
 const kit = @import("../ui/management/kit.zig");
+const condition = @import("../game/dinosaurs/condition.zig");
 const inspector = @import("../ui/management/inspection.zig");
 const dim = kit.dim;
 const width = 336;
@@ -126,12 +127,13 @@ fn breeding(s: *const Sim, i: usize, v: Herd, buf: []u8) !Text {
     const wait = @max(mature - a.age, (1 - a.growth) * mature);
     if (wait > 0) return print(buf, "Will breed in about {d:.1} days.", .{wait});
     if (!v.partner) return "Will not breed: no grown male in her herd.";
-    if (a.hunger > 0.7 or a.thirst > 0.7) return if (a.thirst > a.hunger) "Will not breed: too thirsty." else "Will not breed: too hungry.";
+    const ready = birth.vigor(b, i);
+    if (ready == 0) return if (a.thirst > 0.7) "Will not breed: too thirsty." else if (a.hunger >= 1) "Will not breed: too hungry." else "Will not breed: too thin.";
     const all = birth.census(b);
     if (all.room() == 0 or (!s.isReserve() and all.stock >= 1000)) return "Will not breed: no room for more livestock.";
     const rate = if (s.isReserve()) birth.pace(all.stock) else @as(f64, 1);
     if (rate <= 0) return "Will not breed: grazing land cannot feed more young.";
-    const left = (birth.litter_days - b.stock.social[i].breed_days) / rate;
+    const left = (birth.litter_days - b.stock.social[i].breed_days) / (rate * ready);
     return print(buf, "Will have {s} in about {d:.1} days.", .{ if (a.kind == park.spatial.GOAT) @as(Text, "kids") else "piglets", left });
 }
 
@@ -251,6 +253,11 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     const meat_text = try print(&meat_buf, "A carnivore gets {d:.0} kg of meat from it. The park has {d} {s}.", .{ kg, kin.count, plural });
     const reproduction = if (kin.mother != null) "" else try breeding(s, i, kin, &family);
     const ill = b.stock.illness[i].left > 0;
+    const body = &b.stock.bodies[i];
+    var hurt_buf: [96]u8 = undefined;
+    const hurt = try @import("../ui/management/animal_card.zig").wounded(body.lame, body.wound, &hurt_buf);
+    var thin_buf: [96]u8 = undefined;
+    const thin: Text = if (condition.word(body)) |word| try print(&thin_buf, "{s} from days of poor feeding.", .{word}) else "";
     const warning = if (kin.mother != null and !ill) null else need(s, a, ill);
     const outside = !s.isReserve() and rescue.wild(a) != null;
     var outside_msg: Text = "";
@@ -278,6 +285,7 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     var body_h: f32 = 26 + 26 + 26 + 26;
     if (kin.mother != null) body_h += 34 else body_h += 26 + 26;
     if (warning) |text| body_h += wrappedHeight(c, text);
+    body_h += wrappedHeight(c, hurt) + wrappedHeight(c, thin);
     body_h += wrappedHeight(c, age_text);
     body_h += wrappedHeight(c, herd_text);
     if (reproduction.len > 0) body_h += wrappedHeight(c, reproduction);
@@ -306,6 +314,8 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
         y += 26;
     }
     if (warning) |text| try wrapped(c, x, &y, text, if (a.hunger > 0.4) kit.warn else kit.bad);
+    if (hurt.len > 0) try wrapped(c, x, &y, hurt, kit.warn);
+    if (thin.len > 0) try wrapped(c, x, &y, thin, if (body.flesh < 0.5) kit.bad else kit.warn);
     try wrapped(c, x, &y, age_text, dim);
     try wrapped(c, x, &y, herd_text, dim);
     if (reproduction.len > 0) {

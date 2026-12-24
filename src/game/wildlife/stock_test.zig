@@ -333,11 +333,11 @@ test "stock family: both litters need food, nurse, resume after reload and wean 
         try testing.expect(band > 0 and b.kernel.stockRow(1).band == band);
         b.stock.social[0].breed_days = @import("stock_birth.zig").litter_days - 1e-5;
         for (0..Hz * 2) |_| {
-            b.kernel.stockRow(0).hunger = 0.81;
+            b.stock.bodies[0].flesh = 0.1;
             try s.step();
         }
         try testing.expectEqual(2, b.kernel.stock.used);
-        b.kernel.stockRow(0).hunger = 0;
+        b.stock.bodies[0].flesh = 1;
         for (0..Hz * 2) |_| try s.step();
         const young = b.kernel.stock.used - 2;
         if (kind == sp.GOAT) try testing.expect(young >= 1 and young <= 3) else try testing.expect(young >= 2 and young <= 5);
