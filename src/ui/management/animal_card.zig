@@ -119,8 +119,10 @@ fn activity(buf: []u8, s: *const Sim, h: Handle) !Text {
     const w = &p.wild;
     const state = @import("../../game/dinosaurs/behavior.zig").state(d);
     if (w.airborne) {
-        if (w.air.carry != 0) return "Flying its kill home";
+        const load = @import("../../game/wildlife/flyer_load.zig");
+        if (load.carried(b, h.index)) |l| return if (load.living(b, l.stock, l.row)) "Carrying off its prey" else "Carrying a carcass";
         if (w.air.stray == .played) return "Flying";
+        if (w.air.stray == .stoop) return "Swooping on prey";
         if (w.foray >= 0) return if (w.air.goal == w.foray) "Flying home" else "Flying out to hunt";
         return "Flying";
     }

@@ -451,7 +451,7 @@ pub fn stockTick(b: *Batch, row: usize, dt: f64) !void {
     const manual = &b.stock.social[row].manual;
     if (manual.action == .held) return lurker.heldTick(b, row, true, dt);
     if (manual.action != .strike) return;
-    if (a.has(SF.SF_DEAD | SF.SF_GONE) or @import("../wildlife/wild_flight.zig").aloft(b, row)) {
+    if (a.has(SF.SF_DEAD | SF.SF_GONE) or @import("../wildlife/flyer_load.zig").aloft(b, true, row)) {
         manual.* = .{};
         return;
     }

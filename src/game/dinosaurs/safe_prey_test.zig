@@ -42,7 +42,7 @@ fn meal(b: *Batch, i: usize, hunger: f64) ?@import("hunting.zig").Target {
 }
 
 /// A cone of the given height and radius, in cells, on the flat field.
-fn hill(x: i64, z: i64, radius: i64, rise: f64) !void {
+pub fn hill(x: i64, z: i64, radius: i64, rise: f64) !void {
     const m = &park.world.get().map;
     const w: usize = side + 1;
     var heights = park.storage.host.PackedFloat32Array.init();
@@ -120,6 +120,14 @@ test "safe prey: a flyer sees a meal much farther off than a hunter on foot and 
     try expect(flight.swoop(&r, prey));
     const a = &b.plans[h].wild.air;
     try expect(b.plans[h].wild.airborne);
+    try equal(.stoop, a.stray);
+    // Under a tree it can't be taken from the air, so she lands short of it.
+    b.plans[h].wild.airborne = false;
+    a.* = .{};
+    const at = r.g.m.cellOf(prey.x, prey.z);
+    _ = park.world.get().map.setCell(@intCast(r.g.m.index(at.x, at.z)), 0, 0, park.map.TREE, 0, false);
+    try expect(flight.swoop(&r, prey));
+    try equal(.none, a.stray);
     const to = r.center(a.goal);
     const short = an.hyp(to.x - prey.x, to.z - prey.z);
     try expect(short > 4 and short < 20);
@@ -153,7 +161,7 @@ test "safe prey: a flyer ready to lay goes to the crag and lays there, on flat g
         try expect(try site.seek(&r));
         try expect(w.airborne);
         for (0..2000) |_| {
-            _ = flight.step(&r, 1.0 / 15.0);
+            _ = try flight.step(&r, 1.0 / 15.0);
             if (!w.airborne) break;
         }
         try expect(!w.airborne);
@@ -180,12 +188,12 @@ test "safe prey: a drinking flyer takes wing from a plant eater that charges it 
     var turn = ai.Turn{ .batch = b };
     var r = ai.Routine.init(&turn, h, b.kernel.dino_region.items[h], 1);
     // It minds its drink until the other one comes for it.
-    try expect(!flight.step(&r, 1.0 / 15.0));
+    try expect(!try flight.step(&r, 1.0 / 15.0));
     f.state = @floatFromInt(@backingInt(ai.State.defend));
     f.skip = @floatFromInt(h);
     const x = d.x;
     const z = d.z;
-    try expect(flight.step(&r, 1.0 / 15.0));
+    try expect(try flight.step(&r, 1.0 / 15.0));
     try expect(b.plans[h].wild.airborne);
     try expect(@import("risk.zig").dread(b, @import("memory.zig").dinosaur(b, h), x, z) > 0.3);
 }

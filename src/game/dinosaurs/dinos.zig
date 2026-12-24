@@ -30,8 +30,10 @@ const has_places = 4096; // `ecology.places`, what each band remembers
 const has_lessons = 8192; // `ecology.lessons`, what each hunter has learned
 const has_tired = 16384; // need for sleep, one figure for each live goat and pig
 const has_bodies = 32768; // `Stock.bodies`, of each live goat and pig
+const has_loads = 65536; // `ecology.loads`, what flyers carry
 const memory = @import("memory.zig");
 const lessons = @import("lessons.zig");
+const loads = @import("../wildlife/flyer_load.zig");
 const Crop = @import("../wildlife/cropping.zig").Crop;
 const Illness = @import("../wildlife/contagion.zig").Illness;
 const wounds = @import("wounds.zig");
@@ -233,7 +235,7 @@ const Header = extern struct {
     fn check(h: Header, steps: u32) !void {
         if (!std.mem.eql(u8, &h.magic, "DPDINOS1") or h.width != an.DINO_W or h.tuning != an.TUNE_N or
             h.slots > max_slots or h.rows > h.slots or h.points > max_points or h.feeders > max_feeders or
-            h.steps != steps or h.env > 65535 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
+            h.steps != steps or h.env > 131071 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
             return error.InvalidDinoHeader;
     }
 
@@ -596,6 +598,8 @@ pub const DinoBatch = struct {
             if (!body.valid()) return error.InvalidStockBody;
             batch.stock.bodies[id] = body;
         };
+        if (h.env & has_loads != 0) try loads.read(&batch, in);
+        try loads.adopt(&batch);
         if (steps == 0 and in.bufferedLen() != 0) return error.InvalidDinoLength;
         // Early captures stored a hunter's target row but omitted the
         // livestock table. Preserve those fields for the oracle only.
@@ -708,7 +712,7 @@ pub const DinoBatch = struct {
                 (if (crops) @as(u32, has_crop) else 0) | (if (breaths) @as(u32, has_breath) else 0) | (if (ill) @as(u32, has_illness) else 0) |
                 (if (hurt) @as(u32, has_wounds) else 0) | (if (fed) 0 else @as(u32, has_flesh)) | (if (remembered) @as(u32, has_places) else 0) |
                 (if (learned) @as(u32, has_lessons) else 0) | (if (tired) @as(u32, has_tired) else 0) |
-                (if (marked) @as(u32, has_bodies) else 0),
+                (if (marked) @as(u32, has_bodies) else 0) | (if (loads.count(self) > 0) @as(u32, has_loads) else 0),
             .player_x = k.env.player_x,
             .player_z = k.env.player_z,
         };
@@ -767,6 +771,7 @@ pub const DinoBatch = struct {
         if (marked) for (k.s_live, 0..) |live, id| {
             if (live != 0) try out.writeStruct(self.stock.bodies[id], .little);
         };
+        if (loads.count(self) > 0) try loads.write(self, out);
     }
 
     /// Herd tick through the point where the script normally chooses actions.

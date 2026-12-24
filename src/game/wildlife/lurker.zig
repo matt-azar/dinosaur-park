@@ -245,7 +245,7 @@ pub fn aimed(b: *const Batch, i: usize, fx: f64, fz: f64) ?sp.Entry {
     while (near.next()) |e| {
         const dino = e.kind() == sp.DINO;
         if (e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or dino and e.row() == i or !strike.fresh(k, e) or taken(b, e.row(), !dino)) continue;
-        if (if (dino) b.plans[e.row()].wild.airborne else @import("wild_flight.zig").aloft(b, e.row())) continue;
+        if (dino and b.plans[e.row()].wild.airborne or @import("flyer_load.zig").aloft(b, !dino, e.row())) continue;
         const gap = an.hyp(e.x - d.x, e.z - d.z);
         const cos = if (gap > 1e-6) ((e.x - d.x) * fx + (e.z - d.z) * fz) / gap else 1;
         if (gap >= reach or cos < 0.6) continue;

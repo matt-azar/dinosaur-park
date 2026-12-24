@@ -15,6 +15,7 @@ const RF = an.RF;
 const ACT = an.ACT;
 const water = @import("../wildlife/wild_water.zig");
 const lurker = @import("../wildlife/lurker.zig");
+const flyer_load = @import("../wildlife/flyer_load.zig");
 const stalking = @import("stalking.zig");
 const chase = @import("chase.zig");
 const memory = @import("memory.zig");
@@ -222,7 +223,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
     var bleeds = false;
     if (stock) {
         const a = k.stockAt(@intCast(row)) orelse return null;
-        if (a.has(SF.SF_GONE) or @import("../wildlife/wild_flight.zig").aloft(batch, row)) return null;
+        if (a.has(SF.SF_GONE) or flyer_load.aloft(batch, true, row)) return null;
         kind = if (a.has(SF.SF_DEAD)) .livestock else .alive;
         if (kind == .livestock and batch.stock.extra[row].meat_kg <= gone) return null;
         x = a.x;
@@ -232,7 +233,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
         bleeds = batch.stock.bodies[row].wound.bleed_s > 0;
     } else {
         const other = k.dinoAt(@intCast(row)) orelse return null;
-        if (other.has(sp.CARRIED) or batch.plans[row].wild.airborne) return null;
+        if (other.has(sp.CARRIED) or batch.plans[row].wild.airborne or flyer_load.aloft(batch, false, row)) return null;
         if (other.has(sp.DEAD)) {
             if (batch.plans[row].meat_kg <= gone) return null;
         } else {

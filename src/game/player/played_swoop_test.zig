@@ -13,7 +13,7 @@ const played = @import("played_animal.zig");
 const swoop = @import("played_swoop.zig");
 const control = @import("../dinosaurs/animal_control.zig");
 const stock = @import("../wildlife/stock_birth.zig");
-const flight_ai = @import("../wildlife/wild_flight.zig");
+const load = @import("../wildlife/flyer_load.zig");
 const wild = @import("../wildlife/wildlife.zig");
 
 fn fly(s: *Simulation, lift: f64, ticks: usize) !void {
@@ -74,7 +74,7 @@ fn holding(s: *Simulation) bool {
     return swoop.carrying(s) != .none;
 }
 fn settled(s: *Simulation) bool {
-    return s.owner.grip.phase == .none;
+    return s.owner.grip.phase == .none and s.population.?.herd.ecology.loads.items.len == 0;
 }
 
 fn airborne(p: *Scene) !Handle {
@@ -113,20 +113,18 @@ test "played flight: a low swoop grabs a goat, carries it, survives a save, and 
     try t.expectEqual(swoop.Held.stock, swoop.carrying(s));
     const b = &s.population.?.herd;
     const row = control.stockRow(s, goat).?;
-    try t.expect(flight_ai.aloft(b, row));
-    try t.expect(b.kernel.stockRow(row).has(SF.SF_CONTROLLED));
-    // It flies on with the goat in its feet, below it.
+    try t.expect(load.aloft(b, true, row));
+    // It flies on with the goat in its beak, ahead of it.
     try fly(s, 1, 60);
     try t.expect(played.flying(s) and holding(s));
     const body = played.body(s).?;
     const held = control.stockAt(s, goat).?;
-    try t.expect(held.y < body.y and std.math.hypot(held.x - body.x, held.z - body.z) < 3);
+    try t.expect(held.y < body.y and std.math.hypot(held.x - body.x, held.z - body.z) < 9);
 
     // A save made while it carries the goat opens with the goat still held.
     try p.reload();
     s = &p.s;
     try t.expect(played.flying(s) and holding(s));
-    try t.expect(control.stockAt(s, goat).?.has(SF.SF_CONTROLLED));
 
     // High over dry ground it lets go: the goat falls and dies of it.
     h = s.owner.animal.subject.?;
@@ -136,16 +134,15 @@ test "played flight: a low swoop grabs a goat, carries it, survives a save, and 
     dd.y = park.world.get().map.roadY(dd.x, dd.z) + 40;
     try fly(s, 0, 1);
     try s.submit(.{ .animal = .interact });
-    try t.expectEqual(swoop.Phase.fall, s.owner.grip.phase);
+    try t.expect(!holding(s) and !settled(s));
     try until(s, 15 * 6, settled);
     const dead = control.stockAt(s, goat).?;
     try t.expect(dead.has(SF.SF_DEAD));
     try t.expect(!dead.has(SF.SF_CONTROLLED));
-    try t.expect(@abs(dead.y - park.world.get().map.roadY(dead.x, dead.z)) < 0.05);
-    try t.expectEqual(@as(u32, 0), s.population.?.herd.plans[h.index].wild.air.carry);
+    try t.expect(@abs(dead.y - load.surface(&park.world.get().map, dead.x, dead.z)) < 0.05);
 }
 
-test "played flight: a pig dropped from low walks away unhurt, and landing sets a carried one down" {
+test "played flight: a hog dropped from low walks away unhurt, and one it lands with stays held until it walks off" {
     var p = try Scene.init(true);
     defer p.deinit();
     const pig = try stock.grown(&p.s.population.?.herd, sp.PIG, 40, 40);
@@ -163,10 +160,10 @@ test "played flight: a pig dropped from low walks away unhurt, and landing sets 
     try s.submit(.{ .animal = .interact });
     try until(s, 15 * 3, settled);
     const down = control.stockAt(s, pig).?;
-    try t.expect(!down.has(SF.SF_DEAD | SF.SF_CONTROLLED));
+    try t.expect(!down.has(SF.SF_DEAD));
     try t.expect(down.health >= health - 1e-9);
 
-    // Grab it again and land with it: it is set down unhurt.
+    // Grab it again and land with it: it is held down, unhurt.
     try fly(s, 1, 200);
     const again = control.stockAt(s, pig).?;
     approach(s, h, again.x, again.z, 30, 10);
@@ -174,10 +171,48 @@ test "played flight: a pig dropped from low walks away unhurt, and landing sets 
     try until(s, 90, holding);
     try fly(s, -1, 300);
     try t.expect(!played.flying(s));
-    try until(s, 15 * 3, settled);
+    const b = &s.population.?.herd;
+    try t.expect(load.pins(b, h.index));
     const set = control.stockAt(s, pig).?;
-    try t.expect(!set.has(SF.SF_DEAD | SF.SF_CONTROLLED));
-    try t.expect(set.health >= health - 1e-9);
+    try t.expect(!set.has(SF.SF_DEAD) and set.health >= health - 1e-9);
+    // Walked away from, it runs.
+    b.kernel.dinoRow(h.index).x += 20;
+    try until(s, 15, settled);
+    try t.expect(b.stock.social[control.stockRow(s, pig).?].manual.action != .held);
+}
+
+test "played flight: it takes a carcass and a hatchling, and nothing over half its own weight" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const goat = try stock.grown(&p.s.population.?.herd, sp.GOAT, 40, 40);
+    const calf = try p.founder("thescelosaurus", 70, 54, true);
+    const big = try p.founder("triceratops", 40, 90, true);
+    const h = try airborne(&p);
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    b.kernel.dinoRow(calf.index).growth = 0;
+    const row = control.stockRow(s, goat).?;
+    const meat = b.kernel.stockRow(row);
+    @import("../dinosaurs/hunting.zig").perish(b, row, meat, false);
+    approach(s, h, meat.x, meat.z, 30, 12);
+    try s.submit(.{ .animal = .interact });
+    try until(s, 90, holding);
+    try t.expectEqualStrings("the carcass", swoop.heldName(s));
+    try s.submit(.{ .animal = .interact });
+    try until(s, 15 * 6, settled);
+
+    const heavy = b.kernel.dinoRow(big.index);
+    approach(s, h, heavy.x, heavy.z, 30, 12);
+    try t.expectError(error.TooHeavyToLift, s.submit(.{ .animal = .interact }));
+
+    const o = b.kernel.dinoRow(calf.index);
+    approach(s, h, o.x, o.z, 30, 12);
+    try s.submit(.{ .animal = .interact });
+    try t.expectEqual(swoop.Held.dinosaur, s.owner.grip.held);
+    try until(s, 90, holding);
+    try t.expectEqual(swoop.Held.dinosaur, swoop.carrying(s));
+    try p.reload();
+    try t.expectEqual(swoop.Held.dinosaur, swoop.carrying(&p.s));
 }
 
 test "played flight: leaving the animal mid-air lets go of what it carries" {
@@ -192,9 +227,9 @@ test "played flight: leaving the animal mid-air lets go of what it carries" {
     try until(s, 90, holding);
     try s.submit(.{ .animal = .release });
     try t.expect(!played.active(s));
-    try t.expectEqual(swoop.Phase.fall, s.owner.grip.phase);
+    try t.expect(!settled(s));
     for (0..15 * 8) |_| try s.step();
-    try t.expectEqual(swoop.Phase.none, s.owner.grip.phase);
+    try t.expect(settled(s));
     try t.expect(!control.stockAt(s, goat).?.has(SF.SF_CONTROLLED));
 }
 
@@ -237,7 +272,7 @@ test "played flight: it swoops on a guest only while the player flies it, and th
     d0.z = r[g.SZ] + @cos(from) * 30;
     approach(s, h, r[g.SX], r[g.SZ], 24, 9);
     try s.submit(.{ .animal = .interact });
-    try t.expect(s.owner.grip.guest != null and s.owner.grip.guest.?.eql(guest));
+    try t.expect(s.owner.grip.who != null and s.owner.grip.who.?.eql(guest));
     try until(s, 90, holding);
     try t.expectEqual(swoop.Held.guest, swoop.carrying(s));
     try t.expect(g.int(r[g.FLAGS]) & g.FROZEN != 0);
@@ -279,10 +314,35 @@ test "played flight: a flyer darted high up drops the goat it carries, and the f
     try t.expect(!played.active(s));
     // It falls over several ticks, not all at once.
     try s.step();
-    try t.expectEqual(swoop.Phase.fall, s.owner.grip.phase);
+    try t.expect(!settled(s));
     try t.expect(control.stockAt(s, goat).?.y > park.world.get().map.roadY(home[0], home[1]) + 20);
     for (0..15 * 8) |_| try s.step();
-    try t.expectEqual(swoop.Phase.none, s.owner.grip.phase);
+    try t.expect(settled(s));
     const dead = control.stockAt(s, goat).?;
     try t.expect(dead.has(SF.SF_DEAD) and !dead.has(SF.SF_CONTROLLED));
+}
+
+test "played flight: saves load when the prey of a dive or an older save's flyer has been sold" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const goat = try stock.grown(&p.s.population.?.herd, sp.GOAT, 40, 40);
+    const calf = try p.founder("thescelosaurus", 70, 54, true);
+    const h = try airborne(&p);
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    s.owner.grip = .{ .phase = .swoop, .held = .dinosaur, .who = calf, .flyer = h };
+    s.owner.grip.who.?.generation += 1;
+    try swoop.validate(s);
+    try t.expectEqual(swoop.Phase.none, s.owner.grip.phase);
+    // As 0.5.0 kept a goat in the feet of a flyer that is gone.
+    const row = control.stockRow(s, goat).?;
+    const a = b.kernel.stockRow(row);
+    a.put(SF.SF_CONTROLLED, true);
+    a.y += 1;
+    s.owner.grip = .{ .phase = .carry, .held = .stock, .stock = goat, .flyer = h };
+    s.owner.grip.flyer.?.generation += 1;
+    try swoop.validate(s);
+    try t.expect(!a.has(SF.SF_CONTROLLED) and load.aloft(b, true, row));
+    try until(s, 15 * 3, settled);
+    try t.expect(!a.has(SF.SF_DEAD) and b.stock.social[row].manual.action != .held);
 }

@@ -108,12 +108,6 @@ fn take(s: *Sim, h: Handle) !*Batch {
     return b;
 }
 
-/// A goat or pig held off its herd's steps: played, or carried in a played
-/// flyer's feet (`player/played_swoop.zig`). `releaseStock` gives it back.
-pub fn holdStock(s: *Sim, n: u32) !usize {
-    return takeStock(s, n);
-}
-
 fn takeStock(s: *Sim, n: u32) !usize {
     const i = stockRow(s, n) orelse return error.AnimalUnavailable;
     const b = &s.population.?.herd;
@@ -316,12 +310,8 @@ pub fn moveStock(s: *Sim, dt: f64) void {
         const a = k.stockRow(i);
         if (!a.has(SF.SF_CONTROLLED) or a.has(SF.SF_DEAD | SF.SF_GONE)) continue;
         k.breathe(i, a, dt);
-        // One a played flyer carries or let fall is moved by the swoop.
-        const grip = &s.owner.grip;
         const input = &b.stock.social[i].manual;
-        if (input.action != .none or
-            ((grip.phase == .carry or grip.phase == .fall) and grip.held == .stock and a.number == @as(f64, @floatFromInt(grip.stock))))
-        {
+        if (input.action != .none) {
             a.speed = 0;
             // It comes round here and not in `stockTick`, which runs before
             // the tick's start (`stockTurned`): a turn made there is lost

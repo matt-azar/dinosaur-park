@@ -70,8 +70,12 @@ pub const Controls = struct {
                 ui.remaining = 1.6;
                 return;
             },
-            error.TooHighToSwoop, error.NothingToSwoopOn => {
-                ui.message(if (err == error.TooHighToSwoop) "Fly lower to swoop" else "Nothing to grab ahead");
+            error.TooHighToSwoop, error.NothingToSwoopOn, error.TooHeavyToLift => {
+                ui.message(switch (err) {
+                    error.TooHighToSwoop => "Fly lower to swoop",
+                    error.TooHeavyToLift => "Too heavy to lift",
+                    else => "Nothing to grab ahead",
+                });
                 ui.remaining = 1.6;
                 return;
             },

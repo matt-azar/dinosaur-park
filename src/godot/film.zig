@@ -141,6 +141,9 @@ fn doing(scene: *Scene, s: Subject, buf: []u8) []const u8 {
             if (d.has(sp.ASLEEP)) out.writeAll(" tranquilized") catch {};
             if (d.has(sp.IN_WATER)) out.writeAll(" in_water") catch {};
             if (wild.airborne) out.writeAll(" flying") catch {};
+            if (wild.air.stray == .stoop) out.writeAll(" swooping") catch {};
+            const load = @import("../game/wildlife/flyer_load.zig");
+            if (load.of(&p.herd, h.index)) |l| out.writeAll(if (l.phase == .pinned) " holding" else " carrying") catch {};
             if (wild.manual.action != .none) out.print(" {s}", .{@tagName(wild.manual.action)}) catch {};
         },
         .stock => |n| {

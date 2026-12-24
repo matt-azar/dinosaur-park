@@ -229,6 +229,7 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
     kernel.env.player_z = owner.z;
     @import("../wildlife/stock_traffic.zig").snapshot(kernel, guests);
     try hunting.move(batch, tick, dt);
+    try @import("../wildlife/flyer_load.zig").step(batch, dt);
     turn.stats.kills += batch.ecology.kills;
     turn.stats.deaths += batch.ecology.deaths;
     if (batch.ecology.last_dead != 0) turn.stats.last_dead = batch.ecology.last_dead;
@@ -370,7 +371,7 @@ pub const Routine = struct {
             return;
         }
         if (tired.collapse(self)) return;
-        if (flight.step(self, dt) or try @import("hunting_owner.zig").live(self, dt) or try water.live(self, dt)) return;
+        if (try flight.step(self, dt) or try @import("hunting_owner.zig").live(self, dt) or try water.live(self, dt)) return;
         if (state(d) == .rampage and self.turn.batch.ecology.species.len != 0) {
             if (p.route.empty()) @import("../wildlife/wild_fence.zig").faceEdge(self);
             return;
@@ -911,9 +912,10 @@ pub const Routine = struct {
         }
         if (prey.living()) {
             if (state(d) != .hunt or p.attack <= 0) return pause(p, d, .idle, 0);
-            if (thinking) prey = stalking.nearer(self, prey);
+            const pinned = @import("../wildlife/flyer_load.zig").pins(batch, self.id);
+            if (thinking and !pinned) prey = stalking.nearer(self, prey);
             // Before the rush starts, so the pack is not sent after it.
-            if (stalking.hopeless(self, prey, dt)) {
+            if (!pinned and stalking.hopeless(self, prey, dt)) {
                 d.hunt_rest = stalking.regroup_s;
                 return pause(p, d, .watch, 3);
             }
@@ -938,12 +940,13 @@ pub const Routine = struct {
             if (bite.quarry(batch, self.id) != null) return;
             if (d.has(sp.STALKING) and try stalking.approach(self, prey, thinking)) return;
         } else if (prey.canTouch(d, p)) {
-            if (prey.kind == .livestock and p.wild.foray >= 0) return flight.retrieve(self, prey);
             p.route.clear();
             const faced = self.faces(prey.x, prey.z);
             if (state(d) != .eat) {
                 prey.choose(d, p);
                 if (!faced) return;
+                // A flyer takes a small one somewhere safe before it eats.
+                if (try @import("../wildlife/flyer_hunt.zig").carryOff(self, prey)) return;
                 d.state = DS.DS_EAT;
                 p.timer = needs_of.meat_s;
                 return;

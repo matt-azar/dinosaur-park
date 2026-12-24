@@ -23,6 +23,11 @@ pub fn wild(a: *const an.Stock) ?i32 {
     return @intCast(m.index(c.x, c.z));
 }
 
+/// One a flyer has, or that falls from it, is out of a ranger's reach.
+pub fn snatched(s: *const Simulation, i: usize) bool {
+    return @import("flyer_load.zig").taken(&s.population.?.herd, true, i);
+}
+
 fn huntRegion(s: *const Simulation, i: usize) ?i32 {
     const b = &s.population.?.herd;
     const d = b.kernel.dinoRow(i);
@@ -140,7 +145,9 @@ fn target(s: *const Simulation, from: i32, manual: bool) ?i32 {
 pub fn request(s: *const Simulation, number: u32) !Job {
     if (s.isReserve() or s.catalog == null or s.population == null or number == 0) return error.InvalidDispatch;
     if (s.ops.collecting(number) or s.ops.treating(number)) return error.AlreadyDispatched;
-    const animal = @import("../dinosaurs/animal_control.zig").stockAt(s, number) orelse return error.AnimalUnavailable;
+    const i = @import("../dinosaurs/animal_control.zig").stockRow(s, number) orelse return error.AnimalUnavailable;
+    if (snatched(s, i)) return error.AnimalUnavailable;
+    const animal = s.population.?.herd.kernel.stockRow(i);
     const pickup = wild(animal) orelse return error.NotWildStock;
     for (s.ops.actors.items) |a| {
         if (a.duty.post.role == .ranger) break;
@@ -172,6 +179,7 @@ pub fn catchJob(s: *const Simulation, from_cell: i32) ?Job {
         if (live == 0) continue;
         const a = k.stockRow(i);
         const pickup = wild(a) orelse continue;
+        if (snatched(s, i)) continue;
         if (!@import("../staff/dispatch_ranger.zig").reachable(from_cell, pickup)) continue;
         const number: u32 = @intFromFloat(a.number);
         if (s.ops.collecting(number) or s.ops.treating(number)) continue;
@@ -201,6 +209,7 @@ fn row(s: *const Simulation, number: u32, destination: i32) ?usize {
     // acknowledged request valid while this remains a predator exhibit.
     if (!validDrop(s, destination)) return null;
     const i = @import("../dinosaurs/animal_control.zig").stockRow(s, number) orelse return null;
+    if (snatched(s, i)) return null;
     _ = wild(s.population.?.herd.kernel.stockRow(i)) orelse return null;
     return i;
 }

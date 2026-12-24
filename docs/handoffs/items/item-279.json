@@ -20,7 +20,29 @@
     "src/game/dinosaurs/safe_prey.zig",
     "src/presentation/wild_wings.zig",
     "src/presentation/residents.zig",
-    "docs/handoffs/flyer-carry.md"
+    "docs/handoffs/flyer-carry.md",
+    "docs/concepts/animals.md",
+    "src/game/dinosaurs/animal_carrion.zig",
+    "src/game/dinosaurs/animal_control.zig",
+    "src/game/dinosaurs/behavior.zig",
+    "src/game/dinosaurs/brood.zig",
+    "src/game/dinosaurs/dinos.zig",
+    "src/game/dinosaurs/ecology.zig",
+    "src/game/dinosaurs/habitat_test.zig",
+    "src/game/dinosaurs/hunting.zig",
+    "src/game/dinosaurs/safe_prey_test.zig",
+    "src/game/dinosaurs/strike.zig",
+    "src/game/player/played_animal.zig",
+    "src/game/visitors/exhibits.zig",
+    "src/game/wildlife/forage.zig",
+    "src/game/wildlife/lurker.zig",
+    "src/game/wildlife/stock_passenger.zig",
+    "src/game/wildlife/stock_rescue.zig",
+    "src/game/wildlife/wild_target.zig",
+    "src/game/wildlife/wildlife.zig",
+    "src/godot/film.zig",
+    "src/presentation/mission.zig",
+    "tools/film.sh"
   ],
-  "risk": "simulation"
+  "risk": "saves"
 }

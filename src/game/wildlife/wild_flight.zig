@@ -1,5 +1,6 @@
 //! Quetzalcoatlus flight. Hunting away from an exhibit is a round trip.
-//! Its home cell and any kill travel with the flyer across a checkpoint.
+//! Its home cell travels with the flyer across a checkpoint. What it carries
+//! is `flyer_load.zig`, and its dives on prey `flyer_hunt.zig`.
 const std = @import("std");
 const park = @import("park");
 const tm = park.timers;
@@ -17,8 +18,10 @@ const tired = @import("../dinosaurs/rest.zig");
 const safe = @import("../dinosaurs/safe_prey.zig");
 const memory = @import("../dinosaurs/memory.zig");
 const Stray = @import("../dinosaurs/ecology.zig").Stray;
+const load = @import("flyer_load.zig");
+const hunter = @import("flyer_hunt.zig");
 
-fn flies(self: *Routine) bool {
+pub fn flies(self: *const Routine) bool {
     const defs = self.turn.batch.ecology.species;
     return defs.len != 0 and self.d.growth >= 0.5 and defs[self.plan.wild.species].flies;
 }
@@ -36,7 +39,7 @@ fn canLeave(self: *Routine) bool {
     const m = self.g.m;
     return !self.turn.batch.kernel.env.reserve and !p.wild.loose and p.wild.foray < 0 and p.home >= 0 and m.isExhibit(m.regionOf(@rem(p.home, m.n), @divTrunc(p.home, m.n)));
 }
-fn open(m: *park.map.Map, x: i64, z: i64) bool {
+pub fn open(m: *const park.map.Map, x: i64, z: i64) bool {
     return m.inBounds(x, z) and m.isWalkable(x, z) and !m.isBridge(x, z) and !m.isWater(x, z) and !m.isRoad(x, z) and !m.isPath(x, z) and m.treeAt(x, z) == 0;
 }
 
@@ -134,47 +137,7 @@ fn smooth(t: f64) f64 {
     const a = std.math.clamp(t, 0, 1);
     return a * a * (3 - 2 * a);
 }
-pub fn aloft(b: *const Batch, i: usize) bool {
-    const slot = b.stock.social[i].carrier;
-    if (slot < 0 or slot >= b.slots or b.kernel.d_live[@intCast(slot)] == 0) return false;
-    const w = &b.plans[@intCast(slot)].wild;
-    return w.airborne and w.air.carry != 0 and b.kernel.stockRow(i).number == @as(f64, @floatFromInt(w.air.carry));
-}
-/// Where a flyer holds what it carries: ahead of its body and below it,
-/// in its feet. The played flyer's swoop holds its catch the same way.
-pub fn hold(d: *const an.Dino, p: *const @import("../dinosaurs/dinos.zig").Plan) struct { ahead: f64, hang: f64 } {
-    const scale = p.growth.build * (0.4 + 0.6 * d.growth);
-    return .{ .ahead = 0.8 * scale, .hang = 1.3 * scale };
-}
-fn carry(self: *Routine, land: bool) void {
-    const d = self.d;
-    const p = self.plan;
-    const a = &p.wild.air;
-    const b = self.turn.batch;
-    if (a.carry == 0) return;
-    // A fall interrupts the feeding target. Keep carrying the same kill
-    // until touchdown even after the hunter forgets its destination.
-    const slot: usize = if (d.target >= 0 and p.impact.fall == .none) @intFromFloat(d.target) else for (b.kernel.s_live, 0..) |live, i| {
-        if (live != 0 and b.stock.social[i].carrier == self.id and aloft(b, i)) break i;
-    } else return;
-    const meat = b.kernel.stockAt(@intCast(slot)) orelse return;
-    if (!aloft(b, slot)) return;
-    const at = hold(d, p);
-    const m = self.g.m;
-    const ahead = at.ahead;
-    const x = d.x + @sin(d.heading) * ahead;
-    const z = d.z + @cos(d.heading) * ahead;
-    const end = m.cellOf(x, z);
-    const ok = m.inBounds(end.x, end.z) and (!land or (m.isWalkable(end.x, end.z) and m.regionAt(end.x, end.z) == self.g.regionOf(d.x, d.z)));
-    meat.x = if (ok) x else d.x;
-    meat.z = if (ok) z else d.z;
-    const floor = m.roadY(meat.x, meat.z);
-    meat.y = if (land) floor else @max(floor + 0.15, d.y - at.hang);
-    meat.heading = d.heading;
-    meat.region = @floatFromInt(self.g.regionOf(meat.x, meat.z));
-    if (land) b.stock.social[slot].carrier = -1;
-}
-fn fly(self: *Routine, dt: f64) void {
+fn fly(self: *Routine, dt: f64) !void {
     const d = self.d;
     const p = self.plan;
     const w = &p.wild;
@@ -195,7 +158,7 @@ fn fly(self: *Routine, dt: f64) void {
     d.x = x;
     d.y = low + (a.top - low) * up;
     d.z = z;
-    if (a.elapsed < a.span) return carry(self, false);
+    if (a.elapsed < a.span) return;
     // A map edit while airborne can remove the intended landing place.
     const cx = @rem(a.goal, m.n);
     const cz = @divTrunc(a.goal, m.n);
@@ -212,10 +175,20 @@ fn fly(self: *Routine, dt: f64) void {
         }
         diverted = true;
     }
+    if (load.of(self.turn.batch, self.id) != null) return hunter.landWith(self, diverted);
+    settle(self, diverted);
+}
+
+/// It is down, where it is now.
+pub fn settle(self: *Routine, diverted: bool) void {
+    const d = self.d;
+    const p = self.plan;
+    const w = &p.wild;
+    const a = &w.air;
+    const g = self.g;
+    const m = g.m;
     d.y = surface(m, d.x, d.z);
     d.speed = 0;
-    carry(self, true);
-    a.carry = 0;
     w.airborne = false;
     if (w.foray >= 0 and (a.goal == w.foray or g.regionOf(d.x, d.z) == m.regionAt(@rem(w.foray, m.n), @divTrunc(w.foray, m.n)))) {
         w.foray = -1;
@@ -284,7 +257,7 @@ fn leaveWater(self: *Routine) void {
     begin(self, goal, .none);
 }
 
-pub fn step(self: *Routine, dt: f64) bool {
+pub fn step(self: *Routine, dt: f64) !bool {
     const w = &self.plan.wild;
     if (!w.airborne and !flies(self)) return false;
     const a = &w.air;
@@ -292,7 +265,7 @@ pub fn step(self: *Routine, dt: f64) bool {
     a.rest = tm.down(a.rest, dt);
     if (w.foray >= 0) a.away = @min(120, a.away + dt);
     if (w.airborne) {
-        fly(self, dt);
+        if (w.air.stray.free() and w.air.stray != .played) try hunter.fly(self, dt) else try fly(self, dt);
         return true;
     }
     if (afloat(self)) {
@@ -388,10 +361,15 @@ fn charged(self: *Routine) bool {
     return false;
 }
 
-/// Flies to living prey too far off to walk to and lands a little short of
-/// it. It chooses again from there, because the prey has moved.
+/// Takes to the air after living prey too far off to walk to. Small prey in
+/// the open it dives on (`flyer_hunt.zig`). For any other it lands a little
+/// short, and chooses again from there, because the prey has moved.
 pub fn swoop(self: *Routine, prey: Target) bool {
     if (!prey.living() or !safe.soars(self.turn.batch, self.d, self.plan) or prey.distance(self.d) < farOff(self.turn.batch)) return false;
+    if (hunter.suits(self, prey)) {
+        hunter.begin(self, prey);
+        return true;
+    }
     const spot = huntingGround(self, prey) orelse return false;
     pause(self.plan, self.d, .patrol, 0);
     begin(self, spot, .none);
@@ -414,27 +392,22 @@ pub fn venture(self: *Routine) bool {
     const spot = huntingGround(self, target) orelse return false;
     w.foray = @intCast(m.index(here.x, here.z));
     w.air.away = 0;
+    if (hunter.suits(self, target)) {
+        hunter.begin(self, target);
+        return true;
+    }
     pause(self.plan, self.d, .patrol, 0);
     begin(self, spot, .none);
     return true;
 }
 
-pub fn retrieve(self: *Routine, meat: ?Target) void {
+/// Gives up on this hunt away from its exhibit and flies home. A kill it
+/// has made it takes along (`flyer_hunt.carryOff`).
+fn goHome(self: *Routine) void {
     const p = self.plan;
-    const w = &p.wild;
-    const b = self.turn.batch;
-    const d = self.d;
-    if (meat) |t| {
-        pause(p, d, .to_food, 0);
-        t.choose(d, p);
-        w.air.carry = @intFromFloat(b.kernel.stockRow(t.row).number);
-        b.stock.social[t.row].carrier = @intCast(self.id);
-    } else {
-        w.air.rest = 90;
-        pause(p, d, .wander, 0);
-    }
-    begin(self, w.foray, .none);
-    carry(self, false);
+    p.wild.air.rest = 90;
+    pause(p, self.d, .wander, 0);
+    begin(self, p.wild.foray, .none);
 }
 
 pub fn outside(self: *Routine) !bool {
@@ -447,7 +420,8 @@ pub fn outside(self: *Routine) !bool {
         w.air.away = 0;
         return false;
     }
-    if (self.d.target >= 0 and (state(self.d) == .to_food or (state(self.d) == .hunt and w.air.away < 120))) return true;
+    const after = self.d.target >= 0 or self.d.skip >= 0;
+    if (after and (state(self.d) == .to_food or state(self.d) == .eat or (state(self.d) == .hunt and w.air.away < 120))) return true;
     if (w.air.away < 120) {
         if (quarry(self, false)) |prey| {
             if (try self.routeTo(prey.cell, if (prey.living()) .hunt else .to_food)) {
@@ -457,7 +431,7 @@ pub fn outside(self: *Routine) !bool {
             }
         }
     }
-    retrieve(self, null);
+    goHome(self);
     return true;
 }
 
@@ -467,8 +441,8 @@ pub fn comeDown(d: *an.Dino, p: *@import("../dinosaurs/dinos.zig").Plan, limp: b
     const w = &p.wild;
     const a = &p.impact;
     if (!w.airborne or a.fall == .drop or (a.fall == .dive and !limp)) return;
-    if (a.fall == .none and w.air.stray == .played) {
-        // The player's free flight: keep its velocity as it is.
+    if (a.fall == .none and w.air.stray.free()) {
+        // A free flight: keep its velocity as it is.
         const f = &w.air;
         a.velocity = .{ f.x, std.math.clamp(f.top, -40, 40), f.z };
         f.stray = .none;
@@ -539,10 +513,9 @@ pub fn falling(b: *Batch, i: usize, dt: f64) void {
         d.y = surface(m, d.x, d.z);
         d.speed = 0;
     }
+    if (!landed) return;
     var turn = behavior.Turn{ .batch = b };
     var routine = Routine.init(&turn, i, g.regionOf(d.x, d.z), park.world.get().tick);
-    carry(&routine, landed);
-    if (!landed) return;
     const danger = a.danger;
     const dropped = a.fall == .drop;
     a.fall = .none;

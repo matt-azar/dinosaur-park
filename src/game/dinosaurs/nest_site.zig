@@ -87,7 +87,7 @@ pub fn climb(cell: u32) f64 {
 
 /// How far a flyer looks for a nest site, and how far from the father it may
 /// be, in meters. He has to come within `breeding.sire`'s reach.
-const scout_m = 240.0;
+pub const scout_m = 240.0;
 const father_m = 200.0;
 /// She looks at one place in this many cells each way. A fixed grid, so the
 /// best place from afar is still the best once she is there.
@@ -152,9 +152,19 @@ pub fn scout(b: *const Batch, i: usize, father: usize) ?u32 {
     const m = &park.world.get().map;
     const here = m.cellOf(d.x, d.z);
     const region = m.regionOf(here.x, here.z);
+    return crest(b, i, d.x, d.z, region, father);
+}
+
+/// The best crag within reach of (x0, z0) for dinosaur `i`, in this region
+/// and near the father if there is one. A flyer eats its catch there too
+/// (`wildlife/flyer_hunt.zig`). Null if (x0, z0) is about as good.
+pub fn crest(b: *const Batch, i: usize, x0: f64, z0: f64, region: i32, father: ?usize) ?u32 {
+    const p = &b.plans[i];
+    const m = &park.world.get().map;
+    const here = m.cellOf(x0, z0);
     const own = crag(m, here.x, here.z) - drawback(b, i, here.x, here.z);
     if (own >= good) return null;
-    const he = b.kernel.dinoRow(father);
+    const he = if (father) |row| b.kernel.dinoRow(row) else null;
     const territory = @import("territory.zig");
     var top = own + better;
     var best: ?u32 = null;
@@ -164,10 +174,10 @@ pub fn scout(b: *const Batch, i: usize, father: usize) ?u32 {
         var x = @max(0, @divTrunc(here.x - reach, stride) * stride);
         while (x <= @min(m.n - 1, here.x + reach)) : (x += stride) {
             const at = m.cellCenter(x, z);
-            const gap = an.hyp(at.x - d.x, at.z - d.z);
+            const gap = an.hyp(at.x - x0, at.z - z0);
             // The cheap tests first. Most of an island is low and flat.
             const most = 1 - 0.15 * gap / scout_m;
-            if (gap > scout_m or most <= top or an.hyp(at.x - he.x, at.z - he.z) > father_m or m.regionOf(x, z) != region) continue;
+            if (gap > scout_m or most <= top or he != null and an.hyp(at.x - he.?.x, at.z - he.?.z) > father_m or m.regionOf(x, z) != region) continue;
             const flown = 0.15 * gap / scout_m;
             if (relief(m, x, z) - flown <= top or crag(m, x, z) - flown <= top) continue;
             // From here on the very cell, so that she agrees once she is there.

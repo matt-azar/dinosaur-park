@@ -136,9 +136,8 @@ pub fn browsingGiant(herd: *const dinos.DinoBatch, slot: usize) bool {
 pub fn spectacle(herd: *const dinos.DinoBatch, slot: usize) ?Show {
     const d = herd.kernel.dinoRow(slot);
     if (d.has(sp.DEAD | sp.CARRIED | sp.GONE)) return null;
-    const plan = &herd.plans[slot];
     const ds = park.animals.DS;
-    if (plan.wild.air.carry != 0) return .hunt;
+    if (@import("../wildlife/flyer_load.zig").of(herd, slot) != null) return .hunt;
     switch (@as(u8, @intFromFloat(d.state))) {
         ds.DS_HUNT, ds.DS_AMBUSH => return .hunt,
         ds.DS_EAT => {

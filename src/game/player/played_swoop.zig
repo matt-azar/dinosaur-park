@@ -1,28 +1,30 @@
 //! A played Quetzalcoatlus's attack in the air (Matt, 2026-12-20): flying
-//! low, it swoops down on a goat, a pig or a guest ahead and below and
-//! carries it off. Attack again lets go, and what it held falls and is
-//! hurt by the fall (`fall_damage.zig`). Guests are taken only by a flyer
-//! the player controls: the AI's flyers never hunt people.
+//! low, it swoops down on a small animal, a carcass or a guest ahead and
+//! below and carries it off. Attack again lets go, and what it held falls
+//! and is hurt by the fall (`fall_damage.zig`). Guests are taken only by a
+//! flyer the player controls: the AI's flyers never hunt people.
 //!
 //! The swoop is the played flyer's strike in the air (`played_animal.act`
-//! sends the attack here while it flies). Livestock is carried as the AI's
-//! hunting trips carry a kill (`wild_flight`: `air.carry`, the row's
-//! `carrier`, `wild_flight.hold` for where it hangs), and is kept from its
-//! own herd's steps while held as a played animal is (`SF_CONTROLLED`). A
-//! held guest is a guest row the guest steps leave alone (`FROZEN`). The
-//! grip is saved with the owner (`owner.State.grip`).
+//! sends the attack here while it flies). An animal in its beak is a load
+//! like any other flyer's (`wildlife/flyer_load.zig`): the same weight
+//! limit, fall and hold on the ground. A held guest is a guest row the
+//! guest steps leave alone (`FROZEN`), and stays in the grip here. The grip
+//! is saved with the owner (`owner.State.grip`).
 const std = @import("std");
 const park = @import("park");
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 const Handle = @import("../simulation/entities.zig").Handle;
 const motor = @import("owner_motor.zig");
 const control = @import("../dinosaurs/animal_control.zig");
-const wild_flight = @import("../wildlife/wild_flight.zig");
+const load = @import("../wildlife/flyer_load.zig");
+const hunter = @import("../wildlife/flyer_hunt.zig");
+const rotateToward = hunter.rotateToward;
+const closest = hunter.closest;
+const grab_reach = hunter.grab_reach;
 const fall_damage = @import("../survival/fall_damage.zig");
 const clock = @import("../../integration/clock.zig");
 const an = park.animals;
 const sp = park.spatial;
-const SF = an.SF;
 const g = park.guests;
 
 /// Meters above the ground (or water, or treetops) at or below which the
@@ -34,27 +36,28 @@ const sight = 60.0;
 const cone = 1.05;
 /// How fast it bends its dive toward the prey, radians a second, the
 /// least speed it dives at, and the longest a swoop lasts.
-const turn = 2.2;
+const turn = hunter.dive_turn;
 const dive = 14.0;
 const longest = 4.0;
-/// Its feet close on what passes within this many meters of them.
-const grab_reach = 2.2;
 /// After a swoop it pulls up for this long, toward this climb angle.
 const pull_up = 1.0;
 const climb_angle = 0.35;
 const dt = clock.TICK;
 
 pub const Phase = enum(u8) { none, swoop, carry, fall };
-pub const Held = enum(u8) { none, stock, guest };
+/// Saves store the index, so new ones go at the end.
+pub const Held = enum(u8) { none, stock, guest, dinosaur };
 
-/// What the played flyer has in its feet, is swooping on, or has let
-/// fall. One at a time: it can't swoop again until a dropped one lands.
+/// What the played flyer is swooping on, or the guest it carries or has
+/// let fall. Saves up to 0.5.0 also kept a carried or falling goat or pig
+/// here (`validate`).
 pub const Grip = struct {
     phase: Phase = .none,
     held: Held = .none,
     /// The livestock number, for `held == .stock`.
     stock: u32 = 0,
-    guest: ?Handle = null,
+    /// The guest or dinosaur, for the others.
+    who: ?Handle = null,
     /// The flyer, while it swoops or carries.
     flyer: ?Handle = null,
     /// Seconds into the swoop, then left of the pull-up after it.
@@ -71,14 +74,15 @@ pub const Grip = struct {
             if (!std.math.isFinite(v) or @abs(v) > 1e5) return false;
         if (self.timer < 0 or self.timer > longest + 1 or self.climb_out < 0 or self.climb_out > pull_up) return false;
         if ((self.held == .stock) != (self.stock != 0)) return false;
-        if ((self.held == .guest) != (self.guest != null)) return false;
-        if (self.guest) |h| if (h.kind != .guest or h.generation == 0) return false;
+        if ((self.held == .guest or self.held == .dinosaur) != (self.who != null)) return false;
+        if (self.who) |h| if (h.kind != (if (self.held == .guest) @TypeOf(h.kind).guest else .dinosaur) or h.generation == 0) return false;
         if (self.flyer) |h| if (h.kind != .dinosaur or h.generation == 0) return false;
         return switch (self.phase) {
             .none => self.held == .none and self.flyer == null and self.climb_out == 0 or
                 self.held == .none and self.flyer != null and self.climb_out > 0,
-            .swoop, .carry => self.held != .none and self.flyer != null,
-            .fall => self.held != .none,
+            .swoop => self.held != .none and self.flyer != null,
+            .carry => (self.held == .stock or self.held == .guest) and self.flyer != null,
+            .fall => self.held == .stock or self.held == .guest,
         };
     }
 };
@@ -91,41 +95,41 @@ fn herd(s: *Simulation) *@import("../dinosaurs/dinos.zig").DinoBatch {
     return &s.population.?.herd;
 }
 
+/// What it has in its beak in the air.
+fn loaded(s: *const Simulation) ?*load.Load {
+    const t = s.owner.animal.target() orelse return null;
+    if (t != .dinosaur or s.population == null) return null;
+    return load.carried(&s.population.?.herd, t.dinosaur.index);
+}
 /// What the flyer is carrying, if anything.
 pub fn carrying(s: *const Simulation) Held {
     const gr = &s.owner.grip;
-    return if (gr.phase == .carry) gr.held else .none;
+    if (gr.phase == .carry) return gr.held;
+    const l = loaded(s) orelse return .none;
+    return if (l.stock) .stock else .dinosaur;
 }
 /// Whether it can swoop from here: flying, holding nothing, low enough.
 pub fn canSwoop(s: *const Simulation, h: Handle) bool {
-    return s.owner.grip.phase == .none and height(s, h) <= low;
+    return s.owner.grip.phase == .none and loaded(s) == null and height(s, h) <= low;
 }
 /// Its height over whatever is under it, as the glider sees the floor.
 pub fn height(s: *const Simulation, h: Handle) f64 {
     const d = s.population.?.herd.kernel.dinoRow(h.index);
     return d.y - motor.floorAt(s, d.x, d.z).y;
 }
-/// What a held stock row or guest is called, for the HUD.
+/// What it holds is called, for the HUD.
 pub fn heldName(s: *const Simulation) []const u8 {
-    const gr = &s.owner.grip;
-    return switch (gr.held) {
-        .none => "",
-        .guest => "the guest",
-        .stock => blk: {
-            const a = control.stockAt(s, gr.stock) orelse break :blk "it";
-            break :blk if (a.kind == @as(f64, @floatFromInt(sp.PIG))) "the hog" else "the goat";
-        },
-    };
+    if (s.owner.grip.phase == .carry) return if (s.owner.grip.held == .guest) "the guest" else "it";
+    const l = loaded(s) orelse return "it";
+    const b = &s.population.?.herd;
+    if (!load.living(b, l.stock, l.row)) return "the carcass";
+    if (!l.stock) return "it";
+    return if (b.kernel.stockRow(l.row).kind == @as(f64, @floatFromInt(sp.PIG))) "the hog" else "the goat";
 }
 
 // ---- Choosing prey ---------------------------------------------------------
 
-const Prey = struct { held: Held, stock: u32 = 0, guest: ?Handle = null, x: f64, y: f64, z: f64 };
-
-fn stockFree(b: anytype, i: usize) bool {
-    const a = b.kernel.stockRow(i);
-    return !a.has(SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) and !wild_flight.aloft(b, i) and !control.swimming(a);
-}
+const Prey = struct { held: Held, stock: u32 = 0, who: ?Handle = null };
 
 /// A guest the flyer may take: in the park, on foot and seen, not one a
 /// medic, a ride or a building has. A party's leader is taken only when
@@ -145,11 +149,15 @@ fn heldPosition(s: *Simulation, gr: *const Grip) ?[3]f64 {
     switch (gr.held) {
         .none => return null,
         .stock => {
-            const a = control.stockAt(s, gr.stock) orelse return null;
-            return .{ a.x, a.y, a.z };
+            const i = control.stockRow(s, gr.stock) orelse return null;
+            return hunter.middle(herd(s), true, i);
+        },
+        .dinosaur => {
+            const h = gr.who.?;
+            return if (s.population.?.registry.contains(h)) hunter.middle(herd(s), false, h.index) else null;
         },
         .guest => {
-            const h = gr.guest.?;
+            const h = gr.who.?;
             if (!s.population.?.registry.contains(h)) return null;
             const r = s.visitors.kernel.d[h.index * g.ROW ..][0..g.ROW];
             if (g.int(r[g.FLAGS]) & (g.IN_PARK | g.DEAD) != g.IN_PARK) return null;
@@ -159,8 +167,9 @@ fn heldPosition(s: *Simulation, gr: *const Grip) ?[3]f64 {
 }
 
 /// The best prey ahead and below: the nearest by distance, with a penalty
-/// for how far off the heading it lies.
-fn choose(s: *Simulation, h: Handle) ?Prey {
+/// for how far off the heading it lies. Tells the player when all there is
+/// is too heavy to lift.
+fn choose(s: *Simulation, h: Handle) !Prey {
     const b = herd(s);
     const d = b.kernel.dinoRow(h.index);
     const fx = @sin(d.heading);
@@ -177,13 +186,30 @@ fn choose(s: *Simulation, h: Handle) ?Prey {
         }
     };
     const k = b.kernel;
+    var heavy = false;
     for (k.s_live, 0..) |live, i| {
-        if (live == 0 or !stockFree(b, i)) continue;
+        if (live == 0 or !load.free(b, h.index, true, i)) continue;
         const a = k.stockRow(i);
         const rate = Look.rate(a.x - d.x, a.y - d.y, a.z - d.z, fx, fz) orelse continue;
+        if (!load.liftable(b, h.index, true, i)) {
+            heavy = true;
+            continue;
+        }
         if (rate >= score) continue;
         score = rate;
-        best = .{ .held = .stock, .stock = @intFromFloat(a.number), .x = a.x, .y = a.y, .z = a.z };
+        best = .{ .held = .stock, .stock = @intFromFloat(a.number) };
+    }
+    for (k.d_live, 0..) |live, i| {
+        if (live == 0 or !load.free(b, h.index, false, i)) continue;
+        const o = k.dinoRow(i);
+        const rate = Look.rate(o.x - d.x, o.y - d.y, o.z - d.z, fx, fz) orelse continue;
+        if (!load.liftable(b, h.index, false, i)) {
+            heavy = true;
+            continue;
+        }
+        if (rate >= score) continue;
+        score = rate;
+        best = .{ .held = .dinosaur, .who = s.population.?.registry.handle(.dinosaur, i) orelse continue };
     }
     for (s.visits.parties.items) |*p| {
         for (p.people(), 0..) |person, m| {
@@ -192,10 +218,10 @@ fn choose(s: *Simulation, h: Handle) ?Prey {
             const rate = Look.rate(r[g.SX] - d.x, r[g.SY] - d.y, r[g.SZ] - d.z, fx, fz) orelse continue;
             if (rate >= score) continue;
             score = rate;
-            best = .{ .held = .guest, .guest = person.handle, .x = r[g.SX], .y = r[g.SY], .z = r[g.SZ] };
+            best = .{ .held = .guest, .who = person.handle };
         }
     }
-    return best;
+    return best orelse if (heavy) error.TooHeavyToLift else error.NothingToSwoopOn;
 }
 
 /// Whether the prey of a swoop can still be taken.
@@ -204,10 +230,11 @@ fn stillFree(s: *Simulation, gr: *const Grip) bool {
         .none => return false,
         .stock => {
             const i = control.stockRow(s, gr.stock) orelse return false;
-            return stockFree(herd(s), i);
+            return load.liftable(herd(s), gr.flyer.?.index, true, i);
         },
+        .dinosaur => return s.population.?.registry.contains(gr.who.?) and load.liftable(herd(s), gr.flyer.?.index, false, gr.who.?.index),
         .guest => {
-            const h = gr.guest.?;
+            const h = gr.who.?;
             if (!s.population.?.registry.contains(h)) return false;
             for (s.visits.parties.items) |*p| {
                 const m = p.idAt(h) orelse continue;
@@ -225,58 +252,33 @@ fn stillFree(s: *Simulation, gr: *const Grip) bool {
 pub fn attack(s: *Simulation, h: Handle) !void {
     const gr = grip(s);
     if (gr.phase == .carry) return drop(s);
+    if (load.drop(herd(s), h.index)) return;
     if (gr.phase != .none) return error.AnimalBusy;
     if (height(s, h) > low) return error.TooHighToSwoop;
-    const prey = choose(s, h) orelse return error.NothingToSwoopOn;
-    gr.* = .{ .phase = .swoop, .held = prey.held, .stock = prey.stock, .guest = prey.guest, .flyer = h };
+    const prey = try choose(s, h);
+    gr.* = .{ .phase = .swoop, .held = prey.held, .stock = prey.stock, .who = prey.who, .flyer = h };
 }
 
-/// The flyer's feet: where it holds what it carries (`wild_flight.hold`).
-pub fn feetNow(s: *Simulation, h: Handle) [3]f64 {
-    return feet(s, h);
+/// Kilograms in its beak, for the wings (`played_flight.stepWith`).
+pub fn burden(s: *Simulation, h: Handle) f64 {
+    if (s.owner.grip.phase == .carry) return guest_kg;
+    const l = load.carried(herd(s), h.index) orelse return 0;
+    return load.weight(herd(s), l.stock, l.row);
 }
-fn feet(s: *Simulation, h: Handle) [3]f64 {
-    const b = herd(s);
-    const d = b.kernel.dinoRow(h.index);
-    const at = wild_flight.hold(d, &b.plans[h.index]);
-    return .{ d.x + @sin(d.heading) * at.ahead, d.y - at.hang, d.z + @cos(d.heading) * at.ahead };
-}
+const guest_kg = 70.0;
 
-/// The middle of what it swoops on, where its feet close.
+/// Where its beak is.
+pub fn beakNow(s: *Simulation, h: Handle) [3]f64 {
+    return hunter.bill(herd(s), h.index);
+}
+/// The middle of what it swoops on, where its beak closes.
 fn middle(gr: *const Grip, at: [3]f64) [3]f64 {
-    return .{ at[0], at[1] + @as(f64, if (gr.held == .guest) 0.9 else 0.4), at[2] };
-}
-
-fn rotateToward(v: @Vector(3, f64), aim: @Vector(3, f64), most: f64) @Vector(3, f64) {
-    const speed = @sqrt(@reduce(.Add, v * v));
-    const aim_len = @sqrt(@reduce(.Add, aim * aim));
-    if (speed < 1e-6 or aim_len < 1e-6) return v;
-    const a = v / @as(@Vector(3, f64), @splat(speed));
-    const b = aim / @as(@Vector(3, f64), @splat(aim_len));
-    const cos = std.math.clamp(@reduce(.Add, a * b), -1, 1);
-    const angle = std.math.acos(cos);
-    if (angle <= most) return b * @as(@Vector(3, f64), @splat(speed));
-    // Turn by `most` in the plane of the two directions.
-    var side = b - a * @as(@Vector(3, f64), @splat(cos));
-    const side_len = @sqrt(@reduce(.Add, side * side));
-    if (side_len < 1e-9) return v;
-    side /= @as(@Vector(3, f64), @splat(side_len));
-    const out = a * @as(@Vector(3, f64), @splat(@cos(most))) + side * @as(@Vector(3, f64), @splat(@sin(most)));
-    return out * @as(@Vector(3, f64), @splat(speed));
-}
-
-fn closest(from: [3]f64, to: [3]f64, point: [3]f64) f64 {
-    const ab = @Vector(3, f64){ to[0] - from[0], to[1] - from[1], to[2] - from[2] };
-    const ap = @Vector(3, f64){ point[0] - from[0], point[1] - from[1], point[2] - from[2] };
-    const len = @reduce(.Add, ab * ab);
-    const t = if (len > 1e-9) std.math.clamp(@reduce(.Add, ap * ab) / len, 0, 1) else 0;
-    const off = ap - ab * @as(@Vector(3, f64), @splat(t));
-    return @sqrt(@reduce(.Add, off * off));
+    return .{ at[0], at[1] + @as(f64, if (gr.held == .guest) 0.9 else 0), at[2] };
 }
 
 /// The flight step's part in a swoop (`played_flight.step`, after the
 /// glider has flown its tick): bend the dive toward the prey, close the
-/// feet on it, and pull up after. `before` is where its feet were.
+/// beak on it, and pull up after. `before` is where its beak was.
 /// Answers whether it must not land this tick.
 pub fn guide(s: *Simulation, h: Handle, c: *motor.Craft, before: [3]f64) !bool {
     const gr = grip(s);
@@ -290,17 +292,12 @@ pub fn guide(s: *Simulation, h: Handle, c: *motor.Craft, before: [3]f64) !bool {
             miss(gr);
         } else {
             const at = middle(gr, prey.?);
-            const now = feet(s, h);
+            const now = beakNow(s, h);
             if (closest(before, now, at) <= grab_reach) {
                 try take(s, h);
             } else {
-                // Aim the body so the feet meet it: a level offset of the
-                // feet ahead, and their hang below.
-                const b = herd(s);
-                const hold = wild_flight.hold(b.kernel.dinoRow(h.index), &b.plans[h.index]);
-                const ahead = @Vector(3, f64){ @sin(c.yaw) * hold.ahead, 0, @cos(c.yaw) * hold.ahead };
-                const target = @Vector(3, f64){ at[0], at[1] + hold.hang, at[2] } - ahead;
-                const aim = target - @Vector(3, f64){ c.x, c.y, c.z };
+                // Its beak, well ahead of its body, is what has to meet it.
+                const aim = @Vector(3, f64){ at[0] - now[0], at[1] - now[1], at[2] - now[2] };
                 const level = @Vector(3, f64){ aim[0], 0, aim[2] };
                 // Passed it: the swoop missed.
                 if (@reduce(.Add, level * @Vector(3, f64){ v[0], 0, v[2] }) < 0 and @sqrt(@reduce(.Add, level * level)) > grab_reach) {
@@ -333,34 +330,34 @@ fn miss(gr: *Grip) void {
     gr.* = .{ .flyer = flyer, .climb_out = pull_up };
 }
 
-/// The feet close on the prey: from now on it hangs below the flyer.
+/// The beak closes on the prey: from now on it hangs from it.
 fn take(s: *Simulation, h: Handle) !void {
     const gr = grip(s);
-    const b = herd(s);
-    switch (gr.held) {
+    const what = gr.held;
+    switch (what) {
         .none => return,
-        .stock => {
-            const i = try control.holdStock(s, gr.stock);
-            b.plans[h.index].wild.air.carry = gr.stock;
-            b.stock.social[i].carrier = @intCast(h.index);
+        .stock, .dinosaur => {
+            const row = if (what == .stock) control.stockRow(s, gr.stock) orelse return miss(gr) else gr.who.?.index;
+            if (!try load.take(herd(s), h.index, what == .stock, row)) return miss(gr);
+            gr.* = .{ .flyer = h, .climb_out = pull_up };
         },
         .guest => {
-            const id: i64 = @intCast(gr.guest.?.index);
+            const id: i64 = @intCast(gr.who.?.index);
             s.visitors.kernel.setFlag(id, g.FROZEN, 1);
             s.visitors.kernel.clearRoute(id);
+            gr.phase = .carry;
+            gr.timer = 0;
+            gr.climb_out = pull_up;
+            hang(s, h);
         },
     }
-    gr.phase = .carry;
-    gr.timer = 0;
-    gr.climb_out = pull_up;
-    s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = if (gr.held == .guest) "swoop_guest" else "swoop_stock" });
-    hang(s, h);
+    s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = if (what == .guest) "swoop_guest" else "swoop_stock" });
 }
 
-/// What it carries hangs below its feet, as a kill does.
+/// A guest hangs from its beak, as prey does (`flyer_load.hang`).
 fn hang(s: *Simulation, h: Handle) void {
     const gr = grip(s);
-    var at = feet(s, h);
+    var at = beakNow(s, h);
     const m = &park.world.get().map;
     const b = herd(s);
     const d = b.kernel.dinoRow(h.index);
@@ -368,20 +365,12 @@ fn hang(s: *Simulation, h: Handle) void {
     const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize() - 0.001;
     at[0] = std.math.clamp(at[0], 0, edge);
     at[2] = std.math.clamp(at[2], 0, edge);
-    // Kept just off the ground: the feet never push it under.
-    const y = @max(surface(m, at[0], at[2]) + 0.15, at[1]);
+    // Kept just off the ground: the beak never pushes the guest under.
+    const y = @max(load.surface(m, at[0], at[2]) + 0.15, at[1]);
     switch (gr.held) {
-        .none => {},
-        .stock => if (control.stockAt(s, gr.stock)) |a| {
-            a.x = at[0];
-            a.y = y;
-            a.z = at[2];
-            a.heading = d.heading;
-            a.speed = 0;
-            a.region = @floatFromInt(an.Ground.now().regionOf(a.x, a.z));
-        },
+        .none, .stock, .dinosaur => {},
         .guest => {
-            const r = s.visitors.kernel.d[gr.guest.?.index * g.ROW ..][0..g.ROW];
+            const r = s.visitors.kernel.d[gr.who.?.index * g.ROW ..][0..g.ROW];
             r[g.SX] = at[0];
             r[g.SY] = y - 0.9;
             r[g.SZ] = at[2];
@@ -410,13 +399,9 @@ pub fn drop(s: *Simulation) !void {
             vy = b.plans[h.index].impact.velocity[1];
             vz = b.plans[h.index].impact.velocity[2];
         }
-        w.air.carry = 0;
-    };
-    if (gr.held == .stock) if (control.stockRow(s, gr.stock)) |i| {
-        herd(s).stock.social[i].carrier = -1;
     };
     const at = heldPosition(s, gr) orelse return free(s, gr);
-    gr.* = .{ .phase = .fall, .held = gr.held, .stock = gr.stock, .guest = gr.guest, .vx = vx, .vy = std.math.clamp(vy, -40, 40), .vz = vz, .top = at[1] };
+    gr.* = .{ .phase = .fall, .held = gr.held, .who = gr.who, .vx = vx, .vy = std.math.clamp(vy, -40, 40), .vz = vz, .top = at[1] };
 }
 
 /// Each fixed step, after the flyer's own: what it carries follows it,
@@ -427,7 +412,7 @@ pub fn advance(s: *Simulation) !void {
         if (gr.climb_out > 0 and !flyerFlying(s, gr)) gr.* = .{};
         return;
     }
-    // Sold, eaten, taken home or out of the park while held.
+    // Sold, eaten, taken home or out of the park meanwhile.
     if (s.population == null or heldPosition(s, gr) == null) return free(s, gr);
     switch (gr.phase) {
         .none => {},
@@ -446,51 +431,21 @@ fn flyerFlying(s: *Simulation, gr: *const Grip) bool {
     return w.airborne and w.air.stray == .played and @import("played_animal.zig").isDinosaur(s, h);
 }
 
-/// Forget the grip, handing back whatever it held to its own steps: a
-/// goat or pig to its herd, on walkable ground, and a guest to the guests'.
+/// Forget the grip, handing a guest it held back to the guests' own steps.
 fn free(s: *Simulation, gr: *Grip) void {
     const was = gr.*;
     gr.* = .{};
     if (s.population == null or was.phase == .swoop or was.phase == .none) return;
-    if (was.flyer) |h| if (s.population.?.registry.contains(h)) {
-        const air = &herd(s).plans[h.index].wild.air;
-        if (was.held == .stock and air.carry == was.stock) air.carry = 0;
-    };
-    switch (was.held) {
-        .none => {},
-        .stock => if (control.stockRow(s, was.stock)) |i| {
-            herd(s).stock.social[i].carrier = -1;
-            control.releaseStock(s, was.stock);
-            ground(s, i);
-        },
-        .guest => if (s.population.?.registry.contains(was.guest.?)) {
-            s.visitors.kernel.setFlag(@intCast(was.guest.?.index), g.FROZEN, 0);
-        },
-    }
-}
-
-/// A goat or pig put down where it can stand: on the nearest walkable
-/// cell (not a building, a tree or water), at the ground's height.
-fn ground(s: *Simulation, i: usize) void {
-    const m = &park.world.get().map;
-    const a = herd(s).kernel.stockRow(i);
-    const c = m.cellOf(a.x, a.z);
-    if (!m.inBounds(c.x, c.z) or !m.isWalkable(c.x, c.z) or m.isBuilt(c.x, c.z)) {
-        const near = m.nearestWalkable(c.x, c.z, 24);
-        if (m.inBounds(near.x, near.z)) {
-            const pt = m.cellCenter(near.x, near.z);
-            a.x = pt.x;
-            a.z = pt.z;
-        }
-    }
-    if (!control.swimming(a)) a.y = m.roadY(a.x, a.z);
-    a.px, a.py, a.pz = .{ a.x, a.y, a.z };
-    a.region = @floatFromInt(an.Ground.now().regionOf(a.x, a.z));
+    if (was.held == .guest and s.population.?.registry.contains(was.who.?))
+        s.visitors.kernel.setFlag(@intCast(was.who.?.index), g.FROZEN, 0);
 }
 
 /// Handed back to the park view or the flyer brought down: let go.
 pub fn letGo(s: *Simulation) !void {
     const gr = grip(s);
+    if (s.owner.animal.target()) |t| if (t == .dinosaur and s.population != null) {
+        _ = load.drop(herd(s), t.dinosaur.index);
+    };
     switch (gr.phase) {
         .carry => try drop(s),
         .swoop => gr.* = .{},
@@ -499,7 +454,8 @@ pub fn letGo(s: *Simulation) !void {
     }
 }
 
-/// The flyer lands with it: it sets it down at its feet.
+/// The flyer lands with a guest: it sets the guest down before it. An
+/// animal it goes on holding down (`flyer_load`).
 pub fn setDown(s: *Simulation) !void {
     const gr = grip(s);
     if (gr.phase != .carry) {
@@ -512,13 +468,7 @@ pub fn setDown(s: *Simulation) !void {
     gr.vz = 0;
 }
 
-fn surface(m: *const park.map.Map, x: f64, z: f64) f64 {
-    const floor = m.roadY(x, z);
-    const c = m.cellOf(x, z);
-    return if (m.inBounds(c.x, c.z) and m.isWater(c.x, c.z) and !m.isBridge(c.x, c.z)) @max(floor, m.waterY(x, z)) else floor;
-}
-
-/// A dropped animal or guest falls under gravity, slowed a little by the
+/// A dropped guest falls under gravity, slowed a little by the
 /// air, and is hurt by the fall when it lands.
 fn fall(s: *Simulation) !void {
     const gr = grip(s);
@@ -541,9 +491,9 @@ fn fall(s: *Simulation) !void {
     }
     var y = at[1] + gr.vy * dt;
     // A guest's row is at the feet; the drop is measured at the middle.
-    const mid: f64 = if (gr.held == .guest) 0.9 else 0;
+    const mid = 0.9;
     gr.top = @max(gr.top, at[1] + mid);
-    const floor = surface(m, x, z);
+    const floor = load.surface(m, x, z);
     const landed = y <= floor;
     if (landed) y = floor;
     place(s, gr, x, y, z);
@@ -553,7 +503,7 @@ fn fall(s: *Simulation) !void {
     const drop_m = gr.top - (floor + mid);
     const lc = m.cellOf(x, z);
     const water = m.inBounds(lc.x, lc.z) and m.isWater(lc.x, lc.z) and !m.isBridge(lc.x, lc.z);
-    if (gr.held == .guest and fall_damage.injury(drop_m, water) > 0 and !partyOnFoot(s, gr.guest.?)) {
+    if (gr.held == .guest and fall_damage.injury(drop_m, water) > 0 and !partyOnFoot(s, gr.who.?)) {
         gr.vx = 0;
         gr.vy = 0;
         gr.vz = 0;
@@ -572,15 +522,9 @@ fn partyOnFoot(s: *Simulation, h: Handle) bool {
 
 fn place(s: *Simulation, gr: *const Grip, x: f64, y: f64, z: f64) void {
     switch (gr.held) {
-        .none => {},
-        .stock => if (control.stockAt(s, gr.stock)) |a| {
-            a.x = x;
-            a.y = y;
-            a.z = z;
-            a.region = @floatFromInt(an.Ground.now().regionOf(x, z));
-        },
+        .none, .stock, .dinosaur => {},
         .guest => {
-            const r = s.visitors.kernel.d[gr.guest.?.index * g.ROW ..][0..g.ROW];
+            const r = s.visitors.kernel.d[gr.who.?.index * g.ROW ..][0..g.ROW];
             r[g.SX] = x;
             r[g.SY] = y;
             r[g.SZ] = z;
@@ -596,22 +540,7 @@ fn land(s: *Simulation, gr: *Grip, x: f64, z: f64, drop_m: f64) !void {
     const hurt = fall_damage.injury(drop_m, water);
     const what = gr.*;
     gr.* = .{};
-    switch (what.held) {
-        .none => {},
-        .stock => {
-            const i = control.stockRow(s, what.stock) orelse return;
-            // Its herd has it again (on the bank if it fell in the water).
-            control.releaseStock(s, what.stock);
-            ground(s, i);
-            const b = herd(s);
-            const a = b.kernel.stockRow(i);
-            if (hurt > 0 and !a.has(SF.SF_DEAD)) {
-                const kind = b.stock.kinds[@intFromFloat(a.kind)];
-                _ = @import("../dinosaurs/hunting.zig").harm(b, i, hurt * kind.hp * (0.4 + 0.6 * a.growth), null);
-            }
-        },
-        .guest => try landGuest(s, what.guest.?, hurt),
-    }
+    if (what.held == .guest) try landGuest(s, what.who.?, hurt);
 }
 
 fn landGuest(s: *Simulation, h: Handle, hurt: f64) !void {
@@ -688,22 +617,44 @@ pub fn validate(s: *Simulation) !void {
     if (!gr.valid()) return error.InvalidOwner;
     if (gr.phase == .none and gr.flyer == null) return;
     if (s.population == null) return error.InvalidOwner;
-    if (gr.phase != .fall) if (gr.flyer) |h| if (!s.population.?.registry.contains(h)) return free(s, gr);
+    const reg = &s.population.?.registry;
+    if (gr.phase != .fall and !reg.contains(gr.flyer.?)) {
+        if (gr.phase != .carry or gr.held != .stock) return free(s, gr);
+        // Its flyer was sold in the air: what it held falls.
+        gr.* = .{ .phase = .fall, .held = .stock, .stock = gr.stock };
+    }
+    // What it dives on may have been sold since the last step.
+    if (gr.phase == .swoop) {
+        if (gr.held == .stock and control.stockRow(s, gr.stock) == null or gr.who != null and !reg.contains(gr.who.?)) return free(s, gr);
+    }
     switch (gr.held) {
         .none => {},
         .stock => {
             const i = control.stockRow(s, gr.stock) orelse return error.InvalidOwner;
-            const a = herd(s).kernel.stockRow(i);
-            if (gr.phase != .swoop and !a.has(SF.SF_CONTROLLED)) return error.InvalidOwner;
+            if (gr.phase != .swoop) try adopt(s, gr, i);
         },
+        .dinosaur => if (!s.population.?.registry.contains(gr.who.?)) return error.InvalidOwner,
         .guest => {
-            const h = gr.guest.?;
+            const h = gr.who.?;
             if (!s.population.?.registry.contains(h)) return error.InvalidOwner;
             const r = s.visitors.kernel.d[h.index * g.ROW ..][0..g.ROW];
             const frozen = g.int(r[g.FLAGS]) & g.FROZEN != 0;
             if (frozen != (gr.phase != .swoop)) return error.InvalidOwner;
         },
     }
+}
+
+/// Saves up to 0.5.0 kept a goat or pig a played flyer carried or let fall
+/// in the grip, held out of its herd as a played animal is. The one in its
+/// feet `flyer_load.adopt` has taken over already.
+fn adopt(s: *Simulation, gr: *Grip, i: usize) !void {
+    const b = herd(s);
+    const a = b.kernel.stockRow(i);
+    if (!a.has(an.SF.SF_CONTROLLED)) return error.InvalidOwner;
+    a.put(an.SF.SF_CONTROLLED, false);
+    const was = gr.*;
+    gr.* = .{};
+    if (was.phase == .fall) try load.fell(b, i, .{ was.vx, was.vy, was.vz }, was.top);
 }
 
 test {

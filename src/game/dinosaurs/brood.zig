@@ -81,7 +81,7 @@ pub fn sits(r: *const ai.Routine) bool {
     return false;
 }
 
-fn parent(d: *const an.Dino, n: *const Nest) bool {
+pub fn parent(d: *const an.Dino, n: *const Nest) bool {
     if (d.has(sp.MALE)) return d.has(sp.CARNIVORE) and d.number == @as(f64, @floatFromInt(n.sire));
     return d.number == @as(f64, @floatFromInt(n.mother));
 }

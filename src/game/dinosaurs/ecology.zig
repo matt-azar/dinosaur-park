@@ -242,7 +242,27 @@ pub const Water = struct {
 /// (`player/played_flight.zig`), and `Flight` holds the free flight's
 /// velocity instead of a route (x, z: horizontal velocity, y: bank,
 /// top: climb rate).
-pub const Stray = enum(u8) { none, storm, fish, played };
+///
+/// `stoop`, `lift` and `glide` are the AI's own free flight on a hunt from
+/// the air (`wildlife/flyer_hunt.zig`). Saves store the index, so new ones
+/// go at the end.
+pub const Stray = enum(u8) {
+    none,
+    storm,
+    fish,
+    played,
+    stoop,
+    lift,
+    glide,
+
+    /// Flown by its velocity, kept in `Flight`, not along a fixed arc.
+    pub fn free(self: Stray) bool {
+        return switch (self) {
+            .none, .storm, .fish => false,
+            .played, .stoop, .lift, .glide => true,
+        };
+    }
+};
 pub const Flight = struct {
     x: f64 = 0,
     y: f64 = 0,
@@ -446,6 +466,8 @@ pub const State = struct {
     places: std.ArrayList(@import("memory.zig").Place) = .empty,
     /// What each hunter has learned about its prey (`lessons.zig`).
     lessons: std.ArrayList(@import("lessons.zig").Lesson) = .empty,
+    /// What flyers carry, let fall or hold down (`wildlife/flyer_load.zig`).
+    loads: std.ArrayList(@import("../wildlife/flyer_load.zig").Load) = .empty,
     fish: std.ArrayList(fishery.Patch) = .empty,
     caught: f64 = 0,
     survey: fishery.Survey = .{},
@@ -483,6 +505,7 @@ pub const State = struct {
         self.nests.deinit(allocator);
         self.places.deinit(allocator);
         self.lessons.deinit(allocator);
+        self.loads.deinit(allocator);
         self.plants.deinit(allocator);
         self.fish.deinit(allocator);
         self.survey.deinit();

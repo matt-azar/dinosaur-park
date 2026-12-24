@@ -17,6 +17,7 @@ const breeding = @import("../dinosaurs/breeding.zig");
 const stock_birth = @import("../wildlife/stock_birth.zig");
 const egg = @import("played_egg.zig");
 const swoop = @import("played_swoop.zig");
+const load = @import("../wildlife/flyer_load.zig");
 const calls = @import("../dinosaurs/calls.zig");
 const stalking = @import("../dinosaurs/stalking.zig");
 const lurker = @import("../wildlife/lurker.zig");
@@ -437,14 +438,11 @@ pub fn apply(s: *Simulation, action: Action) !void {
             if (s.population == null) return error.AnimalUnavailable;
             const yaw = switch (t) {
                 .dinosaur => |h| blk: {
-                    if (!control.controllable(s, h)) return error.AnimalUnavailable;
+                    if (!control.controllable(s, h) or load.taken(&s.population.?.herd, false, h.index)) return error.AnimalUnavailable;
                     break :blk s.population.?.herd.kernel.dinoRow(h.index).heading;
                 },
                 .stock => |n| blk: {
-                    if (!control.stockControllable(s, n)) return error.AnimalUnavailable;
-                    // Not one in a flyer's feet or falling from them.
-                    const held = &s.owner.grip;
-                    if (held.held == .stock and held.stock == n and held.phase != .swoop) return error.AnimalUnavailable;
+                    if (!control.stockControllable(s, n) or load.taken(&s.population.?.herd, true, control.stockRow(s, n).?)) return error.AnimalUnavailable;
                     break :blk control.stockAt(s, n).?.heading;
                 },
                 .egg => |n| blk: {
@@ -519,7 +517,10 @@ fn stepAnimal(s: *Simulation) !void {
     }
     try hold(s);
     // The view turns with the flyer, as it does with the helicopter.
-    if (t == .dinosaur) a.input.yaw = @mod(a.input.yaw + try flight.step(s, t.dinosaur, a.input), 2 * std.math.pi);
+    if (t == .dinosaur) {
+        a.input.yaw = @mod(a.input.yaw + try flight.step(s, t.dinosaur, a.input), 2 * std.math.pi);
+        load.follow(&s.population.?.herd, t.dinosaur.index);
+    }
 }
 
 /// A restored takeover must name an animal under control. One sold,

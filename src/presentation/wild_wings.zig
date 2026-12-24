@@ -158,9 +158,9 @@ fn flight(b: *const Batch, i: usize, base: Vec, yaw: f32, t: f64, lag: f64, scal
         const limp = fall.fall == .drop;
         return falling(&park.world.get().map, base, yaw, t, seconds, d.number, scale, limp);
     }
-    if (a.stray == .played) {
-        // The player's free flight, a glider's (`owner_motor.Glider`): the
-        // span ends where the ground is, so the legs come down and the
+    if (a.stray.free()) {
+        // Free flight, the player's (`owner_motor.Glider`) or on a hunt
+        // (`flyer_hunt.zig`): the span ends where the ground is, so the legs come down and the
         // wings beat hard near it. A climb means it is flapping, the nose
         // follows the flight path and the body takes the real bank.
         var bird = takeoff(&park.world.get().map, base, yaw, a.span, t, d.number, scale);

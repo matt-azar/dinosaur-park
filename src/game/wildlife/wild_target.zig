@@ -49,7 +49,7 @@ pub const Line = struct {
         const id = b.kernel.stockPick(l.origin, l.dir, reach, slack, true);
         if (id < 0) return null;
         const i: usize = @intCast(id);
-        if (@import("wild_flight.zig").aloft(b, i)) return null;
+        if (@import("flyer_load.zig").aloft(b, true, i)) return null;
         const a = b.kernel.stockRow(i);
         const t = dot(Vec{ a.x, a.y, a.z } - l.origin, l.dir);
         return .{ .row = i, .zone = .stock, .distance = std.math.clamp(t, 0, reach) };

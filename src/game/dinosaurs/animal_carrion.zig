@@ -8,7 +8,7 @@ const tm = park.timers;
 const sp = park.spatial;
 const Batch = @import("dinos.zig").DinoBatch;
 const hunting = @import("hunting.zig");
-const air = @import("../wildlife/wild_flight.zig");
+const loads = @import("../wildlife/flyer_load.zig");
 pub fn wait(number: f64) f64 {
     const n: u64 = @intFromFloat(number);
     return 30 + @as(f64, @floatFromInt((n *% 37) % 31));
@@ -54,6 +54,7 @@ fn rot(kg: *f64, age: *f64, timer: *f64, lonely: bool, number: f64, dt: f64, lif
 pub fn dinosaur(b: *Batch, i: usize, dt: f64) void {
     const p = &b.plans[i];
     if (b.ecology.species.len == 0) return hunting.spoil(p, dt, b.kernel.tune.Game_DAY_LENGTH);
+    if (loads.aloft(b, false, i)) return;
     const d = b.kernel.dinoRow(i);
     _ = rot(&p.meat_kg, &p.dead_s, &p.wild.vulture, b.kernel.env.reserve and alone(b, d.x, d.z), d.number, dt, dinosaurLife(b, i), 4);
 }
@@ -62,7 +63,7 @@ pub fn livestock(b: *Batch, i: usize, dt: f64, refresh: bool) bool {
     const a = k.stockRow(i);
     const body = &b.stock.extra[i];
     const state = &b.stock.social[i];
-    if (air.aloft(b, i)) return false;
+    if (loads.aloft(b, true, i)) return false;
     if (refresh and b.ecology.species.len != 0) state.lonely = alone(b, a.x, a.z);
     return rot(&body.meat_kg, &body.dead_s, &state.vulture, state.lonely, a.number, dt, livestockLife(b), 1.5);
 }

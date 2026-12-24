@@ -334,7 +334,8 @@ test "herd habitat: a giant browse and carrying a kill are spectacles, passing a
     b.kernel.dinoRow(bird).state = @backingInt(ai.State.patrol);
     try expect(shows.spectacle(b, bird) == null);
     try equal(1.05, viewing.appearance(b, bird));
-    b.plans[bird].wild.air.carry = 999;
+    const kid = try @import("../wildlife/stock_birth.zig").grown(b, sp.GOAT, 60, 60);
+    try expect(try @import("../wildlife/flyer_load.zig").take(b, bird, true, @import("animal_control.zig").stockRow(&p.s, kid).?));
     try equal(.hunt, shows.spectacle(b, bird).?);
 }
 
@@ -524,8 +525,9 @@ test "herd habitat: a hungry hunter takes the last goats or pigs like any others
     }
 }
 
-test "herd habitat: a flyer returns with a pig after a midair save and releases the cargo when the enclosure disappears" {
+test "herd habitat: a flyer returns with a hog after a midair save, and comes down when the enclosure disappears" {
     const flight = @import("../wildlife/wild_flight.zig");
+    const load = @import("../wildlife/flyer_load.zig");
     const stock = @import("../wildlife/stock_birth.zig");
     const control = @import("animal_control.zig");
     const fixture = @import("behavior_test.zig");
@@ -550,34 +552,33 @@ test "herd habitat: a flyer returns with a pig after a midair save and releases 
         var air: f64 = 0;
         for (0..1800) |_| {
             _ = try fixture.run(b, 1);
-            if (flight.aloft(b, id)) {
+            if (load.aloft(b, true, id)) {
                 air = @max(air, b.kernel.stockRow(id).y);
                 if (air >= 5) break;
             }
         }
         try expect(air >= 5);
-        try equal(pig, r.plan.wild.air.carry);
-        try expect(b.kernel.stockRow(id).has(park.animals.SF.SF_DEAD));
+        try equal(pig, load.carried(b, bird.index).?.number);
         var checkpoint = std.Io.Writer.Allocating.init(t.allocator);
         defer checkpoint.deinit();
         try b.writeState(&checkpoint.writer);
         b.deinit();
         b.* = try @import("dinos.zig").DinoBatch.restore(checkpoint.written());
         defs.prepare(&p.s);
-        try expect(flight.aloft(b, id));
+        try expect(load.aloft(b, true, id));
         try equal(own, b.plans[bird.index].wild.foray);
         const m = &park.world.get().map;
         if (removed) {
             _ = m.setEdge(0, 40 * side + 53, park.map.FENCE_NONE);
             m.settle();
         }
-        for (0..1000) |_| {
+        for (0..3000) |_| {
             _ = try run(b, 1);
             if (!b.plans[bird.index].wild.airborne) break;
         }
         const w = &b.plans[bird.index].wild;
         const prey = b.kernel.stockRow(id);
-        try expect(!flight.aloft(b, id) and w.air.carry == 0 and b.stock.social[id].carrier == -1);
+        try expect(!load.aloft(b, true, id));
         try expect(!w.airborne and w.foray < 0);
         const ground = park.animals.Ground.now();
         const landing = ground.regionOf(prey.x, prey.z);

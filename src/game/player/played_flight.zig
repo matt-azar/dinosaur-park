@@ -150,8 +150,10 @@ pub fn stepWith(s: *Simulation, h: Handle, given: Input, flaps: bool) !f64 {
     // A swoop dives: the stick is the swoop's, and it doesn't flap.
     const swooping = s.owner.grip.phase == .swoop;
     if (swooping) stick = .{ .forward = 1, .yaw = i.yaw, .ticks = i.ticks };
-    const feet = swoop.feetNow(s, h);
+    const beak = swoop.beakNow(s, h);
     var w = wings;
+    // What it carries it has to lift with the same wings and muscles.
+    w.glider.?.mass += swoop.burden(s, h);
     w.glider.?.launch = std.math.clamp(1 - (a.elapsed - climb_out[0]) / climb_out[1], 0, 1);
     for (0..motor.substeps) |_| motor.glide(s, &c, stick, w, 0, false);
     if (!s.scenario.mission()) tired.flapped(plan(s, h), c.work);
@@ -160,14 +162,14 @@ pub fn stepWith(s: *Simulation, h: Handle, given: Input, flaps: bool) !f64 {
     d.y = c.y;
     d.z = c.z;
     d.heading = c.yaw;
-    const busy = try swoop.guide(s, h, &c, feet);
+    const busy = try swoop.guide(s, h, &c, beak);
     const floor = motor.floorAt(s, c.x, c.z);
     const standing = settle(s, m, c.x, c.z);
     if (!busy and standing and c.y <= floor.y + 0.05 and !climbing) {
         d.x = c.x;
         d.z = c.z;
         d.heading = c.yaw;
-        // It sets down what it carries at its feet.
+        // It sets down a guest at its feet, and holds an animal down.
         try swoop.setDown(s);
         land(s, h);
         if (tired.wingPower(plan(s, h)) <= weak) tired.wearOut(d);

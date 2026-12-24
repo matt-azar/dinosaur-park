@@ -93,7 +93,7 @@ fn carcass(s: *const Sim) ?Source {
     for (b.kernel.d_live, 0..) |v, i| {
         if (v == 0 or b.plans[i].meat_kg <= 0.05) continue;
         const d = b.kernel.dinoRow(i);
-        if (!d.has(sp.DEAD) or d.has(sp.CARRIED | sp.GONE)) continue;
+        if (!d.has(sp.DEAD) or d.has(sp.CARRIED | sp.GONE) or @import("flyer_load.zig").aloft(b, false, i)) continue;
         const dist = @max(0, park.animals.hyp(p.x - d.x, p.z - d.z) - d.girth);
         if (dist > best) continue;
         best = dist;
@@ -102,7 +102,7 @@ fn carcass(s: *const Sim) ?Source {
     for (b.kernel.s_live, 0..) |v, i| {
         if (v == 0 or b.stock.extra[i].meat_kg <= 0.05) continue;
         const a = b.kernel.stockRow(i);
-        if (!a.has(SF.SF_DEAD) or a.has(SF.SF_GONE) or @import("wild_flight.zig").aloft(b, i)) continue;
+        if (!a.has(SF.SF_DEAD) or a.has(SF.SF_GONE) or @import("flyer_load.zig").aloft(b, true, i)) continue;
         const dist = park.animals.hyp(p.x - a.x, p.z - a.z);
         if (dist > best) continue;
         best = dist;
