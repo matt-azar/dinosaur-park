@@ -44,6 +44,8 @@ pub const Action = union(enum) {
     open: bool,
     feeder: struct { id: u32, on: bool },
     price: @import("../economy/prices.zig").Set,
+    /// Ask guest services for the fair price of "entrance" or a building type.
+    price_study: []const u8,
     borrow: u32,
     repay: u32,
     contract: u32,
@@ -62,7 +64,7 @@ pub const Action = union(enum) {
             .relocate => |r| if (r.rotation > 3 or r.id == 0) return error.InvalidBuildingSite,
             .demolish => |id| if (id == 0) return error.NoSuchBuilding,
             inline .hatch, .incubate, .release_hatchling, .sell_hatchling => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
-            .expedition, .study, .project => |id| if (!@import("content").research.validId(id)) return error.UnknownResearch,
+            .expedition, .study, .project, .price_study => |id| if (!@import("content").research.validId(id)) return error.UnknownResearch,
             .wildlife => |req| try req.validate(),
             .adviser => |req| try req.validate(),
             .owner => |req| try req.validate(),
@@ -130,7 +132,7 @@ fn innerTag(payload: anytype) []const u8 {
 /// costs depend on the final draft and are checked inside edit.purchase.
 fn quote(s: *const Simulation, action: Action) !?economy.Line {
     const e = if (s.economy) |*e| e else return switch (action) {
-        .price, .borrow, .repay, .grant, .sell, .sell_hatchling => error.GeneratedParkRequired,
+        .price, .price_study, .borrow, .repay, .grant, .sell, .sell_hatchling => error.GeneratedParkRequired,
         else => null,
     };
     const data = s.catalog.?.data();
@@ -315,6 +317,10 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
         .open => |yes| {
             try construction.setOpen(s, yes);
             event.kind = if (yes) .park_opened else .park_closed;
+        },
+        .price_study => |id| {
+            event.kind = .price_study_started;
+            event.detail = try @import("../economy/price_study.zig").request(s, id);
         },
         .price => |change| {
             const e = &s.economy.?;

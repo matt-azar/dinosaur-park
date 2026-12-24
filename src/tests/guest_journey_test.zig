@@ -807,6 +807,7 @@ test "open-operate an impulse stop is more likely for families and pays only for
     const index = s.visits.parties.items.len;
     try reference.admitFamily(s);
     const p = &s.visits.parties.items[index];
+    s.economy.?.prices.market = 0; // the usual price is the fair one
     try decisions.prepare(s);
     const food = try reference.lotOf(s, "food_stand");
     const door = s.visits.loads.items[s.buildings.index(food).?].door;
@@ -1204,6 +1205,7 @@ test "open-operate a guest family takes the same scheduled meal, rail visit and 
     map.settle();
     const data = s.catalog.?.data();
     const prices = &s.economy.?.prices;
+    prices.market = 0; // the usual price is the fair one
     try t.expectEqual(300, prices.fee);
     var family = arrivals.rollSelected(data, prices, 1, 2, .{});
     family.purse = 2109;

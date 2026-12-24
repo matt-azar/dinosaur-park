@@ -211,7 +211,7 @@ fn prices(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, expanded: bool) !v
     if (live(b)) {
         const c = b.c.?;
         if (e.definition(data).items.len > 0) {
-            if (b.visible(b.y, 19)) try dev.info(c, b.x + b.w - 13, b.y, try print(&buf, "Each guest likes some items more than others: children the plush toys, seniors the postcards and field guides. Below fair price an item tempts more, above it less, and a guest short of money buys less. Prices apply to every {s}.", .{e.definition(data).name}));
+            if (b.visible(b.y, 19)) try dev.info(c, b.x + b.w - 13, b.y, try print(&buf, "Each guest likes some items more than others: children the plush toys, seniors the postcards and field guides. A cheap item tempts more of them, a dear one fewer. Prices apply to every {s}.", .{e.definition(data).name}));
             b.y += 19;
         }
         var days: usize = 0;
@@ -251,7 +251,6 @@ fn prices(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, expanded: bool) !v
         try b.paragraph(0, b.w, try print(&buf, "{s}    {d} sold", .{ title, s.visits.books.sold(e.id, @intCast(i), false) }), 10, 20, ink);
     }
     if (s.economy.?.prices.changed(data, e.kind)) |day| try b.text(try print(&buf, "Last price change on day {d}", .{day}), dim);
-    try b.paragraph(0, b.w, "Most guests turn away above about 130% of fair price. Tourists and happy guests often spend more.", 9, 18, dim);
 }
 
 fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {

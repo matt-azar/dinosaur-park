@@ -128,7 +128,7 @@ pub fn show(b: *Body, s: *const Sim, forecast: *const Forecast) !void {
         }
     }
     try note(b, "What affects arrivals", teal);
-    try note(b, try print(&buf, "Reviews ×{d:.2}{s}    •    Ticket ×{d:.2}    •    Weather ×{d:.2}", .{ d.review_factor, if (s.visits.rating() == null) @as(Text, " (no rating yet)") else "", d.price_factor, d.storm_factor }), ink);
+    try note(b, try print(&buf, "Reviews ×{d:.2}{s}    •    Weather ×{d:.2}", .{ d.review_factor, if (s.visits.rating() == null) @as(Text, " (no rating yet)") else "", d.storm_factor }), ink);
     try note(b, try print(&buf, "Marketing ×{d:.2}", .{d.market_factor}), dim);
     if (b.visible(b.y, 30)) {
         const width = (b.w - 18) / 4;
@@ -160,7 +160,7 @@ pub fn tip(c: Canvas, s: *const Sim) !void {
         return;
     }
     try c.line(left, y + 35, inner, try print(&buf, "Room for about {d} day guests    •    {d:.0} arrivals a day", .{ d.cap, forecast.arrivals }), 10, paper);
-    try c.line(left, y + 55, inner, try print(&buf, "Ticket ×{d:.2}    •    Reviews ×{d:.2}{s}", .{ d.price_factor, d.review_factor, if (s.visits.rating() == null) @as(Text, " (no rating yet)") else "" }), 10, paper);
+    try c.line(left, y + 55, inner, try print(&buf, "Reviews ×{d:.2}{s}", .{ d.review_factor, if (s.visits.rating() == null) @as(Text, " (no rating yet)") else "" }), 10, paper);
     try c.line(left, y + 75, inner, try print(&buf, "Weather ×{d:.2}    •    Marketing ×{d:.2}    •    {d} open {s}", .{ d.storm_factor, d.market_factor, forecast.rows.entrances, if (forecast.rows.entrances == 1) @as(Text, "entrance") else "entrances" }), 10, paper);
     for (full[0..n], 0..) |entry, i| {
         const herd = &s.population.?.herd;

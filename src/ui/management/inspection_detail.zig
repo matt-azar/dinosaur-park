@@ -356,6 +356,12 @@ pub fn show(b: *Body, s: *Sim, e: Entry, v: *const Venue, bill: *const payroll.B
         },
         .guest_services => {
             try line(b, try print(&buf, "Guests surveyed across the park    {d}", .{s.ops.stats.surveys}), dim);
+            if (s.economy) |*book| {
+                const study = @import("../../game/economy/price_study.zig");
+                if (book.studies.at(e.id)) |job| {
+                    try line(b, try print(&buf, "Price study    {s}, {d}%", .{ study.name(data, job.subject), 100 * job.done / study.effort(data) }), teal);
+                } else try line(b, "Free for a price study", dim);
+            }
             try button(b, "Read the report", .feedback);
         },
         .security => {

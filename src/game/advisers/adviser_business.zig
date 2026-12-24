@@ -14,6 +14,7 @@ const Kind = struct {
     lot: u32 = 0,
     count: u32 = 0,
     customers: f64 = 0,
+    refused: f64 = 0,
 };
 
 fn f(n: anytype) f64 {
@@ -133,7 +134,15 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
     const def = &data.buildings[kind];
     const share = complaints(stats, def);
     const target = advice.Target{ .kind = .building, .id = sites.lot };
-    const action = advice.Recommendation{ .price = .{ .kind = kind, .value = def.price } };
+    // Until guest services has studied the price, Dave only knows what
+    // the counters see.
+    if (!s.economy.?.studies.knows(kind)) {
+        const put_off = sites.refused / @max(1, sites.refused + sites.customers);
+        if (share < 0.05 and (sites.refused < 10 or put_off < 0.2)) return;
+        l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + 10 * @max(share, put_off / 2), target, .{ .panel = .report }, 0, "The {s} put off {d:.0} guests with its prices yesterday. {d:.0} bought. Try charging less, or have guest services study what is fair.", .{ def.name, sites.refused, sites.customers });
+        return;
+    }
+    const action = advice.Recommendation{ .price = .{ .kind = kind, .value = book.fair(data, kind) } };
     var dear = advice.Buffer(190){};
     var cheap = advice.Buffer(190){};
     var worst: f64 = 1;
@@ -141,29 +150,31 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
     if (def.items.len != 0) {
         for (def.items, 0..) |it, i| {
             const current = book.item(data, kind, i);
-            const list = switch (offset(current, it.price)) {
+            const worth = book.fairItem(data, kind, i);
+            const list = switch (offset(current, worth)) {
                 .dear => &dear,
                 .cheap => &cheap,
                 .close => continue,
             };
-            if (current < it.price) {
+            if (current < worth) {
                 for (s.buildings.rows.items) |lot| {
                     if (lot.kind != kind or lot.ready > s.time.tick) continue;
-                    item_gain += f(it.price - current) * f(s.visits.books.lastSold(lot.id, @intCast(i)));
+                    item_gain += f(worth - current) * f(s.visits.books.lastSold(lot.id, @intCast(i)));
                 }
             }
-            worst = @max(worst, f(current) / f(it.price));
-            if (list.len < 145) list.formatInto("{s}{s} ${d} (fair ${d})", .{ if (list.len == 0) @as(Text, "") else ", ", it.name, current, it.price });
+            worst = @max(worst, f(current) / f(worth));
+            if (list.len < 145) list.formatInto("{s}{s} ${d} (fair ${d})", .{ if (list.len == 0) @as(Text, "") else ", ", it.name, current, worth });
         }
     } else {
         const current = book.price(data, kind);
-        const list = switch (offset(current, def.price)) {
+        const worth = book.fair(data, kind);
+        const list = switch (offset(current, worth)) {
             .dear => &dear,
             .cheap => &cheap,
             .close => return,
         };
-        worst = f(current) / f(def.price);
-        list.formatInto("${d} against a fair ${d}", .{ current, def.price });
+        worst = f(current) / f(worth);
+        list.formatInto("${d} against a fair ${d}", .{ current, worth });
     }
     const name = def.name;
     if (dear.len != 0 and (share >= 0.05 or worst > 1.3)) {
@@ -173,9 +184,9 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
         l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + share * 10, target, action, 0, "High prices at the {s} can put guests off buying. {s}.{s} {s}", .{ name, dear.text(), rate, restore });
     } else if (dear.len == 0 and cheap.len != 0 and (s.visits.rating() orelse 0) * 5 >= 1.6 and share < 0.03) {
         const current = book.price(data, kind);
-        const extra = if (def.items.len == 0 and def.serves != .room and def.meal_price == 0) sites.customers * f(def.price -| current) else item_gain;
+        const extra = if (def.items.len == 0 and def.serves != .room and def.meal_price == 0) sites.customers * f(book.fair(data, kind) -| current) else item_gain;
         var gain: [95]u8 = undefined;
-        const estimate = if (extra > 0) print(&gain, " At yesterday's sales that could add about ${d:.0} per day.", .{extra}) catch "" else "";
+        const estimate = if (extra > 0) print(&gain, " That could add up to ${d:.0} per day, though fewer would buy.", .{extra}) catch "" else "";
         l.scored(.price, kind, if (extra >= 1500) 2 else 1, 1 + extra / 1000, target, action, 0, "The {s} charges less than guests expect. {s}. Consider raising prices to fair.{s}", .{ name, cheap.text(), estimate });
     }
 }
@@ -190,7 +201,10 @@ pub fn survey(s: *const Sim, l: *advice.List) void {
         if (kind.count == 0) kind.lot = e.id;
         kind.count += 1;
         if (s.visits.receipts(e.id)) |v| {
-            if (v.days[0]) |last| kind.customers += f(last.total.customers);
+            if (v.days[0]) |last| {
+                kind.customers += f(last.total.customers);
+                kind.refused += f(last.total.refused);
+            }
         }
     }
     const summary = s.visits.feedback.summary();
@@ -213,14 +227,15 @@ pub fn resetShop(s: *Sim, kind: u16, id: u64) anyerror!void {
     var restore = std.StaticBitSet(256).empty;
     var key: [129]u8 = undefined;
     for (shop.items, 0..) |item, i| {
-        if (offset(check.item(data, kind, i), item.price) == .close) continue;
-        try check.apply(data, .{ .key = try print(&key, "{s}/{s}", .{ shop.id, item.id }), .value = f(item.price) }, book.day);
+        const worth = check.fairItem(data, kind, i);
+        if (offset(check.item(data, kind, i), worth) == .close) continue;
+        try check.apply(data, .{ .key = try print(&key, "{s}/{s}", .{ shop.id, item.id }), .value = f(worth) }, book.day);
         restore.set(i);
     }
     if (restore.count() == 0) return error.AdviceExpired;
     for (shop.items, 0..) |item, i| {
         if (!restore.isSet(i)) continue;
-        const change = prices.Set{ .key = try print(&key, "{s}/{s}", .{ shop.id, item.id }), .value = f(item.price) };
+        const change = prices.Set{ .key = try print(&key, "{s}/{s}", .{ shop.id, item.id }), .value = f(book.prices.fairItem(data, kind, i)) };
         try command.apply(s, .{ .id = id, .tick = s.time.tick, .action = .{ .price = change } });
     }
 }

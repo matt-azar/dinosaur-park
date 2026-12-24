@@ -26,6 +26,7 @@ pub const Economy = struct {
     first: u64,
     peak: u32 = 0,
     prices: Prices,
+    studies: @import("price_study.zig").State = .{},
     today: book.Totals = .{},
     lifetime: book.Totals = .{},
     history: book.History = .{},
@@ -36,7 +37,7 @@ pub const Economy = struct {
     }
 
     pub fn modified(self: *const Economy) bool {
-        return self.peak != 0 or self.history.len != 0 or self.prices.modified() or !self.lifetime.empty();
+        return self.peak != 0 or self.history.len != 0 or self.prices.modified() or self.studies.changed() or !self.lifetime.empty();
     }
 
     pub fn lastProfit(self: *const Economy) i64 {
@@ -103,6 +104,7 @@ pub const Economy = struct {
         try self.lifetime.write(w);
         try self.history.write(w);
         try self.prices.writeState(w);
+        try self.studies.write(w);
     }
 
     pub fn restore(data: *const Data, tick: u64, bytes: []const u8) !Economy {
@@ -118,11 +120,12 @@ pub const Economy = struct {
         const lifetime = try book.Totals.read(&r);
         const history = try book.History.read(&r);
         const prices = try Prices.readState(&r, data, day);
+        const studies = try @import("price_study.zig").State.read(&r, data, day);
         if (r.bufferedLen() != 0 or cash != @as(i64, data.settings.start_money) + lifetime.net() or debt != lifetime.principal())
             return error.UnbalancedLedger;
         try history.validate(data.settings.start_money, first, day, &today, &lifetime);
         try prices.validate(data, day);
-        return .{ .cash = cash, .debt = debt, .day = day, .first = first, .peak = peak, .prices = prices, .today = today, .lifetime = lifetime, .history = history };
+        return .{ .cash = cash, .debt = debt, .day = day, .first = first, .peak = peak, .prices = prices, .studies = studies, .today = today, .lifetime = lifetime, .history = history };
     }
 };
 
@@ -200,6 +203,7 @@ pub fn advance(s: *Simulation) !void {
     const e = if (s.economy) |*e| e else return;
     const guests: u32 = @intCast(s.population.?.registry.count(.guest));
     e.peak = @max(e.peak, guests);
+    if (!s.isReserve()) @import("price_study.zig").advance(s);
     if (s.time.tick % dayTicks(s.catalog.?.data()) == 0) try e.close(if (s.isReserve()) .{} else projected(s), guests, &s.events, s.time.tick);
 }
 
@@ -219,4 +223,5 @@ pub fn inspect(s: *const Simulation, w: *Writer) !void {
 
 test {
     _ = @import("economy_test.zig");
+    _ = @import("price_study.zig");
 }

@@ -183,10 +183,16 @@ test "research-story losing streak, two cheap shop items and an expensive entran
     const loss = lookup(s, .dave, .losing).?;
     try includes(loss.line.text(), "3 days");
     try includes(loss.line.text(), "20 guests");
+    // Without a price study he only knows how many the prices put off.
+    const hunch = lookup(s, .dave, .price).?;
+    try includes(hunch.line.text(), "put off 20 guests");
+    try t.expect(hunch.action == .panel);
+    book.prices.market = 0;
+    book.studies.known.set(kind);
     const restore = lookup(s, .dave, .price).?;
     try includes(restore.line.text(), def.items[0].name);
     try includes(restore.line.text(), def.items[1].name);
-    try includes(restore.line.text(), "about $69 per day");
+    try includes(restore.line.text(), "up to $69 per day");
     try s.submit(.{ .adviser = .{ .accept = restore.id() } });
     for (def.items[0..2], 0..) |item, i| try t.expectEqual(item.price, book.prices.item(data, kind, i));
     try t.expect(lookup(s, .dave, .price) == null);

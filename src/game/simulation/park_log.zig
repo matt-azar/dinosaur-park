@@ -38,7 +38,7 @@ pub fn style(kind: Kind, detail: Text) ?Style {
         .urgent => .{ .level = .warning, .minor = !same(detail, "security") },
         .headline => .{ .minor = same(detail, "death") or same(detail, "mauled") or same(detail, "loose") or same(detail, "loose_carnivore") or same(detail, "giant") },
         .fossil_lab_needed, .rejected, .hatch_failed, .trip_blocked, .fence_damaged, .breakdown, .storm_warning, .storm_started, .lightning, .park_closed, .tour_refunded, .survival_hurt, .animal_fled => .{ .level = .warning },
-        .fossils_sold, .completed, .dig_returned, .fossils_found, .genome_ready, .genome_complete, .study_completed, .project_completed, .hatchling_released, .park_opened, .objective, .scenario_won, .wildlife_released, .survival_respawn => .{ .level = .good },
+        .fossils_sold, .completed, .dig_returned, .fossils_found, .genome_ready, .genome_complete, .study_completed, .project_completed, .price_studied, .hatchling_released, .park_opened, .objective, .scenario_won, .wildlife_released, .survival_respawn => .{ .level = .good },
         .work_done => if (same(detail, "repair") or same(detail, "mend") or same(detail, "medical") or same(detail, "rescue") or same(detail, "care") or same(detail, "security") or same(detail, "spay") or same(detail, "settle") or same(detail, "collect")) .{ .level = .good, .minor = true } else null,
         // Births are listed in Notifications only (Matt, 2026-12-22).
         .hatched, .hatchling_ready, .nest_hatched => .{ .level = .good, .minor = true },

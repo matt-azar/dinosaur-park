@@ -216,7 +216,7 @@ fn destination(s: *const Sim, id: u64) ?Destination {
     };
     return switch (entry.kind) {
         .borrowed, .repaid, .overdrawn, .granted, .sold => go("Finances", .{ .key = 'f' }),
-        .park_opened, .park_closed, .day => go("Park & Tickets", .report),
+        .price_studied, .price_study_started, .park_opened, .park_closed, .day => go("Park & Tickets", .report),
         .fossil_lab_needed => blk: {
             if (@import("../../game/research/research.zig").labs(s) != 0) break :blk go("Paleontology", .paleo);
             const build = suggest(s.catalog.?.data(), "fossil_lab", "");
@@ -502,6 +502,13 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
             try print(buf, "{s} broke down.", .{label})
         else
             try print(buf, "{s} broke down. Send a mechanic or a contractor.", .{label}),
+        .price_study_started => try print(buf, "Guest services is studying a fair price. {s}.", .{if (same(raw, "entrance")) @as(Text, "Park ticket") else label}),
+        .price_studied => if (same(raw, "entrance"))
+            try print(buf, "Guests think about ${d} is a fair ticket today.", .{n})
+        else if (n != 0)
+            try print(buf, "Guests think ${d} is fair at the {s}.", .{ n, label })
+        else
+            try print(buf, "Guest services knows the fair prices at the {s}.", .{label}),
         .contracted => if (n == 1) "A contractor repaired a building." else try print(buf, "A contractor repaired {d} buildings.", .{n}),
         .objective => try print(buf, "Goal reached: {s}   •   {s}", .{ label, hud.dollars(&money, n) }),
         .dig_started => try print(buf, "A dig team left for {s}.", .{label}),

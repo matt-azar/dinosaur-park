@@ -28,6 +28,23 @@ pub const Set = struct {
     }
 };
 
+/// Guests who still buy at a price, against the number at the fair price.
+/// Ten percent off brings 13% more, half price 63% more, free 92% more.
+/// Ten percent over loses 13%, a quarter over 31%, half over 56%. Takings
+/// peak a little below fair, so a cheap park earns by volume and what else
+/// its guests buy, a dear one by margin. Tickets, food, rides, rooms and
+/// souvenirs all follow this one curve.
+pub fn demand(ratio: f64) f64 {
+    return @exp(0.65 * (1 - ratio * ratio));
+}
+
+/// How strongly a posted price draws guests over. A high price doesn't keep
+/// them away from the counter. They refuse it there.
+pub fn pull(price_tag: u32, fair_price: u32) f64 {
+    if (fair_price == 0) return 1;
+    return @max(1, demand(@as(f64, @floatFromInt(price_tag)) / @as(f64, @floatFromInt(fair_price))));
+}
+
 fn same(x: Text, y: Text) bool {
     return std.mem.eql(u8, x, y);
 }
@@ -68,7 +85,7 @@ const Key = struct {
 
     // A free service has no price control. This also checks indices read
     // from a checkpoint before any direct table lookup.
-    fn fair(k: Key, data: *const Data) !u32 {
+    fn usual(k: Key, data: *const Data) !u32 {
         if (k.kind >= data.buildings.len) return error.UnknownPrice;
         const b = &data.buildings[k.kind];
         const amount = switch (k.slot) {
@@ -96,6 +113,10 @@ pub const Prices = struct {
     senior_day: u64 = 0,
     len: u16 = 0,
     rows: [capacity]Row = undefined,
+    /// The park's seed. Guests of each park value things differently, so
+    /// the catalog's usual price is only a starting point. Not saved here.
+    /// Zero, as in a bare price list, keeps the usual prices fair.
+    market: u64 = 0,
 
     pub fn init(data: *const Data) Prices {
         const s = &data.settings;
@@ -154,6 +175,27 @@ pub const Prices = struct {
         return if (self.lookup(k)) |r| r.value else data.buildings[kind].items[index].price;
     }
 
+    fn taste(self: *const Prices, key: Key, usual: u32) u32 {
+        if (usual == 0 or self.market == 0) return usual;
+        var random = @import("park").rng.at(self.market, key.kind, key.slot, 0x66616972);
+        const factor = @exp(random.range(@log(0.75), @log(1.35)));
+        return @max(1, @as(u32, @intFromFloat(@round(@as(f64, @floatFromInt(usual)) * factor))));
+    }
+
+    /// What guests of this park think the main service is worth. The player
+    /// only learns it from a price study (price_study.zig).
+    pub fn fair(self: *const Prices, data: *const Data, kind: u16) u32 {
+        return self.taste(.{ .kind = kind }, data.buildings[kind].price);
+    }
+
+    pub fn fairMeal(self: *const Prices, data: *const Data, kind: u16) u32 {
+        return self.taste(.{ .kind = kind, .slot = 1 }, data.buildings[kind].meal_price);
+    }
+
+    pub fn fairItem(self: *const Prices, data: *const Data, kind: u16, index: usize) u32 {
+        return self.taste(.{ .kind = kind, .slot = @intCast(index + 2) }, data.buildings[kind].items[index].price);
+    }
+
     pub fn changed(self: *const Prices, data: *const Data, kind: u16) ?u64 {
         if (kind >= data.buildings.len) return null;
         var latest: u64 = 0;
@@ -192,19 +234,19 @@ pub const Prices = struct {
             return;
         }
         const key = try Key.parse(data, change.key);
-        const fair = try key.fair(data);
-        const amount = try dollars(change.value, fair * 4);
+        const usual = try key.usual(data);
+        const amount = try dollars(change.value, usual * 4);
         const i = self.lower(key);
         if (i < self.len and std.meta.eql(self.rows[i].key, key)) {
             if (amount == self.rows[i].value) return error.NoChange;
             if (day < self.rows[i].day) return error.InvalidPriceDay;
         } else {
-            if (amount == fair) return error.NoChange;
+            if (amount == usual) return error.NoChange;
             if (self.len == capacity) return error.PriceLimit;
             std.mem.copyBackwards(Row, self.rows[i + 1 .. self.len + 1], self.rows[i..self.len]);
             self.len += 1;
         }
-        // Keep a record at the fair price too. The books need its change date.
+        // Keep a record at the usual price too. The books need its change date.
         self.rows[i] = .{ .key = key, .value = amount, .day = day };
     }
 
@@ -216,8 +258,8 @@ pub const Prices = struct {
             if (if (date == 0) share != original else !listed(data, share)) return error.InvalidPrices;
         }
         for (self.rows[0..self.len], 0..) |row, i| {
-            const fair = row.key.fair(data) catch return error.InvalidPrices;
-            if (row.day == 0 or row.day > day or row.value > fair * 4 or
+            const usual = row.key.usual(data) catch return error.InvalidPrices;
+            if (row.day == 0 or row.day > day or row.value > usual * 4 or
                 (i != 0 and !self.rows[i - 1].key.less(row.key))) return error.InvalidPrices;
         }
     }
@@ -270,13 +312,34 @@ pub const Prices = struct {
         }
     }
 
-    fn line(self: *const Prices, out: *Writer, key: Key, id: Text, extra: Text, fair: u32) !void {
-        const r = self.lookup(key) orelse Row{ .key = key, .value = fair, .day = 0 };
-        try out.print("PRICE key={s}{s}{s} value={d} fair={d} changed={d}\n", .{ id, if (extra.len != 0) "/" else "", extra, r.value, fair, r.day });
+    fn line(self: *const Prices, out: *Writer, key: Key, id: Text, extra: Text, usual: u32) !void {
+        const r = self.lookup(key) orelse Row{ .key = key, .value = usual, .day = 0 };
+        try out.print("PRICE key={s}{s}{s} value={d} usual={d} fair={d} changed={d}\n", .{ id, if (extra.len != 0) "/" else "", extra, r.value, usual, self.taste(key, usual), r.day });
     }
 };
 
 const t = std.testing;
+
+test "demand falls with the price and each park has its own fair prices" {
+    try t.expectEqual(1, demand(1));
+    try t.expect(demand(0.5) > 1.6 and demand(0) < 2);
+    try t.expect(demand(1.5) < 0.45 and demand(2) < 0.15);
+    var c = try catalog.Catalog.defaults(t.allocator);
+    defer c.deinit();
+    const data = c.data();
+    const food = indexOf(data, "food_stand");
+    var p = Prices.init(data);
+    try t.expectEqual(24, p.fair(data, food));
+    var low: u32 = 1000;
+    var high: u32 = 0;
+    for (1..200) |seed| {
+        p.market = seed;
+        low = @min(low, p.fair(data, food));
+        high = @max(high, p.fair(data, food));
+        try t.expectEqual(24, p.price(data, food));
+    }
+    try t.expect(low >= 18 and low < 20 and high > 30 and high <= 32);
+}
 
 fn indexOf(data: *const Data, name: Text) u16 {
     for (data.buildings, 0..) |b, i| if (same(b.id, name)) return @intCast(i);
@@ -352,9 +415,9 @@ test "price keys distinguish items, room nights and meals with shared per-type d
     var out = Writer.Allocating.init(t.allocator);
     defer out.deinit();
     try p.inspect(data, &out.writer);
-    try t.expect(std.mem.find(u8, out.written(), "PRICE key=resort/meal value=90 fair=60 changed=1\n") != null);
-    try t.expect(std.mem.find(u8, out.written(), "PRICE key=souvenir_shop/plush value=41 fair=50 changed=3\n") != null);
-    try t.expect(std.mem.find(u8, out.written(), "PRICE key=food_stand value=24 fair=24 changed=5\n") != null);
+    try t.expect(std.mem.find(u8, out.written(), "PRICE key=resort/meal value=90 usual=60 fair=60 changed=1\n") != null);
+    try t.expect(std.mem.find(u8, out.written(), "PRICE key=souvenir_shop/plush value=41 usual=50 fair=50 changed=3\n") != null);
+    try t.expect(std.mem.find(u8, out.written(), "PRICE key=food_stand value=24 usual=24 fair=24 changed=5\n") != null);
 }
 
 fn load(bytes: Text, data: *const Data, day: u64) !Prices {

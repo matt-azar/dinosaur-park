@@ -44,6 +44,7 @@ pub fn furnish(s: *Simulation) !void {
     s.time.tick = 12 * economy.dayTicks(data);
     park.world.get().tick = s.time.tick;
     s.economy = economy.Economy.init(data, s.time.tick);
+    s.economy.?.prices.market = s.input.seed;
     const morning: usize = @intFromFloat(@round(0.53139 * @as(f64, @floatFromInt(economy.dayTicks(data)))));
     try @import("showcase_layout.zig").publish(s);
     try @import("showcase_animals.zig").install(s, morning);

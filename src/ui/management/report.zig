@@ -79,6 +79,8 @@ pub const Action = union(enum) {
     contract: u32,
     feeder: struct { id: u32, on: bool },
     books: u32,
+    /// A building type or price_study.ticket.
+    study: u16,
 };
 
 fn change(ui: *hud.Ui, w: *Simulation, a: Action) !void {
@@ -99,6 +101,11 @@ fn change(ui: *hud.Ui, w: *Simulation, a: Action) !void {
         .feeder => |feeder| {
             try w.submit(.{ .feeder = .{ .id = feeder.id, .on = feeder.on } });
         },
+        .study => |subject| {
+            const study = @import("../../game/economy/price_study.zig");
+            const data = w.catalog.?.data();
+            try w.submit(.{ .price_study = study.id(data, subject) });
+        },
         .books => |id| {
             const state = &ui.park_control;
             state.books = if (state.books == id) null else id;
@@ -111,6 +118,10 @@ pub fn click(ui: *hud.Ui, w: *Simulation, a: Action) !?hud.Action {
         error.OutOfMemory => return err,
         error.InsufficientFunds => ui.message("There isn't enough cash for an outside repair."),
         error.PriceLimit, error.InvalidPrice, error.NoChange => ui.message("That price is already at its limit."),
+        error.NoGuestOffice => ui.message("Build a Guest Services Office to study prices."),
+        error.NoSurveyors => ui.message("Employ a surveyor at the Guest Services Office first."),
+        error.OfficesBusy => ui.message("Each Guest Services Office studies one price at a time."),
+        error.StudyUnderWay => ui.message("Guest services is already working on it."),
         error.BuildingInUse => ui.message("Wait until the last guest leaves to request service."),
         error.NoSuchBuilding => ui.message("That building was removed."),
         error.BuildingNotReady => ui.message("Wait for construction to finish."),
@@ -264,11 +275,10 @@ fn tastes(b: *Body, w: *const Simulation) !void {
 fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attendance.Forecast) !void {
     const data = w.catalog.?.data();
     const em15 = Canvas.button_size;
-    var buf: [440]u8 = undefined;
     try gate(b, w, guide);
     try Sales.tickets(b, w);
     if (b.c != null and b.c.?.window == null) {
-        try b.paragraph(0, b.w, try print(&buf, "Guests think about ${d:.0} is fair for this park today. That rises with your dinosaurs and reviews. A higher ticket brings fewer guests. It nicks the rating only when the price is well above what the visit gave them. Guests deciding whether to come count the cheaper tickets, so a discount brings more families and seniors.", .{forecast.demand.fair_fee}), em15, 25, 0x554b3f);
+        try b.paragraph(0, b.w, "A cheaper ticket brings more guests, a dearer one fewer. Better dinosaurs and reviews let you charge more.", em15, 25, 0x554b3f);
         b.y += 26;
         try b.label(0, b.y, "Guests (left) and stars (right) by day", em15, teal);
         b.y += 26;
@@ -278,7 +288,7 @@ fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attend
         b.y += 26;
         try b.paragraph(0, b.w, "Prices apply to every building of that type, including new ones.", em15, 25, 0x554b3f);
     } else {
-        try b.paragraph(0, b.w, try print(&buf, "Guests think about ${d:.0} is fair for this park today. That rises with your dinosaurs and reviews. A higher ticket brings fewer guests. The rating drops only if the price is well above what a guest got out of the visit. Discounts bring more families and seniors.", .{forecast.demand.fair_fee}), 10, 25, dim);
+        try b.paragraph(0, b.w, "A cheaper ticket brings more guests, a dearer one fewer. Better dinosaurs and reviews let you charge more.", 10, 25, dim);
         b.y += 26;
         try b.text("Guests (left) and stars (right) by day", teal);
         if (b.visible(b.y, 121)) try history(b.c.?, b.x, b.y, b.w, w, 121);

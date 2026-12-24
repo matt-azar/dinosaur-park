@@ -147,7 +147,7 @@ fn accounts(s: *const Sim, a: *const Analysis, e: *Exchange) void {
         },
         .how_money => {
             const d = @import("../visitors/visitor_people.zig").report(s);
-            e.add("Collect admission and sell meals, souvenirs and tours. Our ${d} ticket carries {d:.0}% of baseline demand. We have {d} guests against a capacity of {d}. Daily wages, upkeep and transport total ${d}.", .{ ledger.prices.fee, d.price_factor * 100, s.visits.count(), d.cap, bill.salaries + bill.transport + bill.upkeep });
+            e.add("Collect admission and sell meals, souvenirs and tours. Our ticket is ${d}. A cheaper one brings more guests, a dearer one fewer. We have {d} guests against a capacity of {d}. Daily wages, upkeep and transport total ${d}.", .{ ledger.prices.fee, s.visits.count(), d.cap, bill.salaries + bill.transport + bill.upkeep });
         },
         else => e.add("{s} income was ${d} and operating profit was ${d}. Cash changed by ${d} after borrowing and one-time purchases. We have ${d} now and owe ${d}.", .{ period, totals.income(), totals.profit(), totals.net(), ledger.cash, ledger.debt }),
     }
@@ -156,9 +156,9 @@ fn accounts(s: *const Sim, a: *const Analysis, e: *Exchange) void {
 fn fees(s: *const Sim, e: *Exchange) void {
     const ledger = &s.economy.?;
     const p = &ledger.prices;
-    const demand = @import("../visitors/visitor_people.zig").report(s);
     e.panel = .finance;
-    e.add("Admission is ${d} for adults, ${d} for children and ${d} for seniors. The price leaves us at {d:.0}% of baseline demand before weather, advertising and reviews.", .{ p.fee, p.ticket(.child), p.ticket(.senior), 100 * demand.price_factor });
+    e.add("Admission is ${d} for adults, ${d} for children and ${d} for seniors.", .{ p.fee, p.ticket(.child), p.ticket(.senior) });
+    if (ledger.studies.admission) |found| e.add(" On day {d} guests thought ${d} was fair.", .{ found.day, found.price }) else e.add(" Guest services can study what guests think is fair.", .{});
     const cards = advice.list(s, .dave);
     for (cards.items()) |*c| if (c.issue == .fee) {
         e.add(" {s}", .{c.line.text()});
@@ -173,6 +173,7 @@ fn prices(s: *const Sim, e: *Exchange, i: u16) void {
     if (b.kind == .entrance) return fees(s, e);
     const p = &s.economy.?.prices;
     e.panel = .finance;
+    const known = s.economy.?.studies.knows(i);
     const current = p.price(data, i);
     if (current > 0 or b.price > 0) {
         e.add("{s} charges ${d}. The usual price is ${d}. ", .{ b.name, current, b.price });
@@ -181,7 +182,11 @@ fn prices(s: *const Sim, e: *Exchange, i: u16) void {
     for (b.items, 0..) |item, j| {
         const item_price = p.item(data, i, j);
         e.add("{s} ${d}", .{ item.name, item_price });
-        if (item_price == item.price) e.add(" (fair). ", .{}) else e.add(" (fair ${d}). ", .{item.price});
+        const worth = p.fairItem(data, i, j);
+        if (!known) e.add(". ", .{}) else if (item_price == worth) e.add(" (fair). ", .{}) else e.add(" (fair ${d}). ", .{worth});
+    }
+    if (current > 0 or b.price > 0 or b.items.len > 0) {
+        if (!known) e.add("Guest services can study what guests think is fair. ", .{}) else if (b.price > 0) e.add("Guests think ${d} is fair. ", .{p.fair(data, i)});
     }
     var uses: u64 = 0;
     var sales: u64 = 0;

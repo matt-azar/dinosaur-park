@@ -24,17 +24,30 @@ pub const Buyer = struct {
     unseen: u16 = 0,
     wanted: [4]u64 = @splat(0),
     tour_left: bool = false,
+    /// Fixed for a whole visit, so a party that finds a stand too dear
+    /// doesn't change its mind by asking again.
+    thrift: u64 = 0,
 
-    // Visitor.price_limit. A child does not get the tourist wealth bonus.
-    pub fn limit(self: Buyer, fair: u32, service: Service, tourist: bool) f64 {
-        const urgent = switch (service) {
-            .hunger, .meal => self.hunger > 0.85,
-            .thirst => self.thirst > 0.85,
-            else => false,
+    /// The price against what this buyer would call fair. Tourists, happy
+    /// guests and hungry ones pay more. A child has no tourist bonus.
+    fn ratio(self: Buyer, price: u32, fair: u32, service: Service, tourist: bool) f64 {
+        const need = switch (service) {
+            .hunger => self.hunger,
+            .meal => @max(self.hunger, self.thirst),
+            .thirst => self.thirst,
+            else => 0,
         };
         const wealth: f64 = if ((self.wealthy or tourist) and self.age != .child) 1.3 else 1;
-        const urgency: f64 = if (urgent) 1.4 else if (service == .souvenir) 1 + 0.2 * self.mascot_pull else 1;
-        return dollars(fair) * wealth * (1 + 0.4 * (self.happiness - 0.3)) * urgency;
+        const urgency: f64 = if (service == .souvenir) 1 + 0.2 * self.mascot_pull else 1 + 0.4 * std.math.clamp((need - 0.65) / 0.3, 0, 1);
+        return dollars(price) / @max(1, dollars(fair) * wealth * (1 + 0.4 * (self.happiness - 0.5)) * urgency);
+    }
+
+    /// Does this party pay the posted price? Everyone does at a fair one,
+    /// fewer with every step above it.
+    pub fn accepts(self: Buyer, price: u32, fair: u32, kind: u16, service: Service, tourist: bool) bool {
+        if (price == 0) return true;
+        var random = rng.at(self.thrift, 0, kind, 0x64656172);
+        return random.float() < price_list.demand(self.ratio(price, fair, service, tourist));
     }
 
     fn wants(self: Buyer, service: Service) bool {
@@ -112,7 +125,7 @@ fn mask(n: usize) u8 {
     return bit(n) - 1;
 }
 
-fn category(service: Service) Category {
+pub fn category(service: Service) Category {
     return switch (service) {
         .souvenir => .souvenirs,
         .tour, .view => .tours,
@@ -137,21 +150,21 @@ fn browse(s: *Sale, data: *const Data, prices: *const Prices, kind: u16, buyer: 
         var tempted: f64 = 0;
         var priced_out = false;
         var last: ?usize = null;
+        var offered: f64 = 0;
         for (items, 0..) |it, j| {
             weights[j] = 0;
             const a = buyer.appeal(it, tourist);
             if (a <= 0 or picked.isSet(j)) continue;
             liked += a;
             const price = prices.item(data, kind, j);
-            if (dollars(price) > buyer.limit(it.price, .souvenir, tourist)) {
-                priced_out = true;
-                continue;
-            }
-            if (price > left) continue;
-            const fit = std.math.clamp(1.5 - 0.5 * dollars(price) / dollars(it.price), 0.3, 1.25);
+            const fit = price_list.demand(buyer.ratio(price, prices.fairItem(data, kind, j), .souvenir, tourist));
+            if (fit < 0.75) priced_out = true;
+            // Beyond about twice the fair price nobody considers it.
+            if (fit < 0.12 or price > left) continue;
             const reach = std.math.clamp(dollars(left) / @max(1, 5 * dollars(price)), 0.25, 1);
             weights[j] = a * fit * reach;
             tempted += weights[j];
+            offered += a * fit;
             last = j;
         }
         if (last == null) {
@@ -176,8 +189,9 @@ fn browse(s: *Sale, data: *const Data, prices: *const Prices, kind: u16, buyer: 
         }
         picked.set(choice);
         if (order == 0) s.items[member] = @intCast(choice) else s.extras[member][order - 1] = @intCast(choice);
-        s.pay(member, prices.item(data, kind, choice), items[choice].price);
-        if (random.float() >= 0.35 * mood) return;
+        s.pay(member, prices.item(data, kind, choice), prices.fairItem(data, kind, choice));
+        // A cheap shop sells second and third items too.
+        if (random.float() >= 0.35 * mood * offered / liked) return;
     }
 }
 
@@ -187,10 +201,10 @@ fn room(s: *Sale, leader: Buyer, count: usize, tourist: bool, price: u32, fair: 
     if (leader.age == .child) return;
     const ratio = dollars(price) / @max(1, dollars(fair));
     const travel: f64 = if (tourist) 1.3 else 0.35;
-    const chance = std.math.clamp((leader.happiness - 0.45) * 2, 0, 1) * travel * std.math.clamp(1.6 - 0.6 * ratio, 0, 1.2);
+    const chance = std.math.clamp((leader.happiness - 0.45) * 2, 0, 1) * travel * price_list.demand(ratio);
     var random = rng.at(seed, 0, 0, 0x726f6f6d);
     if (price != 0 and random.float() >= chance) {
-        if (ratio > 1.3 and leader.happiness > 0.6) s.reject(0, .too_expensive);
+        if (ratio > 1.15 and leader.happiness > 0.6) s.reject(0, .too_expensive);
         return;
     }
     const budget = @as(u64, purse) * 9 / 10;
@@ -213,16 +227,6 @@ fn room(s: *Sale, leader: Buyer, count: usize, tourist: bool, price: u32, fair: 
     s.served = mask(count);
 }
 
-/// Above the fair price some guests walk away even when they could pay:
-/// 15% at 10% over, 38% at 25% over. Pricing up trades sales for margin
-/// (economy tuning, 2026-12-21). Free counters never refuse.
-fn dearer(price: u32, fair: u32, seed: u64, kind: u16) bool {
-    if (fair == 0 or price <= fair) return false;
-    const over = dollars(price) / dollars(fair) - 1;
-    var random = rng.at(seed, 0, kind, 0x64656172);
-    return random.float() < @min(1, 1.5 * over);
-}
-
 /// Pure quote at a venue door. The host debits the leader once, then
 /// applies service to the selected members. No pointers escape the call.
 pub fn quote(data: *const Data, prices: *const Prices, kind: u16, service: Service, buyers: []const Buyer, tourist: bool, purse: u32, seed: u64) Sale {
@@ -243,14 +247,14 @@ pub fn quote(data: *const Data, prices: *const Prices, kind: u16, service: Servi
     }
     const main = b.serves == service;
     const price = if (main) prices.price(data, kind) else if (service == .meal) prices.meal(data, kind) else 0;
-    const fair = if (main) b.price else if (service == .meal) b.meal_price else 0;
+    const fair = if (main) prices.fair(data, kind) else if (service == .meal) prices.fairMeal(data, kind) else 0;
     if (service == .room) {
         room(&s, leader, buyers.len, tourist or leader.wealthy, price, fair, purse, seed);
         return s;
     }
     // The leader decides what the party will pay. Tours and attractions
     // need seats for everyone. Followers still opt in at free counters.
-    if (dollars(price) > leader.limit(fair, service, tourist) or dearer(price, fair, seed, kind)) {
+    if (!leader.accepts(price, fair, kind, service, tourist)) {
         s.reject(0, .too_expensive);
         return s;
     }
@@ -477,8 +481,8 @@ test "age, taste, excitement, travel and item pricing change what shoppers buy" 
         if (factor < 1) {
             try t.expect(result.customers > adult.customers);
         } else {
-            try t.expectEqual(0, result.customers);
-            try t.expectEqual(4000, result.refused);
+            try t.expect(result.customers < adult.customers / 3);
+            try t.expect(result.refused > 1500);
         }
     }
 }

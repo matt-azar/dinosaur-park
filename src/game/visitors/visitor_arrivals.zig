@@ -521,14 +521,13 @@ pub fn fairFee(data: *const Data, attraction: f64, rating: ?f64) f64 {
 }
 
 /// Demand from the mean ticket against the fair one at the default child
-/// and senior shares. At the fair price guests come as usual. Each 10%
-/// above it loses about 12% of them, each 10% below gains as many, up to
-/// 20%. Discounts lower the mean and bring more guests.
+/// and senior shares, on the curve every price follows (prices.demand).
+/// Discounts lower the mean and bring more guests.
 pub fn priceFactor(data: *const Data, prices: *const Prices, fair_fee: f64) f64 {
     const s = &data.settings;
     const share = (696 * s.child_ticket + 1500 + 279 * s.senior_ticket) / 2475;
     const ratio = prices.mean() / @max(1, fair_fee * share);
-    return std.math.clamp(1 + 1.25 * (1 - ratio), 0.1, 1.2);
+    return @max(0.02, @import("../economy/prices.zig").demand(ratio));
 }
 
 /// Guest limit from the public rating: 0.9 at a poor 0.5, 1 at 0.75 and

@@ -470,6 +470,12 @@ test "research-story Dave follows live receipts and the moved outlet, and quotes
     const data = s.catalog.?.data();
     const def = data.buildings[try buildings.typeIndex(data, "souvenir_shop")];
     const check = "Is the gift shop overpriced?";
+    // Dave can't tell a fair price before guest services has studied it.
+    const vague = (try p.ask(check)).answer;
+    try contains(vague.text(), "Postcards $8. ");
+    try t.expect(std.mem.indexOf(u8, vague.text(), "fair $") == null);
+    s.economy.?.prices.market = 0;
+    s.economy.?.studies.known.set(try buildings.typeIndex(data, "souvenir_shop"));
     try contains((try p.ask(check)).answer.text(), "Postcards $8 (fair)");
     var key: [128]u8 = undefined;
     const book = &s.economy.?;

@@ -135,8 +135,7 @@ pub fn stayReasons(s: *const Sim, booking: receipts.Booking, buf: []u8) !Text {
     if (why.bargain) try w.writeAll(" +1 for a bargain room.");
     if (why.penalty != 0) {
         var cost: [28]u8 = undefined;
-        var fair: [28]u8 = undefined;
-        try w.print(" -{d} for a room priced at {s} against a fair {s}.", .{ why.penalty, hud.dollars(&cost, booking.price), hud.dollars(&fair, booking.fair) });
+        try w.print(" -{d} for the price of the room, {s}.", .{ why.penalty, hud.dollars(&cost, booking.price) });
     }
     if (why.nearby) try w.writeAll(" Lives nearby, so stays only one night.");
     if (why.capped) try w.writeAll(" Five nights maximum.");

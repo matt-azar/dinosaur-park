@@ -379,6 +379,7 @@ test "open-operate wealthy guests keep their own tourist quote and share the res
     const data = s.catalog.?.data();
     const hotel = try lotOf(s, "resort");
     const kind = s.buildings.get(hotel).?.kind;
+    s.economy.?.prices.market = 0; // the usual price is the fair one
     var prices = s.economy.?.prices;
     for ([_]u32{ 250, 125, 375 }, [_]u8{ 4, 5, 2 }) |price, nights| {
         if (prices.price(data, kind) != price) try prices.apply(data, .{ .key = "resort", .value = @floatFromInt(price) }, 1);

@@ -119,7 +119,7 @@ Use `{"bulldoze":{"x":50,"z":14,"width":4,"depth":2}}` to clear an area. A singl
 | `{"price":{"key":"child","value":0.5}}` | Set the share of the adult fare for a child. The `senior` key works the same way. |
 | `{"price":{"key":"souvenir_shop/plush","value":45}}` | Change a price in every store of the same type. Use `prices` to find keys and fair prices. |
 | `{"grant":10000}` | Add a sandbox grant of $10,000, $100,000 or $1,000,000. Grants affect cash and stay separate from operating income. |
-| `{"borrow":10000}` or `{"repay":1000}` | Draw on or repay the standalone credit line. The limit is $250,000. Each day closes with 0.1% interest on outstanding debt, rounded up. |
+| `{"borrow":10000}` or `{"repay":1000}` | Draw on or repay the standalone credit line. The limit is $250,000. Each day closes with 1% interest on outstanding debt, rounded up. |
 | `{"sell":{"kind":"dinosaur","index":0,"generation":1}}` | Sell a living dinosaur in an exhibit for the catalog share of its hatch cost. Use the current handle. |
 
 The starting balance is $250,000 in the default catalog. The first entrance and headquarters are free. New paths, roads, fences, gardens, buildings, eggs and other improvements cost money. Edits charge the additions left at the end of a batch, including each changed terrain vertex once. Demolishing a building returns half its catalog cost. A failed release returns the egg cost.

@@ -205,6 +205,11 @@ pub const Mood = struct {
         self.refused |= bit(which);
     }
 
+    /// The price of this service has put them off, or they paid and minded.
+    pub fn balked(self: *const Mood, which: Service) bool {
+        return self.refused & bit(which) != 0;
+    }
+
     /// Talking to the owner lifts the whole party's rating for the rest
     /// of the visit. Walk mode shows it as "+5% satisfaction".
     pub const met_owner_bonus = 0.05;

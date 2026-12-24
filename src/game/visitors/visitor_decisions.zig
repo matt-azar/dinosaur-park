@@ -136,12 +136,14 @@ const Needs = struct {
         return n;
     }
 
-    fn need(self: Needs, service: Service, passing: bool) f64 {
+    /// `pull` is how well the price draws: guests go for cheap food and
+    /// drinks earlier, so they eat more often.
+    fn need(self: Needs, service: Service, passing: bool, pull: f64) f64 {
         return switch (service) {
             .bladder => if (self.bladder > 0.62) 5 + self.bladder else 0,
-            .hunger => if (self.hunger > 0.65) 3 + self.hunger else 0,
-            .thirst => if (self.thirst > 0.62) 4 + self.thirst else 0,
-            .meal => @max(self.need(.hunger, passing), self.need(.thirst, passing)) + @as(f64, if (self.hunger > 0.5 and self.thirst > 0.5 and (self.hunger > 0.65 or self.thirst > 0.62)) 0.5 else 0),
+            .hunger => if (self.hunger * pull > 0.65) 3 + self.hunger else 0,
+            .thirst => if (self.thirst * pull > 0.62) 4 + self.thirst else 0,
+            .meal => @max(self.need(.hunger, passing, pull), self.need(.thirst, passing, pull)) + @as(f64, if (self.hunger > 0.5 and self.thirst > 0.5 and (self.hunger > 0.65 or self.thirst > 0.62)) 0.5 else 0),
             .rest => if (self.tired > @as(f64, if (passing) 0.75 else 0.7)) 2 + self.tired else 0,
             else => 0,
         };
@@ -205,11 +207,12 @@ fn impulse(p: *const Party, n: Needs, service: Service) f64 {
 // Roll once for the party, so a second shop changes the choice of
 // destination without generating a second urge to go shopping.
 const Interest = struct {
-    souvenir: bool,
+    // For paid outings, the price pull that would tempt this party today.
+    souvenir: f64,
     play: bool,
-    tour: bool,
-    museum: bool,
-    view: bool,
+    tour: f64,
+    museum: f64,
+    view: f64,
 
     fn roll(s: *const Simulation, p: *const Party, rng: *park.rng.Rng) Interest {
         const family = shows.lean(p, .family);
@@ -220,21 +223,21 @@ const Interest = struct {
         const museum: f64 = if (m.excitement < 0.6) 0.45 else 0.2;
         const cap = 1.2 * (0.55 + 0.15 * @as(f64, @floatFromInt(@min(3, s.visits.glances.count(p, 0) -| 1))));
         return .{
-            .souvenir = m.excitement > 0.45 and rng.float() < 0.5 * (1 + 0.6 * s.visits.market.mascotPull()) * (1 + 0.4 * family),
+            .souvenir = if (m.excitement > 0.45) rng.float() / (0.5 * (1 + 0.6 * s.visits.market.mascotPull()) * (1 + 0.4 * family)) else std.math.inf(f64),
             .play = rng.float() < 0.5 + 0.2 * family,
-            .museum = rng.float() < museum * (1 + 0.8 * learner - 0.3 * thrill),
-            .tour = rng.float() < 0.35 + 0.1 * thrill + 0.1 * learner,
-            .view = !m.used(.view) and m.excitement < 0.8 * cap and rng.float() < 0.35 + 0.15 * thrill + 0.05 * nature,
+            .museum = rng.float() / (museum * (1 + 0.8 * learner - 0.3 * thrill)),
+            .tour = rng.float() / (0.35 + 0.1 * thrill + 0.1 * learner),
+            .view = if (!m.used(.view) and m.excitement < 0.8 * cap) rng.float() / (0.35 + 0.15 * thrill + 0.05 * nature) else std.math.inf(f64),
         };
     }
 
-    fn allows(self: Interest, service: Service) bool {
+    fn allows(self: Interest, service: Service, pull: f64) bool {
         return switch (service) {
-            .tour => self.tour,
+            .tour => self.tour < pull,
             .play => self.play,
-            .museum => self.museum,
-            .souvenir => self.souvenir,
-            .view => self.view,
+            .museum => self.museum < pull,
+            .souvenir => self.souvenir < pull,
+            .view => self.view < pull,
             else => true,
         };
     }
@@ -260,11 +263,15 @@ fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
             const service = if (k == 0) main orelse continue else b.also[k - 1];
             if (passing and covers(p.goal.service, service)) continue;
             const plan: Plan = .{ .lot = e.id, .cell = load.door, .service = service };
-            var weight = n.need(service, passing) * 10;
+            const offer = Offer.at(s, e.kind, service);
+            // Someone the price put off doesn't go back until they would pay.
+            if (p.lodging != e.id and p.members[0].mood.balked(service) and !offer.accepted(s, p, e.kind, service)) continue;
+            const pull = offer.pulls();
+            var weight = n.need(service, passing, pull) * 10;
             if (weight == 0) {
                 if (needs_only) continue;
-                if (!intent.allows(service)) continue;
-                weight = attraction(s, p, n, plan, i);
+                if (!intent.allows(service, pull)) continue;
+                weight = attraction(s, p, n, plan, i) * pull;
             }
             if (weight <= 0) continue;
             const delay: f64 = @floatFromInt(load.waiting + load.busy);
@@ -272,7 +279,7 @@ fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
             // remaining time weigh on outings, never on urgent relief.
             const metres = distance * park.world.get().map.cellSize();
             const total = if (weight >= 20)
-                10000 + 1000 * weight - metres
+                10000 + 1000 * weight - metres + 80 * (pull - 1)
             else
                 weight * rng.range(0.94, 1.06) - metres * shows.distanceCost(s, p) - s.visits.outings.cost(plan.cell) - 0.08 * delay;
             if (total <= score) continue;
@@ -284,6 +291,53 @@ fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
 }
 
 const passing_history = @import("visitor_passing.zig");
+const prices = @import("../economy/prices.zig");
+
+/// The posted price of one service here and what guests think it is worth.
+const Offer = struct {
+    price: u32 = 0,
+    fair: u32 = 0,
+    browse: bool = false, // looking costs nothing
+
+    fn at(s: *const Simulation, kind: u16, service: Service) Offer {
+        const data = s.catalog.?.data();
+        const book = &s.economy.?.prices;
+        const b = &data.buildings[kind];
+        if (service != .souvenir and b.serves == service) return .{ .price = book.price(data, kind), .fair = book.fair(data, kind) };
+        // A shop window is judged by the whole range.
+        if (service == .souvenir) {
+            var shelf = Offer{ .browse = true };
+            for (0..b.items.len) |i| {
+                shelf.price += book.item(data, kind, i);
+                shelf.fair += book.fairItem(data, kind, i);
+            }
+            return shelf;
+        }
+        if (service == .meal and b.meal_price != 0) return .{ .price = book.meal(data, kind), .fair = book.fairMeal(data, kind) };
+        return .{};
+    }
+
+    fn pulls(self: Offer) f64 {
+        return prices.pull(self.price, self.fair);
+    }
+
+    fn accepted(self: Offer, s: *Simulation, p: *const Party, kind: u16, service: Service) bool {
+        if (self.browse) return true;
+        const m = p.members[0];
+        const memory = s.visits.feedback.note(m.handle.index);
+        const row = m.row(&s.visitors);
+        const buyer = @import("visitor_sales.zig").Buyer{
+            .age = m.age,
+            .happiness = m.rating,
+            .wealthy = memory.wealthy,
+            .hunger = row[g.HUNGER],
+            .thirst = row[g.THIRST],
+            .mascot_pull = s.visits.market.mascotPull(),
+            .thrift = @import("visitor_service.zig").thrift(p),
+        };
+        return buyer.accepts(self.price, self.fair, kind, service, memory.tourist(p));
+    }
+};
 
 fn nearbyAt(s: *const Simulation, e: Entry, x: f64, z: f64) bool {
     const w, const d = e.size(s.catalog.?.data());
@@ -293,25 +347,15 @@ fn nearbyAt(s: *const Simulation, e: Entry, x: f64, z: f64) bool {
     return dx * dx + dz * dz <= 12 * 12;
 }
 
-fn affordable(s: *Simulation, p: *const Party, e: Entry, offer: Service, whim: bool) bool {
-    const data = s.catalog.?.data();
-    const price = s.economy.?.prices.price(data, e.kind);
-    if (price == 0) return true;
+const Verdict = enum { buy, short, dear };
+
+fn affordable(s: *Simulation, p: *const Party, e: Entry, offer: Service, whim: bool) Verdict {
+    const deal = Offer.at(s, e.kind, offer);
+    if (deal.price == 0 or deal.browse) return .buy;
     const heads: u32 = if (whim and offer == .meal) p.size else 1;
     const reserve: u32 = if (whim) 50 * @as(u32, p.size) else 0;
-    if (@as(u64, price) * heads + reserve > p.purse) return false;
-    const m = p.members[0];
-    const memory = s.visits.feedback.note(m.handle.index);
-    const row = m.row(&s.visitors);
-    const buyer = @import("visitor_sales.zig").Buyer{
-        .age = m.age,
-        .happiness = m.rating,
-        .wealthy = memory.wealthy,
-        .hunger = row[g.HUNGER],
-        .thirst = row[g.THIRST],
-        .mascot_pull = s.visits.market.mascotPull(),
-    };
-    return @as(f64, @floatFromInt(price)) <= buyer.limit(e.definition(data).price, offer, memory.tourist(p));
+    if (@as(u64, deal.price) * heads + reserve > p.purse) return .short;
+    return if (deal.accepted(s, p, e.kind, offer)) .buy else .dear;
 }
 
 // Estimate the next affordable break along the route already stored by the
@@ -333,7 +377,7 @@ fn nextChance(s: *Simulation, p: *const Party, skip: u32, need: Service) f64 {
         for (s.buildings.rows.items, s.visits.loads.items) |e, load| {
             if (e.id == skip or load.door < 0 or !nearbyAt(s, e, x, z)) continue;
             const offer = e.definition(s.catalog.?.data()).serves orelse continue;
-            if (covers(offer, need) and affordable(s, p, e, offer, false)) return metres / speed;
+            if (covers(offer, need) and affordable(s, p, e, offer, false) == .buy) return metres / speed;
         }
     }
     return metres / speed + 45;
@@ -374,18 +418,23 @@ fn stopOnWay(s: *Simulation, p: *Party, n: Needs) !?Plan {
         if (distance > 12) continue;
         const mark = try s.visits.passing.at(s.allocator, p.id, e.id);
         const plan = Plan{ .lot = e.id, .cell = load.door, .service = offer };
+        const pull = Offer.at(s, e.kind, offer).pulls();
         if (mark.look(now)) {
             const tired = n.tired > @as(f64, if (trip) 0.7 else 0.6);
             mark.offered = switch (offer) {
-                .hunger => if (accepts(s, p, mark, 0, n.hunger, trip)) 1 else 0,
-                .thirst => if (accepts(s, p, mark, 1, n.thirst, trip)) 2 else 0,
+                .hunger => if (accepts(s, p, mark, 0, n.hunger * pull, trip)) 1 else 0,
+                .thirst => if (accepts(s, p, mark, 1, n.thirst * pull, trip)) 2 else 0,
                 .bladder => if (accepts(s, p, mark, 2, n.bladder, trip)) 3 else 0,
                 .rest => if (tired) 4 else 0,
-                .meal => if (accepts(s, p, mark, 0, n.hunger, trip)) 1 else if (accepts(s, p, mark, 1, n.thirst, trip)) 2 else if (tired and n.hunger > passing_history.floor[0]) 4 else 0,
+                .meal => if (accepts(s, p, mark, 0, n.hunger * pull, trip)) 1 else if (accepts(s, p, mark, 1, n.thirst * pull, trip)) 2 else if (tired and n.hunger > passing_history.floor[0]) 4 else 0,
                 else => 0,
             };
             if (mark.offered != 0) {
-                if (!covers(p.goal.service, services[mark.offered - 1]) and affordable(s, p, e, offer, false)) return plan;
+                if (!covers(p.goal.service, services[mark.offered - 1])) switch (affordable(s, p, e, offer, false)) {
+                    .buy => return plan,
+                    .short => {},
+                    .dear => try @import("visitor_service.zig").turnAway(s, p, e, offer),
+                };
                 continue;
             }
         } else if (mark.offered != 0) {
@@ -393,14 +442,17 @@ fn stopOnWay(s: *Simulation, p: *Party, n: Needs) !?Plan {
             if (i < 3 and levels[i] > passing_history.floor[i]) continue;
         }
         if (trip or p.next_impulse > now or offer == .bladder or offer == .rest or !mark.roll(now)) continue;
-        const odds = impulse(p, n, offer);
-        if (odds <= 0 or !affordable(s, p, e, offer, true)) continue;
+        const odds = impulse(p, n, offer) * pull;
+        if (odds <= 0) continue;
+        const verdict = affordable(s, p, e, offer, true);
+        if (verdict == .short) continue;
         var rng = park.world.get().random(p.id, 0x70617373 + @as(u64, e.id));
         const family = 1.0 + 0.5 * shows.lean(p, .family);
         const time: f64 = if (p.through -| now < 48 * HZ) 0.5 else 1;
         if (rng.float() >= odds * family * time) continue;
         p.next_impulse = now + 60 * HZ;
-        return plan;
+        if (verdict == .buy) return plan;
+        try @import("visitor_service.zig").turnAway(s, p, e, offer);
     }
     return null;
 }
@@ -487,11 +539,14 @@ pub fn choose(s: *Simulation, p: *Party) ?Plan {
 test "party needs respect urgent thresholds and plans that already serve them" {
     const t = std.testing;
     const n = Needs{ .hunger = 0.65, .bladder = 0.62, .thirst = 0.62, .tired = 0.74 };
-    try t.expectEqual(0, n.need(.meal, false));
-    try t.expectEqual(0, n.need(.bladder, false));
-    try t.expect(n.need(.rest, false) > 0 and n.need(.rest, true) == 0);
+    try t.expectEqual(0, n.need(.meal, false, 1));
+    try t.expectEqual(0, n.need(.bladder, false, 1));
+    try t.expect(n.need(.rest, false, 1) > 0 and n.need(.rest, true, 1) == 0);
     const thirsty = Needs{ .thirst = 0.63 };
-    try t.expect(thirsty.need(.meal, false) > 0);
+    try t.expect(thirsty.need(.meal, false, 1) > 0);
+    // Cheap drinks tempt guests sooner.
+    const mild = Needs{ .thirst = 0.45 };
+    try t.expect(mild.need(.thirst, false, 1) == 0 and mild.need(.thirst, false, 1.6) > 0);
     try t.expect(covers(.meal, .hunger) and covers(.meal, .thirst) and covers(.room, .rest));
     try t.expect(!covers(.room, .bladder) and !covers(.view, .rest));
 }

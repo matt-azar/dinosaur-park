@@ -151,6 +151,8 @@ pub const Simulation = struct {
             if (input.buildings.len != 0)
                 buildings = try Buildings.restoreMode(alloc, data.data(), input.buildings, input.tick, @intCast(map.n), progress.mode);
             economy = try books.Economy.restore(data.data(), input.tick, input.finance);
+            economy.?.prices.market = input.seed;
+            try economy.?.studies.validate(data.data(), &buildings);
             visits = try Visits.restore(alloc, input.visits, &population.?.registry, &visitors, &buildings, &economy.?, data.data(), input.tick, input.graph_version);
             ops = try Office.restore(alloc, input.operations, &population.?.registry, &buildings, input.tick, input.graph_version);
             try @import("../buildings/building_world.zig").validate(alloc, input.map, map, scenery.rows, &buildings, data.data(), input.tick);

@@ -71,6 +71,24 @@ fn postpone(s: *Simulation, p: *Party) void {
     idle(s, p, HZ);
 }
 
+/// A party's own view of prices, the same all visit.
+pub fn thrift(p: *const Party) u64 {
+    return park.world.get().seed +% @as(u64, p.id) *% 0x9e3779b97f4a7c15;
+}
+
+/// The party reads the price from the path and walks on. The venue counts
+/// it like a refusal at the counter, once for each party.
+pub fn turnAway(s: *Simulation, p: *Party, e: Entry, service: catalog.Service) !void {
+    if (p.members[0].mood.balked(service)) return;
+    const counter = try s.visits.venue(s.allocator, e.id);
+    const sale = sales.Sale{ .category = sales.category(service), .refused = 1, .reason = .too_expensive };
+    try s.visits.books.record(s.allocator, counter, &sale);
+    p.members[0].mood.refuse(service);
+    s.visits.stats.refusals += 1;
+    counter.refused += 1;
+    s.events.emit(.{ .kind = .declined, .tick = s.time.tick, .subject = p.leader(), .value = e.id, .detail = @tagName(sale.reason) });
+}
+
 fn quote(s: *Simulation, p: *Party, e: Entry) sales.Sale {
     if (p.goal.service == .room and p.lodging == e.id) {
         return .{ .category = .resort, .served = bit(p.size) - 1, .reason = .accepted };
@@ -107,6 +125,7 @@ fn quote(s: *Simulation, p: *Party, e: Entry) sales.Sale {
             .mascot_pull = if (p.goal.service == .souvenir) s.visits.market.mascotPull() else 0,
             .unseen = unseen,
             .wanted = wanted,
+            .thrift = thrift(p),
             .tour_left = tour and !m.mood.used(.tour),
         };
     }
