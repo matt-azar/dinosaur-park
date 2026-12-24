@@ -317,7 +317,7 @@ fn management(s: anytype, shot: anytype) !void {
     const book = &w.economy.?;
     const before = book.cash;
     try press(s, .{ .key = 'f' });
-    try press(s, .{ .account = .ledger });
+    try press(s, .{ .account = .income_expenses });
     try press(s, .{ .key = 'l' });
     const loan = @import("../ui/management/finance.zig").installment;
     if (book.cash - before != loan or book.debt != loan) return error.WrongBorrow;

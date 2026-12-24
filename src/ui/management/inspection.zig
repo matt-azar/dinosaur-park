@@ -36,10 +36,7 @@ pub fn chips(b: *Body, count: usize) [4]clay.Rect {
 }
 
 pub fn chipAt(c: Canvas, slot: clay.Rect, label: Text, value: Text, color: u32) !void {
-    if (c.window == null) return dev.statColor(c, slot.x, slot.y, slot.w, label, value, color);
-    try c.box(slot.x, slot.y, slot.w, slot.h, 4, sand);
-    try c.centered(slot.x, slot.y + 6, slot.w, label, 9.5, teal);
-    try c.centered(slot.x, slot.y + 23, slot.w, value, 11.5, color);
+    try dev.statColor(c, slot.x, slot.y, slot.w, label, value, color);
 }
 
 fn stats(b: *Body, s: *const Sim, e: Entry, v: *const books.Venue, bill: *const payroll.Bill, priced: bool) !void {
@@ -62,24 +59,22 @@ fn stats(b: *Body, s: *const Sim, e: Entry, v: *const books.Venue, bill: *const 
             if (v.days[0]) |d| {
                 const profit = d.profit();
                 const value = hud.dollars(&cash, profit);
-                try chipAt(c, slots[3], "Yesterday", if (live(b) and profit > 0) try print(&buf, "+{s}", .{value}) else value, if (profit < 0) kit.bad else kit.good);
+                try chipAt(c, slots[3], "Yesterday", if (profit > 0) try print(&buf, "+{s}", .{value}) else value, if (profit < 0) kit.bad else kit.good);
             }
         } else if (staff_role) |role| {
             try chipAt(c, slots[0], "Upkeep a day", hud.dollars(&cash, books.upkeep(s, e)), kit.text);
-            try chipAt(c, slots[1], if (live(b)) "Staff" else "Staff employed", try print(&buf, "{d} of {d}", .{ bill.filled.get(role), bill.capacity.get(role) }), kit.text);
+            try chipAt(c, slots[1], "Staff", try print(&buf, "{d} of {d}", .{ bill.filled.get(role), bill.capacity.get(role) }), kit.text);
         } else try chipAt(c, slots[0], "Upkeep a day", hud.dollars(&cash, @intCast(daily)), kit.text);
-        if (live(b)) {
-            if (priced) {
-                if (c.area(slots[0].x, b.y, slots[0].w, 42, .block)) dev.hint(c, if (def.items.len > 0) try print(&buf, "{d} looked around without buying. {d} were put off by the prices.", .{ today.looked, today.refused }) else try print(&buf, "{d} turned away by the price today.", .{today.refused}));
-                if (c.area(slots[1].x, b.y, slots[1].w, 42, .block)) dev.hint(c, "Takings since the morning.");
-                if (c.area(slots[2].x, b.y, slots[2].w, 42, .block)) dev.hint(c, try print(&buf, "Upkeep ${d} a day, ${d} in stock today, ${d} in wages.", .{ books.upkeep(s, e), s.visits.supplies.of(e.id), daily -| books.upkeep(s, e) -| s.visits.supplies.of(e.id) }));
-                if (n == 4 and c.area(slots[3].x, b.y, slots[3].w, 42, .block)) dev.hint(c, "Income less running cost, yesterday.");
-            } else if (staff_role) |role| {
-                if (c.area(slots[1].x, b.y, slots[1].w, 42, .{ .key = 'j' })) dev.hint(c, try print(&buf, "{s} cost ${d} each a day. Click to manage staff.", .{ @import("roster.zig").title(role), role.wage(data) }));
-            }
+        if (priced) {
+            if (c.area(slots[0].x, b.y, slots[0].w, 42, .block)) dev.hint(c, if (def.items.len > 0) try print(&buf, "{d} looked around without buying. {d} were put off by the prices.", .{ today.looked, today.refused }) else try print(&buf, "{d} turned away by the price today.", .{today.refused}));
+            if (c.area(slots[1].x, b.y, slots[1].w, 42, .block)) dev.hint(c, "Takings since the morning.");
+            if (c.area(slots[2].x, b.y, slots[2].w, 42, .block)) dev.hint(c, try print(&buf, "Upkeep ${d} a day, ${d} in stock today, ${d} in wages.", .{ books.upkeep(s, e), s.visits.supplies.of(e.id), daily -| books.upkeep(s, e) -| s.visits.supplies.of(e.id) }));
+            if (n == 4 and c.area(slots[3].x, b.y, slots[3].w, 42, .block)) dev.hint(c, "Income less running cost, yesterday.");
+        } else if (staff_role) |role| {
+            if (c.area(slots[1].x, b.y, slots[1].w, 42, .{ .key = 'j' })) dev.hint(c, try print(&buf, "{s} cost ${d} each a day. Click to manage staff.", .{ @import("roster.zig").title(role), role.wage(data) }));
         }
     }
-    b.y += if (live(b)) @as(f32, 46) else 50;
+    b.y += 46;
     if (std.mem.eql(u8, def.id, "restaurant")) {
         const credit = books.kitchen(s, e.id).share;
         if (credit > 0) try b.paragraph(0, b.w, try print(&buf, "Today’s kitchen rebate saves this restaurant ${d} on upkeep.", .{credit}), 11, 20, teal);
@@ -123,42 +118,6 @@ fn control(b: *Body, label: Text, a: hud.Action, enabled: bool) !void {
         }
     }
     b.y += 35;
-}
-
-fn chart(b: *Body, s: *const Sim, e: Entry, v: *const books.Venue) !void {
-    if (!b.visible(b.y, 102)) return;
-    const c = b.c.?;
-    const changed = s.economy.?.prices.changed(s.catalog.?.data(), e.kind);
-    var count: usize = 0;
-    var high: u64 = 1;
-    for (v.days) |maybe| {
-        const row = maybe orelse break;
-        count += 1;
-        high = @max(high, row.total.income, row.cost);
-    }
-    try c.box(b.x, b.y, b.w, 102, 4, 0xe3d6b6);
-    if (count == 0) {
-        try c.centered(b.x, b.y + 43, b.w, "Income and costs appear at the end of the day.", 10, dim);
-        return;
-    }
-    const span = (b.w - 16) / 7;
-    const base = b.y + 67;
-    const m = c.ui.mouse;
-    const rel = m[0] - c.inset - b.x - 8;
-    const selected = if (m[1] >= b.y and m[1] < b.y + 102 and rel >= 0 and rel < span * f(count)) count - 1 - @as(usize, @intFromFloat(@floor(rel / span))) else 0;
-    for (0..count) |i| {
-        const row = v.days[i].?;
-        const x = b.x + 8 + f(count - 1 - i) * span;
-        if (i == selected) try c.rect(x, b.y + 5, span, 63, 0xcabb99);
-        const cost = 54 * f(row.cost) / f(high);
-        const value = 54 * f(row.total.income) / f(high);
-        try c.rect(x + 4, base - @max(2, value), span - 8, @max(2, value), if (row.profit() >= 0) 0x357565 else 0xb26149);
-        try c.rect(x + 3, base - cost, span - 6, 2, 0xfffbef);
-        if (changed == s.economy.?.day - 1 - i) try c.rect(x + 1, b.y + 4, 3, 66, 0xc88b28);
-    }
-    const row = v.days[selected].?;
-    var buf: [175]u8 = undefined;
-    try c.centered(b.x, b.y + 77, b.w, try print(&buf, "Day {d}   •   Income ${d}   •   Cost ${d}   •   Sold {d}", .{ s.economy.?.day - 1 - selected, row.total.income, row.cost, row.total.customers }), 9, ink);
 }
 
 // BooksChart labels completed days from oldest to newest. A wheel step
@@ -207,43 +166,27 @@ fn prices(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, expanded: bool) !v
         count += 1;
     };
     try fees.prices(b, s, e.kind, count, e.id);
-    const today = v.today();
-    if (live(b)) {
-        const c = b.c.?;
-        if (e.definition(data).items.len > 0) {
-            if (b.visible(b.y, 19)) try dev.info(c, b.x + b.w - 13, b.y, try print(&buf, "Each guest likes some items more than others: children the plush toys, seniors the postcards and field guides. A cheap item tempts more of them, a dear one fewer. Prices apply to every {s}.", .{e.definition(data).name}));
-            b.y += 19;
-        }
-        var days: usize = 0;
-        for (v.days) |day| {
-            if (day == null) break;
-            days += 1;
-        }
-        if (b.visible(b.y, 22)) {
-            const hot = c.area(b.x, b.y, b.w - 20, 22, .{ .park_control = .{ .books = e.id } });
-            const text: Text = if (days == 0) "Daily results after the first day" else try print(&buf, "Last {d} {s}", .{ days, if (days == 1) @as(Text, "day") else "days" });
-            try c.text(b.x, kit.capTop(b.y, 12), text, kit.tiny, kit.head);
-            if (hot) dev.hint(c, if (expanded) "Hide all-time sales." else "Click to see all-time sales and changes in price.");
-            try dev.info(c, b.x + b.w - 13, b.y, "Bars are a day's income: green made money, red lost it. The white tick is the day's running cost. A yellow line marks the day the price changed.");
-        }
-        b.y += 22;
-        if (days > 0) try booksChart(b, s, e, v, days);
-        if (!expanded) return;
-    } else {
-        if (e.definition(data).items.len != 0) {
-            try b.paragraph(0, b.w, try print(&buf, "Browsed without buying    {d}    •    Put off by prices    {d}", .{ today.looked, today.refused }), 9, 18, dim);
-        } else if (today.refused > 0) try b.paragraph(0, b.w, try print(&buf, "{d} turned away by the price today.", .{today.refused}), 10, 20, ochre);
-        if (count > 1) try b.paragraph(0, b.w, try print(&buf, "Prices apply to all {d} buildings of this type.", .{count}), 9, 18, dim);
-        b.y += 4;
-        try b.text("Last seven days", teal);
-        try chart(b, s, e, v);
-        b.y += 108;
-        if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, b.w, 30, if (expanded) "Hide full sales figures" else "Show full sales figures", .{ .park_control = .{ .books = e.id } }, expanded);
-        b.y += 34;
-        if (!expanded) return;
+    const c = b.c.?;
+    if (e.definition(data).items.len > 0) {
+        if (b.visible(b.y, 19)) try dev.info(c, b.x + b.w - 13, b.y, try print(&buf, "Each guest likes some items more than others: children the plush toys, seniors the postcards and field guides. A cheap item tempts more of them, a dear one fewer. Prices apply to every {s}.", .{e.definition(data).name}));
+        b.y += 19;
     }
+    var days: usize = 0;
+    for (v.days) |day| {
+        if (day == null) break;
+        days += 1;
+    }
+    if (b.visible(b.y, 22)) {
+        const hot = c.area(b.x, b.y, b.w - 20, 22, .{ .park_control = .{ .books = e.id } });
+        const text: Text = if (days == 0) "Daily results after the first day" else try print(&buf, "Last {d} {s}", .{ days, if (days == 1) @as(Text, "day") else "days" });
+        try c.text(b.x, kit.capTop(b.y, 12), text, kit.tiny, kit.head);
+        if (hot) dev.hint(c, if (expanded) "Hide all-time sales." else "Click to see all-time sales and changes in price.");
+        try dev.info(c, b.x + b.w - 13, b.y, "Bars are a day's income: green made money, red lost it. The white tick is the day's running cost. A yellow line marks the day the price changed.");
+    }
+    b.y += 22;
+    if (days > 0) try booksChart(b, s, e, v, days);
+    if (!expanded) return;
     const all = v.all();
-    try b.paragraph(0, b.w, "A white mark shows daily cost. Green means profit, red means loss. Gold marks the last price change.", 9, 18, dim);
     try b.text(try print(&buf, "All time    {d} customers    •    {d} refused    •    ${d} taken", .{ all.customers, all.refused, all.income }), ink);
     for (e.definition(data).items, 0..) |item, i| {
         var label: [144]u8 = undefined;
@@ -253,7 +196,7 @@ fn prices(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, expanded: bool) !v
     if (s.economy.?.prices.changed(data, e.kind)) |day| try b.text(try print(&buf, "Last price change on day {d}", .{day}), dim);
 }
 
-fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
+fn removal(b: *Body, s: *const Sim, e: Entry) !void {
     const data = s.catalog.?.data();
     const def = e.definition(data);
     const reserve = s.isReserve();
@@ -276,55 +219,35 @@ fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
     var buf: [100]u8 = undefined;
     if (!affordable) try b.text(try print(&buf, "Moving it costs ${d}. Not enough cash.", .{cost}), rust);
     if (required) try b.text("An entrance requires Headquarters.", dim);
-    if (live(b)) {
-        const target = footer orelse b;
-        defer target.y += 30;
-        if (!target.visible(target.y, 30)) return;
-        const c = target.c.?;
-        const verb: Text = if (entrance) "Move entrance" else "Move";
-        const moveLabel = if (reserve) verb else try print(&buf, "{s}  ${d}", .{ verb, cost });
-        const bw = @min(target.w, Canvas.labelWidth(moveLabel, kit.body) + 18);
-        const slot = clay.Rect{ .x = target.x, .y = target.y, .w = bw, .h = 30 };
-        if (can_move) try c.control(slot, moveLabel, .move, false) else try dev.disabled(c, slot.x, slot.y, slot.w, moveLabel, if (moving != null) "Step outside to move this building." else "Not enough money to move this building.");
-        return;
-    }
-    if (b.visible(b.y, 30)) {
-        const half = if (!remove or !can_move) b.w else (b.w - 6) / 2;
-        const c = b.c.?;
-        const text: Text = if (reserve) "Move" else try print(&buf, "{s}   ${d}", .{ if (entrance) @as(Text, "Move entrance") else "Move", cost });
-        if (can_move) try c.button(b.x, b.y, half, 30, text, .move, false);
-        if (remove) {
-            const refund = money.refund(data, &s.buildings, e.id);
-            const label: Text = if (reserve or refund == 0) "Demolish..." else try print(&buf, "Demolish   +${d}...", .{refund});
-            try c.button(if (can_move) b.x + half + 6 else b.x, b.y, half, 30, label, .remove, false);
-        }
-    }
-    b.y += 34;
+    defer b.y += 30;
+    if (!b.visible(b.y, 30)) return;
+    const c = b.c.?;
+    const verb: Text = if (entrance) "Move entrance" else "Move";
+    const move_label = if (reserve) verb else try print(&buf, "{s}  ${d}", .{ verb, cost });
+    const bw = @min(b.w, Canvas.labelWidth(move_label, kit.body) + 18);
+    if (can_move) try c.button(b.x, b.y, bw, 30, move_label, .move, false) else try dev.disabled(c, b.x, b.y, bw, move_label, if (moving != null) "Step outside to move this building." else "Not enough money to move this building.");
+    if (!remove) return;
+    const refund = money.refund(data, &s.buildings, e.id);
+    const label: Text = if (reserve or refund == 0) "Demolish" else try print(&buf, "Demolish  +${d}", .{refund});
+    try c.button(b.x + bw + 6, b.y, @min(b.w - bw - 6, Canvas.labelWidth(label, kit.body) + 18), 30, label, .remove, false);
 }
 
-fn content(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, bill: *const payroll.Bill, expanded: bool, footer: ?*Body) !void {
+fn content(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, bill: *const payroll.Bill, expanded: bool) !void {
     const data = s.catalog.?.data();
     const def = e.definition(data);
-    if (!live(b) and @import("../../game/buildings/venue_design.zig").themed(def.id)) {
-        var menu: [96]u8 = undefined;
-        try b.paragraph(0, b.w, try print(&menu, "{s}   •   {s}", .{ e.food_theme.menu(), e.food_theme.special() }), 11, 21, e.food_theme.accent());
-    }
     const priced = def.price != 0 or def.meal_price != 0 or def.items.len != 0;
-    const desc = if (std.mem.find(u8, def.desc, ". ")) |at| def.desc[0 .. at + 1] else def.desc;
-    if (live(b)) {
-        if (b.visible(b.y, 22)) {
-            try dev.line(b.c.?, b.x, kit.capTop(b.y, 13), b.w - 18, "About", kit.small, kit.dim);
-            try dev.info(b.c.?, b.x + b.w - 13, b.y, def.desc);
-        }
-        b.y += 24;
-    } else {
-        try b.paragraph(0, b.w, desc, 10, 20, dim);
-        b.y += 6;
+    if (b.visible(b.y, 22)) {
+        var about: [600]u8 = undefined;
+        const style = e.food_theme;
+        const themed = @import("../../game/buildings/venue_design.zig").themed(def.id);
+        try dev.line(b.c.?, b.x, kit.capTop(b.y, 13), b.w - 18, "About", kit.small, kit.dim);
+        try dev.info(b.c.?, b.x + b.w - 13, b.y, if (themed) try print(&about, "{s} {s}: {s}.", .{ def.desc, style.menu(), style.special() }) else def.desc);
     }
+    b.y += 24;
     if (e.ready > s.time.tick) {
         var buf: [90]u8 = undefined;
         try b.text(try print(&buf, "Under construction    •    {d}s remaining", .{(e.ready - s.time.tick + HZ - 1) / HZ}), teal);
-        try removal(b, s, e, footer);
+        try removal(b, s, e);
         return;
     }
     if (!s.isReserve()) {
@@ -333,8 +256,7 @@ fn content(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, bill: *const payr
         if (priced) try prices(b, s, e, v, expanded);
     }
     try details.show(b, s, e, v, bill);
-    if (!live(b)) b.y += 4;
-    try removal(b, s, e, footer);
+    try removal(b, s, e);
 }
 
 pub fn draw(c: Canvas, s: *Sim) !void {
@@ -343,31 +265,29 @@ pub fn draw(c: Canvas, s: *Sim) !void {
         c.ui.panel = .none;
         return;
     };
-    const width = @min(360, c.width - 32);
-    const x = c.width - width - 10;
     const empty = books.Venue{ .id = id };
     const v = s.visits.receipts(id) orelse &empty;
     const bill = if (s.isReserve()) payroll.Bill{} else money.projected(s);
     const expanded = c.ui.park_control.books == id;
-    if (c.window == null) return liveBuilding(c, s, e, v, &bill, expanded);
-    var measure = Body{ .w = width - 32 };
-    try content(&measure, s, e, v, &bill, expanded, null);
-    const h = @min(@import("../hud/overlay.zig").inspectorHeight(c), measure.y + 54);
+    const slot = placement(c);
+    var measure = Body{ .c = c, .w = slot.w - 16 };
+    try content(&measure, s, e, v, &bill, expanded);
+    if (measure.y + 50 > slot.h) {
+        measure.w -= 16;
+        measure.y = 0;
+        try content(&measure, s, e, v, &bill, expanded);
+    }
+    const h = @min(slot.h, measure.y + 50);
     var buf: [160]u8 = undefined;
-    const title = try e.displayName(s.catalog.?.data(), &buf);
-    try @import("guests.zig").frame(c, x, 64, width, h, title);
-    var body = try Body.scroll(c, x + 8, 108, width - 16, h - 52, measure.y);
-    try content(&body, s, e, v, &bill, expanded, null);
+    try inspectorFrame(c, slot.x, slot.w, h, try e.displayName(s.catalog.?.data(), &buf));
+    var body = try Body.scroll(c, slot.x + 8, 106, slot.w - 16, h - 50, measure.y);
+    try content(&body, s, e, v, &bill, expanded);
 }
 
 const fences = @import("inspection_fence.zig");
 pub const FenceAction = fences.Action;
 pub const pickFence = fences.pick;
 pub const fenceClick = fences.click;
-
-pub fn live(b: *const Body) bool {
-    return b.c != null and b.c.?.window == null;
-}
 
 pub fn inspectorFrame(c: Canvas, x: f32, width: f32, h: f32, title: Text) !void {
     try c.plate(x, 64, width, h);
@@ -397,7 +317,15 @@ pub fn meter(c: Canvas, x: f32, y: f32, width: f32, label: Text, shown: Text, sh
     try c.text(x + width - 6 - fw, ty, shown, kit.small, kit.text);
 }
 
-fn buildingLayout(w: f32, h: f32, inset: f32, mapTop: ?f32) clay.Rect {
+/// Where a guest, building or fence inspector opens, and the most room it
+/// may take: above the minimap in the park, or anywhere on the office
+/// computer, which has no map.
+pub fn placement(c: Canvas) clay.Rect {
+    const map = c.window == null and c.ui.settings.minimap;
+    return inspectorLayout(c.width, c.height, c.inset, if (map) @import("../hud/overlay.zig").bounds(c, false).top else null);
+}
+
+fn inspectorLayout(w: f32, h: f32, inset: f32, mapTop: ?f32) clay.Rect {
     const width = @min(336, @max(180, w - 20 - inset));
     var max_scroll: f32 = @max(110, h - 200);
     if (mapTop) |top| max_scroll = @min(max_scroll, @max(110, top - 64 - 58));
@@ -411,38 +339,17 @@ fn buildingLayout(w: f32, h: f32, inset: f32, mapTop: ?f32) clay.Rect {
 
 test "top-right building inspector matches 0.3.1 336-wide placement above the minimap" {
     const t = std.testing;
-    const wide = buildingLayout(1600, 900, 0, 616);
+    const wide = inspectorLayout(1600, 900, 0, 616);
     try t.expectEqual(@as(f32, 1254), wide.x);
     try t.expectEqual(@as(f32, 336), wide.w);
     try t.expectEqual(@as(f32, 544), wide.h);
-    const tall = buildingLayout(1600, 1080, 0, 796);
+    const tall = inspectorLayout(1600, 1080, 0, 796);
     try t.expectEqual(@as(f32, 1254), tall.x);
     try t.expectEqual(@as(f32, 724), tall.h);
-    const short = buildingLayout(960, 600, 0, 316);
+    const short = inspectorLayout(960, 600, 0, 316);
     try t.expectEqual(@as(f32, 614), short.x);
     try t.expectEqual(@as(f32, 244), short.h);
-    const hidden = buildingLayout(1280, 720, 0, null);
+    const hidden = inspectorLayout(1280, 720, 0, null);
     try t.expectEqual(@as(f32, 934), hidden.x);
     try t.expectEqual(@as(f32, 570), hidden.h);
-}
-
-fn liveBuilding(c: Canvas, s: *Sim, e: Entry, v: *const books.Venue, bill: *const payroll.Bill, expanded: bool) !void {
-    const overlay = @import("../hud/overlay.zig");
-    const map = overlay.bounds(c, false);
-    const layout = buildingLayout(c.width, c.height, c.inset, if (c.ui.settings.minimap) map.top else null);
-    const width = layout.w;
-    const x = layout.x;
-    const maxHeight = layout.h;
-    var contents = Body{ .c = c, .w = width - 16 };
-    try content(&contents, s, e, v, bill, expanded, null);
-    if (contents.y + 50 > maxHeight) {
-        contents.w -= 16;
-        contents.y = 0;
-        try content(&contents, s, e, v, bill, expanded, null);
-    }
-    const h = @min(maxHeight, contents.y + 50);
-    var buf: [160]u8 = undefined;
-    try inspectorFrame(c, x, width, h, try e.displayName(s.catalog.?.data(), &buf));
-    var body = try Body.scroll(c, x + 8, 106, width - 16, h - 50, contents.y);
-    try content(&body, s, e, v, bill, expanded, null);
 }

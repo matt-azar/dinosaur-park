@@ -442,12 +442,10 @@ window.finances	box#15	extra	ref=- zig=89.0,402.0 10.0x10.0
 window.finances	text:"Food & drink"	pos	ref=108.0,414.0 zig=108.0,412.0
 window.finances	text:"Food & drink"	text	ref=Food & drink zig=Research
 window.finances	text:"+$#"#4	pos	ref=591.0,414.0 zig=591.1,277.0
-window.finances	text:"+$#"#2	missing	ref=+$216 zig=-
 window.finances	box:PanelContainer#3	rect	ref=74.0,423.0 687.0x26.0 zig=74.0,421.0 687.0x26.0
 window.finances	box:ColorRect#5	missing	ref=77.0,425.0 3.0x22.0 zig=-
 window.finances	text:"Museum"	pos	ref=108.0,441.0 zig=108.0,304.0
 window.finances	text:"Total"	extra	ref=- zig=Total
-window.finances	text:"+$#"#3	missing	ref=+$30 zig=-
 window.finances	text:"-"#3	pos	ref=750.0,441.0 zig=750.3,439.0
 window.finances	box:ColorRect#6	missing	ref=77.0,452.0 3.0x22.0 zig=-
 window.finances	text:"Staff work"	pos	ref=108.0,468.0 zig=108.0,358.0
@@ -455,15 +453,11 @@ window.finances	text:"-$#"	pos	ref=582.0,468.0 zig=574.9,412.0
 window.finances	text:"-$#"#2	pos	ref=708.0,468.0 zig=582.5,385.0
 window.finances	box:PanelContainer	missing	ref=74.0,477.0 687.0x26.0 zig=-
 window.finances	box:ColorRect#7	missing	ref=77.0,479.0 3.0x22.0 zig=-
-window.finances	text:"Salaries"	missing	ref=Salaries zig=-
 window.finances	text:"-"#4	pos	ref=624.0,495.0 zig=750.3,412.0
 window.finances	text:"-$#"#2	missing	ref=-$8,030 zig=-
 window.finances	box:ColorRect#8	missing	ref=77.0,506.0 3.0x22.0 zig=-
 window.finances	text:"Construction"	missing	ref=Construction zig=-
 window.finances	text:"-$#"#3	missing	ref=-$24,420 zig=-
-window.finances	text:"-$#"#4	missing	ref=-$18,178 zig=-
-window.finances	box:PanelContainer#2	missing	ref=74.0,531.0 687.0x26.0 zig=-
-window.finances	box:ColorRect#9	missing	ref=77.0,533.0 3.0x22.0 zig=-
 window.finances	box#16	extra	ref=- zig=40.0,537.0 14.0x14.0
 window.finances	text:"#"	extra	ref=- zig=9
 window.finances	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
@@ -794,39 +788,24 @@ window.staff	button:"+"#4	rect	ref=372.0,232.0 26.0x30.0 zig=74.0,230.0 548.0x34
 window.staff	text:"+"#4	color	ref=#1e4a48 zig=#554b3f
 window.staff	box#6	extra	ref=- zig=408.0,243.0 64.0x8.0
 window.staff	box:ColorRect#5	missing	ref=77.0,267.0 3.0x30.0 zig=-
-window.staff	box:Button#5	border_color	ref=#1e4a48 zig=#b9a77a
-window.staff	box:Button#5	fill	ref=#f3e7cb zig=#e9dcc0
 window.staff	button:"+"#5	rect	ref=372.0,267.0 26.0x30.0 zig=74.0,265.0 548.0x34.0
 window.staff	text:"+"#5	color	ref=#1e4a48 zig=#554b3f
 window.staff	box#7	extra	ref=- zig=408.0,278.0 64.0x8.0
 window.staff	box:ColorRect#6	missing	ref=77.0,302.0 3.0x30.0 zig=-
-window.staff	box:Button#6	border_color	ref=#1e4a48 zig=#b9a77a
-window.staff	box:Button#6	fill	ref=#f3e7cb zig=#e9dcc0
 window.staff	button:"+"#6	rect	ref=372.0,302.0 26.0x30.0 zig=74.0,300.0 548.0x34.0
 window.staff	text:"+"#6	color	ref=#1e4a48 zig=#554b3f
 window.staff	box#8	extra	ref=- zig=408.0,313.0 64.0x8.0
-window.staff	box:ColorRect#7	missing	ref=77.0,337.0 3.0x30.0 zig=-
-window.staff	box:Button#7	border_color	ref=#1e4a48 zig=#b9a77a
-window.staff	box:Button#7	fill	ref=#f3e7cb zig=#e9dcc0
 window.staff	button:"+"#7	rect	ref=372.0,337.0 26.0x30.0 zig=74.0,335.0 548.0x34.0
 window.staff	text:"+"#7	color	ref=#1e4a48 zig=#554b3f
 window.staff	box#9	extra	ref=- zig=408.0,348.0 64.0x8.0
-window.staff	box:ColorRect#8	missing	ref=77.0,372.0 3.0x30.0 zig=-
-window.staff	box:Button#8	border_color	ref=#1e4a48 zig=#b9a77a
-window.staff	box:Button#8	fill	ref=#f3e7cb zig=#e9dcc0
-window.staff	button:"+"#8	rect	ref=372.0,372.0 26.0x30.0 zig=74.0,370.0 548.0x34.0
 window.staff	text:"+"#8	color	ref=#1e4a48 zig=#554b3f
 window.staff	box#10	extra	ref=- zig=408.0,383.0 64.0x8.0
 window.staff	button:staff	extra	ref=- zig=74.0,405.0 548.0x26.0
-window.staff	box:ColorRect#9	missing	ref=77.0,407.0 3.0x22.0 zig=-
 window.staff	button:staff#2	extra	ref=- zig=74.0,432.0 548.0x26.0
-window.staff	box:ColorRect#10	missing	ref=77.0,434.0 3.0x22.0 zig=-
 window.staff	button:scroll#2	extra	ref=- zig=622.0,462.2 12.0x83.8
 window.staff	text:"$#"	pos	ref=580.0,478.0 zig=574.2,479.0
-window.staff	text:"HOUSING"	pos	ref=74.0,509.0 zig=74.0,512.0
 window.staff	box#11	extra	ref=- zig=40.0,537.0 14.0x14.0
 window.staff	text:"#"	extra	ref=- zig=9
-window.staff	box:ColorRect#11	missing	ref=74.0,539.0 10.0x10.0 zig=-
 window.staff	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
 window.staff	box#12	extra	ref=- zig=1445.0,855.0 24.0x24.0
 window.staff	box#13	extra	ref=- zig=1455.8,865.8 2.5x2.5

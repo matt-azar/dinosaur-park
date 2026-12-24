@@ -191,36 +191,23 @@ fn segment(c: Canvas, from: Point, to: Point, color: u32) !void {
 }
 fn history(c: Canvas, x: f32, y: f32, width: f32, w: *const Simulation, room: f32) !void {
     const days = w.economy.?.history.rows();
-    const live = c.window == null;
-    const visitors: u32 = if (live) 0x1f6e69 else 0x226f62;
-    const stars: u32 = if (live) 0xa8681c else 0xaa6f1d;
-    if (live) {
-        try c.rect(x + 6, y + 7, 10, 10, visitors);
-        try c.text(x + 20, y + 7, "Most guests at once", Canvas.em(12), ink);
-        try c.rect(x + 144, y + 7, 10, 10, stars);
-        try c.text(x + 158, y + 7, "Rating", Canvas.em(12), ink);
-        try c.shade(x, y + 19, width, @min(126, @max(0, room - 19)), 0, ink, 0.05);
-        if (days.len == 0) {
-            if (room >= 84) try c.text(x + 10, y + 72, "Figures appear when the first day ends.", Canvas.em(12), ink);
-            return;
-        }
-        if (room < 101) return;
-    } else {
-        try c.rect(x + 6, y + 3, 10, 10, visitors);
-        try c.text(x + 21, y, "Most guests at once", 9, ink);
-        try c.rect(x + 148, y + 3, 10, 10, stars);
-        try c.text(x + 163, y, "Rating", 9, ink);
-        try c.box(x, y + 16, width, 104, 4, 0xe6d9bc);
-        if (days.len == 0) {
-            try c.centered(x + 3, y + 63, width - 6, "Figures appear when the first day ends.", 10, ink);
-            return;
-        }
+    const visitors = 0x1f6e69;
+    const stars = 0xa8681c;
+    try c.rect(x + 6, y + 7, 10, 10, visitors);
+    try c.text(x + 20, y + 7, "Most guests at once", Canvas.em(12), ink);
+    try c.rect(x + 144, y + 7, 10, 10, stars);
+    try c.text(x + 158, y + 7, "Rating", Canvas.em(12), ink);
+    try c.shade(x, y + 19, width, @min(126, @max(0, room - 19)), 0, ink, 0.05);
+    if (days.len == 0) {
+        if (room >= 84) try c.text(x + 10, y + 72, "Figures appear when the first day ends.", Canvas.em(12), ink);
+        return;
     }
+    if (room < 101) return;
     var buf: [138]u8 = undefined;
     var ceiling: u32 = 20;
     for (days) |*row| ceiling = @max(ceiling, row.peak);
     const left = x + 46;
-    const top = y + @as(f32, if (live) 29 else 22);
+    const top = y + 29;
     const span = width - 76;
     const bottom = top + 64;
     const mouse = c.ui.mouse;
@@ -252,11 +239,11 @@ fn history(c: Canvas, x: f32, y: f32, width: f32, w: *const Simulation, room: f3
             if (i == selected or days.len <= 15) try c.box(pos - 3, next[1] - 3, 6, 6, 3, stars);
         } else last_rating = null;
     }
-    if (live and room < 125) return;
+    if (room < 125) return;
     const d = &days[selected];
     var rating_buf: [24]u8 = undefined;
     const opinion: Text = if (w.visits.books.rating(d.day)) |r| try print(&rating_buf, "{d:.1} stars", .{r * 5}) else "No ratings";
-    try c.centered(x, y + @as(f32, if (live) 110 else 99), width, try print(&buf, "Day {d}   •   {d} guests   •   {s}   •   Ticket ${d}", .{ d.day, d.peak, opinion, d.fee }), 10, ink);
+    try c.centered(x, y + 110, width, try print(&buf, "Day {d}   •   {d} guests   •   {s}   •   Ticket ${d}", .{ d.day, d.peak, opinion, d.fee }), 10, ink);
 }
 
 fn tastes(b: *Body, w: *const Simulation) !void {
@@ -268,7 +255,7 @@ fn tastes(b: *Body, w: *const Simulation) !void {
     for (std.enums.values(Taste)) |kind| {
         var buf: [24]u8 = undefined;
         const share = audience.share(kind);
-        try review.bar(b, labels.many(kind), @min(130, b.w * 0.43), share, try print(&buf, "{d:.0}%", .{share * 100}), jade);
+        try review.bar(b, labels.many(kind), @min(130, b.w * 0.43), share, try print(&buf, "{d:.0}%", .{share * 100}));
     }
 }
 
@@ -277,27 +264,15 @@ fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attend
     const em15 = Canvas.button_size;
     try gate(b, w, guide);
     try Sales.tickets(b, w);
-    if (b.c != null and b.c.?.window == null) {
-        try b.paragraph(0, b.w, "A cheaper ticket brings more guests, a dearer one fewer. Better dinosaurs and reviews let you charge more.", em15, 25, 0x554b3f);
-        b.y += 26;
-        try b.label(0, b.y, "Guests (left) and stars (right) by day", em15, teal);
-        b.y += 26;
-        if (b.visible(b.y, 24)) try history(b.c.?, b.x, b.y, b.w, w, b.hi - b.y);
-        b.y += 154;
-        try tastes(b, w);
-        b.y += 26;
-        try b.paragraph(0, b.w, "Prices apply to every building of that type, including new ones.", em15, 25, 0x554b3f);
-    } else {
-        try b.paragraph(0, b.w, "A cheaper ticket brings more guests, a dearer one fewer. Better dinosaurs and reviews let you charge more.", 10, 25, dim);
-        b.y += 26;
-        try b.text("Guests (left) and stars (right) by day", teal);
-        if (b.visible(b.y, 121)) try history(b.c.?, b.x, b.y, b.w, w, 121);
-        b.y += 127;
-        try tastes(b, w);
-        try @import("../hud/overlay.zig").links(b, &.{ .guests, .needs, .viewing, .takings, .staff });
-        b.y += 16;
-        try b.text("Prices apply to every building of that type, including ones you build later.", dim);
-    }
+    try b.paragraph(0, b.w, "A cheaper ticket brings more guests, a dearer one fewer. Better dinosaurs and reviews let you charge more.", em15, 25, 0x554b3f);
+    b.y += 26;
+    try b.label(0, b.y, "Guests (left) and stars (right) by day", em15, teal);
+    b.y += 26;
+    if (b.visible(b.y, 24)) try history(b.c.?, b.x, b.y, b.w, w, b.hi - b.y);
+    b.y += 154;
+    try tastes(b, w);
+    b.y += 26;
+    try b.paragraph(0, b.w, "Prices apply to every building of that type, including new ones.", em15, 25, 0x554b3f);
     var counts: [512]u16 = @splat(0);
     for (w.buildings.rows.items) |e| counts[e.kind] += 1;
     for (data.buildings, 0..) |*def, i| {
@@ -313,13 +288,12 @@ pub fn draw(full: Canvas, w: *Simulation) !void {
     const c = full.besideDock();
     const width = @min(576, @max(326, c.width - c.inset - 32));
     const guide = advice.Survey.read(w, w.catalog.?.data());
-    var measure = Body{ .c = if (c.window == null) c else null, .w = width - 32 };
+    var measure = Body{ .c = c, .w = width - 32 };
     const forecast = attendance.Forecast.read(w);
     try sheet(&measure, w, guide, &forecast);
     const height = @min(490, @max(172, c.height - 132), measure.y + 50);
     try @import("guests.zig").frame(c, 16, 64, width, height, "Park & Tickets");
-    const top: f32 = if (c.window == null) 106 else 108;
-    var body = try Body.scroll(c, 24, top, width - 16, height + 56 - top, measure.y);
+    var body = try Body.scroll(c, 24, 106, width - 16, height - 50, measure.y);
     try sheet(&body, w, guide, &forecast);
 }
 

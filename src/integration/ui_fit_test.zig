@@ -194,6 +194,81 @@ test "interface text fits: missions" {
     try play(.rex, &states.rex_states);
 }
 
+/// Sit at the office computer. Its windows are the park's, on its screen.
+fn sitDown(scene: *Scene) !void {
+    const s = scene.world;
+    scene.orbit.target = .{ 128, 0, 128 };
+    _ = try scene.activate(.walk);
+    _ = try scene.activate(.walk);
+    const hq = for (s.buildings.rows.items) |row| {
+        if (std.mem.eql(u8, s.catalog.?.data().buildings[row.kind].id, "park_hq")) break row.id;
+    } else return error.NoOffice;
+    try @import("../game/buildings/rooms.zig").enter(s, hq);
+    scene.ui.at_desk = true;
+    scene.overlay = true;
+}
+
+test "interface text fits: the management windows in the park and at the desk" {
+    defer clear();
+    var world = try views.World.init();
+    defer world.deinit();
+    for ([_]bool{ false, true }) |desk| {
+        try world.restore();
+        var scene = views.newScene(&world);
+        defer scene.mesh.deinit();
+        defer scene.ui.map.deinit();
+        defer scene.lobby.deinit(t.allocator);
+        try views.frames(&scene, 2);
+        scene.world.time.paused = true;
+        if (desk) try sitDown(&scene);
+        const s = scene.world;
+        const place: Text = if (desk) "desk" else "park";
+        for ([_]@import("../ui/hud/hud.zig").Action{ .report, .feedback, .advice, .marketing, .goals }) |action| {
+            scene.ui.panel = .none;
+            _ = try scene.activate(action);
+            try scrolled(&scene, place);
+        }
+        scene.ui.panel = if (desk) .office else .none;
+        _ = try scene.activate(.{ .key = 'f' });
+        for (std.enums.values(@import("../ui/management/finance.zig").Action)) |pair| {
+            _ = try scene.activate(.{ .account = pair });
+            try scrolled(&scene, place);
+        }
+        _ = try scene.activate(.close);
+        _ = try scene.activate(.{ .key = 'j' });
+        for (std.enums.values(@import("../presentation/staff.zig").Page)) |page| {
+            _ = try scene.activate(.{ .staff = .{ .page = page } });
+            try scrolled(&scene, @tagName(page));
+        }
+        _ = try scene.activate(.close);
+        _ = try scene.activate(.{ .key = 'g' });
+        try t.expect(scene.inspector != null);
+        const party = &s.visits.parties.items[0];
+        for ([_]@TypeOf(scene.ui.guests.page){ .list, .guest, .thoughts }) |page| {
+            _ = try scene.activate(.{ .guests = .{ .select = .{ .party = party.id, .person = party.members[0].handle } } });
+            scene.ui.guests.page = page;
+            try scrolled(&scene, @tagName(page));
+        }
+        _ = try scene.activate(.close);
+        if (!desk) continue;
+        for (s.buildings.rows.items) |row| {
+            scene.ui.inspected = row.id;
+            scene.ui.panel = .inspection;
+            try scrolled(&scene, s.catalog.?.data().buildings[row.kind].id);
+        }
+    }
+    try t.expectEqual(0, found.count());
+}
+
+/// Check a window from its top to its foot.
+fn scrolled(scene: *Scene, name: Text) !void {
+    for (0..5) |page| {
+        scene.ui.scroll = page * 12;
+        try check(scene, name, plain);
+        if (scene.ui.max_scroll == null) break;
+    }
+}
+
 // Every activity an animal's card and its row in the Dinosaurs window can
 // name, at the desk computer too, and every state of a nest.
 test "interface text fits: whatever an animal or a nest is doing" {
@@ -223,15 +298,7 @@ test "interface text fits: whatever an animal or a nest is doing" {
     }
     for ([_]bool{ false, true }) |desk| {
         if (desk) {
-            scene.orbit.target = .{ 128, 0, 128 };
-            _ = try scene.activate(.walk);
-            _ = try scene.activate(.walk);
-            const hq = for (s.buildings.rows.items) |row| {
-                if (std.mem.eql(u8, s.catalog.?.data().buildings[row.kind].id, "park_hq")) break row.id;
-            } else return error.NoOffice;
-            try @import("../game/buildings/rooms.zig").enter(s, hq);
-            scene.ui.at_desk = true;
-            scene.overlay = true;
+            try sitDown(&scene);
         }
         scene.ui.panel = .dinosaurs;
         scene.ui.animal.list = true;

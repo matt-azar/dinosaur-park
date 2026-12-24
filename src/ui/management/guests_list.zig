@@ -16,7 +16,6 @@ const ink = 0x2b231d;
 const teal = 0x1e4a48;
 const dim = 0x635948;
 const paper = 0xf3e7cb;
-const sand = 0xe7d8b5;
 
 fn f(n: anytype) f32 {
     return @floatFromInt(n);
@@ -56,7 +55,7 @@ fn item(b: *Body, s: *Sim, p: *const records.Party, m: *const records.Person, od
     const y = b.y;
     const hot = c.area(b.x, y, b.w, row_height - 2, .{ .guests = .{ .select = .{ .party = p.id, .person = m.handle } } });
     if (hot or odd) {
-        if (!hot and c.window == null) try c.shade(b.x, y, b.w, row_height - 2, 4, ink, 0.05) else try c.box(b.x, y, b.w, row_height - 2, 4, if (hot) teal else sand);
+        if (hot) try c.box(b.x, y, b.w, row_height - 2, 4, teal) else try c.shade(b.x, y, b.w, row_height - 2, 4, ink, 0.05);
     }
     var who: [76]u8 = undefined;
     var state: [200]u8 = undefined;

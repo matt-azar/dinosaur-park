@@ -25,18 +25,13 @@ const activity = @import("../../game/staff/operation_records.zig");
 const feed = @import("../../game/buildings/building_feed.zig");
 
 fn line(b: *Body, t: Text, col: u32) !void {
-    if (inspector.live(b)) return dev.bodyText(b, t, kit.body, 26, col);
-    try b.paragraph(0, b.w, t, 10, 20, col);
-    b.y += 4;
+    return dev.bodyText(b, t, kit.body, 26, col);
 }
 fn button(b: *Body, t: Text, a: hud.Action) !void {
     if (b.visible(b.y, 30)) {
-        const c = b.c.?;
-        const bw = if (inspector.live(b)) @min(b.w, hud.Canvas.labelWidth(t, kit.body) + 18) else @min(b.w, 240);
-        const slot = clay.anchor(.{ .x = b.x, .y = b.y, .w = b.w, .h = 30 }, bw, 30, .start, .start);
-        try c.control(slot, t, a, false);
+        try b.c.?.button(b.x, b.y, @min(b.w, hud.Canvas.labelWidth(t, kit.body) + 18), 30, t, a, false);
     }
-    b.y += if (inspector.live(b)) @as(f32, 34) else 35;
+    b.y += 34;
 }
 
 fn feeder(b: *Body, s: *const Sim, e: Entry) !void {
@@ -67,7 +62,7 @@ fn feeder(b: *Body, s: *const Sim, e: Entry) !void {
         if (herd.stock.social[i].source_lot == e.id) released += 1;
     }
     const full = if (s.isReserve()) @import("../../game/wildlife/stock_birth.zig").census(herd).room() == 0 else goats + pigs >= 1000;
-    if (inspector.live(b) and e.feeding and station.high > 0) {
+    if (e.feeding and station.high > 0) {
         if (b.visible(b.y, 25)) try dev.info(b.c.?, b.x + b.w - 12, b.y + 5, try print(&buf, "Pauses at {d} animals in this enclosure and restarts at {d} or fewer.", .{ station.high, station.low }));
         b.w -= 18;
     }
@@ -75,39 +70,28 @@ fn feeder(b: *Body, s: *const Sim, e: Entry) !void {
         const minutes = @max(1, @round(station.left_s * 960 / data.settings.day_length));
         try line(b, try print(&buf, "Next goat or hog in about {d:.0} park minutes.", .{minutes}), dim);
     }
-    if (inspector.live(b) and e.feeding and station.high > 0) b.w += 18;
+    if (e.feeding and station.high > 0) b.w += 18;
     if (@import("../../game/missions/plot_line.zig").offering(s, e.id))
         try line(b, "This is Moby’s last working feeder. Removing it or switching it off breaks the peace.", rust);
     try button(b, if (e.feeding) "Switch off" else "Switch on", .{ .park_control = .{ .feeder = .{ .id = e.id, .on = !e.feeding } } });
-    if (inspector.live(b)) {
-        if (b.visible(b.y, 42)) {
-            const c = b.c.?;
-            const stride = (b.w + 4) / 3;
-            for ([_]Text{ "GOATS", "HOGS", "FROM HERE" }, [_]usize{ goats, pigs, released }, 0..) |label, count, i| {
-                try dev.stat(c, b.x + stride * @as(f32, @floatFromInt(i)), b.y, stride - 4, label, try print(&buf, "{d}", .{count}));
-            }
-            if (c.area(b.x + 2 * stride, b.y, stride - 4, 42, .block)) dev.hint(c, "Living animals this feeder let out.");
+    if (b.visible(b.y, 42)) {
+        const c = b.c.?;
+        const stride = (b.w + 4) / 3;
+        for ([_]Text{ "GOATS", "HOGS", "FROM HERE" }, [_]usize{ goats, pigs, released }, 0..) |label, count, i| {
+            try dev.stat(c, b.x + stride * @as(f32, @floatFromInt(i)), b.y, stride - 4, label, try print(&buf, "{d}", .{count}));
         }
-        b.y += 46;
-    } else try line(b, try print(&buf, "Goats    {d}      Hogs    {d}      From here    {d}", .{ goats, pigs, released }), teal);
-    if (!inspector.live(b) and station.high > 0) try line(b, try print(&buf, "Pauses at {d} animals in this enclosure and restarts at {d} or fewer.", .{ station.high, station.low }), dim);
+        if (c.area(b.x + 2 * stride, b.y, stride - 4, 42, .block)) dev.hint(c, "Living animals this feeder let out.");
+    }
+    b.y += 46;
     if (feed.balance(world, herd, data, station.cell)) |meat| {
-        const color: u32 = if (meat.supply >= meat.need) teal else rust;
-        const share = meat.supply / @max(1, meat.need);
-        if (inspector.live(b)) {
-            if (meat.need > 0) {
-                if (b.visible(b.y, 25)) {
-                    const c = b.c.?;
-                    try inspector.meter(c, b.x, b.y, b.w, "Meat supplied", try print(&buf, "{d:.0} / {d:.0} kg", .{ meat.supply, meat.need }), share);
-                    if (c.area(b.x, b.y, b.w, 25, .block)) dev.hint(c, "Daily meat supply from this enclosure’s feeders and the amount its carnivores need.");
-                }
-                b.y += 29;
+        if (meat.need > 0) {
+            if (b.visible(b.y, 25)) {
+                const c = b.c.?;
+                try inspector.meter(c, b.x, b.y, b.w, "Meat supplied", try print(&buf, "{d:.0} / {d:.0} kg", .{ meat.supply, meat.need }), meat.supply / meat.need);
+                if (c.area(b.x, b.y, b.w, 25, .block)) dev.hint(c, "Daily meat supply from this enclosure’s feeders and the amount its carnivores need.");
             }
-            return;
+            b.y += 29;
         }
-        try line(b, try print(&buf, "Daily meat supply    {d:.0} of {d:.0} kg", .{ meat.supply, meat.need }), color);
-        if (b.visible(b.y, 10)) try @import("development.zig").progress(b.c.?, b.x, b.y, b.w, 10, @min(1, share), color);
-        b.y += 17;
     }
 }
 
@@ -146,7 +130,7 @@ fn workers(b: *Body, s: *const Sim, e: Entry, bill: *const payroll.Bill) !void {
     if (role == null and kind != .helipad and kind != .clinic) return;
     var buf: [166]u8 = undefined;
     const def = e.definition(data);
-    const staff_chip = inspector.live(b) and role != null and def.price == 0 and def.meal_price == 0 and def.items.len == 0;
+    const staff_chip = role != null and def.price == 0 and def.meal_price == 0 and def.items.len == 0;
     if (role) |job| {
         if (bill.filled.get(job) == 0) try line(b, "No one works here. Hire in Staff.", rust) else if (!staff_chip) try line(b, try print(&buf, "Wages    ${d} per employee each day", .{job.wage(data)}), dim);
     }
@@ -199,16 +183,14 @@ fn housing(b: *Body, s: *Sim, e: Entry, bill: *const payroll.Bill) !void {
     for (s.visits.parties.items) |*party| if (party.lodging == e.id) {
         occupied += party.rooms();
     };
-    if (inspector.live(b)) {
-        if (b.visible(b.y, 25)) {
-            const c = b.c.?;
-            const fraction = @as(f64, @floatFromInt(occupied)) / @as(f64, @floatFromInt(@max(1, def.rooms)));
-            try inspector.meter(c, b.x, b.y, b.w, "Rooms booked", try print(&buf, "{d} / {d}", .{ occupied, def.rooms }), fraction);
-            if (c.area(b.x, b.y, b.w, 25, .block)) dev.hint(c, "Happy guests may book rooms near the end of their day. Tourists stay longer and higher prices put guests off.");
-        }
-        b.y += 29;
-        if (held > 0) try line(b, try print(&buf, "Employees hold {d} free room{s}. An Employee Lodge frees them.", .{ held, if (held == 1) @as(Text, "") else "s" }), 0x935018);
-    } else try line(b, try print(&buf, "Rooms booked    {d} of {d}    •    Staff rooms    {d}", .{ occupied, def.rooms, held }), teal);
+    if (b.visible(b.y, 25)) {
+        const c = b.c.?;
+        const fraction = @as(f64, @floatFromInt(occupied)) / @as(f64, @floatFromInt(@max(1, def.rooms)));
+        try inspector.meter(c, b.x, b.y, b.w, "Rooms booked", try print(&buf, "{d} / {d}", .{ occupied, def.rooms }), fraction);
+        if (c.area(b.x, b.y, b.w, 25, .block)) dev.hint(c, "Happy guests may book rooms near the end of their day. Tourists stay longer and higher prices put guests off.");
+    }
+    b.y += 29;
+    if (held > 0) try line(b, try print(&buf, "Employees hold {d} free room{s}. An Employee Lodge frees them.", .{ held, if (held == 1) @as(Text, "") else "s" }), 0x935018);
     if (@import("../../game/missions/story.zig").roomBonus(s, e.id, 100) != 0) try line(b, "Sea view bonus adds 10% to room income.", teal);
     const ticks = @import("../../game/economy/economy.zig").dayTicks(data);
     var shown: usize = 0;
@@ -310,12 +292,11 @@ pub fn show(b: *Body, s: *Sim, e: Entry, v: *const Venue, bill: *const payroll.B
             const main = for (s.buildings.rows.items) |row| {
                 if (row.definition(data).kind == .entrance) break row.id == e.id;
             } else true;
-            if (inspector.live(b) and b.visible(b.y, 25)) {
+            if (b.visible(b.y, 25)) {
                 const c = b.c.?;
                 if (c.area(b.x, b.y, b.w, 25, .report)) dev.hint(c, "Open Park & Tickets.");
             }
             try line(b, if (main) "Main entrance" else "Second entrance", dim);
-            if (!inspector.live(b)) try button(b, "Park & Tickets", .report);
         },
         .bus_stop, .bus_depot => try buses(b, s, e),
         .dome_entrance => {
@@ -381,7 +362,7 @@ pub fn show(b: *Body, s: *Sim, e: Entry, v: *const Venue, bill: *const payroll.B
             for (e.eggs) |egg| if (egg) |plan| {
                 try line(b, try print(&buf, "{s}    •    Hatches in {d}s", .{ data.species[plan.species].name, (plan.due -| s.time.tick + HZ - 1) / HZ }), teal);
             };
-            if (inspector.live(b)) try button(b, "Dinosaurs", .dinosaurs) else try button(b, "Open hatchery", .hatch);
+            try button(b, "Dinosaurs", .dinosaurs);
         },
         else => {},
     }

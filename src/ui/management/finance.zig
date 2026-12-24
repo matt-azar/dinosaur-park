@@ -7,25 +7,10 @@ const Feedback = @import("../../presentation/edit.zig").Feedback;
 const Text = []const u8;
 
 pub const installment: u32 = 10_000;
-pub const Input = enum { increase, decrease, borrow, repay };
+pub const Input = enum { borrow, repay };
 
-pub const Action = enum {
-    overview,
-    ledger,
-    history,
-    today,
-    yesterday,
-    lifetime,
-    cash_profit,
-    attendance_fee,
-    income_expenses,
-};
-
-const View = struct {
-    tab: Action = .overview,
-    period: Action = .today,
-    pair: Action = .cash_profit,
-};
+/// The two figures drawn in the day chart.
+pub const Action = enum { cash_profit, attendance_fee, income_expenses };
 
 // The mascot changes the display name, never the item's price or sales key.
 pub fn itemName(buf: []u8, data: *const Data, mascot: ?u16, item: @import("content").building.Item) !Text {
@@ -42,17 +27,10 @@ pub const Quote = struct {
 };
 
 pub const Report = struct {
-    view: View = .{},
-    day: u64,
+    pair: Action = .cash_profit,
     cash: i64,
     debt: u32,
-    income: i64,
-    expenses: i64,
-    profit: i64,
-    last_profit: i64,
-    quote: Quote,
     feedback: Feedback,
-    last_action: ?Input = null,
 };
 
 pub const Choice = struct {
@@ -133,83 +111,48 @@ pub const Choice = struct {
 };
 
 pub const Panel = struct {
-    view: View = .{},
-    index: usize = 0,
-    selected: Choice = .{},
+    pair: Action = .cash_profit,
     feedback: Feedback = .ready,
-    last_action: ?Input = null,
 
     pub fn act(self: *Panel, action: Action) void {
-        switch (action) {
-            .overview, .ledger, .history => self.view.tab = action,
-            .today, .yesterday, .lifetime => self.view.period = action,
-            .cash_profit, .attendance_fee, .income_expenses => self.view.pair = action,
-        }
+        self.pair = action;
         self.feedback = .ready;
     }
 
-    pub fn cycle(self: *Panel, data: *const Data, backwards: bool) void {
-        self.view.tab = .overview;
-        const n = Choice.count(data);
-        self.index = (self.index + if (backwards) n - 1 else 1) % n;
-        self.selected = Choice.at(data, self.index);
-        self.feedback = .ready;
-    }
-
-    pub fn report(self: *const Panel, data: *const Data, book: anytype) Report {
-        return .{
-            .view = self.view,
-            .day = book.day,
-            .cash = book.cash,
-            .debt = book.debt,
-            .income = book.today.income(),
-            .expenses = book.today.expenses(),
-            .profit = book.today.profit(),
-            .last_profit = book.lastProfit(),
-            .quote = self.selected.quote(data, &book.prices),
-            .feedback = self.feedback,
-            .last_action = self.last_action,
-        };
+    pub fn report(self: *const Panel, book: anytype) Report {
+        return .{ .pair = self.pair, .cash = book.cash, .debt = book.debt, .feedback = self.feedback };
     }
 
     pub fn submit(self: *Panel, world: anytype, input: Input) !void {
-        self.view.tab = .overview;
-        // Scheduled updates for this tick precede the player's relative
-        // change. A delayed command must not be overwritten by an old quote.
+        // Scheduled updates for this tick precede the player's payment.
         try world.flush();
-        const book = &world.economy.?;
         switch (input) {
             .borrow => try world.submit(.{ .borrow = installment }),
             .repay => {
-                if (book.debt == 0) return error.NoDebt;
-                try world.submit(.{ .repay = @min(installment, book.debt) });
-            },
-            .increase, .decrease => {
-                var key: [129]u8 = undefined;
-                const req = try self.selected.change(world.catalog.?.data(), &book.prices, input == .increase, &key);
-                try world.submit(.{ .price = req });
+                const debt = world.economy.?.debt;
+                if (debt == 0) return error.NoDebt;
+                try world.submit(.{ .repay = @min(installment, debt) });
             },
         }
-        self.last_action = input;
         self.feedback = .applied;
     }
 };
 
-test "finance panel visits all paid services, ticket shares, inventory and meal controls both ways" {
+test "price choices cover all paid services, ticket shares, inventory and meal controls both ways" {
     const t = std.testing;
     var cat = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
     defer cat.deinit();
     const data = cat.data();
     var book = prices.Prices.init(data);
-    var panel = Panel{};
     var saw_plush = false;
     var saw_meal = false;
-    for (0..Choice.count(data)) |_| {
-        const before = panel.selected.quote(data, &book);
+    for (0..Choice.count(data)) |index| {
+        const choice = Choice.at(data, index);
+        const before = choice.quote(data, &book);
         var buf: [129]u8 = undefined;
-        const change = try panel.selected.change(data, &book, true, &buf);
-        if (panel.selected.field == .item) {
-            const item = data.buildings[panel.selected.kind].items[panel.selected.item];
+        const change = try choice.change(data, &book, true, &buf);
+        if (choice.field == .item) {
+            const item = data.buildings[choice.kind].items[choice.item];
             var name: [144]u8 = undefined;
             try t.expectEqualStrings(item.name, try itemName(&name, data, null, item));
             const label = try itemName(&name, data, 0, item);
@@ -221,24 +164,18 @@ test "finance panel visits all paid services, ticket shares, inventory and meal 
         }
         if (std.mem.eql(u8, change.key, "resort/meal")) saw_meal = true;
         try book.apply(data, change, 1);
-        const higher = panel.selected.quote(data, &book);
+        const higher = choice.quote(data, &book);
         try t.expect(higher.price > before.price);
-        try book.apply(data, try panel.selected.change(data, &book, false, &buf), 1);
-        try t.expectEqualDeep(before, panel.selected.quote(data, &book));
-        panel.cycle(data, false);
+        try book.apply(data, try choice.change(data, &book, false, &buf), 1);
+        try t.expectEqualDeep(before, choice.quote(data, &book));
     }
     try t.expect(saw_plush and saw_meal);
-    try t.expectEqual(0, panel.index);
-    panel.cycle(data, true);
-    try t.expectEqual(Choice.count(data) - 1, panel.index);
-    panel.cycle(data, false);
-    panel.cycle(data, false);
     try book.apply(data, .{ .key = "child", .value = 1 }, 1);
     var key: [129]u8 = undefined;
-    try t.expectError(error.PriceLimit, panel.selected.change(data, &book, true, &key));
+    try t.expectError(error.PriceLimit, Choice.at(data, 1).change(data, &book, true, &key));
 }
 
-test "finance controls adjust a scheduled ticket and repay exactly the remaining debt" {
+test "finance controls borrow after a scheduled command and repay exactly the remaining debt" {
     const t = std.testing;
     const sim = @import("../../game/simulation/simulation.zig");
     const park = @import("park");
@@ -252,24 +189,18 @@ test "finance controls adjust a scheduled ticket and repay exactly the remaining
     try sim.loadMap(input, t.allocator);
     var world = try sim.Simulation.init(input, t.allocator);
     defer world.deinit();
-    const data = world.catalog.?.data();
     const book = &world.economy.?;
     const opening = book.cash;
     var panel = Panel{};
     try world.commands.schedule(t.allocator, 0, &.{.{ .tick = 0, .action = .{ .price = .{ .key = "entrance", .value = 390 } } }});
-    try panel.submit(&world, .increase);
-    try t.expectEqual(395, panel.report(data, book).quote.price);
-    panel.cycle(data, false);
-    try panel.submit(&world, .decrease);
-    try t.expectEqual(0.25, panel.report(data, book).quote.share.?);
-    try t.expectEqual(99, panel.report(data, book).quote.price);
     try panel.submit(&world, .borrow);
+    try t.expectEqual(390, book.prices.fee);
     try world.submit(.{ .repay = 745 });
-    try t.expectEqual(installment - 745, panel.report(data, book).debt);
+    try t.expectEqual(installment - 745, panel.report(book).debt);
     try panel.submit(&world, .repay);
     try t.expectEqual(0, book.debt);
     try t.expectEqual(opening, book.cash);
     try t.expectError(error.NoDebt, panel.submit(&world, .repay));
     try t.expectEqual(0, world.time.tick);
-    try t.expectEqual(0, panel.report(data, book).profit);
+    try t.expectEqual(0, book.today.profit());
 }

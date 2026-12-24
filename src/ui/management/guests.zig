@@ -18,7 +18,6 @@ const dim = 0x635948;
 const teal = 0x1e4a48;
 const jade = 0x347568;
 const alert = 0x993f2c;
-const faint = 0xe8d9b9;
 pub const Ui = struct {
     page: enum { guest, list, thoughts } = .guest,
     filter: Filter = .all,
@@ -171,44 +170,6 @@ fn duration(s: *const Sim, p: *const records.Party, buf: []u8) !Text {
     if (hours >= 16) return print(buf, "{d:.1} days", .{hours / 16});
     return print(buf, "{d:.0} h", .{hours});
 }
-fn stat(c: Canvas, x: f32, y: f32, w: f32, caption: Text, value: Text, col: u32) !void {
-    try c.box(x, y, w, 43, 4, faint);
-    try c.centered(x, y + 6, w, caption, 9, dim);
-    try c.centered(x, y + 23, w, value, 12, col);
-}
-fn stats(b: *Body, s: *const Sim, o: Selection) !void {
-    if (b.visible(b.y, 43)) {
-        const c = b.c.?;
-        const step = (b.w + 3) / 4;
-        const w = step - 3;
-        var buf: [40]u8 = undefined;
-        var money: [28]u8 = undefined;
-        try stat(c, b.x, b.y, w, "Stars", try print(&buf, "{d:.1}", .{o.opinion.rating * 5}), review.color(o.opinion.rating));
-        try stat(c, b.x + step, b.y, w, "Cash", hud.dollars(&money, o.party.purse), ink);
-        try stat(c, b.x + 2 * step, b.y, w, "Spent", hud.dollars(&money, @as(i64, o.person.ticket) + o.person.spent), ink);
-        try stat(c, b.x + 3 * step, b.y, w, "Leaves in", try duration(s, o.party, &buf), ink);
-        var details: [256]u8 = undefined;
-        if (c.area(b.x + 2 * step, b.y, w, 43, .block)) dev.hint(c, try spending(s, o.person, &details));
-        if (o.party.lodging != 0 and c.area(b.x + 3 * step, b.y, w, 43, .block)) try hoverStay(c, s, o.person);
-    }
-    b.y += 50;
-}
-fn needs(b: *Body, o: Selection) !void {
-    const g = o.readout;
-    const tags = [_]Text{ "Happiness", "Excitement", "Fed", "Hydrated", "Energy", "Comfort" };
-    const values = [_]f64{ o.opinion.rating, @min(1, o.person.mood.excitement), 1 - g.hunger, 1 - g.thirst, g.energy, 1 - g.bladder };
-    for (tags, values) |tag, v| {
-        if (b.visible(b.y, 19)) {
-            const c = b.c.?;
-            const value = std.math.clamp(v, 0, 1);
-            var buf: [16]u8 = undefined;
-            try b.label(0, b.y, tag, 10, ink);
-            try dev.progress(c, b.x + 95, b.y + 4, b.w - 143, 9, value, review.color(value));
-            try c.centered(b.x + b.w - 41, b.y + 3, 41, try print(&buf, "{d:.0}%", .{value * 100}), 10, teal);
-        }
-        b.y += 21;
-    }
-}
 fn partyLine(p: *const records.Party, lead: bool, buf: []u8) !Text {
     const role: Text = if (lead) ", leading the way" else "";
     return switch (p.kind) {
@@ -218,20 +179,6 @@ fn partyLine(p: *const records.Party, lead: bool, buf: []u8) !Text {
     };
 }
 
-fn companions(b: *Body, s: *Sim, o: Selection) !void {
-    const p = o.party;
-    if (p.size <= 1) return;
-    var buf: [92]u8 = undefined;
-    try b.paragraph(0, b.w, try partyLine(p, p.leader().eql(o.person.handle), &buf), 10, 21, dim);
-    const step = @min(100, (b.w + 4) / f(p.size - 1));
-    var x = b.x;
-    for (p.members[0..p.size]) |*m| {
-        if (m.handle.eql(o.person.handle)) continue;
-        if (b.visible(b.y, 29)) try b.c.?.button(x, b.y, step - 4, 29, labels.name(s, p, m).first, .{ .guests = .{ .select = .{ .party = p.id, .person = m.handle } } }, false);
-        x += step;
-    }
-    b.y += 35;
-}
 fn impressions(b: *Body, o: Selection) !void {
     try review.heading(b, "Thinking");
     const main = labels.remark(o.opinion.primary);
@@ -258,35 +205,6 @@ fn favoriteHint(b: *Body, s: *const Sim, o: Selection, top: f32) !void {
     dev.hint(c, try print(&buf, "Favorite dinosaur: {s}.", .{name}));
 }
 
-fn observation(b: *Body, s: *const Sim, o: Selection) !void {
-    const p = o.party;
-    if (p.lodging != 0) if (s.buildings.get(p.lodging)) |lot| {
-        var buf: [184]u8 = undefined;
-        try b.paragraph(0, b.w, try stayLine(s, o.person, lot.definition(s.catalog.?.data()).name, &buf), 10, 21, jade);
-    };
-    const start = b.y;
-    if (s.visits.glances.count(p, o.readout.member) == 0) {
-        try b.paragraph(0, b.w, "No dinosaurs seen yet.", 10, 21, dim);
-    } else {
-        var buf: [512]u8 = undefined;
-        var out = std.Io.Writer.fixed(&buf);
-        try out.writeAll("Seen ");
-        var n: usize = 0;
-        for (s.catalog.?.data().species, 0..) |sp, i| {
-            if (!s.visits.glances.seen(p, o.readout.member, @intCast(i))) continue;
-            if (out.buffered().len + sp.name.len + 4 > buf.len) {
-                try b.paragraph(0, b.w, out.buffered(), 10, 21, dim);
-                out = std.Io.Writer.fixed(&buf);
-                n = 0;
-            }
-            if (n > 0) try out.writeAll(", ");
-            try out.writeAll(sp.name);
-            n += 1;
-        }
-        try b.paragraph(0, b.w, out.buffered(), 10, 21, dim);
-    }
-    try favoriteHint(b, s, o, start);
-}
 const Cause = @import("../../game/staff/dispatch_medical.zig").Cause;
 const responder = @import("../../game/simulation/people_names.zig");
 const Response = union(enum) { waiting, walking, road: ?responder.Name, air, reached };
@@ -347,98 +265,58 @@ test "patient inspection counts up partial seconds and stops at arrival" {
     try t.expectEqualStrings("Sam collapsed with chest pains (critical). Help has arrived.", try caseSummary(&buf, "Sam", .heart, .reached, 0));
 }
 
-fn body(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
+fn ratingBody(b: *Body, s: *Sim, o: Selection) !void {
     const p = o.party;
     const m = o.person;
     const mem = s.visits.feedback.note(m.handle.index);
     var buf: [256]u8 = undefined;
-    if (thoughts) {
-        try b.paragraph(0, b.w, labels.aim(m.taste), 10, 21, dim);
-        try review.heading(b, try print(&buf, "Where the {d:.1} stars come from", .{o.opinion.rating * 5}));
-        try review.parts(b, o.opinion.parts);
-        try impressions(b, o);
-        try review.heading(b, "Visit");
-        try b.paragraph(0, b.w, try spending(s, m, &buf), 10, 21, ink);
-        var left: [28]u8 = undefined;
-        var budget: [28]u8 = undefined;
-        try b.paragraph(0, b.w, try print(&buf, "The party has {s} of its {s} budget left.", .{ hud.dollars(&left, p.purse), hud.dollars(&budget, p.budget) }), 10, 21, ink);
-        if (p.lodging != 0) if (s.visits.purchases.at(m.handle.index).booking) |plan| {
-            var details: [768]u8 = undefined;
-            try b.paragraph(0, b.w, try stayReasons(s, plan, &details), 10, 21, dim);
-        };
-        const joined = 1 + p.joined / @import("../../game/economy/economy.zig").dayTicks(s.catalog.?.data());
-        var distance: [32]u8 = undefined;
-        try b.paragraph(0, b.w, try print(&buf, "Arrived on Day {d}. Farthest walk from the gate was {s}.", .{ joined, @import("preferences.zig").length(&distance, mem.reach, if (b.c) |c| c.ui.settings.dist_unit else @as(@import("preferences.zig").Distance, .meters)) }), 10, 21, dim);
-        return;
-    }
-    const origin: Text = if (s.visits.feedback.note(m.handle.index).tourist(p)) "tourist" else "local";
-    try b.paragraph(0, b.w, try print(&buf, "{s}, {s}, {s}", .{ labels.age(m), origin, labels.taste(m.taste) }), 10, 22, dim);
-    try stats(b, s, o);
-    try b.paragraph(0, b.w, try labels.state(s, p, &buf), 11, 23, teal);
-    try activeCase(b, s, o);
-    if (mem.saw(.met_owner)) try b.paragraph(0, b.w, "Has met you, the park owner.", 10, 21, jade);
-    try needs(b, o);
-    b.y += 4;
-    try companions(b, s, o);
-    try observation(b, s, o);
+    try b.paragraph(0, b.w, labels.aim(m.taste), 10, 21, dim);
+    try review.heading(b, try print(&buf, "Where the {d:.1} stars come from", .{o.opinion.rating * 5}));
+    try review.parts(b, o.opinion.parts);
     try impressions(b, o);
+    try review.heading(b, "Visit");
+    try b.paragraph(0, b.w, try spending(s, m, &buf), 10, 21, ink);
+    var left: [28]u8 = undefined;
+    var budget: [28]u8 = undefined;
+    try b.paragraph(0, b.w, try print(&buf, "The party has {s} of its {s} budget left.", .{ hud.dollars(&left, p.purse), hud.dollars(&budget, p.budget) }), 10, 21, ink);
+    if (p.lodging != 0) if (s.visits.purchases.at(m.handle.index).booking) |plan| {
+        var details: [768]u8 = undefined;
+        try b.paragraph(0, b.w, try stayReasons(s, plan, &details), 10, 21, dim);
+    };
+    const joined = 1 + p.joined / @import("../../game/economy/economy.zig").dayTicks(s.catalog.?.data());
+    var distance: [32]u8 = undefined;
+    try b.paragraph(0, b.w, try print(&buf, "Arrived on Day {d}. Farthest walk from the gate was {s}.", .{ joined, @import("preferences.zig").length(&distance, mem.reach, if (b.c) |c| c.ui.settings.dist_unit else @as(@import("preferences.zig").Distance, .meters)) }), 10, 21, dim);
 }
 pub fn draw(c: Canvas, s: *Sim, r: visits.Report) !void {
     if (c.ui.guests.page == .list or r.guest == null) return @import("guests_list.zig").draw(c.besideDock(), s);
     const o = Selection.capture(s, r.guest.?) orelse return @import("guests_list.zig").draw(c.besideDock(), s);
-    if (c.window == null) return inspectGuest(c, s, o);
     const thoughts = c.ui.guests.page == .thoughts;
-    const w = @min(368, c.width - 24);
-    const x = c.width - w - 10;
-    const y: f32 = 64;
-    var measure = Body{ .w = w - 36 };
-    try body(&measure, s, o, thoughts);
-    const h = @min(534, @max(225, c.height - 106), measure.y + 127);
-    var name: [112]u8 = undefined;
-    try frame(c, x, y, w, h, try labels.name(s, o.party, o.person).full(&name));
-    var rows: [3]clay.Rect = undefined;
-    clay.column(.{ .x = x + 10, .y = y + 42, .w = w - 20, .h = h - 51 }, 8, &.{ 30, 0, 30 }, &rows);
-    var slots: [3]clay.Rect = undefined;
-    clay.row(rows[0], 4, &.{ 0, 0, 0 }, &slots);
-    try c.control(slots[0], "Guest", .{ .guests = .guest }, !thoughts);
-    try c.control(slots[1], "Star rating", .{ .guests = .thoughts }, thoughts);
-    try c.control(slots[2], "All guests", .{ .guests = .list }, false);
-    var b = try Body.scroll(c, rows[1].x, rows[1].y, rows[1].w, rows[1].h, measure.y);
-    try body(&b, s, o, thoughts);
-    clay.row(rows[2], 4, &.{ 0, 0, 0 }, &slots);
-    try c.control(slots[0], "Previous party", .previous, false);
-    try c.control(slots[1], "Next party", .next, false);
-    try c.control(slots[2], "Next guest", .member, false);
-}
-
-fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
-    const thoughts = c.ui.guests.page == .thoughts;
-    const w = @min(336, @max(180, c.width - 20 - c.inset));
-    const overlay = @import("../hud/overlay.zig");
-    const map = overlay.bounds(c, false);
-    var max_scroll: f32 = @max(110, c.height - 200);
-    if (c.ui.settings.minimap) max_scroll = @min(max_scroll, @max(110, map.top - 64 - 58));
-    var measure = Body{ .c = c, .w = w - 16 };
+    var slot = inspection.placement(c);
+    var measure = Body{ .c = c, .w = slot.w - 16 };
     try inspectorBody(&measure, s, o, thoughts);
     // Use the space beside the map when the needs and medical response
     // would otherwise scroll off the first page on short displays.
-    const above = overlay.inspectorHeight(c);
-    const left: f32 = if (c.ui.settings.labels) 167 else 66;
-    const beside = c.ui.settings.minimap and above < @min(420, measure.y + 50) and map.left >= w + 10 + @max(c.inset, left);
-    const x = (if (beside) map.left else c.width) - w - 10 - c.inset;
-    const maxH = if (beside) @min(570, c.height - 134) else 50 + max_scroll;
-    if (measure.y + 50 > maxH) {
+    if (c.window == null and c.ui.settings.minimap) {
+        const overlay = @import("../hud/overlay.zig");
+        const map = overlay.bounds(c, false);
+        const left: f32 = if (c.ui.settings.labels) 167 else 66;
+        if (overlay.inspectorHeight(c) < @min(420, measure.y + 50) and map.left >= slot.w + 10 + @max(c.inset, left)) {
+            slot.x = map.left - slot.w - 10 - c.inset;
+            slot.h = @min(570, c.height - 134);
+        }
+    }
+    if (measure.y + 50 > slot.h) {
         measure.y = 0;
         measure.w -= 16;
         try inspectorBody(&measure, s, o, thoughts);
     }
-    const h = @min(maxH, measure.y + 50);
+    const h = @min(slot.h, measure.y + 50);
     var buf: [112]u8 = undefined;
     const name = try labels.name(s, o.party, o.person).full(&buf);
-    try inspection.inspectorFrame(c, x, w, h, name);
-    const back = c.area(x + 8, 72, w - 56, 30, .{ .guests = if (thoughts) .guest else .list });
+    try inspection.inspectorFrame(c, slot.x, slot.w, h, name);
+    const back = c.area(slot.x + 8, 72, slot.w - 56, 30, .{ .guests = if (thoughts) .guest else .list });
     if (back) dev.hint(c, if (thoughts) "Return to this guest." else "Return to the guest list.");
-    var b = try Body.scroll(c, x + 8, 106, w - 16, h - 50, measure.y);
+    var b = try Body.scroll(c, slot.x + 8, 106, slot.w - 16, h - 50, measure.y);
     try inspectorBody(&b, s, o, thoughts);
 }
 
@@ -451,7 +329,7 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
             try c.text(b.x, kit.capTop(b.y, 15), "Return to guest", kit.body, if (hot) kit.text else kit.head);
         }
         b.y += 26;
-        return body(b, s, o, true);
+        return ratingBody(b, s, o);
     }
     const p = o.party;
     const m = o.person;

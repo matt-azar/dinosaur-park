@@ -425,14 +425,6 @@ pub fn chip(c: Canvas, x: f32, y: f32, w: f32, label: Text, col: u32) !void {
 
 pub fn hint(c: Canvas, message: Text) void {
     if (message.len == 0) return;
-    if (c.window != null) {
-        if (c.ui.remaining > 0.16) return;
-        var len = @min(message.len, c.ui.notice.len);
-        while (len > 0 and len < message.len and message[len] & 0xc0 == 0x80) len -= 1;
-        c.ui.message(message[0..len]);
-        c.ui.remaining = 0.15;
-        return;
-    }
     // Report hover text belongs to this frame, never the ten-second
     // message history. Copy it before the control reuses its buffer.
     var n = @min(message.len, c.ui.tip.len);

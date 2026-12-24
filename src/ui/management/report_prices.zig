@@ -122,33 +122,25 @@ pub fn tickets(b: *Body, w: *const Sim) !void {
     b.y += 34;
 }
 
-fn priceColumns(b: *Body, sold: bool) [4]clay.Rect {
-    const frame = clay.Rect{ .x = b.x, .y = b.y, .w = b.w, .h = 32 };
-    var cols: [4]clay.Rect = undefined;
-    if (sold) {
-        clay.row(frame, 4, &.{ 0, @min(124, b.w * 0.35), 40, 46 }, &cols);
-    } else {
-        clay.row(frame, 5, &.{ 0, @min(160, b.w * 0.39), 70 }, cols[0..3]);
-    }
+fn priceColumns(b: *Body) [3]clay.Rect {
+    var cols: [3]clay.Rect = undefined;
+    clay.row(.{ .x = b.x, .y = b.y, .w = b.w, .h = 32 }, 5, &.{ 0, @min(160, b.w * 0.39), 70 }, &cols);
     return cols;
 }
 
-fn row(b: *Body, w: *const Sim, choice: Choice, title: Text, fair: u32, present: bool, sold: ?u64) !void {
+fn row(b: *Body, w: *const Sim, choice: Choice, title: Text, fair: u32, present: bool) !void {
     defer b.y += 37;
     if (!b.visible(b.y, 32)) return;
     const c = b.c.?;
     const q = choice.quote(w.catalog.?.data(), &w.economy.?.prices);
     const known = w.economy.?.studies.knows(choice.kind);
     const color = verdict(known, q.price, fair, ink, green, ochre, red);
-    const cols = priceColumns(b, sold != null);
-    const inset: f32 = if (choice.field == .item and sold == null) 10 else 0;
+    const cols = priceColumns(b);
+    const inset: f32 = if (choice.field == .item) 10 else 0;
     try @import("development.zig").line(c, cols[0].x + inset, b.y + 10, cols[0].w - inset, title, 10.5, if (present) ink else dim);
     try stepper(c, w, cols[1], choice, q, color);
     var buf: [56]u8 = undefined;
-    if (sold) |n| {
-        if (known) try c.centered(cols[2].x, b.y + 10, cols[2].w, try print(&buf, "${d}", .{fair}), 10, dim);
-        try c.centered(cols[3].x, b.y + 10, cols[3].w, try print(&buf, "{d}", .{n}), 10, ink);
-    } else if (known) {
+    if (known) {
         try c.centered(cols[2].x, b.y + 10, cols[2].w, try print(&buf, "Fair ${d}", .{fair}), 10, dim);
     } else if (choice.field == .service) try studyButton(c, w, .{ .x = cols[2].x, .y = b.y + 2, .w = cols[2].w, .h = 28 }, choice.kind, "Study");
 }
@@ -175,14 +167,13 @@ fn liveLotRow(b: *Body, w: *const Sim, choice: Choice, title: Text, fair: u32, c
 
 pub fn prices(b: *Body, w: *const Sim, kind: u16, count: usize, lot: ?u32) !void {
     const def = &w.catalog.?.data().buildings[kind];
-    const live_lot = lot != null and b.c != null and b.c.?.window == null;
     var buf: [400]u8 = undefined;
     const book = &w.economy.?.prices;
     const known = w.economy.?.studies.knows(kind);
-    const refused = if (!live_lot) 0 else if (lot) |id| (if (w.visits.receipts(id)) |v| v.today().refused else 0) else 0;
+    const refused = if (lot) |id| (if (w.visits.receipts(id)) |v| v.today().refused else 0) else 0;
     const name = if (count == 0) def.name else try print(&buf, "{s}  ({d})", .{ def.name, count });
     if (def.items.len != 0) {
-        if (live_lot) {
+        if (lot != null) {
             const cols = [_]kit.Col{
                 .{ .title = "Item" },
                 .{ .title = "Price", .width = 100, .alignment = .center },
@@ -217,37 +208,27 @@ pub fn prices(b: *Body, w: *const Sim, kind: u16, count: usize, lot: ?u32) !void
             b.y += 3;
             return studyLine(b, w, kind, refused);
         }
-        if (lot == null) {
-            b.y += 6;
-            if (!known and b.visible(b.y, 26)) try studyButton(b.c.?, w, .{ .x = b.x + b.w - 70, .y = b.y - 4, .w = 70, .h = 26 }, kind, "Study");
-            try b.text(name, if (count == 0) dim else teal);
-        } else {
-            if (b.visible(b.y, 20)) {
-                const c = b.c.?;
-                const cols = priceColumns(b, true);
-                try c.text(cols[0].x, b.y + 2, "Item", 10, teal);
-                for (cols[1..], [_]Text{ "Price", if (known) "Fair" else "", "Today" }) |cell, label| try c.centered(cell.x, b.y + 2, cell.w, label, 10, teal);
-            }
-            b.y += 21;
-        }
+        b.y += 6;
+        if (!known and b.visible(b.y, 26)) try studyButton(b.c.?, w, .{ .x = b.x + b.w - 70, .y = b.y - 4, .w = 70, .h = 26 }, kind, "Study");
+        try b.text(name, if (count == 0) dim else teal);
         for (def.items, 0..) |*item, i| {
             const id: u16 = @intCast(i);
             var label: [144]u8 = undefined;
             const title = try @import("finance.zig").itemName(&label, w.catalog.?.data(), w.visits.market.mascot, item.*);
-            try row(b, w, .{ .field = .item, .kind = kind, .item = id }, title, book.fairItem(w.catalog.?.data(), kind, i), count > 0, if (lot) |target| w.visits.books.sold(target, id, true) else null);
+            try row(b, w, .{ .field = .item, .kind = kind, .item = id }, title, book.fairItem(w.catalog.?.data(), kind, i), count > 0);
         }
     } else if (def.price != 0) {
         const heading: Text = if (lot == null) name else if (def.kind == .resort) "Price per night" else "Price";
-        if (live_lot) {
+        if (lot != null) {
             try liveLotRow(b, w, .{ .field = .service, .kind = kind }, heading, book.fair(w.catalog.?.data(), kind), count);
-        } else try row(b, w, .{ .field = .service, .kind = kind }, heading, book.fair(w.catalog.?.data(), kind), count > 0, null);
+        } else try row(b, w, .{ .field = .service, .kind = kind }, heading, book.fair(w.catalog.?.data(), kind), count > 0);
     }
     if (def.meal_price != 0) {
         var meal: [430]u8 = undefined;
         const title: Text = if (lot == null) try print(&meal, "{s} meal", .{def.name}) else "Meal price";
-        if (live_lot) {
+        if (lot != null) {
             try liveLotRow(b, w, .{ .field = .meal, .kind = kind }, title, book.fairMeal(w.catalog.?.data(), kind), count);
-        } else try row(b, w, .{ .field = .meal, .kind = kind }, title, book.fairMeal(w.catalog.?.data(), kind), count > 0, null);
+        } else try row(b, w, .{ .field = .meal, .kind = kind }, title, book.fairMeal(w.catalog.?.data(), kind), count > 0);
     }
-    if (live_lot or (lot != null and def.items.len != 0)) try studyLine(b, w, kind, refused);
+    if (lot != null) try studyLine(b, w, kind, refused);
 }

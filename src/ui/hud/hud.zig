@@ -1020,21 +1020,14 @@ test "finance panel and cash badge handle negative and large balances on narrow 
         .following = null,
         .cash = std.math.minInt(i64),
         .finances = .{
-            .day = std.math.maxInt(u64),
             .cash = std.math.minInt(i64),
             .debt = 250000,
-            .income = 0,
-            .expenses = std.math.maxInt(i64),
-            .profit = std.math.minInt(i64),
-            .last_profit = std.math.maxInt(i64),
-            .quote = .{ .name = "Resort & Grill With A Very Long Title", .price = 4_000_000, .meal = true },
             .feedback = .ready,
         },
     };
     const sizes = [_][2]u32{ .{ 160, 90 }, .{ 230, 120 }, .{ 320, 240 }, .{ 800, 450 }, .{ 1280, 720 } };
     for ([_]Feedback{ .ready, .{ .rejected = "NotEnoughCash" } }) |status| {
         info.finances.?.feedback = status;
-        if (status == .rejected) info.finances.?.quote = .{ .name = "Child ticket", .price = 150, .share = 0.5 };
         for (sizes) |size| {
             mesh.clear();
             try add(&mesh, size[0], size[1], info);
@@ -1514,7 +1507,7 @@ test "buttons keep the same glyph height across widths, heights and states" {
         try c.button(104, 16, 48, 30, "MMMMMMM", .close, false);
         try c.button(156, 16, 60, 40, "MM MM", .menu, true);
         try @import("../management/development.zig").disabled(c, 220, 16, 95, "MM", "");
-        if (desk) try t.expectEqualStrings("MMMMMMM", ui.notice[0..ui.notice_len]) else try t.expectEqualStrings("MMMMMMM", ui.tip[0..ui.tip_len]);
+        try t.expectEqualStrings("MMMMMMM", ui.tip[0..ui.tip_len]);
         ui.tip_len = 0;
         const v = mesh.vertices.items;
         const height = v[0].pos[1] - v[2].pos[1];

@@ -877,7 +877,7 @@ pub const Scene = struct {
         if (w.economy) |*book| {
             info.cash = book.cash;
             if (self.finances) |*panel| {
-                info.finances = panel.report(w.catalog.?.data(), book);
+                info.finances = panel.report(book);
             }
         }
         // A tool held beside Finances or Staff still shows its cursor,
@@ -1282,12 +1282,6 @@ pub const Scene = struct {
                 self.finances = null;
                 return true;
             },
-            sdl.SDLK_TAB, sdl.SDLK_BACKSPACE => {
-                panel.cycle(w.catalog.?.data(), code == sdl.SDLK_BACKSPACE);
-                return true;
-            },
-            sdl.SDLK_PLUS, sdl.SDLK_EQUALS, sdl.SDLK_KP_PLUS => .increase,
-            sdl.SDLK_MINUS, sdl.SDLK_KP_MINUS => .decrease,
             sdl.SDLK_L => .borrow,
             sdl.SDLK_P => .repay,
             sdl.SDLK_SPACE, sdl.SDLK_1, sdl.SDLK_2, sdl.SDLK_4, sdl.SDLK_PERIOD => return false,
@@ -2317,10 +2311,7 @@ pub const Scene = struct {
                 ui.message(if (w.buildings.open) "Park now open" else "Park now closed");
             },
             .inspect => self.dropTool(),
-            .account => |action| if (self.finances) |*panel| {
-                ui.scroll = 0;
-                panel.act(action);
-            },
+            .account => |action| if (self.finances) |*panel| panel.act(action),
             .brush_size => |by| self.editor.adjust(by),
             .brush_shape => {
                 self.editor.settings.rectangular = !self.editor.settings.rectangular;
@@ -3953,10 +3944,6 @@ pub const Scene = struct {
         try self.renderer.readback(b);
         const panel = changed(a, b);
         if (panel < 1000) return error.NoFinancePanel;
-        _ = try self.key(sdl.SDLK_EQUALS);
-        _ = try self.key(sdl.SDLK_TAB);
-        _ = try self.key(sdl.SDLK_KP_PLUS);
-        if (book.prices.fee != 305 or book.prices.concession(.child) != 0.75) return error.PriceChangeFailed;
         _ = try self.key(sdl.SDLK_L);
         if (book.cash != initial + finance.installment or book.debt != finance.installment) return error.LoanFailed;
         try self.draw(false);
@@ -4766,17 +4753,17 @@ pub const Scene = struct {
         }
         const Step = struct { action: hud.Action, name: []const u8 = "" };
         const steps = [_]Step{
-            .{ .action = .block, .name = "park" },                            .{ .action = .report, .name = "report" },                   .{ .action = .close },                                    .{ .action = .jump },                                      .{ .action = .{ .category = .operations }, .name = "build" },
-            .{ .action = .{ .select = .{ .kind = .building, .index = 1 } } }, .{ .action = .dinosaurs, .name = "herd" },                  .{ .action = .{ .category = .terrain }, .name = "land" }, .{ .action = .{ .category = .inspect } },                  .{ .action = .advice, .name = "advice" },
-            .{ .action = .close },                                            .{ .action = .journal },                                    .{ .action = .close },                                    .{ .action = .feedback, .name = "feedback" },              .{ .action = .close },
-            .{ .action = .{ .key = 'g' }, .name = "visitors" },               .{ .action = .close },                                      .{ .action = .{ .key = 'j' }, .name = "staff" },          .{ .action = .{ .key = 'j' } },                            .{ .action = .{ .key = 'f' }, .name = "finance" },
-            .{ .action = .{ .account = .ledger }, .name = "ledger" },         .{ .action = .{ .account = .history }, .name = "history" }, .{ .action = .close },                                    .{ .action = .menu, .name = "pause" },                     .{ .action = .{ .page = .controls }, .name = "keys" },
-            .{ .action = .{ .rebind = .pause } },                             .{ .action = .reset },                                      .{ .action = .{ .page = .settings } },                    .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },
-            .{ .action = .{ .render_scale = 4 } },                            .{ .action = .{ .msaa = 1 } },                              .{ .action = .glow },                                     .{ .action = .{ .model_detail = 1 } },                     .{ .action = .{ .shadow = 2 } },
-            .{ .action = .{ .clutter = 2 } },                                 .{ .action = .{ .surface = 0 } },                           .{ .action = .{ .view_range = 1 } },                      .{ .action = .{ .night = 2 }, .name = "custom" },          .{ .action = .{ .quality = 3 } },
-            .{ .action = .{ .quality = 1 } },                                 .{ .action = .{ .page = .settings } },                      .{ .action = .stats },                                    .{ .action = .{ .scale = 1.15 }, .name = "settings" },     .{ .action = .{ .page = .game } },
-            .{ .action = .{ .file = .save_as }, .name = "save" },             .{ .action = .{ .file = .create } },                        .{ .action = .quicksave },                                .{ .action = .{ .file = .open }, .name = "load" },         .{ .action = .{ .file = .{ .export_save = 1 } } },
-            .{ .action = .{ .file = .back } },                                .{ .action = .close },
+            .{ .action = .block, .name = "park" },                             .{ .action = .report, .name = "report" },                             .{ .action = .close },                                    .{ .action = .jump },                                      .{ .action = .{ .category = .operations }, .name = "build" },
+            .{ .action = .{ .select = .{ .kind = .building, .index = 1 } } },  .{ .action = .dinosaurs, .name = "herd" },                            .{ .action = .{ .category = .terrain }, .name = "land" }, .{ .action = .{ .category = .inspect } },                  .{ .action = .advice, .name = "advice" },
+            .{ .action = .close },                                             .{ .action = .journal },                                              .{ .action = .close },                                    .{ .action = .feedback, .name = "feedback" },              .{ .action = .close },
+            .{ .action = .{ .key = 'g' }, .name = "visitors" },                .{ .action = .close },                                                .{ .action = .{ .key = 'j' }, .name = "staff" },          .{ .action = .{ .key = 'j' } },                            .{ .action = .{ .key = 'f' }, .name = "finance" },
+            .{ .action = .{ .account = .income_expenses }, .name = "income" }, .{ .action = .{ .account = .attendance_fee }, .name = "attendance" }, .{ .action = .close },                                    .{ .action = .menu, .name = "pause" },                     .{ .action = .{ .page = .controls }, .name = "keys" },
+            .{ .action = .{ .rebind = .pause } },                              .{ .action = .reset },                                                .{ .action = .{ .page = .settings } },                    .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },
+            .{ .action = .{ .render_scale = 4 } },                             .{ .action = .{ .msaa = 1 } },                                        .{ .action = .glow },                                     .{ .action = .{ .model_detail = 1 } },                     .{ .action = .{ .shadow = 2 } },
+            .{ .action = .{ .clutter = 2 } },                                  .{ .action = .{ .surface = 0 } },                                     .{ .action = .{ .view_range = 1 } },                      .{ .action = .{ .night = 2 }, .name = "custom" },          .{ .action = .{ .quality = 3 } },
+            .{ .action = .{ .quality = 1 } },                                  .{ .action = .{ .page = .settings } },                                .{ .action = .stats },                                    .{ .action = .{ .scale = 1.15 }, .name = "settings" },     .{ .action = .{ .page = .game } },
+            .{ .action = .{ .file = .save_as }, .name = "save" },              .{ .action = .{ .file = .create } },                                  .{ .action = .quicksave },                                .{ .action = .{ .file = .open }, .name = "load" },         .{ .action = .{ .file = .{ .export_save = 1 } } },
+            .{ .action = .{ .file = .back } },                                 .{ .action = .close },
         };
         for (steps) |step| {
             if (step.action == .menu) before = try self.world.digest(alloc);
