@@ -47,6 +47,8 @@ tests/changed.py
 tests/run_all.sh -q
 ```
 
+All passed on the final code (cloud container), after merging item-276 and item-279. The souvenir shop and ticket pictures were taken just before that merge.
+
 ## Review
 
 One independent review of the first commit confirmed the same results on one and four threads and across restarts. It found five faults: parks with an old loan failed to load, a demolished office left an unloadable save, resort guests got stuck on a dear meal, Dave blamed fairly priced shops, and the attendance forecast gave the best ticket price away. All are fixed. The fixes were not reviewed again.
