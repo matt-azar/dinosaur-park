@@ -40,10 +40,8 @@ window.park	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or t
 window.park	box#3	extra	ref=- zig=70.0,164.0 552.0x34.0
 window.park	button:scroll#2	extra	ref=- zig=622.0,193.0 12.0x353.0
 window.park	box#4	extra	ref=- zig=70.0,232.0 552.0x34.0
-window.park	text:"Guests think about $# is fair for an ave"	text	ref=Guests think about $300 is fair for an average visit. A higher ticket brings fewer guests. zig=Guests think about $300 is fair for an average visit. A higher ticket brings fewer
 window.park	text:"It nicks the rating only when the price "	text	ref=It nicks the rating only when the price is well above what the visit gave them. Guests zig=guests. It nicks the rating only when the price is well above what the visit gave them.
 window.park	text:"deciding whether to come count the cheap"	text	ref=deciding whether to come count the cheaper tickets, so a discount brings more zig=Guests deciding whether to come count the cheaper tickets, so a discount brings
-window.park	text:"families and seniors."	text	ref=families and seniors. zig=more families and seniors.
 window.park	text:"Most guests at once"	extra	ref=- zig=Most guests at once
 window.park	text:"Rating"	extra	ref=- zig=Rating
 window.park	box#5	extra	ref=- zig=80.0,427.0 10.0x10.0
@@ -1736,14 +1734,12 @@ inspect.building	text:"$#"	pos	ref=95.0,122.0 zig=122.0,122.0
 inspect.building	text:"$#"#2	pos	ref=176.0,122.0 zig=230.0,122.0
 inspect.building	text:"$-#"	missing	ref=$-1,200 zig=-
 inspect.building	box:Button	missing	ref=122.0,135.0 24.0x30.0 zig=-
-inspect.building	box:Button#2	missing	ref=208.0,135.0 26.0x30.0 zig=-
 inspect.building	button:"+"	missing	ref=208.0,135.0 26.0x30.0 zig=-
 inspect.building	text:"Wear since last repair    #%"	extra	ref=- zig=Wear since last repair    43%
 inspect.building	text:"Price"	pos	ref=8.0,155.0 zig=8.0,215.0
 inspect.building	text:"-"	pos	ref=131.5,155.0 zig=131.6,214.8
 inspect.building	text:"$#"#3	pos	ref=165.0,155.0 zig=165.6,215.0
 inspect.building	text:"+"	pos	ref=217.0,155.0 zig=217.2,214.8
-inspect.building	text:"fair $#"	pos	ref=287.0,154.0 zig=287.4,214.0
 inspect.building	box#2	extra	ref=- zig=8.0,160.0 320.0x30.0
 inspect.building	button:park_control	extra	ref=- zig=8.0,160.0 320.0x30.0
 inspect.building	text:"Request a mechanic   $#"	extra	ref=- zig=Request a mechanic   $100
@@ -1755,10 +1751,8 @@ inspect.building	button:park_control#3	extra	ref=- zig=208.0,195.0 26.0x30.0
 inspect.building	box#5	extra	ref=- zig=315.0,229.0 11.0x11.0
 inspect.building	text:"i"#2	extra	ref=- zig=i
 inspect.building	box:Button#3	rect	ref=8.0,269.0 96.0x30.0 zig=8.0,253.0 320.0x59.0
-inspect.building	button:"Move  $#"	missing	ref=8.0,269.0 96.0x30.0 zig=-
 inspect.building	text:"Move  $#"	pos	ref=17.0,289.0 zig=17.2,374.8
 inspect.building	box#6	extra	ref=- zig=8.0,355.0 96.0x30.0
-inspect.building	button:move	extra	ref=- zig=8.0,355.0 96.0x30.0
 inspect.building	box#7	extra	ref=- zig=40.0,537.0 14.0x14.0
 inspect.building	text:"#"	extra	ref=- zig=9
 inspect.building	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0

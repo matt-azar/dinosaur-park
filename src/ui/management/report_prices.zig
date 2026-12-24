@@ -71,7 +71,7 @@ fn studyLabel(w: *const Sim, subject: u16, buf: []u8, idle: Text) !Text {
 fn studyButton(c: hud.Canvas, w: *const Sim, slot: clay.Rect, subject: u16, idle: Text) !void {
     var buf: [48]u8 = undefined;
     const label = try studyLabel(w, subject, &buf, idle);
-    if (w.economy.?.studies.job(subject) != null) return c.centered(slot.x, slot.y + slot.h / 2 - 6, slot.w, label, 10.5, dim);
+    if (w.economy.?.studies.job(subject) != null) return @import("development.zig").line(c, slot.x, slot.y + slot.h / 2 - 6, slot.w, label, 10.5, dim);
     try c.control(slot, label, .{ .park_control = .{ .study = subject } }, false);
     if (c.area(slot.x, slot.y, slot.w, slot.h, .{ .park_control = .{ .study = subject } }))
         @import("development.zig").hint(c, "Ask a Guest Services Office what guests think is fair. One request per office at a time.");

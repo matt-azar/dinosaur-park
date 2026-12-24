@@ -756,3 +756,19 @@ title.settings	text:"A good place to start"	extra	engine-changes.md item-276 les
 title.credits	text:"A good place to start if you're trying t"	missing	engine-changes.md item-276 less interface text
 title.credits	text:"game for the first time."	missing	engine-changes.md item-276 less interface text
 title.credits	text:"A good place to start"	extra	engine-changes.md item-276 less interface text
+window.park	button:park_control	extra	engine-changes.md item-278 fair prices need a study
+window.park	button:park_control#2	extra	engine-changes.md item-278 fair prices need a study
+window.park	text:"Guests think about $# is fair for an ave"	missing	engine-changes.md item-278 fair prices need a study
+window.park	text:"Study the fair price"	extra	engine-changes.md item-278 fair prices need a study
+window.park	text:"It nicks the rating only when the price "	pos	engine-changes.md item-278 fair prices need a study
+window.park	text:"deciding whether to come count the cheap"	pos	engine-changes.md item-278 fair prices need a study
+window.park	text:"families and seniors."	missing	engine-changes.md item-278 fair prices need a study
+window.park	text:"Guests and rating, day by day"	pos	engine-changes.md item-278 fair prices need a study
+window.park	box#16	extra	engine-changes.md item-278 fair prices need a study
+inspect.building	text:"$#"	color	engine-changes.md item-278 fair prices need a study
+inspect.building	text:"fair $#"	missing	engine-changes.md item-278 fair prices need a study
+inspect.building	button:park_control#4	extra	engine-changes.md item-278 fair prices need a study
+inspect.building	text:"Study the fair price"	extra	engine-changes.md item-278 fair prices need a study
+inspect.building	button:park_control#5	extra	engine-changes.md item-278 fair prices need a study
+inspect.building	box:Button#4	rect	engine-changes.md item-278 fair prices need a study
+inspect.building	button:"Move  $#"	rect	engine-changes.md item-278 fair prices need a study

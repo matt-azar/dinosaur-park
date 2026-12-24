@@ -9,16 +9,26 @@ Matt, 2026-12-21: "I want it to be a challenge that feels interesting and reward
 Arrivals and the guest limit are in [visitor_arrivals.zig](../../src/game/visitors/visitor_arrivals.zig).
 
 - **Fair ticket** (`fairFee`): $300 x (0.85 + 0.25 log2(1 + draw / 40)) x (0.6 + 0.5 x rating), kept between 0.6 and 2 times $300. That is about $250 for a new park and $400 for a large one.
-- **Dear tickets** (`priceFactor`): 1 + 1.25 x (1 - mean ticket / fair ticket), kept between 0.1 and 1.2. It scales both the arrival rate and the guest limit. Keep it on both, or a full park can raise its price for free.
+- **Tickets** (`priceFactor`): the arrival rate and the guest limit both follow the [price curve](#prices). Keep it on both, or a full park can raise its price for free.
 - **Reviews** (`standing`) also scale the guest limit, x0.9 at a 0.5 rating and x1.1 at a perfect one.
 - **Purse** (`afterTicket`): a guest's money includes a ticket at the $300 anchor, so a dearer ticket leaves less to spend inside.
 - **Exhibit draw** (`Card.draw` in [exhibits.zig](../../src/game/visitors/exhibits.zig)): 0.5 + (mark / 10)^3.
 - **Scenery** counts beside the services in a guest's rating, outside their shared cap ([visitor_mood.zig](../../src/game/visitors/visitor_mood.zig)). Under one cap it added nothing.
-- **Services** (`dearer` in [visitor_sales.zig](../../src/game/visitors/visitor_sales.zig)): above the fair price a guest walks away with a chance of 1.5 times the share above fair.
+- **Services** ([visitor_sales.zig](../../src/game/visitors/visitor_sales.zig)): above the fair price more and more guests walk away, below it more of them come over and buy. See [Prices](#prices).
 - **Lodgers** add half their arrival purse for each night (`lodgerAllowance`). Parties weigh a room over the last 240 s of their day.
 - **Campaigns** ([marketing.zig](../../src/game/economy/marketing.zig)): the listed price grows once yesterday's ticket sales pass $20,000 (`reach`). The effect fades within a day of the last paid day. A launch that is not ready adds no guests.
-- **Loans** cost 0.1% a day.
+- **Loans** cost 1% a day, rounded up (Matt, 2026-12-24). $10,000 costs $100 a day and the full $250,000 costs $2,500.
 - The ticket rating penalty stays capped at 0.3.1's 0.0625. Raising it to 0.12 broke 11 parity cases and hurt dull parks at fair prices.
+
+## Prices
+
+Matt, 2026-12-24: "There should be real strategic consequences to lowering/raising prices." The figures are ours, not his.
+
+- One curve ([prices.zig](../../src/game/economy/prices.zig), `demand`) covers the ticket, stands, restaurant, resort, museum, tours and souvenirs: `exp(0.65 x (1 - r^2))`, where `r` is price over fair price. Half price draws 63% more, 10% off 13% more, 25% over 31% fewer and 50% over 56% fewer. Capacity, needs and purses decide how much of that turns into sales.
+- Each park's guests value things differently. A park's seed sets every fair price between 0.75 and 1.35 times the catalog's price, so the starting price is a guess. `prices.market` holds the seed. It is not saved, and 0 makes every usual price fair, which tests use.
+- Guests who refuse a price are counted once per party as put off. That count, sales and guests' remarks are the clues without a study.
+- The fair price stays hidden until a Guest Services Office studies it ([price_study.zig](../../src/game/economy/price_study.zig)). A study covers one building type or the ticket and takes one surveyor half a day, two a quarter. Each office does one at a time. The ticket's fair price drifts with the park, so it can be asked again. Nothing in the interface or from Dave may show a fair price without calling `studies` first.
+- Measure a change with `tools/economy/demand.py`.
 
 Billboards are gone (Matt, 2026-12-21: "Remove billboards entirely"). `Kind.billboard`, the model and the icon stay only so older saves can show theirs as props with no effect or upkeep. A save embeds its catalog, so old parks keep their old prices and upkeep.
 

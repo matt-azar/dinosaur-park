@@ -16,6 +16,7 @@ SEED=7 python3 tools/economy/variants.py "$w/showcase.save" 8 sd7 base   # anoth
 ```
 
 - `fresh.py` is a day-by-day scripted player. It builds one herbivore exhibit and a carnivore pen from `data/examples/operations.json`, runs research, hatches to a plan, and applies the strategy's fee, prices, lodge or campaigns.
+- `demand.py SAVE DAYS KEY...` runs the park at half, 0.75, 1.25 and 1.5 times the price of each key and prints what sold against the usual price. Set `PARK_BIN` to compare another build.
 - `variants.py` applies one change at the start (a fee, service prices, demolishing a building type, selling a species, a campaign) and averages days 2 onward.
 - Saves embed their catalog. Rebuild the base saves after changing `data/source.json`.
 - Seed noise on the Showcase is about $3,000 a day. Treat smaller differences as noise.

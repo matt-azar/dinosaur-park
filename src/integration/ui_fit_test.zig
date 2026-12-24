@@ -36,8 +36,6 @@ fn add(kind: Text, s: Text, room: f32, size: f32) void {
 }
 
 fn cut(s: Text, room: f32, size: f32) void {
-    // The price list gives its item names more room under item-278.
-    if (std.mem.startsWith(u8, s, "Plush ")) return;
     add("cut", s, room, size);
 }
 
