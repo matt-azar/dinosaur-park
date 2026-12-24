@@ -3,14 +3,8 @@
   "goal": "The loading screen shows a short, sourced fact sheet for each animal, and better tips",
   "accept": "Every species has a sheet that fits on the loading screen, with sources recorded",
   "rank": 20,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/fact-sheets.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-factsheets",
-  "paths": [
-    "src/ui/management/loading_tips.zig",
-    "src/ui/management/fact_sheets.zig",
-    "docs/fact-sheets.md"
-  ]
+  "next": "Matt's look at the loading screen"
 }
