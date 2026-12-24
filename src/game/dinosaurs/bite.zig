@@ -27,8 +27,6 @@ const breath = 0.5;
 const rush_m = 14.0;
 /// It turns its head this far to bite: the cosine to its heading.
 const turn = 0.35;
-/// With no room to turn it bites this far past its shoulder, in radians.
-const shoulder = 1.9;
 /// This near, it backs off if it can't turn to its prey.
 const cramped_m = 3.0;
 
@@ -143,7 +141,12 @@ pub fn holds(d: *const an.Dino, p: *const Plan, at: Spot) bool {
 fn can(d: *const an.Dino, p: *const Plan, at: Spot, far: f64) bool {
     if (at.distance <= reach(d, p) + far and ahead(d, p, at)) return true;
     // Bent round, its neck reaches as far from the body to the side as in front.
-    return an.hyp(at.x - d.x, at.z - d.z) <= d.neck_at + reach(d, p) + far and @abs(aside(d, at)) < shoulder and cornered(d, at);
+    return round(d, p, at, far) and cornered(d, at);
+}
+
+/// Near enough to reach once it has turned to it.
+fn round(d: *const an.Dino, p: *const Plan, at: Spot, far: f64) bool {
+    return an.hyp(at.x - d.x, at.z - d.z) <= d.neck_at + reach(d, p) + far;
 }
 
 /// How far to the side of its heading that is.
@@ -246,8 +249,9 @@ pub fn quarry(b: *Batch, row: usize) ?Quarry {
     const p = &b.plans[row];
     if (d.has(sp.STALKING)) return null;
     const who = &b.ecology.traveler;
-    // The player on foot is run down like any other prey.
-    if (who.chasers.isSet(row)) return meet(b, row, person(d, p, who.x, who.z), who.x, who.z, who.motion);
+    // The player on foot is run down like any other prey, but not from the
+    // far side of a fence they stand against.
+    if (who.chasers.isSet(row)) return if (!an.Ground.now().clear(d.x, d.z, who.x, who.z)) null else meet(b, row, person(d, p, who.x, who.z), who.x, who.z, who.motion);
     const prey = hunting.current(b, d, hunting.any) orelse return null;
     if (!prey.living()) return null;
     return meet(b, row, spot(b, d, p, prey.row, prey.kind == .alive), prey.x, prey.z, chase.motion(b, prey));
@@ -260,7 +264,9 @@ fn meet(b: *const Batch, row: usize, at: Spot, x: f64, z: f64, away: chase.Motio
     const gap = at.distance - reach(d, p);
     const region = b.kernel.dino_region.items[row];
     if (chase.aim(d, region, at.x, at.z, gap, away)) |to| return .{ .at = at, .x = x, .z = z, .away = away, .to = to };
-    if (gap > rush_m or g.regionOf(at.x, at.z) != region or !chase.open(d, at.x, at.z)) return null;
+    if (gap > rush_m or g.regionOf(at.x, at.z) != region) return null;
+    // Stopped beside it, it needs no room to run in, only to turn.
+    if (!chase.open(d, at.x, at.z) and !(d.speed < 0.5 and round(d, p, at, 0) and g.clear(d.x, d.z, at.x, at.z))) return null;
     return .{ .at = at, .x = x, .z = z, .away = away, .to = .{ at.x, at.z } };
 }
 
@@ -285,8 +291,10 @@ pub fn close(b: *Batch, row: usize, run: u32, dt: f64) bool {
         return true;
     }
     // Near enough, or on top of it: stand and turn to it. So it does if it
-    // came to a stop beside it, where the walker would push at a fence.
-    const stopped = gap < cramped_m and d.speed < 0.5 and !ahead(d, p, at);
+    // came to a stop beside it, where the walker would push at a fence,
+    // unless it is on its way round to where it can reach.
+    const stopped = gap < cramped_m and d.speed < 0.5 and !ahead(d, p, at) and
+        (round(d, p, at, 0) or !k.footwork.items[row].active());
     if (gap <= 0 or stopped or an.hyp(at.x - d.x, at.z - d.z) < 1.3) {
         const most = an.Animals.turnCap(d, true, d.speed) * dt;
         ai.orient(g, d, d.heading + std.math.clamp(park.map.wrapPi(yaw - d.heading), -most, most));

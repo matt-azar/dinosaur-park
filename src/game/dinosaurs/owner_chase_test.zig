@@ -203,7 +203,7 @@ test "owner chase: the corner of a fence is no safe place" {
         defer p.deinit();
         const m = &park.world.get().map;
         // Along x at the north side of row 50, and along z at column 50.
-        for (36..50) |x| _ = m.setEdge(0, @intCast(50 * 129 + x), park.map.FENCE_HIGH);
+        for (36..50) |x| _ = m.setEdge(0, @intCast(50 * 128 + x), park.map.FENCE_HIGH);
         for (36..50) |z| _ = m.setEdge(1, @intCast(z * 129 + 50), park.map.FENCE_HIGH);
         _ = try hunt(&p, name, start, 49, 0.5 * std.math.pi);
         p.s.owner.z += off - 1.2;
@@ -213,6 +213,24 @@ test "owner chase: the corner of a fence is no safe place" {
             if (o.health < 1) break;
         }
         try expect(o.health < 1);
+    };
+}
+
+test "owner chase: a player who stands near the corner of a pen is bitten, by the longest hunters too" {
+    for ([_][]const u8{ "tyrannosaurus", "spinosaurus", "allosaurus", "deinonychus" }) |name| for ([_]u16{ 45, 47 }, [_]f64{ 103.4, 102 }) |start, x| for ([_]f64{ 103.7, 103, 101.5 }) |z| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const m = &park.world.get().map;
+        // The pen runs from 80 to 104 m both ways.
+        for (40..52) |c| for ([_]usize{ 40, 52 }) |line| {
+            _ = m.setEdge(0, @intCast(line * 128 + c), park.map.FENCE_HIGH);
+            _ = m.setEdge(1, @intCast(c * 129 + line), park.map.FENCE_HIGH);
+        };
+        const d = p.s.population.?.herd.kernel.dinoRow(try huntFrom(&p, name, .{ start, 46 }, 51, 51, 0));
+        d.heading = 0.77;
+        p.s.owner.x = x;
+        p.s.owner.z = z;
+        try expect(try bitten(&p, 32));
     };
 }
 
