@@ -10,7 +10,8 @@ Item-274. Matt (2026-12-24): "You need to apply common sense on this sort of thi
 - **Exploring.** A herd with no pressing need goes to look at new ground, as herds of dinosaurs do, and three times as often while it knows fewer than two waters.
 - **Room at a pond** ([waterside.zig](../../src/game/dinosaurs/waterside.zig)). Goats and pigs hold a place on the bank against dinosaurs and each other, go farther along it for a free one, wait when that is too far, and give way to an animal 1.3 times as strong.
 - The memory of a herd that parts goes with both halves. One that joins a herd takes on that herd's memory.
-- The herd's leader on a journey is its oldest by number. An animal the player controls is never counted or moved.
+- The herd's leader on a journey is its oldest by number. An animal the player controls is not counted and goes where the player takes it.
+- Those cut off from most of their herd by water become a herd of their own (`Bands.divide`), as dinosaurs do.
 - Nothing new is saved. The home and the end of a journey are places in the band memory, which goats and pigs already had.
 
 `Band.livestock` marks a herd of goats or pigs. Its rows are then livestock rows. Livestock keep their ground in `anchor_x` and `anchor_z` where dinosaurs have `patrol_post`.
@@ -21,7 +22,7 @@ Not confirmed by Matt.
 
 - No goat or pig scouts alone, as single dinosaurs do. One alone is easy prey, so the whole herd goes.
 - A herd does not go exploring while its leader's hunger is over 0.6. Goats and pigs run empty within a day, and herds that went to look round hungry arrived starving.
-- A traveler hungrier than 0.75 stops to eat and catches up later.
+- A traveler stops to eat above a hunger of 0.6, where there is something to eat (0.25 of full), and grazes down to 0.35. On barer ground it walks on.
 - One waiting at a pond stands watch for 4 to 8 s, then tries again.
 
 ## Measured

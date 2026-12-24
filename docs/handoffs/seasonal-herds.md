@@ -11,7 +11,7 @@ Topic 3 of [what else can be more realistic](reserve-realism.md) (item-265). Mat
 - The herd walks in legs of about 50 m along a real route. The next leg starts when 6 in 10 have caught up, or after 6 minutes of day. It beds down at night. Members look for food ahead on the way, so they graze as they go.
 - It remembers the ground it left and goes back when grass and water there have recovered.
 - Hunters that are a little hungry, with nothing to eat within scent of their ground, go and wait at a lake that lasts. The rest follow their prey as before.
-- A band with a clutch stays. Swimmers and Quetzalcoatlus are left out, and so are goats and pigs, whose herds move by their own rules (`stock_day.zig`).
+- A band with a clutch stays. Swimmers and Quetzalcoatlus are left out. Goats and pigs came later (item-274).
 - A herd that splits settles where it stands, not where its leader hatched.
 - Saves: two more kinds of place in each band's memory, `home` and `bound`. Older saves open with neither.
 

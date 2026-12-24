@@ -275,7 +275,7 @@ fn gathered(b: *Batch, g: an.Ground, band: *const Band, anchor: i32) bool {
         for (b.kernel.s_live, 0..) |live, i| {
             if (live == 0) continue;
             const a = b.kernel.stockRow(i);
-            if (herds.together(a, lead) and an.hyp(a.x - at.x, a.z - at.z) <= reach) there += 1;
+            if (herds.together(a, lead) and !a.has(an.SF.SF_CONTROLLED) and an.hyp(a.x - at.x, a.z - at.z) <= reach) there += 1;
         }
         return there >= together * @as(f64, @floatFromInt(band.size));
     }

@@ -36,12 +36,18 @@ fn site(g: an.Ground, index: i64) park.map.Point {
     return g.m.cellCenter(@rem(index, g.n()), @divTrunc(index, g.n()));
 }
 
+/// Whether it stands and looks, for its turn at a full bank or for danger. In
+/// a reserve it does so to the end before it thinks of water again.
+pub fn waits(b: *const Batch, i: usize, a: *const an.Stock) bool {
+    return b.kernel.env.reserve and a.state == ST.ST_WATCH and b.stock.social[i].rest > 0 and an.care(a.thirst, 0) > 0;
+}
+
 pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need: f64) !bool {
     const k = self.batch.kernel;
     const g = an.Ground.now();
     const data = &self.batch.stock.social[i];
     // One that waits its turn or keeps watch finishes its look first.
-    if (a.state == ST.ST_WATCH and data.rest > elapsed and an.care(a.thirst, 0) > 0) {
+    if (waits(self.batch, i, a) and data.rest > elapsed) {
         data.rest -= elapsed;
         return true;
     }
@@ -102,7 +108,7 @@ pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, need
         if (a.state == ST.ST_MOVE and a.has(SF.SF_GOAL)) return true;
         const q = explore.stockForWater(self.batch, a, park.world.get().tick) orelse return false;
         if (!try self.go(i, a, q.x, q.z, a.thirst > 0.8, ST.ST_MOVE)) return false;
-        if (flags & RF.RF_LEAD != 0) anchor(a, q.x, q.z);
+        if (flags & RF.RF_LEAD != 0 and !trek.travels(self.batch, a)) anchor(a, q.x, q.z);
         return true;
     }
     const q = site(g, bank);

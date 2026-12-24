@@ -156,6 +156,7 @@ pub const Bands = struct {
             next.* = @max(next.*, key(a).band + 1);
             self.append(a, @intCast(i));
         }
+        if (k.env.reserve) try self.divide(b, next);
         // All old bands count before a feeder or new founder looks for a
         // vacancy, even when it reused an earlier hole in the table.
         for (k.s_live, 0..) |live, i| {
@@ -188,6 +189,46 @@ pub const Bands = struct {
                 g.count = 0;
             }
         }
+    }
+
+    /// Those cut off from most of their herd, by a new channel or on an islet,
+    /// become a herd of their own, as dinosaurs do (`breeding.assign`). With
+    /// one memory for both sides the few would call off the others' journeys.
+    fn divide(self: *Bands, b: *Batch, next: *u32) !void {
+        const k = b.kernel;
+        for (k.s_live, 0..) |live, i| {
+            if (live == 0) continue;
+            const a = k.stockRow(i);
+            if (a.region < 0 or !(a.band > 0) or a.has(SF.SF_DEAD | SF.SF_GONE)) continue;
+            const own = key(a);
+            const g = self.groups.get(own) orelse continue;
+            if (g.first != i or !self.fewer(own, g)) continue;
+            _ = self.groups.remove(own);
+            const band = try newBand(next);
+            const before = memory.livestock(a);
+            memory.share(b, before, if (before) |w| .{ .species = w.species, .band = @intFromFloat(band) } else null);
+            var row = g.first;
+            for (0..g.count) |_| {
+                const member = k.stockRow(row);
+                const following = self.links.items[row];
+                member.band = band;
+                member.anchor_x = member.x;
+                member.anchor_z = member.z;
+                self.append(member, row);
+                row = following;
+            }
+        }
+    }
+
+    /// Whether more of the band live in some other region.
+    fn fewer(self: *const Bands, own: Key, g: Group) bool {
+        var it = self.groups.iterator();
+        while (it.next()) |e| {
+            const o = e.key_ptr;
+            if (o.kind != own.kind or o.band != own.band or o.region == own.region) continue;
+            if (e.value_ptr.count > g.count or (e.value_ptr.count == g.count and e.value_ptr.first < g.first)) return true;
+        }
+        return false;
     }
 
     fn part(self: *Bands, b: *Batch, g: Group, next: *u32) !void {

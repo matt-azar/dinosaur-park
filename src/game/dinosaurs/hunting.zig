@@ -519,7 +519,7 @@ pub const Herd = struct {
         if (crowded and can_wait and try self.keepOff(id, a)) return;
         if (sim) {
             var look = park.rng.at(park.world.get().seed, @intFromFloat(a.number), tick, 0x7468697273);
-            if ((a.state == ST.ST_WATER or needs.looks(dry, &look)) and try daily.water(self, id, a, flags, dt, dry)) return;
+            if ((a.state == ST.ST_WATER or daily.waits(self.batch, id, a) or needs.looks(dry, &look)) and try daily.water(self, id, a, flags, dt, dry)) return;
         } else if (a.thirst > 0.55) {
             if (a.state == ST.ST_WATER and a.has(SF.SF_GOAL)) return;
             const bank = k.bank(.{

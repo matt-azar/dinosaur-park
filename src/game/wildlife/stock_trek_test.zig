@@ -189,3 +189,25 @@ test "stock trek: the half that parts from a herd remembers the home, a newcomer
     memory.share(b, other, w.who());
     try t.expectEqual(null, memory.single(b, w.who(), .home));
 }
+
+test "stock trek: one cut off on an islet leaves the herd, and the journey goes on" {
+    var w = try Field.init(sp.GOAT);
+    defer w.p.deinit();
+    const b = w.batch();
+    const m = &park.world.get().map;
+    m.lake_drop = 1;
+    try expect(w.migrates());
+    // The last one ends up on dry ground in the middle of the lake.
+    _ = m.setCell(60 * side + 20, 0, 0, 0, 0, false);
+    m.settle();
+    const stray = b.kernel.stockRow(4);
+    const at = m.cellCenter(20, 60);
+    stray.x, stray.z = .{ at.x, at.z };
+    try w.gather();
+    try expect(stray.region != b.kernel.stockRow(0).region);
+    try expect(stray.band != 5);
+    for (0..4) |i| try t.expectEqual(5, b.kernel.stockRow(i).band);
+    try stock_trek.census(b, 1);
+    try expect(memory.single(b, w.who(), .bound) != null);
+    try expect(memory.single(b, w.who(), .home) != null);
+}
