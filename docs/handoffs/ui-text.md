@@ -29,6 +29,8 @@ Words drawn in the 47 recorded interface views: 3,622 before, 3,235 after, with 
 - `tests/unit.py "text fits"` opens every view, building, animal and player state at three sizes and fails on any cut label. "Plush ..." is exempt until item-278 widens the price list.
 - `zig build test-uidiff`: the changed rows are in `accepted.tsv` under item-276.
 
+`tests/run_all.sh -q` passed on 1797e87a. The desk windows, nest window and changed park windows were checked in raster shots, and the played Deinosuchus in `tools/film.sh`. Not checked on Windows or Mac.
+
 ## Left
 
 - Matt's look at the result.

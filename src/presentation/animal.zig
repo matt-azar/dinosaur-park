@@ -298,8 +298,8 @@ pub fn nests(c: Canvas, s: *const Sim) !bool {
         clay.row(bands[0], 8, &.{ 0, 140, 84, 64 }, &top);
         const nursery = !s.isReserve() and !m.isExhibit(m.regionOf(x, z));
         const name = try print(&buf, "{s}   •   {d} {s}", .{ def.name, nest.count, if (nest.count == 1) @as(Text, "egg") else "eggs" });
-        try dev.line(c, top[0].x, top[0].y + if (nursery) @as(f32, 0) else (top[0].h - 13) / 2, top[0].w, name, 13, dev.teal);
-        if (nursery) try dev.line(c, top[0].x, top[0].y + 16, top[0].w, "Not in an exhibit: young go to the hatchery", 10.5, dev.red);
+        try dev.line(c, top[0].x, top[0].y + if (nursery) @as(f32, 3) else (top[0].h - 13) / 2, top[0].w, name, 13, dev.teal);
+        if (nursery) try dev.line(c, top[0].x, top[0].y + 23, top[0].w, "Not in an exhibit: young go to the hatchery", 10.5, dev.red);
         const when = hatching(&buf, nest.days);
         try c.centered(top[1].x, top[1].y + (top[1].h - 12) / 2, top[1].w, when, 12, dev.ink);
         try c.control(top[2], "Locate", .{ .animal_action = .{ .locate = nest.id } }, false);
