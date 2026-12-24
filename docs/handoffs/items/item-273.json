@@ -1,0 +1,27 @@
+{
+  "title": "Hunters chase the player on foot smartly",
+  "goal": "Hunters cut corners toward the player and quit a losing chase, on land and in water, and animals remember where the player shot at or killed one of them",
+  "accept": "Unit tests show the lead, the early end of a chase and the memory for dinosaurs, goats and pigs; thread and restart comparison match; full suite passes",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/player-chase.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-chase",
+  "paths": [
+    "src/game/dinosaurs/hunting_owner.zig",
+    "src/game/dinosaurs/chase.zig",
+    "src/game/dinosaurs/chase_test.zig",
+    "src/game/dinosaurs/owner_chase_test.zig",
+    "src/game/dinosaurs/bite.zig",
+    "src/game/dinosaurs/memory.zig",
+    "src/game/dinosaurs/memory_test.zig",
+    "src/game/dinosaurs/ambush_test.zig",
+    "src/game/wildlife/wild_water.zig",
+    "src/game/wildlife/wild_target.zig",
+    "src/game/wildlife/wild_shot.zig",
+    "src/game/wildlife/wildlife.zig",
+    "docs/handoffs/player-chase.md"
+  ],
+  "risk": "simulation"
+}
