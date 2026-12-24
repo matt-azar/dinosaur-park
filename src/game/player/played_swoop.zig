@@ -1,15 +1,15 @@
 //! A played Quetzalcoatlus's attack in the air (Matt, 2026-12-20): flying
 //! low, it swoops down on a small animal, a carcass or a guest ahead and
-//! below and carries it off. Attack again lets go, and what it held falls
-//! and is hurt by the fall (`fall_damage.zig`). Guests are taken only by a
+//! below and carries it off. The grab kills (Matt, 2026-12-24). Attack
+//! again lets go, and what it held falls. Guests are taken only by a
 //! flyer the player controls: the AI's flyers never hunt people.
 //!
 //! The swoop is the played flyer's strike in the air (`played_animal.act`
 //! sends the attack here while it flies). An animal in its beak is a load
 //! like any other flyer's (`wildlife/flyer_load.zig`): the same weight
-//! limit, fall and hold on the ground. A held guest is a guest row the
-//! guest steps leave alone (`FROZEN`), and stays in the grip here. The grip
-//! is saved with the owner (`owner.State.grip`).
+//! limit and fall. Guests leave no body, so a held one is a guest row the
+//! guest steps leave alone (`FROZEN`) in the grip here, and counts as dead
+//! once it has come down. The grip is saved with the owner (`owner.State.grip`).
 const std = @import("std");
 const park = @import("park");
 const Simulation = @import("../simulation/simulation.zig").Simulation;
@@ -21,7 +21,6 @@ const hunter = @import("../wildlife/flyer_hunt.zig");
 const rotateToward = hunter.rotateToward;
 const closest = hunter.closest;
 const grab_reach = hunter.grab_reach;
-const fall_damage = @import("../survival/fall_damage.zig");
 const clock = @import("../../integration/clock.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -63,10 +62,11 @@ pub const Grip = struct {
     /// Seconds into the swoop, then left of the pull-up after it.
     timer: f64 = 0,
     climb_out: f64 = 0,
-    /// A falling one's velocity, and the highest it was on the way down.
+    /// A falling one's velocity.
     vx: f64 = 0,
     vy: f64 = 0,
     vz: f64 = 0,
+    /// Only kept for the layout of saves.
     top: f64 = 0,
 
     pub fn valid(self: Grip) bool {
@@ -99,7 +99,7 @@ fn herd(s: *Simulation) *@import("../dinosaurs/dinos.zig").DinoBatch {
 fn loaded(s: *const Simulation) ?*load.Load {
     const t = s.owner.animal.target() orelse return null;
     if (t != .dinosaur or s.population == null) return null;
-    return load.carried(&s.population.?.herd, t.dinosaur.index);
+    return load.of(&s.population.?.herd, t.dinosaur.index);
 }
 /// What the flyer is carrying, if anything.
 pub fn carrying(s: *const Simulation) Held {
@@ -122,8 +122,7 @@ pub fn heldName(s: *const Simulation) []const u8 {
     if (s.owner.grip.phase == .carry) return if (s.owner.grip.held == .guest) "the guest" else "it";
     const l = loaded(s) orelse return "it";
     const b = &s.population.?.herd;
-    if (!load.living(b, l.stock, l.row)) return "the carcass";
-    if (!l.stock) return "it";
+    if (!l.stock) return "the carcass";
     return if (b.kernel.stockRow(l.row).kind == @as(f64, @floatFromInt(sp.PIG))) "the hog" else "the goat";
 }
 
@@ -262,7 +261,7 @@ pub fn attack(s: *Simulation, h: Handle) !void {
 /// Kilograms in its beak, for the wings (`played_flight.stepWith`).
 pub fn burden(s: *Simulation, h: Handle) f64 {
     if (s.owner.grip.phase == .carry) return guest_kg;
-    const l = load.carried(herd(s), h.index) orelse return 0;
+    const l = load.of(herd(s), h.index) orelse return 0;
     return load.weight(herd(s), l.stock, l.row);
 }
 const guest_kg = 70.0;
@@ -377,7 +376,6 @@ fn hang(s: *Simulation, h: Handle) void {
             r[g.SYAW] = d.heading;
         },
     }
-    gr.top = y;
 }
 
 /// Attack again: it lets go, with its own speed, from where it is.
@@ -400,8 +398,8 @@ pub fn drop(s: *Simulation) !void {
             vz = b.plans[h.index].impact.velocity[2];
         }
     };
-    const at = heldPosition(s, gr) orelse return free(s, gr);
-    gr.* = .{ .phase = .fall, .held = gr.held, .who = gr.who, .vx = vx, .vy = std.math.clamp(vy, -40, 40), .vz = vz, .top = at[1] };
+    if (heldPosition(s, gr) == null) return free(s, gr);
+    gr.* = .{ .phase = .fall, .held = gr.held, .who = gr.who, .vx = vx, .vy = std.math.clamp(vy, -40, 40), .vz = vz };
 }
 
 /// Each fixed step, after the flyer's own: what it carries follows it,
@@ -454,8 +452,8 @@ pub fn letGo(s: *Simulation) !void {
     }
 }
 
-/// The flyer lands with a guest: it sets the guest down before it. An
-/// animal it goes on holding down (`flyer_load`).
+/// The flyer lands with a guest: it sets the guest down before it, as
+/// `flyer_load` does with an animal.
 pub fn setDown(s: *Simulation) !void {
     const gr = grip(s);
     if (gr.phase != .carry) {
@@ -468,8 +466,7 @@ pub fn setDown(s: *Simulation) !void {
     gr.vz = 0;
 }
 
-/// A dropped guest falls under gravity, slowed a little by the
-/// air, and is hurt by the fall when it lands.
+/// A dropped guest falls under gravity, slowed a little by the air.
 fn fall(s: *Simulation) !void {
     const gr = grip(s);
     const m = &park.world.get().map;
@@ -490,26 +487,19 @@ fn fall(s: *Simulation) !void {
         gr.vz = 0;
     }
     var y = at[1] + gr.vy * dt;
-    // A guest's row is at the feet; the drop is measured at the middle.
-    const mid = 0.9;
-    gr.top = @max(gr.top, at[1] + mid);
     const floor = load.surface(m, x, z);
     const landed = y <= floor;
     if (landed) y = floor;
     place(s, gr, x, y, z);
     if (!landed) return;
-    // A hurt guest whose party is in a building or on a ride lies where
-    // the guest fell until the party is back on foot to be helped.
-    const drop_m = gr.top - (floor + mid);
-    const lc = m.cellOf(x, z);
-    const water = m.inBounds(lc.x, lc.z) and m.isWater(lc.x, lc.z) and !m.isBridge(lc.x, lc.z);
-    if (gr.held == .guest and fall_damage.injury(drop_m, water) > 0 and !partyOnFoot(s, gr.who.?)) {
-        gr.vx = 0;
-        gr.vy = 0;
-        gr.vz = 0;
+    // The death waits while the party is in a building or on a ride.
+    if (!partyOnFoot(s, gr.who.?)) {
+        gr.vx, gr.vy, gr.vz = .{ 0, 0, 0 };
         return;
     }
-    try land(s, gr, x, z, drop_m);
+    const h = gr.who.?;
+    gr.* = .{};
+    if (!try @import("../staff/dispatch_medical.zig").fatality(s, h)) s.visitors.kernel.setFlag(@intCast(h.index), g.FROZEN, 0);
 }
 
 fn partyOnFoot(s: *Simulation, h: Handle) bool {
@@ -530,85 +520,6 @@ fn place(s: *Simulation, gr: *const Grip, x: f64, y: f64, z: f64) void {
             r[g.SZ] = z;
         },
     }
-}
-
-/// It hits the ground (or the water) after falling `drop` meters.
-fn land(s: *Simulation, gr: *Grip, x: f64, z: f64, drop_m: f64) !void {
-    const m = &park.world.get().map;
-    const c = m.cellOf(x, z);
-    const water = m.inBounds(c.x, c.z) and m.isWater(c.x, c.z) and !m.isBridge(c.x, c.z);
-    const hurt = fall_damage.injury(drop_m, water);
-    const what = gr.*;
-    gr.* = .{};
-    if (what.held == .guest) try landGuest(s, what.who.?, hurt);
-}
-
-fn landGuest(s: *Simulation, h: Handle, hurt: f64) !void {
-    const k = &s.visitors.kernel;
-    const id: i64 = @intCast(h.index);
-    const r = k.d[h.index * g.ROW ..][0..g.ROW];
-    const m = &park.world.get().map;
-    // Out of the water onto the nearest bank: guests do not swim.
-    var c = m.cellOf(r[g.SX], r[g.SZ]);
-    if (!m.inBounds(c.x, c.z) or !m.isWalkable(c.x, c.z)) {
-        const bank = m.nearestWalkable(c.x, c.z, 24);
-        if (m.inBounds(bank.x, bank.z)) {
-            const pt = m.cellCenter(bank.x, bank.z);
-            r[g.SX] = pt.x;
-            r[g.SZ] = pt.z;
-            c = bank;
-        }
-    }
-    r[g.SY] = m.groundY(r[g.SX], r[g.SZ]);
-    r[g.PX] = r[g.SX];
-    r[g.PY] = r[g.SY];
-    r[g.PZ] = r[g.SZ];
-    k.setFlag(id, g.FROZEN, 0);
-    const medical = @import("../staff/dispatch_medical.zig");
-    if (hurt >= fall_damage.fatal) {
-        if (try medical.fatalityAs(s, h, "fell")) return;
-    }
-    if (hurt > 0) {
-        if (try medical.emergency(s, h, .fall)) return;
-    }
-    // Unhurt. One who walks with a party rejoins it (`guests.follow`). One
-    // alone goes back to the nearest path, or is treated for the fright.
-    if (r[g.LEADER] >= 0) return;
-    if (m.isPath(c.x, c.z)) return;
-    const path = nearestPath(m, c.x, c.z, 24) orelse {
-        _ = try medical.emergency(s, h, .panic);
-        return;
-    };
-    const pt = m.cellCenter(path.x, path.z);
-    r[g.SX] = pt.x;
-    r[g.SZ] = pt.z;
-    r[g.SY] = m.groundY(pt.x, pt.z);
-    r[g.PX] = r[g.SX];
-    r[g.PY] = r[g.SY];
-    r[g.PZ] = r[g.SZ];
-}
-
-fn nearestPath(m: *const park.map.Map, cx: i64, cz: i64, radius: i64) ?park.map.Cell {
-    var ring: i64 = 0;
-    while (ring <= radius) : (ring += 1) {
-        var best: ?park.map.Cell = null;
-        var near: i64 = std.math.maxInt(i64);
-        var z = cz - ring;
-        while (z <= cz + ring) : (z += 1) {
-            var x = cx - ring;
-            while (x <= cx + ring) : (x += 1) {
-                if (@max(@abs(x - cx), @abs(z - cz)) != ring) continue;
-                if (!m.inBounds(x, z) or !m.isPath(x, z)) continue;
-                const d2 = (x - cx) * (x - cx) + (z - cz) * (z - cz);
-                if (d2 < near) {
-                    near = d2;
-                    best = .{ .x = x, .z = z };
-                }
-            }
-        }
-        if (best) |b| return b;
-    }
-    return null;
 }
 
 /// A restored grip must name what it holds, as it was left.
@@ -654,10 +565,9 @@ fn adopt(s: *Simulation, gr: *Grip, i: usize) !void {
     a.put(an.SF.SF_CONTROLLED, false);
     const was = gr.*;
     gr.* = .{};
-    if (was.phase == .fall) try load.fell(b, i, .{ was.vx, was.vy, was.vz }, was.top);
+    if (was.phase == .fall) try load.fell(b, i, .{ was.vx, was.vy, was.vz });
 }
 
 test {
     _ = @import("played_swoop_test.zig");
-    _ = fall_damage;
 }

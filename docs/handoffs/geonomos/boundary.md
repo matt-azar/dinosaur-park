@@ -51,7 +51,7 @@ Relation key: SAME-ORIGIN = Geonomos copy extracted from / compared against game
 | 39 | `audio`, `sound`, `wav` — stereo mixer, positional voices, WAV import | `presentation/audio/mixer.zig`, `sound.zig`, `library.zig` (+vorbis) | SAME-ORIGIN for gains (compare-management uses game mixer); game diverged (`Speech`, `LoopSet`, `leavePark`, buses). | **Split**: mixer/voice core Geonomos; buses, cues, speech, content game. |
 | 40 | `bindings` — device-neutral action map | `ui/bindings.zig` | SAME-ORIGIN (default keys compared), game much richer (contexts, labels, `migrate`, `Legacy`). | **Split**: rebind store Geonomos; action catalog/prompts game. |
 | 41 | `profile` — rolling timing samples | `presentation/benchmark.zig`; `kernels/trace.zig` (Tracy, new Dec 20) | SAME-ORIGIN (benchmark) / PARALLEL. | Geonomos owns stats; `trace.zig` is an upstream candidate (it imports `root`, so needs an interface). |
-| 42 | `physics` (dev only) — integer soil, load, water, passage | none (closest: `survival/fall_damage.zig`, `player/owner_suspension.zig`) | GEONOMOS-ONLY. | Geonomos owns. |
+| 42 | `physics` (dev only) — integer soil, load, water, passage | none (closest: `player/owner_suspension.zig`) | GEONOMOS-ONLY. | Geonomos owns. |
 | — | `root.zig` | `kernels/standalone.zig`, `core/root.zig` | — | — |
 
 Game-only kernel files with no Geonomos module: `timers.zig` (exact tick timers, new `3b604874` Dec 20, std-only → upstream candidate), `check.zig`, `upkeep.zig`, `animals.zig`, `guests.zig`, `guest_kernel.zig`, `body_spacing.zig`, `pose*.zig` (game-owned).

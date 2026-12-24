@@ -438,11 +438,11 @@ pub fn apply(s: *Simulation, action: Action) !void {
             if (s.population == null) return error.AnimalUnavailable;
             const yaw = switch (t) {
                 .dinosaur => |h| blk: {
-                    if (!control.controllable(s, h) or load.taken(&s.population.?.herd, false, h.index)) return error.AnimalUnavailable;
+                    if (!control.controllable(s, h)) return error.AnimalUnavailable;
                     break :blk s.population.?.herd.kernel.dinoRow(h.index).heading;
                 },
                 .stock => |n| blk: {
-                    if (!control.stockControllable(s, n) or load.taken(&s.population.?.herd, true, control.stockRow(s, n).?)) return error.AnimalUnavailable;
+                    if (!control.stockControllable(s, n)) return error.AnimalUnavailable;
                     break :blk control.stockAt(s, n).?.heading;
                 },
                 .egg => |n| blk: {

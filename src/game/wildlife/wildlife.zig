@@ -110,8 +110,6 @@ pub fn escaped(s: *const Simulation, h: Handle) bool {
     const d = living(s, h) orelse return false;
     const p = &s.population.?.herd.plans[h.index];
     if (p.wild.airborne or p.wild.foray >= 0) return false;
-    // In a flyer's beak it crosses fences too. Where it comes down counts.
-    if (@import("flyer_load.zig").aloft(&s.population.?.herd, false, h.index)) return false;
     const m = &park.world.get().map;
     const c = m.cellOf(d.x, d.z);
     var region = m.regionOf(c.x, c.z);
@@ -368,7 +366,6 @@ pub fn unload(s: *Simulation, h: Handle, cell: i32) bool {
 pub fn ground(s: *Simulation, h: Handle) bool {
     const d = living(s, h) orelse return false;
     const wild = &s.population.?.herd.plans[h.index].wild;
-    if (@import("flyer_load.zig").taken(&s.population.?.herd, false, h.index)) return false;
     if (!wild.airborne) return true;
     if (@import("flyer_load.zig").of(&s.population.?.herd, h.index) != null) return false;
     const m = &park.world.get().map;

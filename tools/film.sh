@@ -21,7 +21,7 @@ SUBJECT  a species or part of its name (tyrannosaurus), an animal's own name,
 What it does:
   --when WORDS     Run the park undrawn until one is doing this, for example
                    hunt, stalking, eat, drink, sleep, doze, flee, fight,
-                   in_water, flying, swooping, carrying, holding, dead.
+                   in_water, flying, swooping, carrying, dead.
                    Several: hunt,ambush
   --within S       Give up on --when after S seconds of park time (600)
   --need WHAT      Make it hungry, thirsty, tired, thin or lame first

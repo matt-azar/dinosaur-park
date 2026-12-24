@@ -243,7 +243,7 @@ pub const Water = struct {
 /// velocity instead of a route (x, z: horizontal velocity, y: bank,
 /// top: climb rate).
 ///
-/// `stoop`, `lift` and `glide` are the AI's own free flight on a hunt from
+/// `stoop` and `glide` (`lift` in a few old saves) are the AI's own free flight on a hunt from
 /// the air (`wildlife/flyer_hunt.zig`). Saves store the index, so new ones
 /// go at the end.
 pub const Stray = enum(u8) {
@@ -466,7 +466,7 @@ pub const State = struct {
     places: std.ArrayList(@import("memory.zig").Place) = .empty,
     /// What each hunter has learned about its prey (`lessons.zig`).
     lessons: std.ArrayList(@import("lessons.zig").Lesson) = .empty,
-    /// What flyers carry, let fall or hold down (`wildlife/flyer_load.zig`).
+    /// What flyers carry or let fall (`wildlife/flyer_load.zig`).
     loads: std.ArrayList(@import("../wildlife/flyer_load.zig").Load) = .empty,
     fish: std.ArrayList(fishery.Patch) = .empty,
     caught: f64 = 0,

@@ -168,6 +168,24 @@ pub fn hold(t: f64) f64 {
     return smoothstep(0.1, impact, t) * (1 - smoothstep(0.62, 0.95, t));
 }
 
+/// A stab with a shut beak, over a strike of 0 to 1: the neck draws back into
+/// a tight S with the bill on its mark, then shoots out straight and is
+/// fastest as it lands (`impact`). Answers how far the blow is out, 0 to 1,
+/// and below 0 while it draws back.
+/// `stretch` is 0 for a mark at its feet and 1 for one at full reach.
+pub fn stab(p: *Pose, t: f64, stretch: f64) f64 {
+    const loose = 0.2;
+    const cock = smoothstep(0, 0.17, t) * (1 - smoothstep(loose, impact, t));
+    const out = clamp((t - loose) / (impact - loose), 0, 1);
+    const drive = out * out * (1 - smoothstep(0.46, 0.9, t));
+    p.body[0] -= 0.07 * cock;
+    p.neck1[0] += (0.74 * stretch - 0.4) * drive - 0.66 * cock;
+    p.neck2[0] += (0.42 * stretch - 0.2) * drive - 0.34 * cock;
+    p.head[0] += 1.1 * cock + (0.5 - 0.8 * stretch) * drive;
+    p.jaw_open = 0;
+    return drive - cock;
+}
+
 /// The same at a carcass: a shake where it fell, then a grip low down
 /// between two swallows. `t` counts snaps, as in `hunter`.
 pub fn tear(kill: bool, feed: bool, t: f64) f64 {

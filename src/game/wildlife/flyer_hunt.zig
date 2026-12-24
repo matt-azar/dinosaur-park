@@ -4,12 +4,10 @@
 //! carries it off, in a reserve, inside its exhibit and on its forays out
 //! of it.
 //!
-//! What it does with the catch goes by its weight. A kid, a piglet or a
-//! hatchling it takes straight to its refuge, holds down and bites. Heavier
-//! prey could hurt it there, so it climbs and lets go over open ground,
-//! then lands beside the body. A carcass light enough to lift it takes to
-//! the refuge before it eats. The refuge is its exhibit on a foray, its own
-//! nest, its young, or the best crag around.
+//! The grab kills. It takes the body to its refuge before it eats, and so
+//! it does with a carcass it finds and can lift. The refuge is its exhibit
+//! on a foray, its own nest, its young, or the best crag around. With none
+//! of those worth the flight it eats where it is.
 //!
 //! It flies by its velocity here (`Stray.free`), kept in `Flight` as the
 //! played flyer's is, and shares the turn of the dive and the grab with it
@@ -28,10 +26,8 @@ const Target = hunting.Target;
 const flight = @import("wild_flight.zig");
 const load = @import("flyer_load.zig");
 const lurker = @import("lurker.zig");
-const strike = @import("../dinosaurs/strike.zig");
 const chase = @import("../dinosaurs/chase.zig");
 const site = @import("../dinosaurs/nest_site.zig");
-const safe = @import("../dinosaurs/safe_prey.zig");
 const tired = @import("../dinosaurs/rest.zig");
 const eco = @import("../dinosaurs/ecology.zig");
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
@@ -52,14 +48,7 @@ const dive = 19.0;
 const climb = 5.0;
 /// Awake prey sees it coming from this near, meters.
 const alarm_m = 18.0;
-/// Up to this share of its own weight the catch can't hurt it much on the
-/// ground: it lands with it alive.
-const light = 0.12;
-/// It lets heavier prey go from this high, meters: three times what kills.
-const drop_m = 40.0;
-/// Seconds it looks for a place to drop it before it lands with it instead,
-/// and at the most for a dive and for a flight to land.
-const drop_s = 60.0;
+/// Seconds at the most for a dive and for a flight to land.
 const stoop_s = 30.0;
 const glide_s = 90.0;
 /// A refuge has to be this far off to be worth carrying a meal to.
@@ -204,8 +193,11 @@ pub fn fly(self: *Routine, dt: f64) !void {
     self.plan.timer = tm.add(self.plan.timer, dt);
     switch (self.plan.wild.air.stray) {
         .stoop => try stoop(self, dt),
-        .lift => haul(self, dt),
-        else => try glide(self, dt),
+        else => {
+            // Saves of 2026-12-24 may hold a `lift`.
+            self.plan.wild.air.stray = .glide;
+            try glide(self, dt);
+        },
     }
 }
 
@@ -223,7 +215,7 @@ fn mark(d: *an.Dino, stock: bool, row: usize) void {
     } else d.skip = @floatFromInt(row);
 }
 const Prey = struct { stock: bool, row: usize };
-/// What it dives on or let fall, wherever that is now.
+/// What it dives on, wherever that is now.
 fn quarry(self: *const Routine) ?Prey {
     const d = self.d;
     const k = self.turn.batch.kernel;
@@ -284,8 +276,9 @@ fn stoop(self: *Routine, dt: f64) !void {
         advance(self, m, dt);
     } else steer(self, .{ aim[0], aim[2] }, toward(self, ahead(self, 2) + approach_m, climb), cruise, 1.2, dt);
     if (closest(before, bill(b, self.id), at) <= grab_reach) {
-        if (try load.take(b, self.id, q.stock, q.row)) return caught(self, q);
-        return miss(self);
+        if (!try load.take(b, self.id, q.stock, q.row)) return miss(self);
+        const d = self.d;
+        return toLand(self, refuge(self, d.x, d.z) orelse spotNear(self, d.x, d.z));
     }
     // It has gone by.
     if (diving and far < 12 and aim[0] * a.x + aim[2] * a.z < 0) miss(self);
@@ -321,20 +314,7 @@ fn miss(self: *Routine) void {
     toLand(self, spotNear(self, d.x + 2.5 * self.plan.wild.air.x, d.z + 2.5 * self.plan.wild.air.z));
 }
 
-fn caught(self: *Routine, q: Prey) void {
-    const b = self.turn.batch;
-    const p = self.plan;
-    p.timer = 0;
-    if (load.share(b, self.id, q.stock, q.row) > light) {
-        p.wild.air.stray = .lift;
-        // It climbs toward home while it is at it.
-        p.wild.air.goal = refuge(self, self.d.x, self.d.z) orelse p.wild.air.goal;
-        return;
-    }
-    toLand(self, refuge(self, self.d.x, self.d.z));
-}
-
-// --- The drop --------------------------------------------------------------
+// --- Landing ---------------------------------------------------------------
 
 /// The region prey or a landing has to be in: its exhibit, in one or on the
 /// way back to one, else the land it hunts on.
@@ -345,41 +325,6 @@ fn home(self: *const Routine) i32 {
     const cell = if (w.foray >= 0) w.foray else if (penned) self.plan.home else if (self.region >= 0) return self.region else if (w.air.goal >= 0) w.air.goal else return -1;
     return m.regionAt(@rem(cell, m.n), @divTrunc(cell, m.n));
 }
-
-fn haul(self: *Routine, dt: f64) void {
-    const b = self.turn.batch;
-    const d = self.d;
-    const p = self.plan;
-    const a = &p.wild.air;
-    const held = load.carried(b, self.id) orelse return toLand(self, spotNear(self, d.x, d.z));
-    const m = self.g.m;
-    const to = self.center(a.goal);
-    const dx = to.x - d.x;
-    const dz = to.z - d.z;
-    // Toward home, then round above it.
-    const course = if (std.math.hypot(dx, dz) > 45) [2]f64{ dx, dz } else [2]f64{ dz, -dx };
-    steer(self, course, toward(self, ahead(self, 3) + drop_m + 5, lift(self)), pace(self), 0.7, dt);
-    if (p.timer > drop_s or !load.living(b, held.stock, held.row)) {
-        return toLand(self, refuge(self, d.x, d.z) orelse spotNear(self, d.x, d.z));
-    }
-    if (d.y - load.surface(m, d.x, d.z) < drop_m) return;
-    // Where it would come down, over firm open ground it can land beside.
-    const fall = @sqrt(2 * drop_m / 9.8);
-    const x = d.x + a.x * fall * 0.75;
-    const z = d.z + a.z * fall * 0.75;
-    const c = m.cellOf(x, z);
-    if (!flight.open(m, c.x, c.z) or m.regionOf(c.x, c.z) != home(self) or d.y - load.surface(m, x, z) < 0.75 * drop_m) return;
-    const spot = near(self, x, z, 3) orelse return;
-    // Not where it would be driven off its meal.
-    if (!safe.accepts(d, safe.around(b, self.id, x, z, null))) return;
-    const row = held.row;
-    const stock = held.stock;
-    if (!load.drop(b, self.id)) return;
-    mark(d, stock, row);
-    toLand(self, spot);
-}
-
-// --- Landing ---------------------------------------------------------------
 
 /// Goes to land at a cell, or where it is if there is none.
 fn toLand(self: *Routine, cell: ?i32) void {
@@ -422,14 +367,6 @@ fn glide(self: *Routine, dt: f64) !void {
         hunting.forget(d);
         return flight.comeDown(d, p, false);
     }
-    // What it let fall has come down: it lands beside that.
-    if (load.of(b, self.id) == null) if (quarry(self)) |q| if (!load.aloft(b, q.stock, q.row)) {
-        const at = load.at(b, q.stock, q.row);
-        const to = self.center(a.goal);
-        if (an.hyp(to.x - at.x, to.z - at.z) > 9) {
-            if (near(self, at.x, at.z, 4)) |spot| a.goal = spot else hunting.forget(d);
-        }
-    };
     // The ground may have been built on meanwhile.
     if (!flight.open(m, @rem(a.goal, m.n), @divTrunc(a.goal, m.n))) {
         const to = self.center(a.goal);
@@ -456,38 +393,21 @@ fn glide(self: *Routine, dt: f64) !void {
     const down = -std.math.clamp(high / @max(0.8, far / @max(speed, 1)), 0.6, 5);
     steer(self, .{ dx, dz }, if (d.y - ahead(self, 1) < 1.5 and far > 6) 1 else down, speed, 3, dt);
     if (far > 1.6 or d.y > load.surface(m, d.x, d.z) + 0.6) return;
-    try touchDown(self);
+    if (load.of(b, self.id) != null) return landWith(self, false);
+    hunting.forget(d);
+    flight.settle(self, false);
 }
 
-fn touchDown(self: *Routine) !void {
-    const b = self.turn.batch;
-    const q = quarry(self);
-    const held = load.of(b, self.id);
-    if (held == null and q == null) return flight.settle(self, false);
-    try resumeWith(self, false, held, q);
-}
-
-/// Lands with what it carries, or beside what it let fall, and goes on with
-/// that. Any flight can end so: it may have taken off from something.
-pub fn landWith(self: *Routine, diverted: bool) !void {
-    try resumeWith(self, diverted, load.of(self.turn.batch, self.id).?, null);
-}
-
-fn resumeWith(self: *Routine, diverted: bool, held: ?*const load.Load, q: ?Prey) !void {
-    const b = self.turn.batch;
+/// Lands with what it carries and goes on to eat that. Any flight can end
+/// so: it may have taken off from something.
+pub fn landWith(self: *Routine, diverted: bool) void {
+    const l = load.of(self.turn.batch, self.id).?;
     const d = self.d;
-    const p = self.plan;
-    const row = if (held) |l| l.row else q.?.row;
-    const stock = if (held) |l| l.stock else q.?.stock;
     flight.settle(self, diverted);
     self.region = self.g.regionOf(d.x, d.z);
-    if (load.living(b, stock, row)) {
-        // It holds it down and bites (`flyer_load`). One that lived through
-        // a fall it goes after on foot.
-        ai.pause(p, d, .hunt, 0);
-    } else ai.pause(p, d, .to_food, 0);
-    mark(d, stock, row);
-    p.goal = @intCast(self.g.m.index(self.g.cellOf(d.x), self.g.cellOf(d.z)));
+    ai.pause(self.plan, d, .to_food, 0);
+    mark(d, l.stock, l.row);
+    self.plan.goal = @intCast(self.g.m.index(self.g.cellOf(d.x), self.g.cellOf(d.z)));
 }
 
 // --- The refuge ------------------------------------------------------------

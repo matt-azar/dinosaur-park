@@ -1,5 +1,4 @@
-//! Quetzalcoatlus dive on small prey, carry it off, drop what could fight
-//! back and take their meals somewhere safe (Matt, 2026-12-24).
+//! Quetzalcoatlus dive on small prey, kill it with the grab and take their meals somewhere safe (Matt, 2026-12-24).
 const std = @import("std");
 const t = std.testing;
 const expect = t.expect;
@@ -53,6 +52,21 @@ const Field = struct {
         b.kernel.stockRow(row).growth = growth;
         return row;
     }
+    fn nest(f: *Field, x: u32, z: u32) !void {
+        const b = f.herd();
+        try b.ecology.nests.append(park.storage.host.allocator, .{
+            .id = 1,
+            .cell = z * side + x,
+            .species = b.plans[f.bird].wild.species,
+            .count = 2,
+            .days = 3,
+            .band = 1,
+            .mother = 0,
+            .sire = @intFromFloat(b.kernel.dinoRow(f.bird).number),
+            .genes = .{ .{}, .{} },
+        });
+        b.ecology.next_nest = 2;
+    }
     /// Sends the flyer after this animal now.
     fn send(f: *Field, stock_row: bool, row: usize) !void {
         const b = f.herd();
@@ -93,11 +107,8 @@ fn until(b: *Batch, seconds: usize, context: anytype, comptime done: fn (@TypeOf
 }
 const Pair = struct { bird: usize, row: usize, stock: bool };
 fn holds(c: Pair, b: *Batch) bool {
-    const l = load.carried(b, c.bird) orelse return false;
+    const l = load.of(b, c.bird) orelse return false;
     return l.row == c.row and l.stock == c.stock;
-}
-fn dropped(c: Pair, b: *Batch) bool {
-    return load.taken(b, c.stock, c.row) and load.carried(b, c.bird) == null;
 }
 fn grounded(c: Pair, b: *Batch) bool {
     return !b.plans[c.bird].wild.airborne;
@@ -109,57 +120,66 @@ fn eating(c: Pair, b: *Batch) bool {
     return ai.state(b.kernel.dinoRow(c.bird)) == .eat;
 }
 
-test "flyer hunt: in a reserve it dives on a grown goat, lets it fall from high up and eats it where it lies" {
-    var f = try Field.init(40, 60);
-    defer f.deinit();
-    const goat = try f.stock(sp.GOAT, 80, 60, 1);
-    const c = Pair{ .bird = f.bird, .row = goat, .stock = true };
-    try f.send(true, goat);
-    const b = f.herd();
-    try equal(.stoop, b.plans[f.bird].wild.air.stray);
-    try f.reload();
-    try until(b, 30, c, holds);
-    try expect(!dead(c, b) and b.stock.social[goat].manual.action == .held);
-    // Never through the ground, and in its beak all the way up.
-    var top: f64 = 0;
-    for (0..60 * 15) |n| {
-        if (!holds(c, b)) break;
-        if (n == 40) try f.reload();
-        _ = try run(b, 1);
-        try expect(over(b, true, goat) >= 0);
-        if (holds(c, b)) {
-            const beak = hunter.bill(b, f.bird);
-            const at = load.at(b, true, goat);
-            try expect(an.hyp(at.x - beak[0], at.z - beak[2]) < 0.1);
+test "flyer hunt: in a reserve the grab kills a goat, a hog or a kid at once, and it is eaten at the nest" {
+    for ([_]struct { kind: f64, growth: f64 }{
+        .{ .kind = sp.GOAT, .growth = 1 },
+        .{ .kind = sp.PIG, .growth = 1 },
+        .{ .kind = sp.GOAT, .growth = 0 },
+    }) |trial| {
+        var f = try Field.init(40, 60);
+        defer f.deinit();
+        const prey = try f.stock(trial.kind, 80, 60, trial.growth);
+        const c = Pair{ .bird = f.bird, .row = prey, .stock = true };
+        const b = f.herd();
+        try f.nest(90, 90);
+        try f.send(true, prey);
+        try equal(.stoop, b.plans[f.bird].wild.air.stray);
+        try f.reload();
+        try until(b, 30, c, holds);
+        try expect(dead(c, b) and b.plans[f.bird].wild.kills == 1);
+        try expect(b.stock.extra[prey].meat_kg > 0);
+        // Never through the ground, and in its beak all the way.
+        for (0..90 * 15) |n| {
+            if (!holds(c, b)) break;
+            if (n == 40) try f.reload();
+            _ = try run(b, 1);
+            try expect(over(b, true, prey) >= 0);
+            if (holds(c, b)) {
+                const beak = hunter.bill(b, f.bird);
+                const at = load.at(b, true, prey);
+                if (over(b, true, prey) > 8) try expect(an.hyp(at.x - beak[0], at.z - beak[2]) < 0.1);
+            }
         }
-        top = @max(top, over(b, true, goat));
+        try expect(grounded(c, b) and b.ecology.loads.items.len == 0);
+        try until(b, 40, c, eating);
+        const home = park.world.get().map.cellCenter(90, 90);
+        const at = load.at(b, true, prey);
+        try expect(an.hyp(at.x - home.x, at.z - home.z) < 25);
     }
-    try expect(top > 30 and dropped(c, b));
-    try f.reload();
-    try until(b, 10, c, dead);
-    try expect(b.plans[f.bird].wild.kills == 1);
-    try until(b, 60, c, eating);
-    const d = b.kernel.dinoRow(f.bird);
-    const at = load.at(b, true, goat);
-    try expect(an.hyp(d.x - at.x, d.z - at.z) < 12 and b.ecology.loads.items.len == 0);
 }
 
-test "flyer hunt: a kid it carries down alive, holds fast and bites, and it never gets away" {
-    var f = try Field.init(40, 60);
-    defer f.deinit();
-    const kid = try f.stock(sp.GOAT, 80, 60, 0);
-    const c = Pair{ .bird = f.bird, .row = kid, .stock = true };
-    try f.send(true, kid);
-    const b = f.herd();
-    try until(b, 30, c, holds);
-    try until(b, 90, c, grounded);
-    try expect(load.pins(b, f.bird) and !dead(c, b));
-    try f.reload();
-    const from = load.at(b, true, kid);
-    try until(b, 20, c, dead);
-    const to = load.at(b, true, kid);
-    try expect(an.hyp(from.x - to.x, from.z - to.z) < 0.1);
-    try until(b, 20, c, eating);
+test "flyer hunt: a catch still alive in an older save dies, in the beak, falling or held down" {
+    for ([_]load.Phase{ .carried, .falling, .pinned }) |phase| {
+        var f = try Field.init(40, 60);
+        defer f.deinit();
+        const goat = try f.stock(sp.GOAT, 44, 60, 1);
+        const b = f.herd();
+        const row = b.kernel.stockRow(goat);
+        if (phase != .pinned) row.y += 20;
+        try b.ecology.loads.append(park.storage.host.allocator, .{
+            .stock = true,
+            .phase = phase,
+            .row = @intCast(goat),
+            .number = @intFromFloat(row.number),
+            .flyer = @intCast(f.bird),
+            .flyer_number = @intFromFloat(b.kernel.dinoRow(f.bird).number),
+        });
+        try f.reload();
+        _ = try run(b, 1);
+        try expect(!load.living(b, true, goat));
+        _ = try run(b, 60);
+        try expect(over(b, true, goat) < 0.05 and b.ecology.loads.items.len == 0);
+    }
 }
 
 test "flyer hunt: it takes a stray hatchling, and leaves one too heavy for it alone" {
@@ -178,9 +198,8 @@ test "flyer hunt: it takes a stray hatchling, and leaves one too heavy for it al
         try equal(trial.takes, b.plans[f.bird].wild.air.stray == .stoop);
         if (!trial.takes) continue;
         try until(b, 30, c, holds);
+        try expect(dead(c, b) and b.plans[f.bird].wild.kills == 1 and b.plans[prey].meat_kg > 0);
         try f.reload();
-        try until(b, 120, c, dead);
-        try expect(b.plans[f.bird].wild.kills == 1);
     }
 }
 
@@ -189,20 +208,7 @@ test "flyer hunt: a dead goat goes to the nest before it is eaten" {
     defer f.deinit();
     const goat = try f.stock(sp.GOAT, 46, 60, 1);
     const b = f.herd();
-    const d = b.kernel.dinoRow(f.bird);
-    const nest: u32 = 90 * side + 90;
-    try b.ecology.nests.append(park.storage.host.allocator, .{
-        .id = 1,
-        .cell = nest,
-        .species = b.plans[f.bird].wild.species,
-        .count = 2,
-        .days = 9,
-        .band = 1,
-        .mother = 0,
-        .sire = @intFromFloat(d.number),
-        .genes = .{ .{}, .{} },
-    });
-    b.ecology.next_nest = 2;
+    try f.nest(90, 90);
     try f.p.census();
     hunting.perish(b, goat, b.kernel.stockRow(goat), false);
     const c = Pair{ .bird = f.bird, .row = goat, .stock = true };
@@ -216,32 +222,22 @@ test "flyer hunt: a dead goat goes to the nest before it is eaten" {
     try expect(b.kernel.stockRow(goat).has(SF.SF_DEAD) and b.stock.extra[goat].meat_kg > 0);
 }
 
-test "flyer hunt: shot limp in the air it lets go, and prey it held down runs when it leaves" {
+test "flyer hunt: shot limp in the air it lets go" {
     var f = try Field.init(40, 60);
     defer f.deinit();
     const goat = try f.stock(sp.GOAT, 80, 60, 1);
     const b = f.herd();
-    var c = Pair{ .bird = f.bird, .row = goat, .stock = true };
+    const c = Pair{ .bird = f.bird, .row = goat, .stock = true };
     try f.send(true, goat);
     try until(b, 30, c, holds);
     flight.comeDown(b.kernel.dinoRow(f.bird), &b.plans[f.bird], true);
     _ = try run(b, 1);
-    try expect(load.carried(b, f.bird) == null);
+    try expect(load.of(b, f.bird) == null);
     try until(b, 20, c, grounded);
-    // Held down, then left.
-    const kid = try f.stock(sp.GOAT, 30, 30, 0);
-    c.row = kid;
-    const d = b.kernel.dinoRow(f.bird);
-    try expect(try load.take(b, f.bird, true, kid));
-    _ = try run(b, 1);
-    ai.pause(&b.plans[f.bird], d, .idle, 0);
-    d.state = an.DS.DS_SLEEP;
-    b.plans[f.bird].timer = 60;
-    _ = try run(b, 2);
-    try expect(!load.taken(b, true, kid) and b.stock.social[kid].manual.action != .held and !dead(c, b));
+    try expect(dead(c, b) and !load.aloft(b, true, goat));
 }
 
-test "flyer hunt: with no nest a kid goes up to the crag, and on flat ground a carcass is eaten where it lies" {
+test "flyer hunt: with no nest a carcass goes up to the crag, and on flat ground it is eaten where it lies" {
     for ([_]bool{ true, false }) |mountain| {
         var f = try Field.init(40, 40);
         defer f.deinit();
@@ -290,7 +286,7 @@ test "flyer hunt: a kill on its way home in an older save is still carried, and 
     _ = try run(b, 1);
     const d = b.kernel.dinoRow(f.bird);
     const at = load.at(b, true, goat);
-    try expect(over(b, true, goat) < 0.05 and an.hyp(d.x - at.x, d.z - at.z) < 8 and !load.taken(b, true, goat));
+    try expect(over(b, true, goat) < 0.05 and an.hyp(d.x - at.x, d.z - at.z) < 8 and !load.aloft(b, true, goat));
 }
 
 test "flyer hunt: a hatchling in a flyer's beak has not escaped, and no ranger goes for a goat in one" {
@@ -310,8 +306,10 @@ test "flyer hunt: a hatchling in a flyer's beak has not escaped, and no ranger g
     for (m.infos.buf[0..m.infos.len]) |*info| info.public = true;
     try expect(wild.escaped(&f.p.s, h) and wild.ground(&f.p.s, h));
     try expect(try load.take(b, f.bird, false, calf));
+    try load.step(b, 1.0 / 15.0);
     try expect(!wild.escaped(&f.p.s, h) and !wild.ground(&f.p.s, h));
     b.ecology.loads.clearRetainingCapacity();
     try expect(try load.take(b, f.bird, true, goat));
-    try t.expectError(error.AnimalUnavailable, rescue.request(&f.p.s, @intFromFloat(b.kernel.stockRow(goat).number)));
+    try load.step(b, 1.0 / 15.0);
+    try t.expectError(error.NotWildStock, rescue.request(&f.p.s, @intFromFloat(b.kernel.stockRow(goat).number)));
 }

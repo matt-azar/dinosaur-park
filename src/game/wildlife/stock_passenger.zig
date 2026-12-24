@@ -53,7 +53,7 @@ pub fn board(s: *Sim, a: *Actor) !void {
     const herd = &s.population.?.herd;
     const i = controls.stockRow(s, number) orelse return error.InvalidDispatch;
     const animal = herd.kernel.stockRow(i);
-    if (a.passenger.number != 0 or rescue.wild(animal) == null or rescue.snatched(s, i)) return error.InvalidDispatch;
+    if (a.passenger.number != 0 or rescue.wild(animal) == null) return error.InvalidDispatch;
     const bio = &herd.stock.social[i];
     const body = herd.stock.bodies[i];
     const passenger = Passenger{

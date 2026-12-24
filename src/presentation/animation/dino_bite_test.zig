@@ -66,7 +66,8 @@ test "a hunter's jaws are on its prey when the bite lands" {
             }
             // A crocodilian's snout is far ahead of the middle of its jaws.
             try t.expect(gap < @as(f64, if (case[1] == .deinosuchus) 0.6 else 0.12) * hip);
-            try t.expect(open > 0.6 * rig.profile.hunt[1]);
+            // A Quetzalcoatlus stabs with its beak shut.
+            if (rig.profile.stabs) try t.expect(state.clock.jaw_open < 0.12) else try t.expect(open > 0.6 * rig.profile.hunt[1]);
         };
     }
 }

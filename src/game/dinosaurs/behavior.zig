@@ -912,10 +912,9 @@ pub const Routine = struct {
         }
         if (prey.living()) {
             if (state(d) != .hunt or p.attack <= 0) return pause(p, d, .idle, 0);
-            const pinned = @import("../wildlife/flyer_load.zig").pins(batch, self.id);
-            if (thinking and !pinned) prey = stalking.nearer(self, prey);
+            if (thinking) prey = stalking.nearer(self, prey);
             // Before the rush starts, so the pack is not sent after it.
-            if (!pinned and stalking.hopeless(self, prey, dt)) {
+            if (stalking.hopeless(self, prey, dt)) {
                 d.hunt_rest = stalking.regroup_s;
                 return pause(p, d, .watch, 3);
             }

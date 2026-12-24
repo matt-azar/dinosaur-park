@@ -35,6 +35,8 @@ const Profile = struct {
     /// How far the mesh's own mouth stands open, in radians. The jaw rests
     /// closed by turning up this much, and every gape counts from there.
     ajar: f64 = 0,
+    /// It stabs with a shut beak instead of biting (`pose.stab`).
+    stabs: bool = false,
     /// The front of the mouth from the jaw joint, in the mesh's meters. A
     /// fish hangs here and drinking splashes here.
     bill: Vec = .{ 0, -0.08, 0.35 },
@@ -68,7 +70,7 @@ const profiles = [_]Profile{
     .{ .name = "theropod", .graze = 0.75, .gait = .{ 0.99, 0.010, 0.018 }, .hunt = .{ Bite.theropod, 0.60, 0.15, 0.19 }, .grip = 0.10, .ajar = 0.50, .bill = .{ 0, -0.5, 0.8 } },
     .{ .name = "ankylosaur", .graze = 0.2, .gait = .{ 0.86, 0.022, 0.018 } },
     .{ .name = "ceratopsian", .graze = 0.3, .gait = .{ 0.90, 0.016, 0.013 }, .bill = .{ 0, -0.15, 0.95 } },
-    .{ .name = "pterosaur", .feet = .rear_toes, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ Bite.pterosaur, 0.24, 0.07, 0.26 } },
+    .{ .name = "pterosaur", .feet = .rear_toes, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ Bite.pterosaur, 0.24, 0.07, 0.26 }, .stabs = true, .bill = .{ 0, -1.31, 2.69 } },
     .{
         .name = "sauropod",
         .graze = 0.25,
@@ -776,6 +778,9 @@ pub const Rig = struct {
         // The jaws close when the simulation lands the bite.
         const snap = self.snapPhase(in, action);
         if (snap) |at| state.hunt_s = at * style[0];
+        // The clock's pose is too slow for a stab. It only aims the head.
+        const stab = if (self.profile.stabs) snap else null;
+        const posed: Action = if (stab != null) .rush else hunt;
 
         // Fractions of the nose swing due to neck2 and head. The mapped
         // body provides DinoModel.BODY's nose and pivot at the current size.
@@ -814,7 +819,7 @@ pub const Rig = struct {
             .flinch_side = flinch[1],
             .glance_x = state.glance[0],
             .glance_y = state.glance[1],
-            .hunt = @floatFromInt(@backingInt(hunt)),
+            .hunt = @floatFromInt(@backingInt(posed)),
             .hunt_s = state.hunt_s,
             .biped = if (self.legs.len == 2) 1 else 0,
             .hip = self.hip,
@@ -885,9 +890,11 @@ pub const Rig = struct {
         }
         p.jaw_open -= self.profile.ajar;
         const reach = self.strikePose(state, in, action, &p, dt);
-        const held: f64 = if (snap) |at| pose.hold(at) else if (in.dino != null) pose.tear(hunt == .kill, hunt == .feed, state.hunt_s / @max(style[0], 1e-6)) else 0;
+        const stretch = if (stab != null) self.stretched(in) else 0;
+        const thrust: f64 = if (stab) |at| pose.stab(&p, at, stretch) else 0;
+        const held: f64 = if (stab != null) @max(0, thrust) else if (snap) |at| pose.hold(at) else if (in.dino != null) pose.tear(hunt == .kill, hunt == .feed, state.hunt_s / @max(style[0], 1e-6)) else 0;
         // It tips over its feet to bite low.
-        if (held > 0 and in.bite != null) p.body[0] += 0.3 * self.lowered(in) * held;
+        if (held > 0 and in.bite != null and stab == null) p.body[0] += 0.3 * self.lowered(in) * held;
         grapple.apply(state, in, action, &p, dt + settle);
         bend(state, in, &p, dt + settle);
 
@@ -934,6 +941,8 @@ pub const Rig = struct {
         for (self.bones, joints) |bone, *j| if (bone.parent) |parent| {
             j.* = joints[parent].child(j.*);
         };
+        // The whole body goes back and then in behind a stab.
+        if (stab != null) self.leanOn(joints, .{ 0, 0, @floatCast(self.hip * thrust * @as(f64, if (thrust < 0) 0.22 else 0.34 * stretch)) });
         if (held > 0) self.seize(in, joints, held);
 
         // The same bend plane applies to planted, swinging and distant
@@ -1021,6 +1030,14 @@ pub const Rig = struct {
         return at;
     }
 
+    /// How far a stab reaches: 0 at its own feet, 1 as far out as its bill
+    /// hangs at rest.
+    fn stretched(self: *const Rig, in: Input) f64 {
+        const at = aimAt(in) orelse return 1;
+        const out = std.math.hypot(at[0], at[2] - self.neck[0]);
+        return smooth(0.4, 0.95, out / (self.neck[2] - self.neck[0] + self.profile.bill[2]));
+    }
+
     /// 1 for a bite at the ground, 0 for one level with the head.
     fn lowered(self: *const Rig, in: Input) f64 {
         const at = aimAt(in) orelse return 1;
@@ -1030,7 +1047,8 @@ pub const Rig = struct {
     /// Bring the jaws to the bite: the neck and the head turn, joint by
     /// joint, and the body lunges over its planted feet for the rest.
     fn seize(self: *const Rig, in: Input, joints: []Joint, weight: f64) void {
-        const goal = self.goalOf(in) orelse return;
+        // A stab at nothing goes ahead and down.
+        const goal = self.goalOf(in) orelse if (self.profile.stabs) Vec{ 0, @floatCast(0.6 * self.hip), @floatCast(self.neck[0] + 2.3 * self.hip) } else return;
         const jaw: usize = @intCast(self.tracks.bones[4]);
         const from = joints[jaw].point(self.profile.bill);
         const target = geo.add(from, geo.mul(geo.sub(goal, from), @floatCast(weight)));
@@ -1040,12 +1058,17 @@ pub const Rig = struct {
         lunge[1] = std.math.clamp(lunge[1], -0.15 * hip, 0.1 * hip);
         const far = math.length(lunge);
         if (far > 0.5 * hip) lunge = geo.mul(lunge, 0.5 * hip / far);
+        self.leanOn(joints, lunge);
+        self.crane(joints, target);
+    }
+
+    /// Moves the body over its planted feet.
+    fn leanOn(self: *const Rig, joints: []Joint, by: Vec) void {
         for (joints, 0..) |*j, i| {
             for (self.legs) |leg| {
                 if (i == leg.foot) break;
-            } else j.position = geo.add(j.position, lunge);
+            } else j.position = geo.add(j.position, by);
         }
-        self.crane(joints, target);
     }
 
     fn crane(self: *const Rig, joints: []Joint, target: Vec) void {

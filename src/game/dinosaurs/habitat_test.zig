@@ -558,7 +558,7 @@ test "herd habitat: a flyer returns with a hog after a midair save, and comes do
             }
         }
         try expect(air >= 5);
-        try equal(pig, load.carried(b, bird.index).?.number);
+        try equal(pig, load.of(b, bird.index).?.number);
         var checkpoint = std.Io.Writer.Allocating.init(t.allocator);
         defer checkpoint.deinit();
         try b.writeState(&checkpoint.writer);
