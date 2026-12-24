@@ -7,9 +7,9 @@
   "needs": [],
   "handoff": "docs/handoffs/prices.md",
   "risk": "saves",
-  "next": "Matt's look at prices, studies and the figures in the handoff",
+  "next": "Matt's look at prices, drifting fair prices and studies",
   "checkpoint": {
-    "revision": "50080455f31b3e4f2ed7c9753ccaa942a5aa9c5a",
-    "checks": "tests/run_all.sh -q passed"
+    "revision": "c99b15a05c6f67c9e569fbfd85da0c01277c2a88",
+    "checks": "tests/run_all.sh -q passed before the last merge, tests/changed.py after it"
   }
 }
