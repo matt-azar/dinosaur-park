@@ -29,7 +29,7 @@
   "risk": "simulation",
   "review": {
     "by": "independent-reviewer",
-    "summary": "Game code of a8aeffb1: all faults from four rounds closed, no new fault, no save or determinism fault. Low: a big hunter wedged in by fences can bite almost behind itself. Not covered: a dense herd against a fence.",
-    "revision": "5d142056df438c7acc7f294c5abda4817d06ea60"
+    "summary": "Game code of a8aeffb1: all faults closed, no new fault, no save or determinism fault. Low: a big hunter wedged in by fences can bite almost behind itself. Not covered: a dense herd against a fence.",
+    "revision": "77ae1f2e434370815d8d54c41116052ff269387d"
   }
 }
