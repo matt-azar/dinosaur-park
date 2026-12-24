@@ -151,7 +151,7 @@ pub fn giveWay(self: *Routine, sight: f64, nose: f64) !bool {
         const fi = entry.row();
         const f = b.kernel.dinoRow(fi);
         if (entry.flags & sp.CARNIVORE == 0) {
-            if (!hunter or giants == foes.len / 2 or f.has(sp.GONE)) continue;
+            if (!hunter or giants == foes.len / 2 or count == foes.len or f.has(sp.GONE)) continue;
             const wide = berth(b, self.id, fi, care);
             const gap = an.hyp(d.x - f.x, d.z - f.z);
             // Beyond this it is in the way of nothing it might do about one.
