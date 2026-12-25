@@ -107,7 +107,7 @@ pub const Mesh = struct {
     vertices: std.ArrayList(Vertex) = .empty,
     dust: std.ArrayList(Puff) = .empty,
     /// Tool outlines, drawn by `marks.draw` once the camera is final.
-    marks: std.ArrayList(marks.Mark) = .empty,
+    marks: marks.Queue = .{},
     allocator: std.mem.Allocator,
 
     pub fn init(allocator: std.mem.Allocator) Mesh {
@@ -121,15 +121,15 @@ pub const Mesh = struct {
     pub fn clear(self: *Mesh) void {
         self.vertices.clearRetainingCapacity();
         self.dust.clearRetainingCapacity();
-        self.marks.clearRetainingCapacity();
+        self.marks.clear();
     }
     pub fn reserve(self: *Mesh, triangles: usize) !void {
         try self.vertices.ensureTotalCapacityPrecise(self.allocator, triangles * 3);
     }
 
-    /// Queue one straight piece of a tool's outline.
+    /// Queue one straight line of a tool's outline.
     pub fn mark(self: *Mesh, a: Vec, b: Vec, radius: f32, rgb: u32) !void {
-        try self.marks.append(self.allocator, .{ .a = a, .b = b, .radius = radius, .rgb = rgb });
+        try marks.line(self, &.{ a, b }, false, .{ .radius = radius, .rgb = rgb });
     }
 
     pub fn tri(self: *Mesh, a: Vec, b: Vec, c: Vec, rgb: u32) !void {

@@ -406,84 +406,85 @@ pub const Selection = struct {
         if (a.tool == .remove_bridge and map.bridge[map.index(a.x, a.z)] != 0) {
             return deckOutline(mesh, map, a.x, a.z, color);
         }
-        if (self.lastLeg(a)) |leg| {
-            const body = @import("../ui/management/build_tools.zig");
-            if (self.route.?.x == self.route.?.to_x)
-                return body.outline(mesh, map, .{ .x = a.x, .z = @min(leg.z, a.z) }, .{ a.width, leg.depth + a.depth }, color, .none);
-            try body.outline(mesh, map, .{ .x = leg.x, .z = leg.z }, .{ leg.width, leg.depth }, color, .none);
-        }
-        if (!self.brush.edge) {
-            return @import("../ui/management/build_tools.zig").outline(mesh, map, .{ .x = a.x, .z = a.z }, .{ a.width, a.depth }, color, .none);
-        }
         const cell: f32 = @floatCast(map.cellSize());
+        if (!self.brush.edge) {
+            const own = marks.Rect{ .x = a.x, .z = a.z, .w = a.width, .d = a.depth };
+            const style = marks.Style{ .rgb = color, .radius = cell * 0.04 };
+            const leg = self.lastLeg(a) orelse return marks.rect(mesh, map, own, style);
+            const legs = [_]marks.Rect{ own, .{ .x = leg.x, .z = leg.z, .w = leg.width, .d = leg.depth } };
+            const x = @min(own.x, legs[1].x);
+            const z = @min(own.z, legs[1].z);
+            const box = marks.Rect{ .x = x, .z = z, .w = @max(own.x + own.w, legs[1].x + legs[1].w) - x, .d = @max(own.z + own.d, legs[1].z + legs[1].d) - z };
+            return marks.region(mesh, map, box, marks.Rects{ .items = &legs }, style);
+        }
         const radius = cell * 0.034;
-        var previous: geo.Vec = undefined;
-        for (0..a.length + 1) |i| {
+        const start: [2]f64 = .{ @floatFromInt(a.x), @floatFromInt(a.z) };
+        const along: usize = if (a.axis == .x) 0 else 1;
+        try fenceLine(mesh, map, start, along, 0, a.length, .{ .rgb = color, .radius = radius });
+        if (self.fences) |*f| {
+            var from: ?usize = null;
+            for (0..a.length + 1) |i| {
+                const blocked = i < a.length and f.gaps.isSet(i);
+                if (blocked and from == null) from = i;
+                if (!blocked) if (from) |first| {
+                    try fenceLine(mesh, map, start, along, first, i, .{ .rgb = marks.rejected, .radius = radius });
+                    from = null;
+                };
+            }
+        }
+        for ([_]usize{ 0, a.length }) |i| {
             const x = a.x + @as(u16, if (a.axis == .x) @intCast(i) else 0);
             const z = a.z + @as(u16, if (a.axis == .z) @intCast(i) else 0);
             const y = @max(map.levelAt(x, z), map.cornerHeight(x, z));
             const p: geo.Vec = .{ @as(f32, @floatFromInt(x)) * cell, @as(f32, @floatCast(y)) + radius * 2, @as(f32, @floatFromInt(z)) * cell };
-            if (i != 0) {
-                const blocked = self.fences != null and self.fences.?.gaps.isSet(i - 1);
-                try mesh.mark(previous, p, radius, if (blocked) marks.rejected else color);
-            }
-            if (i == 0 or i == a.length) try mesh.mark(p, geo.add(p, .{ 0, cell * 0.4, 0 }), radius * 1.5, marks.gold);
-            previous = p;
+            try mesh.mark(p, geo.add(p, .{ 0, cell * 0.4, 0 }), radius * 1.5, marks.gold);
         }
     }
 };
 
-// Short chords follow steep banks and the waterline, even for the
-// widest grove. Clamp at the island perimeter just like the brush.
-fn ring(mesh: *geo.Mesh, map: *const Map, cx: f64, cz: f64, radius: f64, color: u32) !void {
-    const cell = map.cellSize();
-    const edge = @as(f64, @floatFromInt(map.n)) * cell;
-    const steps: usize = @intFromFloat(std.math.clamp(@ceil(radius * 28), 48, 216));
-    const stroke: f32 = @floatCast(cell * 0.036);
-    var last: geo.Vec = undefined;
-    for (0..steps + 1) |i| {
-        const angle = @as(f64, @floatFromInt(i)) * (std.math.tau / @as(f64, @floatFromInt(steps)));
-        const x = std.math.clamp((cx + @cos(angle) * radius) * cell, 0, edge);
-        const z = std.math.clamp((cz + @sin(angle) * radius) * cell, 0, edge);
-        const y = @max(map.groundY(x, z), map.waterY(x, z));
-        const at: geo.Vec = .{ @floatCast(x), @as(f32, @floatCast(y)) + stroke * 2, @floatCast(z) };
-        if (i != 0 and !std.meta.eql(at, last)) try mesh.mark(last, at, stroke, color);
-        last = at;
-    }
+fn fenceLine(mesh: *geo.Mesh, map: *const Map, start: [2]f64, along: usize, from: usize, to: usize, style: marks.Style) !void {
+    var ends = [2][2]f64{ start, start };
+    ends[0][along] += @floatFromInt(from);
+    ends[1][along] += @floatFromInt(to);
+    try marks.ground(mesh, map, &ends, false, style);
 }
 
+fn ring(mesh: *geo.Mesh, map: *const Map, cx: f64, cz: f64, radius: f64, color: u32) !void {
+    return marks.circle(mesh, map, cx, cz, radius, .{ .rgb = color, .radius = @floatCast(map.cellSize() * 0.036) });
+}
+
+const Deck = struct {
+    cells: std.array_hash_map.Auto([2]i64, void) = .empty,
+
+    pub fn contains(self: Deck, x: i64, z: i64) bool {
+        return self.cells.contains(.{ x, z });
+    }
+};
+
 /// A single lift removes the connected deck of this exact kind and
-/// direction. Trace just its outside edges, including stairs and junctions.
+/// direction, including stairs and junctions.
 fn deckOutline(mesh: *geo.Mesh, map: *const Map, x: u16, z: u16, color: u32) !void {
     const code = map.bridge[map.index(x, z)];
-    const cell: f32 = @floatCast(map.cellSize());
-    const radius = cell * 0.05;
-    var deck: std.array_hash_map.Auto([2]i64, void) = .empty;
-    defer deck.deinit(mesh.allocator);
-    try deck.put(mesh.allocator, .{ x, z }, {});
+    var deck = Deck{};
+    defer deck.cells.deinit(mesh.allocator);
+    try deck.cells.put(mesh.allocator, .{ x, z }, {});
+    var low = [2]i64{ x, z };
+    var high = low;
     var next: usize = 0;
-    while (next < deck.count()) : (next += 1) {
-        const cx, const cz = deck.keys()[next];
-        const mx = @as(f32, @floatFromInt(cx)) + 0.5;
-        const mz = @as(f32, @floatFromInt(cz)) + 0.5;
+    while (next < deck.cells.count()) : (next += 1) {
+        const at = deck.cells.keys()[next];
+        for (0..2) |i| {
+            low[i] = @min(low[i], at[i]);
+            high[i] = @max(high[i], at[i]);
+        }
         for ([_][2]i64{ .{ 1, 0 }, .{ 0, 1 }, .{ -1, 0 }, .{ 0, -1 } }) |dir| {
-            const dx, const dz = dir;
-            const nx = cx + dx;
-            const nz = cz + dz;
-            if (map.inBounds(nx, nz) and map.bridge[map.index(nx, nz)] == code) {
-                try deck.put(mesh.allocator, .{ nx, nz }, {});
-                continue;
-            }
-            // Sample just inside this deck cell to avoid the terrain below.
-            var edge: [2]geo.Vec = undefined;
-            for (&edge, [_]i64{ -1, 1 }) |*p, side| {
-                const px = (mx + 0.499 * @as(f32, @floatFromInt(dx + dz * side))) * cell;
-                const pz = (mz + 0.499 * @as(f32, @floatFromInt(dz + dx * side))) * cell;
-                p.* = .{ px, @as(f32, @floatCast(map.groundY(px, pz))) + 3 * radius, pz };
-            }
-            try mesh.mark(edge[0], edge[1], radius, color);
+            const nx = at[0] + dir[0];
+            const nz = at[1] + dir[1];
+            if (map.inBounds(nx, nz) and map.bridge[map.index(nx, nz)] == code) try deck.cells.put(mesh.allocator, .{ nx, nz }, {});
         }
     }
+    const box = marks.Rect{ .x = low[0], .z = low[1], .w = high[0] - low[0] + 1, .d = high[1] - low[1] + 1 };
+    try marks.region(mesh, map, box, deck, .{ .rgb = color, .radius = @floatCast(map.cellSize() * 0.05) });
 }
 
 fn adjustStep(value: *u8, by: i8, min: u8, max: u8) void {
@@ -652,9 +653,8 @@ test "brush selection clamps boundaries, rotates fences and wraps both ways" {
     try t.expectEqual(0, editor.index);
 }
 
-fn flatIsland(map: *Map) !void {
+pub fn flatIsland(map: *Map, comptime n: usize) !void {
     const t = std.testing;
-    const n = 16;
     const zeros: [n * n]u8 = @splat(0);
     const deck: [n * n]f32 = @splat(0);
     var hs = park.storage.host.PackedFloat32Array.fromSlice(&@as([(n + 1) * (n + 1)]f32, @splat(2.5)));
@@ -668,7 +668,7 @@ test "a tree brush surrounds the selected squares and keeps the ring on an empty
     var map: Map = undefined;
     map.init();
     defer map.deinit();
-    try flatIsland(&map);
+    try flatIsland(&map, 16);
     var mesh = geo.Mesh.init(t.allocator);
     defer mesh.deinit();
     for (brushes) |brush| {
@@ -676,19 +676,19 @@ test "a tree brush surrounds the selected squares and keeps the ring on an empty
         var sel: Selection = .{ .x = 7, .z = 7, .brush = brush, .feedback = .ready, .vertical = false, .plants = .{}, .settings = .{ .paint = 1 } };
         mesh.clear();
         try sel.draw(&mesh, &map);
-        const circle = mesh.marks.items.len;
+        const circle = mesh.marks.points.items.len;
         try t.expect(circle > 0);
-        for (mesh.marks.items) |line| {
-            const dx = line.a[0] - 15;
-            const dz = line.a[2] - 15;
+        for (mesh.marks.points.items) |at| {
+            const dx = at[0] - 15;
+            const dz = at[2] - 15;
             try t.expect(@sqrt(dx * dx + dz * dz) > @sqrt(18.0));
-            try t.expect(line.a[1] > 2.5);
+            try t.expect(at[1] > 2.5);
         }
         sel.plants.?.trees[0] = .{ .x = 8, .z = 8 };
         sel.plants.?.count = 1;
         mesh.clear();
         try sel.draw(&mesh, &map);
-        try t.expect(mesh.marks.items.len > circle);
+        try t.expect(mesh.marks.points.items.len > circle);
     }
 }
 
@@ -697,7 +697,7 @@ test "duplicate paving checks both legs of wide drags and still allows extension
     var map: Map = undefined;
     map.init();
     defer map.deinit();
-    try flatIsland(&map);
+    try flatIsland(&map, 16);
     var editor = Editor{};
     var click = editor.selection(&map, .{ 21, 0, 21 });
     try t.expect(!click.alreadyPaved(&map));
@@ -725,7 +725,7 @@ test "jump to the landing stops following and puts the cursor above the selected
     var map: Map = undefined;
     map.init();
     defer map.deinit();
-    try flatIsland(&map);
+    try flatIsland(&map, 16);
     var orbit = Orbit{ .target = .{ 0, 0, 0 }, .distance = 50, .extent = 32, .follow = 123 };
     var editor = Editor{ .active = true };
     editor.landing(&map, &orbit);
@@ -743,8 +743,8 @@ test "jump to the landing stops following and puts the cursor above the selected
             mesh.clear();
             const current = editor.selection(&map, orbit.target);
             try current.draw(&mesh, &map);
-            try t.expect(mesh.marks.items.len > 0);
-            for (mesh.marks.items) |mark| for ([_]geo.Vec{ mark.a, mark.b }) |at| {
+            try t.expect(mesh.marks.points.items.len > 0);
+            for (mesh.marks.points.items) |at| {
                 try t.expect(at[1] > 2.5);
                 if (current.brush.edge) {
                     // BuildTool rounds half cells toward the next vertex for
@@ -758,7 +758,7 @@ test "jump to the landing stops following and puts the cursor above the selected
                     try t.expect(@abs(at[across] - line) < 0.1);
                     try t.expect(at[along] > start - 0.1 and at[along] < end + 0.1);
                 }
-            };
+            }
         }
         editor.cycle(false);
     }
@@ -775,7 +775,7 @@ test "jump to the landing stops following and puts the cursor above the selected
     mesh.clear();
     try editor.selection(&map, orbit.target).draw(&mesh, &map);
     var farthest: f32 = 0;
-    for (mesh.marks.items) |line| farthest = @max(farthest, line.a[0], line.b[0]);
+    for (mesh.marks.points.items) |at| farthest = @max(farthest, at[0]);
     try t.expectApproxEqAbs(@as(f32, 22), farthest, 0.2);
 }
 

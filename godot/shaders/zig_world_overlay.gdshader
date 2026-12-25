@@ -18,7 +18,7 @@ void vertex() {
 	marker = CUSTOM0.a;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// Preserve raw packed track/dust values; default lit overlays normalize wnrm.
-	wnrm = (marker == -10.0 || marker == -14.0) ? CUSTOM1.xyz : (MODEL_MATRIX * vec4(CUSTOM1.xyz, 0.0)).xyz;
+	wnrm = (marker == -10.0 || marker == -14.0 || marker == -15.0) ? CUSTOM1.xyz : (MODEL_MATRIX * vec4(CUSTOM1.xyz, 0.0)).xyz;
 }
 
 float hashPoint(vec2 p) {
@@ -81,12 +81,20 @@ void fragment() {
 		EMISSION = to_output(vec3(0.77, 0.87, 0.94));
 		ALPHA = clamp(raw_color.r, 0.0, 1.0);
 	} else if (marker == -15.0) {
-		// Tool outline (src/presentation/rendering/marks.zig): unlit, so night,
+		// Tool outline and tint (src/presentation/rendering/marks.zig): unlit, so night,
 		// shade and haze never dim it.
+		// The normal holds opacity, place across the ribbon and profile.
+		float d = abs(wnrm.y);
+		float cover = wnrm.x;
+		if (wnrm.z > 1.5) {
+			cover *= (1.0 - d * d) * (1.0 - d * d);
+		} else if (wnrm.z > 0.5) {
+			cover *= 1.0 - smoothstep(0.45, 1.0, d);
+		}
 		ALBEDO = vec3(0.0);
 		EMISSION = to_output(raw_color.rgb);
 		SPECULAR = 0.0;
-		ALPHA = 1.0;
+		ALPHA = cover;
 		FOG = vec4(0.0);
 	} else if (marker == -10.0) {
 		// Footprint or blood trail decal (park.vert:156-162, park.frag:112-115).

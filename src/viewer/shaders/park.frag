@@ -89,6 +89,15 @@ void main() {
         pixel = vec4(vec3(0.77,0.87,0.94)*paint.r, paint.r);
         return;
     }
+    if (material.x == -15.0) {
+        // Same profiles as godot/shaders/zig_world_overlay.gdshader.
+        float d = abs(cover.y);
+        float ink = cover.x;
+        if (cover.z > 1.5) ink *= (1.0 - d*d) * (1.0 - d*d);
+        else if (cover.z > 0.5) ink *= 1.0 - smoothstep(0.45, 1.0, d);
+        pixel = vec4(paint * ink, ink);
+        return;
+    }
     // Do this per fragment so even large faces recede smoothly.
     vec3 surface = paint;
     vec3 normal = surfaceNormal;

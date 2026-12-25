@@ -160,6 +160,12 @@ void main() {
         cover = normal;
         surfaceNormal = vec3(0,1,0);
         paint = normal.z > 1.5 ? vec3(0.42,0.02,0.02) : vec3(0.08,0.06,0.04);
+    } else if (color.a == -15.0) {
+        // A tool's outline or tint (marks.zig), unlit. The normal holds
+        // opacity, place across the ribbon and profile.
+        material.x = -15.0;
+        cover = normal;
+        surfaceNormal = vec3(0);
     } else if (color.a == -3.0) {
         material.x = -3.0;
         material.z = camera.environment.x;

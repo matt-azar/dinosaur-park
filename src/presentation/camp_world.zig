@@ -102,6 +102,7 @@ fn preview(mesh: *Mesh, ui: *const hud.Ui, s: *const Sim) !void {
     const x1 = x + @as(f64, @floatFromInt(site.width)) * scale;
     const z1 = z + @as(f64, @floatFromInt(site.depth)) * scale;
     const fence = kind == .fence or kind == .gate;
+    if (!fence) try marks.rect(mesh, &park.world.get().map, .{ .x = @intCast(site.x), .z = @intCast(site.z), .w = @intCast(site.width), .d = @intCast(site.depth) }, .{ .rgb = color, .radius = 0.041 });
     const corners = [_]Vec{ floor(x, z), floor(x1, z), floor(x1, z1), floor(x, z1) };
     for (corners, 0..) |a, i| {
         if (fence and i != (if (site.axis == .z) @as(usize, 3) else 0)) continue;
@@ -109,7 +110,7 @@ fn preview(mesh: *Mesh, ui: *const hud.Ui, s: *const Sim) !void {
         const h: f32 = if (fence) 1.05 else if (kind == .tower) 1.9 else if (kind == .cabin) 1.3 else 0.23;
         const low: Vec = .{ 0, 0.082, 0 };
         const high: Vec = .{ 0, h, 0 };
-        try mesh.mark(geo.add(a, low), geo.add(b, low), 0.041, color);
+        if (fence) try mesh.mark(geo.add(a, low), geo.add(b, low), 0.041, color);
         try mesh.mark(a, geo.add(a, high), 0.033, color);
         if (fence) try mesh.mark(b, geo.add(b, high), 0.033, color);
         if (h > 0.5) try mesh.mark(geo.add(a, high), geo.add(b, high), 0.028, color);

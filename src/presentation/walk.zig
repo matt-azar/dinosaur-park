@@ -187,12 +187,9 @@ pub fn marker(ui: *hud.Ui, mesh: *geo.Mesh, models: ?*Library, w: *const Simulat
     const center = geo.add(at, .{ 0, 0.14, 0 });
     const tint: u32 = if (chosen != null) marks.gold else marks.rejected;
     const k = std.math.clamp(orbit.distance * 0.026, 0.95, 10);
-    var prev = geo.local(center, 0, .{ 0, 0, k });
-    for (1..33) |i| {
-        const next = geo.local(center, @as(f32, @floatFromInt(i)) * pi / 16, .{ 0, 0, k });
-        try mesh.mark(prev, next, 0.05 * k, tint);
-        prev = next;
-    }
+    var around: [48]Vec = undefined;
+    for (&around, 0..) |*p, i| p.* = geo.local(center, @as(f32, @floatFromInt(i)) * pi / 24, .{ 0, 0, k });
+    try marks.line(mesh, &around, true, .{ .rgb = tint, .radius = 0.05 * k });
     const tip = geo.local(center, axis, .{ 0, 0, k * 2.05 });
     const mid = geo.local(center, axis, .{ 0, 0, k });
     try mesh.mark(mid, tip, 0.07 * k, tint);
