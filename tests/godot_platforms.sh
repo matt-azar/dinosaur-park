@@ -16,6 +16,8 @@
 # 4. Verifies cross-frontend save portability: the save written by the packaged
 #    Linux Godot app passes `park verify` and `./view --check`.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 
 export PATH="$HOME/.local/bin:$PATH"
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"

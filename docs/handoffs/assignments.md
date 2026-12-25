@@ -131,6 +131,16 @@ tools/agents/copies.py done NAME
 - `done` refuses while the copy has uncommitted files, commits that are not on GitHub, ignored files a build can't make again, or a program running in it. Fix the reason. Never delete the folder by hand.
 - A copy untouched for three days goes with the next `get`, by the same rules. Copies made another way are counted and never removed. They wait for whoever made them, or Matt.
 
+## One heavy job at a time
+
+`dellpc` overheated with several jobs running, so only one runs on the whole computer at a time, whether it uses the processor or the GPU and whichever project it belongs to (Matt, 2026-12-25). `tools/turn.sh COMMAND` waits for that turn, then for the computer to be cool.
+
+- The heavy scripts in `tests/`, `tools/run.sh`, `tools/film.sh`, the package builds, `tools/bench/compare.sh`, `tools/balance/reserve.py` and the isolated profile's wrapper take the turn by themselves. Put `tools/turn.sh` before anything else heavy, such as `tools/turn.sh zig build test` or `tools/turn.sh tools/godot.sh ...`.
+- Don't add `flock` for `gpu.lock` or `suite.lock`. A turn covers both, and a job that takes one inside its turn waits for itself. `turn.sh` ends such a wait and says so.
+- A wait can be long. Never end another job to get your turn, and never set `DINOPARK_SKIP_TURN`, which is for Matt. Don't hold a turn while you think: give it one job, not a shell. A training run holds it until it ends, and nothing else heavy runs meanwhile.
+- Jobs also wait while a game is open. `./play` and `./view` never wait, so agents run them through the wrapper or `tools/turn.sh`.
+- Output that says a job was paused for heat has wrong times. Measure again.
+
 ## Local and cloud
 
 Where you run decides what you may do.
@@ -144,7 +154,7 @@ Where you run decides what you may do.
 
   Setup shares the download cache (`~/.cache/dinopark`), so a second clone is quick, and it leaves the `dinopark` command pointing at Matt's checkout. If you are ever told to work in Matt's checkout instead, only do it while `git status` there is clean and no other agent is working in it.
 - **Commits from Matt's machines** carry the git identity he set up there. Your `Agent:` line says which agent wrote them.
-- **GPU runs.** On `dellpc` use `tools/godot.sh` (the Godot 0.5.0 frontend) or `./play` (the SDL3 viewer), which both select the GPU, a separate profile, and `timeout 20m flock ~/.cache/dinopark-agents/gpu.lock` before the command. Run in the foreground. Keep comparison runs at the same size and preset, with other workloads idle. Record the actual device and resolution. Rule 5 covers `mjapc`. See [viewer checks](../testing-flags.md#viewer).
+- **GPU runs.** On `dellpc` use `tools/godot.sh` (the Godot 0.5.0 frontend) or `./play` (the SDL3 viewer), which both select the GPU, a separate profile, and `tools/turn.sh timeout 20m` before the command. Run in the foreground. Keep comparison runs at the same size and preset, with other workloads idle. Record the actual device and resolution. Rule 5 covers `mjapc`. See [viewer checks](../testing-flags.md#viewer).
 
   ```sh
   U=~/.cache/dinopark/agent-user/codex  # your clone's suffix: codex, grok, codex-2
@@ -153,7 +163,7 @@ Where you run decides what you may do.
   ```
 
   Keep this environment active for all development runs. Save benchmark output beside the test build.
-- **Tests on dellpc.** Use an on-disk TMPDIR per clone. For a full headless suite run `flock ~/.cache/dinopark-agents/suite.lock tests/run_all.sh -q` in the foreground. Leave the lock free for focused checks.
+- **Tests on dellpc.** Use an on-disk TMPDIR per clone. For a full headless suite run `tests/run_all.sh -q`. It [waits for its turn](#one-heavy-job-at-a-time).
 - **Cloud.** Choose code, headless checks and documentation. Leave GPU and specific hardware assignments to those machines. Use fal only within the authorized scope and budget. Software frame rates cannot qualify GPU performance.
 
 ## Proposed, not adopted

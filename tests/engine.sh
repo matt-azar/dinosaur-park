@@ -2,6 +2,8 @@
 # Exercise the same simulator used by the desktop and browser. The unit tests
 # and the simulator compile side by side, then the scenarios share the cores.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 cd "$(dirname "$0")/.."
 export PARK_BUILD_DIR=${PARK_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine}
 unset PARK_EXE

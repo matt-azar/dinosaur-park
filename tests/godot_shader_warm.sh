@@ -9,6 +9,8 @@
 # error. Uses its own Godot and Mesa cache folders, never the player's.
 # Software rendering in the cloud takes about 10 minutes.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 
 export PATH="$HOME/.local/bin:$PATH"
 cd "$(dirname "$(readlink -f "$0")")/.."

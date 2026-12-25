@@ -2,6 +2,8 @@
 # Picture one animal, person, vehicle, building or spot while the game runs.
 # See .claude/skills/park-playtest/SKILL.md.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 
 usage() {
 	cat <<'HELP'
@@ -120,7 +122,8 @@ fi
 run=("$root/tools/godot.sh" "${park[@]}" "${build[@]}" --quality "$quality" --size "$size" --profile "$work/profile" --mute)
 if [[ $gpu -eq 1 ]]; then
 	mkdir -p "$HOME/.cache/dinopark-agents"
-	run=(flock "$HOME/.cache/dinopark-agents/gpu.lock" "${run[@]}")
+	# A turn (tools/turn.sh) holds the lock already.
+	[[ ${DINOPARK_HAS_TURN:-} == 1 ]] || run=(flock "$HOME/.cache/dinopark-agents/gpu.lock" "${run[@]}")
 else
 	run+=(--xvfb)
 fi

@@ -2,6 +2,7 @@
 # Start the standalone SDL3 viewer from any working directory or a symlink on
 # PATH (dinopark-view). ./play opens the Godot 0.5.0 frontend.
 set -euo pipefail
+export DINOPARK_HAS_TURN="${DINOPARK_HAS_TURN:-none}"  # playing never waits (tools/turn.sh)
 root=$(dirname "$(readlink -f "$0")")
 source "$root/tools/desktop/pick_gpu.sh"
 exec "$root/tools/view.sh" "$@"

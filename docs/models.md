@@ -120,7 +120,7 @@ work=$(mktemp -d)
 tools/run.sh showcase --save "$work/showcase.save"
 tools/models.sh "$work/models.dp"
 PARK_MODELS="$work/models.dp" tools/models.sh --footing "$work/showcase.save" > "$work/feet.csv"
-timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" tools/godot.sh --save "$work/showcase.save" --models "$work/models.dp" --quality high
+tools/turn.sh timeout 20m tools/godot.sh --save "$work/showcase.save" --models "$work/models.dp" --quality high
 ```
 
 `tools/godot.sh` opens the Godot 0.5.0 frontend, the game players see. Use `./view` with the same save, `--models` and `--quality` flags to check the standalone SDL viewer as well.

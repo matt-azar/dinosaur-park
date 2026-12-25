@@ -38,6 +38,8 @@
 # NOTE: tools/godot.sh writes into REPO_DIR itself: godot/bin (the traced host
 # library), godot/.godot (import cache) and .zig-cache.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 # tracy-capture, tracy-csvexport and godot may also sit in bin/ beside this script.

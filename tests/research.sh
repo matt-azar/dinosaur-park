@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Seed 12345 matches the Ashfall run in the reference game.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 here=$(cd "$(dirname "$0")" && pwd)
 exe=${PARK_EXE:-$here/../tools/run.sh}
 tmp=$(mktemp -d)

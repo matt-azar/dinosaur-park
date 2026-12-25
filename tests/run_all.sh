@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Headless regression suite. The independent viewer job handles graphics.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 cd "$(dirname "$0")/.."
 run_suite() {
     tools/agents/status.sh --check-claims

@@ -219,6 +219,8 @@ def main():
     parser.add_argument("--probe", metavar="SCRIPT", help="run SCRIPT.py FOLDER on each side's source before building. Lines it makes the game print to stderr, like 'KILL allosaurus goat', are counted")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     options = parser.parse_args()
+    if not os.environ.get("DINOPARK_HAS_TURN"):
+        os.execv(ROOT / "tools/turn.sh", ["turn.sh", sys.executable, *sys.orig_argv[1:]])  # one heavy job at a time
     os.environ["PATH"] = f"{Path.home()}/.local/bin:{os.environ['PATH']}"
     if len(options.revisions) > (1 if options.store or options.same else 2) or options.islands < 2:
         parser.error("too many versions, or fewer than 2 islands")

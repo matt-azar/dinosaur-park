@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 
@@ -121,6 +122,9 @@ def main():
                      help="Optional path to tracy-import-chrome. Export a .tracy CPU timeline "
                           "with frame markers and model counts beside each route CSV.")
     args = cli.parse_args()
+    turn = Path(__file__).resolve().parents[1] / "turn.sh"
+    if not os.environ.get("DINOPARK_HAS_TURN") and turn.exists():
+        os.execv(turn, ["turn.sh", sys.executable, *sys.orig_argv[1:]])  # one heavy job at a time
     if args.tracy:
         args.tracy = args.tracy.resolve()
         if not args.tracy.is_file() or not os.access(args.tracy, os.X_OK):
@@ -142,7 +146,8 @@ def main():
                 stem = dest / f"{island}-{route}"
                 print(f"Measuring {island} {route} on {args.quality}…", flush=True)
                 with lock.open("a") as gpu, stem.with_suffix(".log").open("xb") as out:
-                    fcntl.flock(gpu, fcntl.LOCK_EX)
+                    if os.environ.get("DINOPARK_HAS_TURN") != "1":  # a turn holds it already
+                        fcntl.flock(gpu, fcntl.LOCK_EX)
                     subprocess.run([launcher, "--benchmark", path, "--quality", args.quality,
                                     *(["--size", args.size] if args.size else []),
                                     "--threads", "4", "--speed", "4",

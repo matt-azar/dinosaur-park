@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # A park manager, a temporary hatchery and a loan across a day boundary.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 here=$(cd "$(dirname "$0")" && pwd)
 exe=${PARK_EXE:-$here/../tools/run.sh}
 viewer=

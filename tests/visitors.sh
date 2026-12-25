@@ -2,6 +2,8 @@
 # Compare the entire trip at a busy park, including a restart while parties
 # are in queues, using facilities, riding, walking and leaving.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 here=$(cd "$(dirname "$0")" && pwd)
 exe=${PARK_EXE:-$here/../tools/run.sh}
 viewer=

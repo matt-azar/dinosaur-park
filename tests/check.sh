@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Integration tests on fresh captures. The optional viewer uses software Vulkan.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 here=$(cd "$(dirname "$0")" && pwd)
 viewer=
 if [[ ${1:-} == --viewer ]]; then

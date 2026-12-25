@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run one command with this agent's own data, settings, cache, profile and
 # temporary folders, so a test run never touches a player's parks or settings
-# (docs/testing-flags.md). With --gpu the command also waits for the shared
-# GPU lock and is stopped after 20 minutes (docs/handoffs/assignments.md).
+# (docs/testing-flags.md). It waits for its turn (tools/turn.sh), as only one
+# heavy job runs at a time. With --gpu it is also stopped after 20 minutes.
 #
 # Usage: isolated.sh [--gpu] SUFFIX COMMAND [ARGS...]
 #   SUFFIX is your clone's suffix: claude, codex, grok, codex-2 ...
@@ -36,7 +36,8 @@ for arg in "$@"; do
     args+=("$arg")
 done
 
+turn="$(dirname "$(readlink -f "$0")")/../../../../tools/turn.sh"
 if [[ $gpu == 1 ]]; then
-    exec timeout 20m flock "$locks/gpu.lock" "${args[@]}"
+    exec "$turn" timeout 20m "${args[@]}"
 fi
-exec "${args[@]}"
+exec "$turn" "${args[@]}"

@@ -35,6 +35,8 @@
 # priming run: it builds and compiles shaders. Results: OUT/summary.txt and
 # OUT/<park>/<A|B>-<n>/report.{txt,csv} with every frame.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
@@ -141,7 +143,9 @@ run() { # index park out_dir shot warm build?
 	local cmd=(env XDG_DATA_HOME="$u/data" XDG_CONFIG_HOME="$u/config" TMPDIR="$u/tmp"
 		DINOPARK_TRIAL_DIR="$u/trial" "$tree/tools/godot.sh" "${args[@]}")
 	if [ $xvfb -eq 0 ] && [ "$6" = 0 ]; then
-		cmd=(timeout 30m flock "$lock" "${cmd[@]}")
+		# A turn (tools/turn.sh) holds the lock already.
+		[ "${DINOPARK_HAS_TURN:-}" = 1 ] || cmd=(flock "$lock" "${cmd[@]}")
+		cmd=(timeout 30m "${cmd[@]}")
 	fi
 	if ! "${cmd[@]}" > "$3/game.log" 2>&1; then
 		echo "compare.sh: run failed, see $3/game.log" >&2

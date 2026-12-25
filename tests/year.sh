@@ -2,6 +2,8 @@
 # A year in the same park as park.sh. Make a branch with the same layout and
 # weather but no campaign, and restart while customers and repairs are active.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 here=$(cd "$(dirname "$0")" && pwd)
 exe=${PARK_EXE:-$here/../tools/run.sh}
 if [[ $# == 0 ]]; then

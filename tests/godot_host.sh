@@ -7,6 +7,8 @@
 #
 # Never exports or overrides XDG_CONFIG_HOME outside game/Godot subprocesses.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 
 export PATH="$HOME/.local/bin:$PATH"
 cd "$(dirname "$(readlink -f "$0")")/.."

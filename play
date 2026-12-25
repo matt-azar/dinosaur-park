@@ -3,5 +3,6 @@
 # a symlink on PATH. All arguments go to tools/godot.sh (see --help there).
 # The standalone SDL3 viewer is ./view (dinopark-view).
 set -euo pipefail
+export DINOPARK_HAS_TURN="${DINOPARK_HAS_TURN:-none}"  # playing never waits (tools/turn.sh)
 root=$(dirname "$(readlink -f "$0")")
 exec "$root/tools/godot.sh" "$@"

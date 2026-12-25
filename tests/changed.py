@@ -231,6 +231,8 @@ def main():
     parser.add_argument("--all-units", action="store_true")
     parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 1, 8))
     options = parser.parse_args()
+    if not os.environ.get("DINOPARK_HAS_TURN") and not options.list:
+        os.execv(ROOT / "tools/turn.sh", ["turn.sh", sys.executable, *sys.orig_argv[1:]])  # one heavy job at a time
     os.environ["PATH"] = f"{Path.home()}/.local/bin:{os.environ['PATH']}"
 
     if options.paths:

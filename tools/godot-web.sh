@@ -16,6 +16,8 @@
 # prepares, uv (or Python with numpy and Pillow), and libsndfile for the WAV
 # sounds.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 
 export PATH="$HOME/.local/bin:$PATH"
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"

@@ -38,7 +38,7 @@ The single checks:
 | Coordination changes | `python3 -B -m unittest discover -s tools/agents` uses local temporary repositories and fake agents |
 | Packaging | [Clean source build and verification](standalone-build.md) |
 
-On a shared dellpc run the full suite under `flock "$HOME/.cache/dinopark-agents/suite.lock" tests/run_all.sh -q`. Omit `-q` for detailed results. The suite compiles the unit tests and the simulator side by side, then shares the scenarios over the cores (`PARK_TEST_JOBS` sets how many). On a 4-core cloud machine it takes about 6 minutes after a source change, nearly all of it one compile, and about 35 seconds when the source is unchanged. Use one GPU run at a time under `gpu.lock` and avoid concurrent load when measuring frame rates.
+On a shared dellpc every test script waits for [its turn](handoffs/assignments.md#one-heavy-job-at-a-time). Omit `-q` for detailed results. The suite compiles the unit tests and the simulator side by side, then shares the scenarios over the cores (`PARK_TEST_JOBS` sets how many). On a 4-core cloud machine it takes about 6 minutes after a source change, nearly all of it one compile, and about 35 seconds when the source is unchanged. Put `tools/turn.sh` before other heavy commands and avoid concurrent load when measuring frame rates.
 
 ## Deterministic run
 
@@ -73,18 +73,17 @@ To check desktop startup with the full model pack, run `./view --debug --title -
 Use the same isolated environment. `./view` opens the title. To exercise a saved park and take a repeatable picture, run
 
 ```bash
-lock="$HOME/.cache/dinopark-agents/gpu.lock"
-timeout 20m flock "$lock" ./view --check "$out/four.save"
-timeout 20m flock "$lock" ./view --shot "$out/four.save" --output "$out/island.png" --size 1440x810 --ticks 0 --frames 5
+tools/turn.sh timeout 20m ./view --check "$out/four.save"
+tools/turn.sh timeout 20m ./view --shot "$out/four.save" --output "$out/island.png" --size 1440x810 --ticks 0 --frames 5
 ```
 
 To replay controls in an interactive window, quote a sequence of elapsed seconds and actions. For example, in the same isolated profile run
 
 ```bash
-timeout 2m flock "$lock" ./view "$out/four.save" --size 1024x640 --mute \
+tools/turn.sh timeout 2m ./view "$out/four.save" --size 1024x640 --mute \
   '--inputbot=0.5:F3;1:mark;1.3:W+;2.6:W-;2.9:mark;3:to=500,350;3.5:lmb+;3.8:move=70,-40;4.2:lmb-;4.4:mark;5:quit'
 ```
 
 Omit the save to start at the title. The clock starts after the first picture and pauses for loading. A key or mouse button taps once. Append `+` to hold and `-` to release. Use `to=x,y` for a position, `move=dx,dy` for a relative move, and `wheel=1` or `wheel=-1` for zoom. `mark` prints the current window, camera, pointer, simulation and rendering counters. Allow time between actions for a slow machine to draw each state. This uses wall time like the original input bot. Use tick-based tests to compare exact simulation digests.
 
-For a real playthrough use `./view --play-test --threads 4 --size 1280x720 --output "$out/opening"` under the same lock. For performance follow the [benchmark recipe](perf/standalone.md). Use High on the dellpc gaming laptop and repeat at Ultra with identical settings. Compare [fixed cameras](perf/standalone-visual.md). Record version, hardware, preset, window size and scene. Software rendering checks correctness only. See [viewer checks](game-guide.md#regression-checks).
+For a real playthrough use `./view --play-test --threads 4 --size 1280x720 --output "$out/opening"` through `tools/turn.sh` too. For performance follow the [benchmark recipe](perf/standalone.md). Use High on the dellpc gaming laptop and repeat at Ultra with identical settings. Compare [fixed cameras](perf/standalone-visual.md). Record version, hardware, preset, window size and scene. Software rendering checks correctness only. See [viewer checks](game-guide.md#regression-checks).

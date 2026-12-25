@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build outside the checkout, then run in the caller's working directory.
 set -eu
+turn="$(dirname "$(readlink -f "$0")")/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 here=$(cd "$(dirname "$0")" && pwd)
 out=${PARK_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine}
 mkdir -p "$out"

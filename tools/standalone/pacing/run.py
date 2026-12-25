@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import time
 
 
@@ -112,8 +113,12 @@ if __name__ == "__main__":
     options = p.parse_args()
     if (options.pace or options.phase_ms is not None) and options.control:
         p.error("Pacing requires tracing")
+    turn = Path(__file__).resolve().parents[2] / "turn.sh"
+    if not os.environ.get("DINOPARK_HAS_TURN") and turn.exists():
+        os.execv(turn, ["turn.sh", sys.executable, *sys.orig_argv[1:]])  # one heavy job at a time
     lock = Path.home() / ".cache/dinopark-agents/gpu.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     with lock.open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        if os.environ.get("DINOPARK_HAS_TURN") != "1":  # a turn holds it already
+            fcntl.flock(handle, fcntl.LOCK_EX)
         run(options, options.output.resolve())

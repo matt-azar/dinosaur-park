@@ -31,7 +31,7 @@ $run claude tools/run.sh verify park.save                 # headless
 $run --gpu claude tools/godot.sh --showcase --quality high --profile ISOLATED
 ```
 
-The second argument is your clone's suffix (`claude`, `codex`, `grok`, `codex-2`). The wrapper points data, settings, cache, temporary files and `PARK_PROFILE` at `~/.cache/dinopark/agent-user/<suffix>/`, and replaces the word `ISOLATED` with that profile directory. `--gpu` adds `timeout 20m flock ~/.cache/dinopark-agents/gpu.lock`, so two agents never draw at once. Pass `--profile ISOLATED` to `tools/godot.sh` every time: its default is the player's profile.
+The second argument is your clone's suffix (`claude`, `codex`, `grok`, `codex-2`). The wrapper points data, settings, cache, temporary files and `PARK_PROFILE` at `~/.cache/dinopark/agent-user/<suffix>/`, and replaces the word `ISOLATED` with that profile directory. It also waits for [its turn](../../../docs/handoffs/assignments.md#one-heavy-job-at-a-time), so two agents never run anything heavy at once. `--gpu` stops the command after 20 minutes. Pass `--profile ISOLATED` to `tools/godot.sh` every time: its default is the player's profile.
 
 Never open, copy over or save into `assets/parks/` personal saves or a real profile. Work on copies in a temporary directory.
 

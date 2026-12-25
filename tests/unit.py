@@ -122,6 +122,8 @@ def main():
     parser.add_argument("--seed", type=int, default=random.getrandbits(32), help="std.testing.random_seed, to repeat a failure")
     parser.add_argument("--slowest", type=int, default=0, metavar="N", help="also print the N slowest tests")
     options = parser.parse_args()
+    if not os.environ.get("DINOPARK_HAS_TURN") and not options.list:
+        os.execv(ROOT / "tools/turn.sh", ["turn.sh", sys.executable, *sys.orig_argv[1:]])  # one heavy job at a time
 
     out = Path(os.environ.get("PARK_BUILD_DIR") or
                Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "dinopark/engine")

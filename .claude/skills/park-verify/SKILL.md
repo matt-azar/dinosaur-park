@@ -39,7 +39,7 @@ It covers the rows below except the ones it names in its notes, runs them side b
 
 Always run `zig fmt --check` on the Zig files you changed.
 
-On a shared `dellpc` the full suite runs under `flock "$HOME/.cache/dinopark-agents/suite.lock" tests/run_all.sh -q`, in the foreground, with a per-clone on-disk `TMPDIR`. Leave the lock free for focused checks. Runs on `mjapc` wait for Matt.
+On a shared `dellpc` every check waits for [its turn](../../../docs/handoffs/assignments.md#one-heavy-job-at-a-time), as one heavy job runs at a time. Put `tools/turn.sh` before a bare `zig build`. Give the full suite a per-clone on-disk `TMPDIR`. Runs on `mjapc` wait for Matt.
 
 Visible work is not verified by a passing test: look at it (the `park-playtest` skill). Frame rate is not verified by a software renderer (the `park-benchmark` skill).
 

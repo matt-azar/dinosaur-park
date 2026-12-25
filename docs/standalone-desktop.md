@@ -75,10 +75,10 @@ On a machine with graphics support, add `--play` **only for a trusted local buil
 tools/desktop.sh check "$work/packages/DinosaurPark-linux.zip" --play
 ```
 
-On a shared development PC, take the GPU lock and use an isolated display for the visible window test. For example, on Linux with Xvfb and an X11 Vulkan driver available, run the following from the project root.
+On a shared development PC, [take a turn](handoffs/assignments.md#one-heavy-job-at-a-time) and use an isolated display for the visible window test. For example, on Linux with Xvfb and an X11 Vulkan driver available, run the following from the project root.
 
 ```sh
-flock "$HOME/.cache/dinopark-agents/gpu.lock" env -u WAYLAND_DISPLAY \
+tools/turn.sh env -u WAYLAND_DISPLAY \
   SDL_VIDEO_DRIVER=x11 xvfb-run -a -s "-screen 0 1280x720x24" \
   tools/desktop.sh check "$work/packages/DinosaurPark-linux.zip" --play
 ```

@@ -2,6 +2,8 @@
 # A regular, paid opening. One budget, no campaigns or grants. Optional
 # output goes into a *new* directory so this never replaces a player's park.
 set -euo pipefail
+turn="$(dirname "$(readlink -f "$0")")/../tools/turn.sh"
+[[ -n ${DINOPARK_HAS_TURN:-} || ! -x $turn ]] || exec "$turn" bash "$0" "$@"
 here=$(cd "$(dirname "$0")" && pwd)
 exe=${PARK_EXE:-$here/../tools/run.sh}
 if [[ $# == 0 ]]; then
