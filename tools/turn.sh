@@ -17,8 +17,10 @@
 # for it. Such a wait is ended with a message.
 #
 # A job starts at 70 °C or less. After a hot moment, or a job of over a minute,
-# the computer must first stay cool for two minutes. A job is paused while the
-# processor stays at 95 °C, and says so: measure again after a pause.
+# the computer must first stay cool for two minutes. A job is paused once the
+# processor stays at 92 °C, or the graphics card at 86, for 12 seconds. It goes
+# on at 72 and 70, and says so: measure again after a pause. One busy core can
+# take dellpc from 65 to 97 °C in two seconds.
 # DINOPARK_SKIP_TURN=1 is for Matt: it never waits.
 set -euo pipefail
 
@@ -41,7 +43,7 @@ done
 # Not XDG_STATE_HOME: isolated runs change that, and the lock must stay one.
 turn_lock="$HOME/.local/state/heavy-job.lock"
 gpu_lock="$HOME/.cache/dinopark-agents/gpu.lock"
-tick="${DINOPARK_HEAT_TICK:-5}" # seconds between looks at the temperature
+tick="${DINOPARK_HEAT_TICK:-3}" # seconds between looks at the temperature
 
 # The processor's temperature in °C, or nothing if it can't be read.
 processor_heat() {
@@ -101,27 +103,27 @@ below() { # PROCESS. Everything it started, and what those started.
 
 # Runs beside the job until it ends, and signals nothing but the job.
 watch_job() { # PROCESS
-	local job=$1 began=$SECONDS hot=0 paused=() stuck="" heat child words now
+	local job=$1 began=$SECONDS hot=0 paused=() stuck="" heat card child words now
 	trap '((${#paused[@]} == 0)) || kill -CONT "${paused[@]}" 2>/dev/null; exit' EXIT TERM INT HUP
 	# A log that is a file is shared, so the job doesn't write over this. A pipe
 	# is opened only to speak: whoever reads it waits until all have closed it.
 	say() { if [[ -f /dev/fd/3 ]]; then echo "turn.sh: $1" >&3; else echo "turn.sh: $1" >>"/proc/$job/fd/2"; fi || true; }
 	while kill -0 "$job"; do
 		sleep "$tick"
-		heat=$(processor_heat)
+		heat=$(processor_heat) card=$(card_heat)
 		if ((${#paused[@]})); then
-			((${heat:-0} <= 80)) || continue
+			((${heat:-0} <= 72 && card <= 70)) || continue
 			kill -CONT "${paused[@]}"
 			paused=()
-			say "going on, the processor is down to $heat °C"
+			say "going on, processor $heat °C, card $card °C"
 			continue
 		fi
-		if ((${heat:-0} < 95)); then hot=0
-		elif ((++hot >= 12)); then
+		if ((${heat:-0} < 92 && card < 86)); then hot=0
+		elif ((++hot >= 4)); then
 			hot=0
 			paused=($job $(below "$job"))
 			kill -STOP "${paused[@]}"
-			say "paused, the processor stayed at 95 °C or more ($heat °C). Times measured in this run are wrong"
+			say "paused, too hot: processor $heat °C, card $card °C. Times measured in this run are wrong"
 			continue
 		fi
 		# A flock with nothing under it is still waiting. Twice in a row: stuck.
@@ -160,17 +162,17 @@ done
 
 need=1 cool=0 looks=0 told=""
 ended=$(stat -c %Y "$turn_lock.long" 2>/dev/null) || ended=0
-(($(date +%s) - ended >= 120)) || need=24
+(($(date +%s) - ended >= 120)) || need=40
 while :; do
 	heat=$(processor_heat) card=$(card_heat)
 	if ((${heat:-0} <= 70 && card <= 65)); then
 		((++cool < need)) || break
 	else
-		cool=0 need=24
+		cool=0 need=40
 	fi
 	[[ -n $told ]] || echo "turn.sh: letting the computer cool first, processor $heat °C, card $card °C" >&2
 	told=1
-	if ((++looks > 360)); then
+	if ((++looks > 600)); then
 		echo "turn.sh: stopped, the computer did not cool down in half an hour (processor $heat °C, card $card °C). Tell Matt." >&2
 		exit 1
 	fi

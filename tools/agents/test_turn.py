@@ -20,10 +20,11 @@ class TurnTests(unittest.TestCase):
         self.sensor.mkdir(parents=True)
         (self.sensor / "name").write_text("coretemp\n")
         self.heat(50)
+        (self.top / "card").write_text("40\n")
         fake = self.top / "bin"
         fake.mkdir()
         # The real card and any real open game are not under test.
-        for name, body in {"nvidia-smi": "echo 40", "pgrep": 'case " $* " in *" -a "*) exit 1 ;; esac\nexec /usr/bin/pgrep "$@"'}.items():
+        for name, body in {"nvidia-smi": f"cat {self.top}/card", "pgrep": 'case " $* " in *" -a "*) exit 1 ;; esac\nexec /usr/bin/pgrep "$@"'}.items():
             (fake / name).write_text(f"#!/bin/sh\n{body}\n")
             (fake / name).chmod(0o755)
         self.environment = {k: v for k, v in os.environ.items() if k not in ("DINOPARK_HAS_TURN", "DINOPARK_SKIP_TURN")}
@@ -137,7 +138,7 @@ class TurnTests(unittest.TestCase):
         self.turn_lock.with_name("heavy-job.lock.long").touch()
         began = time.monotonic()
         self.run_turn(TURN, "true")
-        self.assertGreater(time.monotonic() - began, 23 * 0.05)
+        self.assertGreater(time.monotonic() - began, 39 * 0.05)
 
     def test_waits_while_a_game_is_open(self):
         fake = self.top / "bin/pgrep"
@@ -154,14 +155,25 @@ class TurnTests(unittest.TestCase):
     def test_pauses_and_goes_on(self):
         job = self.start(TURN, "bash", "-c", f"while [ ! -e {self.top}/stop ]; do echo x >>{self.log}; sleep 0.02; done")
         self.wait_for(self.lines, "the job did not start")
-        self.heat(97)
+        self.heat(91)
+        time.sleep(0.5)
         state = lambda: Path(f"/proc/{job.pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        self.assertNotEqual(state(), "T")
+        (self.top / "card").write_text("86\n")
+        self.wait_for(lambda: state() == "T", "a hot card did not pause the job")
+        (self.top / "card").write_text("40\n")
+        self.heat(72)
+        self.wait_for(lambda: state() != "T", "the job did not go on")
+        self.heat(92)
         self.wait_for(lambda: state() == "T", "the job was not paused")
         time.sleep(0.1)
         before = len(self.lines())
         time.sleep(0.3)
         self.assertEqual(len(self.lines()), before)
-        self.heat(75)
+        self.heat(73)
+        time.sleep(0.3)
+        self.assertEqual(state(), "T")
+        self.heat(72)
         self.wait_for(lambda: len(self.lines()) > before, "the job did not go on")
         (self.top / "stop").touch()
         err = job.communicate(timeout=20)[1]
