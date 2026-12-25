@@ -23,12 +23,13 @@
 #   --no-build       reuse each worktree's last build
 #
 # Environment:
-#   BENCH_STATE_DIR  worktrees, builds and per-build Godot data
+#   BENCH_STATE_DIR  results and per-build Godot data
 #                    (default: ~/.cache/dinopark-bench)
 #   BENCH_GPU_LOCK   lock file each windowed run waits for
 #                    (default: ~/.cache/dinopark-agents/gpu.lock)
 #
-# Each build gets its own git worktree, build cache, model pack and Godot user
+# Each build gets its own git worktree (from tools/agents/copies.py, which limits
+# them and removes one untouched for 3 days), build cache, model pack and Godot user
 # folder (so its own shader cache), never the player's profile or this
 # checkout's build. The first run of each build on each park is an untimed
 # priming run: it builds and compiles shaders. Results: OUT/summary.txt and
@@ -92,10 +93,8 @@ for rev in "${revs[@]}"; do
 	fi
 	sha="$(git -C "$repo" rev-parse --verify "$rev^{commit}")"
 	tree="$state/worktrees/${sha:0:12}"
-	if [ ! -d "$tree" ]; then
-		git -C "$repo" worktree prune
-		git -C "$repo" worktree add --detach "$tree" "$sha" >&2
-	fi
+	# A tree from before copies.py is used where it is. A new one counts toward its limit.
+	[ -d "$tree" ] || tree="$("$repo/tools/agents/copies.py" get "bench-${sha:0:12}" --from "$sha")"
 	trees+=("$tree")
 	labels+=("$rev ($(git -C "$repo" log -1 --format='%h %s' "$sha" | cut -c1-70))")
 done

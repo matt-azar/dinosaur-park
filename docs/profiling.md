@@ -100,7 +100,7 @@ To tell whether a change made the game faster or slower, compare it with the com
     tools/bench/compare.sh origin/dev HEAD                  # High, all three parks, two runs each
     tools/bench/compare.sh --quality low --parks medium origin/dev .   # "." is this checkout with its uncommitted edits
 
-It checks out each commit in a worktree of its own under `~/.cache/dinopark-bench` (`BENCH_STATE_DIR`), builds it (ReleaseFast, as `./play` does), and runs the six-shot benchmark route of [benchmark.gd](../godot/scripts/benchmark.gd) for both builds, alternating A B then B A, on each frozen park. It prints a table per park and preset: average fps, slowest 1%, mean, median, 95th and 99th percentile and longest frame, GPU and render CPU ms, the Zig simulation and drawing ms, draws and triangles, the change in percent, the mean frame of each shot, and the spread between the repeats of one build. The summary and every frame (`report.csv`) stay in the results folder it names.
+It checks out each commit in a [limited copy](handoffs/assignments.md#extra-copies) of its own, builds it (ReleaseFast, as `./play` does), and runs the six-shot benchmark route of [benchmark.gd](../godot/scripts/benchmark.gd) for both builds, alternating A B then B A, on each frozen park. It prints a table per park and preset: average fps, slowest 1%, mean, median, 95th and 99th percentile and longest frame, GPU and render CPU ms, the Zig simulation and drawing ms, draws and triangles, the change in percent, the mean frame of each shot, and the spread between the repeats of one build. The summary and every frame (`report.csv`) stay in the results folder it names.
 
 Three things keep the target still:
 

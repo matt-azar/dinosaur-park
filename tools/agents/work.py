@@ -320,6 +320,12 @@ def touched_since(path, cutoff):
     return False
 
 
+def holds_checkout(path):
+    """True if path is or holds a git checkout, which may have work that is nowhere else.
+    Those go through copies.py."""
+    return any(next(path.glob(pattern), None) for pattern in (".git", "*/.git", "*/*/.git"))
+
+
 def prune_caches(days=CACHE_DAYS):
     import shutil
     import time
@@ -331,7 +337,7 @@ def prune_caches(days=CACHE_DAYS):
         if not top.is_dir() or top.is_symlink():
             continue
         for entry in sorted(top.iterdir()):
-            if touched_since(entry, cutoff):
+            if touched_since(entry, cutoff) or holds_checkout(entry):
                 continue
             size = sum(f.lstat().st_size for f in entry.rglob("*") if not f.is_dir()) if entry.is_dir() else entry.lstat().st_size
             if entry.is_dir() and not entry.is_symlink():

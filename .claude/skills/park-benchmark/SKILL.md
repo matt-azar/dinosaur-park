@@ -45,7 +45,7 @@ While playing, the console prints `[frames]`, `[cost]` and `[hitch]` lines every
 Use the fixed benchmark first: `tools/bench/compare.sh BASE NEW` (`.` for this checkout with its edits) builds both commits in their own worktrees and runs both, alternating, on the frozen parks in `tests/bench/parks` (Small with 1,000 guests, the December 21 Showcase, a fully stocked Huge reserve) with a stored camera route and a fixed 1/60 s step, so both builds draw the same frames. It prints the table to quote. Details and how the parks survive save format changes: [profiling](../../../docs/profiling.md#fixed-benchmark-two-commits-on-frozen-parks). The rules below still hold for it and for anything it does not cover.
 
 - Same machine, same day, same save, same preset, same window size, same worker count and game speed. Use one `--save FILE` for both builds: `--showcase` regenerates its park from each checkout, so the scene itself can differ between commits.
-- Run the old commit from a `git worktree` with its own build, not by rebuilding in place between runs.
+- Run the old commit from a copy (`tools/agents/copies.py get NAME --from COMMIT`, then `done NAME`) with its own build, not by rebuilding in place between runs.
 - Take each side at least twice, alternating (A B A B). A difference smaller than the spread between two runs of the same build is noise. Say so instead of reporting it as a gain.
 - Discard a run taken right after loading or after another heavy job: laptops throttle while hot.
 - Pair the figures with [matched stills](../../../docs/perf/standalone-visual.md) so a speedup that removed something visible is caught.

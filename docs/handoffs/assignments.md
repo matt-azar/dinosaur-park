@@ -66,7 +66,7 @@ tools/agents/work.py finish item-123 --owner "$agent" --revision HEAD \
 
 Use the **same verified commit** for review and completion. You can stage both commands together. If only coordination files have changed since review, pass the original commit explicitly. The command rejects self-review and mismatched revisions on flagged work. Commit the implementation first. Outstanding changes in the claimed paths, including untracked files, block completion. Set the handoff to done, commit the evidence and record, then push. Closing clears the claim. Dependent items become available automatically when their prerequisite reaches done.
 
-`finish` also prunes agent scratch under `~/.cache/dinopark/agent-user/`, `~/.cache/dinopark-agents/` and `~/.cache/dinopark-benchmark/`: any top-level entry with nothing written for 3 days is deleted, since per-agent Zig caches and screenshots are never removed otherwise. The shared `dinopark/engine` build is untouched. Pass `--keep-cache` to skip it. Keep long-lived data elsewhere.
+`finish` also prunes agent scratch under `~/.cache/dinopark/agent-user/`, `~/.cache/dinopark-agents/` and `~/.cache/dinopark-benchmark/`: any top-level entry with nothing written for 3 days is deleted, since per-agent Zig caches and screenshots are never removed otherwise. The shared `dinopark/engine` build is untouched. Pass `--keep-cache` to skip it. It never deletes a git checkout. Keep long-lived data elsewhere.
 
 ### Pause or recover
 
@@ -115,6 +115,21 @@ Only a watched launch uses a reservation. After fetching and rebasing, check `sh
 11. Review the integrated result. Use targeted independent review for consequential changes. No standing reviewer is required.
 12. Delegate at the parent’s discretion. Give each subagent a distinct write area within the parent’s claim or a read-only question. Share locks, limits and budget. Use separate temporary outputs. Stop a subagent before taking over its edits. The parent reviews, integrates, signs and pushes each working stage. Subagents never push independently.
 13. Resolve overlaps by responsibility. Small independent edits outside another owner’s changes may land separately with a handoff note. On conflict preserve their edits and coordinate. If a substantial change depends on another outcome, record the dependency and continue other work. Do not change gameplay or duplicate a system solely to avoid a claimed file.
+
+## Extra copies
+
+Copies made for subagents, benchmarks and comparisons filled `dellpc` until every write failed (Matt, 2026-12-25). Beyond one clone per parent, make a copy only with this command:
+
+```sh
+tools/agents/copies.py get NAME                 # at origin/dev, or --from COMMIT. Prints the path
+tools/agents/copies.py list
+tools/agents/copies.py done NAME
+```
+
+- A machine holds at most four, whoever made them. When the limit or the disk refuses one, the message says what to do. Never use `git worktree add`, `git clone` or `cp` instead.
+- A copy is a detached worktree in `~/.cache/dinopark-copies`. The parent who gets it brings its commits onto `dev`, pushes, and ends it with `done` in the same session. Leave the folder first.
+- `done` refuses while the copy has uncommitted files, commits that are not on GitHub, ignored files a build can't make again, or a program running in it. Fix the reason. Never delete the folder by hand.
+- A copy untouched for three days goes with the next `get`, by the same rules. Copies made another way are counted and never removed. They wait for whoever made them, or Matt.
 
 ## Local and cloud
 

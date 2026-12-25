@@ -56,7 +56,7 @@ tools/run.sh run "$out/half.save" 450 --threads 4 --save "$out/four.save"
 cmp "$out/one.save" "$out/four.save" && tools/run.sh verify "$out/four.save"
 ```
 
-- **Refactor:** produce `one.save` at the commit before your change (a `git worktree` or `git stash`) and at your change, with the same seed, mode, commands and ticks. The bytes must match.
+- **Refactor:** produce `one.save` at the commit before your change (`tools/agents/copies.py get NAME --from COMMIT`, then `done NAME`, or `git stash`) and at your change, with the same seed, mode, commands and ticks. The bytes must match.
 - **Deliberate rule change:** the bytes will differ. Record the first expected difference and why in the handoff, and still pass the thread and restart comparison above on the new code.
 - **New persistent state:** it must be saved, restored and validated, or the restart half of the comparison fails. That failure is the test doing its job.
 - A mismatch between one and four threads means a job merges in an unstable order or reads a shared stream. A mismatch only across the restart means state that is not in the save.
