@@ -75,11 +75,13 @@ pub const State = struct {
         if (self.page == .islands) {
             self.page = .home;
         } else {
-            // Folding the panel preserves the island the player picked.
+            // Folding the panel preserves the island the player picked, but
+            // every new park asks again whether it is a park or a reserve.
             if (!self.picker_ready) {
                 self.picker.reset(1 + random % 999999, size);
                 self.picker_ready = true;
             }
+            self.picker.mode = null;
             self.page = .islands;
         }
     }

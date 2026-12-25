@@ -156,6 +156,14 @@ static func run_flow_check(node: Node3D) -> void:
 		node._quit("FLOW_CHECK FAIL missing UI action 'new'")
 		return
 	await _pump(node, 2)
+	# A new park starts only after the player picks a park or a reserve.
+	if node.click_ui("island_start"):
+		node._quit("FLOW_CHECK FAIL the island opened before a park or reserve was picked")
+		return
+	if not node.click_ui("island_park"):
+		node._quit("FLOW_CHECK FAIL missing UI action 'island_park'")
+		return
+	await _pump(node, 2)
 	if not node.click_ui("island_sizes"):
 		node._quit("FLOW_CHECK FAIL missing UI action 'island_sizes'")
 		return

@@ -2111,12 +2111,13 @@ pub const Scene = struct {
                 switch (action) {
                     .back => try self.backToMenu(),
                     .start => {
+                        const mode = picker.mode orelse return true;
                         if (picker.overflow) {
                             ui.message("Choose a seed in range.");
                             return true;
                         }
                         picker.act(.dismiss, 0);
-                        self.lobby.pending = .{ .fresh = .{ .seed = picker.seed, .size = picker.size, .mode = picker.mode } };
+                        self.lobby.pending = .{ .fresh = .{ .seed = picker.seed, .size = picker.size, .mode = mode } };
                         ui.settings.island_size = picker.size;
                         self.persist();
                     },
@@ -4316,6 +4317,11 @@ pub const Scene = struct {
         try l.draw(self, 0);
         try self.pressButton(.{ .title = .new });
         try l.draw(self, 0);
+        _ = try self.keyboard(sdl.SDLK_RETURN);
+        if (l.pending != null) return error.StartedBeforeChoice;
+        try self.screen(shot, "park-or-reserve");
+        try self.pressButton(.{ .island = .{ .mode = .park } });
+        try l.draw(self, 0);
         try self.pressButton(.{ .island = .sizes });
         try l.draw(self, 0);
         try self.pressButton(.{ .island = .{ .size = 128 } });
@@ -4575,8 +4581,6 @@ pub const Scene = struct {
         try self.leave();
         try l.draw(self, 0);
         try self.pressButton(.{ .title = .new });
-        try l.draw(self, 0);
-        try self.pressButton(.{ .island = .modes });
         try l.draw(self, 0);
         try self.pressButton(.{ .island = .{ .mode = .reserve } });
         try l.draw(self, 0);

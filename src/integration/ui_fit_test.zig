@@ -116,6 +116,10 @@ test "interface text fits: every view, building and animal" {
             scene.lobby.picker.worker = null;
         }
         try check(&scene, name, views.drawView);
+        if (std.mem.eql(u8, name, "title.new")) {
+            scene.lobby.picker.mode = null;
+            try check(&scene, "title.new, park or reserve", views.drawView);
+        }
         if (scene.lobby.picker.worker) |thread| {
             thread.join();
             scene.lobby.picker.worker = null;

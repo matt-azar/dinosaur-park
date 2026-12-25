@@ -240,6 +240,8 @@ pub fn enter(scene: *Scene, name: Text) !bool {
             if (eq(u8, sub, "new")) {
                 try act(scene, .{ .title = .new });
                 scene.lobby.picker.seed = 4242;
+                // 0.3.1 has only the island page. ui_fit_test covers the choice.
+                scene.lobby.picker.mode = .park;
                 return scene.lobby.page == .islands;
             }
             if (eq(u8, sub, "load")) {

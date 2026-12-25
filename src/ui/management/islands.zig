@@ -157,7 +157,9 @@ fn f(value: anytype) f32 {
 
 pub const Picker = struct {
     seed: u64 = 7,
-    mode: Mode = .park,
+    // Null until the player picks a park or a reserve. The island page
+    // stays shut until then.
+    mode: ?Mode = null,
     menu: enum { none, modes, sizes } = .none,
     hint: enum { none, preview, mode, seed } = .none,
     hovering_since: f32 = 0,
@@ -175,7 +177,7 @@ pub const Picker = struct {
 
     pub fn reset(self: *Picker, seed: u64, size: u32) void {
         self.seed = seed;
-        self.mode = .park;
+        self.mode = null;
         self.menu = .none;
         self.hint = .none;
         self.size = edition.selected(size);
@@ -229,7 +231,7 @@ pub const Picker = struct {
                 if (edition.playable(p.sizes[i])) self.size = p.sizes[i];
             },
             .modes, .mode => {
-                const n = std.mem.findScalar(Mode, &modes, self.mode) orelse return;
+                const n = std.mem.findScalar(Mode, &modes, self.mode orelse return) orelse return;
                 self.mode = modes[@min(modes.len - 1, if (by < 0) n -| 1 else n + 1)];
             },
             .previous, .next, .random, .edit, .preview => self.act(if (by < 0) .previous else .next, 0),
@@ -297,6 +299,7 @@ pub const Picker = struct {
         if (std.mem.findScalar(u16, &p.sizes, std.math.cast(u16, self.size) orelse 0) == null) self.size = edition.selected(p.sizes[2]);
 
         try c.plate(x, y, width, height);
+        const mode = self.mode orelse return choose(c, x, y);
         var columns: [2]clay.Rect = undefined;
         const panel: clay.Rect = .{ .x = x, .y = y, .w = width, .h = height };
         clay.row(panel.inset(8, 8), 10, &.{ 0, side }, &columns);
@@ -306,7 +309,7 @@ pub const Picker = struct {
         const top = columns[0].y;
         var buf: [80]u8 = undefined;
         _ = try selectBox(c, left, top, try p.sizeName(&buf, p.index(self.size)), .sizes, self.menu == .sizes);
-        const over_mode = try selectBox(c, left, rows[1].y, modeName(self.mode), .modes, self.menu == .modes);
+        const over_mode = try selectBox(c, left, rows[1].y, modeName(mode), .modes, self.menu == .modes);
 
         try c.text(left, rows[2].y + (30 - hud.Canvas.button_size) * 0.5, "Seed", hud.Canvas.button_size, ink);
         const field = left + 38;
@@ -343,12 +346,8 @@ pub const Picker = struct {
         if (show_hint and (self.hint == .mode or self.hint == .seed)) {
             const hint: []const u8 = if (self.hint == .seed)
                 "The same seed and size always make the same island."
-            else switch (self.mode) {
-                .park => "Build and run a dinosaur park.",
-                .reserve => "Watch dinosaurs in the wild, with no guests or money.",
-                .sandbox => "All species and buildings available. Grants enabled.",
-                else => unreachable,
-            };
+            else
+                about(mode);
             const ty = top + @as(f32, if (self.hint == .mode) 68 else 104);
             try c.box(left, ty, c.bodyWidth(hint, 10) + 20, 32, 4, teal);
             try c.text(left + 10, ty + 10, hint, 10, paper);
@@ -374,7 +373,7 @@ pub const Picker = struct {
                 }
             }
         } else {
-            for (modes, 0..) |mode, i| try option(c, left, sy + 1 + f(i) * 30, sw, modeName(mode), .{ .island = .{ .mode = mode } }, self.mode == mode);
+            for (modes, 0..) |m, i| try option(c, left, sy + 1 + f(i) * 30, sw, modeName(m), .{ .island = .{ .mode = m } }, mode == m);
             try option(c, left, sy + 91, sw, "Open staffed park", .{ .title = .starter }, false);
         }
     }
@@ -387,6 +386,35 @@ fn modeName(mode: Mode) []const u8 {
         .sandbox => "Sandbox",
         else => unreachable,
     };
+}
+
+fn about(mode: Mode) []const u8 {
+    return switch (mode) {
+        .park => "Build exhibits, hatch dinosaurs and sell tickets to guests.",
+        .reserve => "Release dinosaurs and watch them hunt, breed and survive in the wild. No guests, money or exhibits.",
+        .sandbox => "All species and buildings available. Grants enabled.",
+        else => unreachable,
+    };
+}
+
+/// The first page of a new park: a park or a reserve, with nothing picked
+/// for the player.
+fn choose(c: anytype, x: f32, y: f32) !void {
+    var cards: [2]clay.Rect = undefined;
+    const panel: clay.Rect = .{ .x = x, .y = y, .w = width, .h = height };
+    clay.column(panel.inset(8, 8), 8, &.{ 0, 0 }, &cards);
+    for ([_]Mode{ .park, .reserve }, cards) |mode, card| {
+        const hot = c.area(card.x, card.y, card.w, card.h, .{ .island = .{ .mode = mode } });
+        try c.outlinedBox(card.x, card.y, card.w, card.h, 3, if (hot) 0xc68a2e else teal, if (hot) 0xe6d6b2 else 0xf6ead2);
+        const title = hud.Canvas.em(21);
+        const body = hud.Canvas.em(16);
+        try c.text(card.x + 12, card.y + 14, modeName(mode), title, teal);
+        var rest = about(mode);
+        for ([_]f32{ 44, 65 }) |down| {
+            try c.line(card.x + 12, card.y + down, card.w - 24, c.wrap(&rest, card.w - 24, body), body, ink);
+            if (rest.len == 0) break;
+        } else unreachable;
+    }
 }
 
 // The title often scales below 1. Snap the outer edges to physical
@@ -446,6 +474,18 @@ test "new park edits the whole seed and reuses the matching survey" {
     try t.expectEqual(std.math.maxInt(u64) / 10, picker.seed);
     picker.act(.random, 77);
     picker.act(.previous, 0);
+    // Nothing but the two choices until one is picked.
+    try picker.draw(c, 110, 144, 0);
+    try t.expect(picker.mode == null and picker.survey == null);
+    // The panel itself and the two cards.
+    try t.expectEqual(3, ui.used);
+    picker.wheel(.modes, 1);
+    try t.expect(picker.mode == null);
+    try t.expectEqual(Mode.reserve, ui.hit(140, 300).?.action.island.mode);
+    picker.act(ui.hit(140, 170).?.action.island, 0);
+    try t.expectEqual(Mode.park, picker.mode);
+    ui.used = 0;
+    mesh.clear();
     try picker.draw(c, 110, 144, 0);
     if (picker.worker) |thread| {
         thread.join();

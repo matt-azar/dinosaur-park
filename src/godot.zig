@@ -891,6 +891,8 @@ fn matchesAction(action: @import("ui/hud/hud.zig").Action, tag: []const u8) bool
     if (eq(u8, tag, "settings")) return action == .title and action.title == .settings;
     if (eq(u8, tag, "credits")) return action == .title and action.title == .credits;
     if (eq(u8, tag, "close")) return action == .close;
+    if (eq(u8, tag, "island_park")) return action == .island and action.island == .mode and action.island.mode == .park;
+    if (eq(u8, tag, "island_reserve")) return action == .island and action.island == .mode and action.island.mode == .reserve;
     if (eq(u8, tag, "island_sizes")) return action == .island and action.island == .sizes;
     if (eq(u8, tag, "island_size_128")) return action == .island and action.island == .size and action.island.size == 128;
     if (eq(u8, tag, "island_edit")) return action == .island and action.island == .edit;
