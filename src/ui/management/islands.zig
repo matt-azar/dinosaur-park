@@ -390,9 +390,9 @@ fn modeName(mode: Mode) []const u8 {
 
 fn about(mode: Mode) []const u8 {
     return switch (mode) {
-        .park => "Build exhibits, hatch dinosaurs and sell tickets to guests.",
-        .reserve => "Release dinosaurs and watch them hunt, breed and survive in the wild. No guests, money or exhibits.",
-        .sandbox => "All species and buildings available. Grants enabled.",
+        .park => "Build and run a dinosaur amusement park.",
+        .reserve => "No guests, money or exhibits. Release dinosaurs into the wild and watch them hunt, breed, and survive in the wild.",
+        .sandbox => "Park mode with unlimited money, and all species and buildings are available at the start.",
         else => unreachable,
     };
 }
