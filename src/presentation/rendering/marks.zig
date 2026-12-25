@@ -8,7 +8,7 @@ const std = @import("std");
 const geo = @import("mesh.zig");
 const Vec = geo.Vec;
 
-/// Bright enough to tell apart in a line three pixels wide.
+/// Bright enough to tell apart in a line two pixels wide.
 pub const ready = 0xfff3d2;
 pub const applied = 0x6cf0b4;
 pub const rejected = 0xff5b3a;
@@ -23,7 +23,8 @@ pub const tag = -15;
 pub const Mark = struct {
     a: Vec,
     b: Vec,
-    /// Half the width in meters, used while it is wider than the minimum.
+    /// Half the width in meters before `slim`, used while it is wider than
+    /// the minimum.
     radius: f32,
     rgb: u32,
     /// Light marks are thinner and have no rim, for many small squares
@@ -32,8 +33,10 @@ pub const Mark = struct {
 };
 
 /// Half the least width, as a part of the picture's height.
-const least = 0.0021;
+const least = 0.0011;
 const rim_width = 1.75;
+/// Up close a line is this part of the size its tool asks for.
+const slim = 0.6;
 /// Marks move this far along the line of sight, as a part of their distance.
 /// They stay where they are on screen, but win over the coarser ground,
 /// grass and the tops of trees in front of them.
@@ -62,7 +65,7 @@ const View = struct {
     least: f32,
 
     fn halfWidth(view: View, at: Vec, radius: f32) f32 {
-        return @max(radius, geo.dot(view.forward, geo.sub(at, view.eye)) * view.least);
+        return @max(radius * slim, geo.dot(view.forward, geo.sub(at, view.eye)) * view.least);
     }
 };
 
@@ -103,7 +106,7 @@ test "a mark keeps its width on screen from far out and never gets thinner than 
         const line = mesh.vertices.items[6..];
         const depth = distance - line[0].pos[2];
         const width = @abs(line[0].pos[1] - line[5].pos[1]) / depth;
-        try t.expectApproxEqRel(@max(2 * 0.05 / distance, 4 * least), width, 0.01);
+        try t.expectApproxEqRel(@max(2 * 0.05 * slim / distance, 4 * least), width, 0.01);
         for (mesh.vertices.items) |v| try t.expectEqual(@as(f32, tag), v.color[3]);
     }
 }
